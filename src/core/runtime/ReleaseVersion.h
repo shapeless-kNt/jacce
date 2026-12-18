@@ -69,5 +69,5 @@ inline int compare(const Version& a, const Version& b) {
     }
     return ai < a.length ? 1 : (bi < b.length ? -1 : 0);
 }
-} // namespace release_version
-} // namespace handheld
+}
+}

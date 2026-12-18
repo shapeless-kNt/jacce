@@ -1,6 +1,3 @@
-// Space-driven retention. Below the reserve, the oldest unpinned records across
-// all conversations go until reserve + 32 KiB is free. With the card in use only
-// internal copies with a verified card copy go; without a card history rolls off.
 namespace {
 constexpr size_t ReclaimHysteresis = 32 * 1024;
 size_t reclaimReserve(size_t total) { return std::min<size_t>(512 * 1024, std::max<size_t>(96 * 1024, total / 4)); }
@@ -14,8 +11,6 @@ bool MessageTransactions::removable(const RecordKey& key, const StoredRecordHead
     return !memoRetains(key, header, document.document()["memo_draft"] | uint32_t(0));
 }
 
-// Repair a missing/stale optional mirror from the committed chosen record before
-// an internal copy may go.
 bool MessageTransactions::mirrorVerified(const RecordKey& key, MessageDocument& document,
                                          const StoredRecordHeader& header, Result& result) {
     if (retainedCopy(key, 1, document)) return true;
@@ -27,7 +22,6 @@ bool MessageTransactions::mirrorVerified(const RecordKey& key, MessageDocument& 
            mirror.write(candidate, source) == Error::None && retainedCopy(key, 1, document);
 }
 
-// Backup before primary, so an interruption never resurrects a removed record.
 bool MessageTransactions::evictInternal(const RecordKey& key, MessageDocument& document,
                                         const StoredRecordHeader& header, bool cached, Result& result) {
     if (cached && !mirrorVerified(key, document, header, result)) return false;
@@ -41,17 +35,17 @@ bool MessageTransactions::evictInternal(const RecordKey& key, MessageDocument& d
 }
 
 void MessageTransactions::reclaim(const Request& request, Result& result) {
-    // The result key carries the continuation cursor, not the protected record.
+
     result.key = {};
     if (!_flash || !_flash->isReady()) { result.error = Error::Unavailable; return; }
-    // An absent card cannot verify a mirror, so history rolls off as without one.
+
     const bool cached = _external && _sd && _sd->isReady();
     const size_t total = _flash->totalBytes(), reserve = reclaimReserve(total);
     auto freeBytes = [&] { const size_t used = _flash->usedBytes(); return used < total ? total - used : 0; };
     if (freeBytes() >= reserve + (request.offset ? ReclaimHysteresis : 0)) { result.outcome = Outcome::Committed; return; }
     HistoryEntry after{request.peerGeneration, request.read};
     MessageDocument document;
-    // Filenames order every candidate; only the oldest eight are parsed.
+
     RecordKey oldest[8]; size_t selected = 0;
     Cursor peers; peers.flashOnly = true; char peerHex[33];
     while (nextPeer(peers, peerHex)) {
@@ -78,7 +72,7 @@ void MessageTransactions::reclaim(const Request& request, Result& result) {
         const RecordKey& key = oldest[index];
         after = {key.counter, key.incoming};
         StoredRecordHeader header;
-        // Unreadable and pinned records stay; the cursor moves past them.
+
         if (load(key, document, header) != Error::None || !removable(key, header, document)) continue;
         if (!evictInternal(key, document, header, cached, result)) continue;
         ++result.total; invalidateSummary(key.peer);
@@ -91,7 +85,7 @@ void MessageTransactions::reclaim(const Request& request, Result& result) {
         }
         reached = freeBytes() >= reserve + ReclaimHysteresis;
     }
-    // A conversation whose last record rolled off is no longer listed.
+
     for (size_t at = 0; at < peersTouched; ++at) {
         Cursor cursor; beginRecords(cursor, touched[at], &document); RecordKey key;
         const bool remaining = nextRecord(cursor, key);

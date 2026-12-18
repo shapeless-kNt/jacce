@@ -1,22 +1,8 @@
-// DataPolicy — when the LTE data link should be up (D24, D25; docs/14 §5). Standard C++ only, no Arduino, so the host
-// tests (tests/host/test_data_policy.cpp) and the simulator run the same rules as the firmware.
-//
-// The modem's data session is the expensive part of the power budget (docs/14 §5: 417-837 mA while transferring,
-// and a held-open socket keeps the modem out of sleep). D25: the default mode is On demand — the link comes up for
-// a reason and goes down again after a short linger:
-//   Send   a message is waiting. A grace period first gives LoRa the chance to deliver it; only if something is
-//          still queued after kSendGraceMs does LTE come up.
-//   Sync   "Sync now" (propagation node): up at once, and the sync is run again once the hub is connected.
-//   Timer  every N minutes (Settings > Interfaces > LTE): up, announce + propagation sync, then down.
-//   Manual console `lte up` holds the link until `lte down`.
-// The link stays up while messages are still queued, a sync is busy or the linger has not expired, but never longer
-// than kMaxSessionMs per session without a new request: an unreachable peer must not keep the modem awake.
-// Always keeps the link up while the modem is registered (the UI shows the battery cost). Off never brings it up.
 #pragma once
 
 #include <cstdint>
 
-namespace bothy::net {
+namespace jacce::net {
 
 enum class DataMode : uint8_t { Off, OnDemand, Always };
 
@@ -24,26 +10,26 @@ enum class LinkState : uint8_t { Down, Starting, Up, Failed };
 
 struct DataInputs {
     DataMode mode = DataMode::OnDemand;
-    bool registered = false;  // modem registered: needed for ATD*99#
+    bool registered = false;
     LinkState link = LinkState::Down;
-    bool hub_set = false;     // a Reticulum hub is configured: without it On demand has nothing to reach
-    uint32_t queued = 0;      // outbound LXMF messages not yet sent
-    bool sync_busy = false;   // a propagation sync is running
+    bool hub_set = false;
+    uint32_t queued = 0;
+    bool sync_busy = false;
+    bool utility_active = false;
 };
 
 class DataPolicy {
 public:
-    static constexpr uint32_t kSendGraceMs = 15000;   // LoRa gets this long to send a message first
-    static constexpr uint32_t kLingerMs = 60000;      // after the last reason: proofs and replies come back
-    static constexpr uint32_t kTimedMs = 90000;       // a timer session: announce + sync
-    static constexpr uint32_t kMaxSessionMs = 300000; // On demand cap without a new request
-    static constexpr uint32_t kRetryMs = 60000;       // after an attempt that did not bring the link up
+    static constexpr uint32_t kSendGraceMs = 15000;
+    static constexpr uint32_t kLingerMs = 60000;
+    static constexpr uint32_t kTimedMs = 90000;
+    static constexpr uint32_t kLimitSessionMs = 300000;
+    static constexpr uint32_t kRetryMs = 60000;
     static constexpr uint32_t kDownRepeatMs = 10000;
 
     enum class Action : uint8_t { None, Up, Down };
     enum class Reason : uint8_t { Send, Sync, Manual };
 
-    // Minutes between timer sessions; 0 = no timer.
     void setInterval(uint16_t minutes, uint32_t now) {
         interval_ms_ = uint32_t(minutes) * 60000u;
         last_timed_ = now;
@@ -63,7 +49,7 @@ public:
             case Reason::Manual: hold_ = true; break;
         }
     }
-    // Console `lte down`: drop every reason, the link goes down at the next step.
+
     void release() {
         hold_ = false;
         send_pending_ = false;
@@ -72,13 +58,13 @@ public:
     }
 
     Action step(const DataInputs& in, uint32_t now) {
-        // Timer.
+
         if (in.mode == DataMode::OnDemand && interval_ms_ && in.hub_set && now - last_timed_ >= interval_ms_) {
             last_timed_ = now;
             sync_wanted_ = true;
             extend(now, kTimedMs);
         }
-        // A message LoRa did not send within the grace period.
+
         if (send_pending_) {
             if (in.queued == 0) send_pending_ = false;
             else if (now - send_at_ >= kSendGraceMs) {
@@ -93,8 +79,8 @@ public:
         } else if (!up_or_starting && session_) {
             session_ = false;
         }
-        // While up, work in progress keeps it up (within the session cap).
-        if (session_ && (in.queued > 0 || in.sync_busy) && now - session_at_ < kMaxSessionMs) extend(now, kLingerMs);
+
+        if (session_ && (in.queued > 0 || in.sync_busy) && now - session_at_ < kLimitSessionMs) extend(now, kLingerMs);
 
         want_ = wants(in, now);
         if (want_) {
@@ -113,7 +99,7 @@ public:
     }
 
     bool wantUp() const { return want_; }
-    // The hub just connected: run the propagation sync that a Sync request or the timer asked for.
+
     bool takeSyncOnConnect() {
         const bool s = sync_wanted_;
         sync_wanted_ = false;
@@ -127,7 +113,7 @@ private:
             case DataMode::Always: return true;
             case DataMode::OnDemand: break;
         }
-        if (hold_) return true;
+        if (hold_ || in.utility_active) return true;
         if (!in.hub_set) return false;
         if (until_valid_ && int32_t(until_ - now) > 0) {
             down_sent_ = false;
@@ -148,4 +134,4 @@ private:
     bool session_ = false, up_sent_ = false, down_sent_ = false, want_ = false;
 };
 
-}  // namespace bothy::net
+}

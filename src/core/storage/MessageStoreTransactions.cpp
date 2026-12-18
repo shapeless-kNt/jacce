@@ -128,8 +128,7 @@ MessageStore::Submission MessageStore::requestMemo(Operation op, const memo::Com
     request.offset = command.revision; request.peerGeneration = command.offset;
     request.timestamp = command.timestamp; request.deliveryPolicy = command.policy;
     const WriteQueue::PayloadPart part{chunk, length};
-    // Promotion reuses the queue's existing large credit to construct the
-    // message body; no permanent full-clip buffer is added to any owner.
+
     return submit(request, &part, 1, op == Operation::MemoPromote ? Budget::LargePayload : capacity);
 }
 
@@ -143,7 +142,7 @@ MessageStore::Submission MessageStore::requestPrepared(const RecordKey& key, con
     if (!key.counter || key.incoming || !source) return {{}, Rejection::Invalid};
     Request request; request.operation = Operation::LoadPrepared; request.key = key;
     memcpy(request.source, source, 16);
-    return submit(request, nullptr, 0, prepared::Max);
+    return submit(request, nullptr, 0, prepared::Limit);
 }
 
 MessageStore::Submission MessageStore::requestPrepare(const RecordKey& key, const uint8_t source[16],
@@ -154,7 +153,7 @@ MessageStore::Submission MessageStore::requestPrepare(const RecordKey& key, cons
     Request request; request.operation = Operation::WritePrepared; request.key = key;
     memcpy(request.source, source, 16); memcpy(request.messageId, messageId, 32); request.hasMessageId = true;
     const WriteQueue::PayloadPart parts[] = {{header, sizeof(header)}, {entry, length}};
-    return submit(request, parts, 2, prepared::Max);
+    return submit(request, parts, 2, prepared::Limit);
 }
 
 MessageStore::Submission MessageStore::requestPurgeJournal(const uint8_t local[16]) {
@@ -250,7 +249,7 @@ void MessageStore::poll(bool allowMaintenanceIo) {
         Request request; Result result;
         if (!_writeQueue.peekResult(ticket, result, &request)) break;
         settle(request, result);
-        // Settlement never removes the consumer's result or terminal credit.
+
         _settledThrough = ticket.sequence;
         if (_deleteFence == ticket) _deleteFence = {};
     }
@@ -301,7 +300,7 @@ void MessageStore::pollVoiceRetention(bool allowIo) {
     if(externalReady!=_audioExternalReady) {
         _audioExternalReady=externalReady;_audioRetentionDirty=true;
         if (_historyRevision < UINT32_MAX) ++_historyRevision;
-        bumpRevision(); // Hidden banks must not survive a changed storage medium.
+        bumpRevision();
     }
     if(_audioRetentionTicket.valid()) {
         Result result;
@@ -310,7 +309,7 @@ void MessageStore::pollVoiceRetention(bool allowIo) {
         _audioRetentionRetry=now+(result.error!=Error::None?1000:0);
         releaseResult(_audioRetentionTicket);_audioRetentionTicket={};
     }
-    // An unloaded card may still hold audio that a flash-only pass would mark removed.
+
     if((!_writeQueue.deferred() && !allowIo) || _cardPending || !_audioRetentionConfigured || !_audioRetentionDirty ||
        !_writeQueue.accepting() || int32_t(now-_audioRetentionRetry)<0) return;
     Request request;request.operation=Operation::RetainAudio;request.offset=_maxVoiceMessages;request.key=_protectedVoiceRecord;
@@ -327,13 +326,13 @@ void MessageStore::pollSpaceReclaim(bool allowIo) {
     if (_reclaimTicket.valid()) {
         Result result;
         if (!peekResult(_reclaimTicket, result)) return;
-        // A pass may stop short of the goal; the next one resumes past its cursor.
+
         _reclaimContinue = result.outcome == Outcome::Committed && result.more;
         _reclaimCursor = _reclaimContinue ? HistoryEntry{result.key.counter, result.key.incoming} : HistoryEntry{};
         _reclaimDue |= _reclaimContinue;
         releaseResult(_reclaimTicket); _reclaimTicket = {};
     }
-    // The internal-only fallback keeps the card's history; nothing rolls off then.
+
     if (!_reclaimEnabled || (!_writeQueue.deferred() && !allowIo) || _cardPending || !_reclaimDue ||
         !_writeQueue.accepting()) return;
     Request request; request.operation = Operation::Reclaim; request.key = _protectedVoiceRecord;
@@ -344,7 +343,7 @@ void MessageStore::pollSpaceReclaim(bool allowIo) {
 }
 
 void MessageStore::settle(const Request& request, const Result& result) noexcept {
-    // Any failed internal write may mean a full partition.
+
     if (request.operation != Operation::Reclaim &&
         (result.error == Error::Write || (result.flash.attempted && (result.flash.error == Error::Write ||
          result.flash.error == Error::Verify || result.flash.error == Error::Rename)))) _reclaimDue = true;
@@ -357,21 +356,20 @@ void MessageStore::settle(const Request& request, const Result& result) noexcept
     if(request.operation==Operation::MarkRead && !result.total) return;
     if(((request.operation==Operation::CreateIncoming || request.operation==Operation::CreateOutgoing) && request.audio.state==1) ||
        request.operation==Operation::MemoPromote || result.audioBecameRetainable) _audioRetentionDirty=true;
-    if (rrc::operation(request.operation)) return; // RRC owner publishes its own revision/unread.
+    if (rrc::operation(request.operation)) return;
     if (memo::operation(request.operation) && request.operation != Operation::MemoPromote) return;
     if (request.operation == Operation::ReadRecord || request.operation == Operation::ReadAudio || request.operation == Operation::ReadHistoryPage ||
         request.operation == Operation::ReadConversationPage || request.operation == Operation::ReadConversation ||
         request.operation == Operation::ReadPending || request.operation == Operation::LoadPurge ||
         request.operation == Operation::WritePurge || request.operation == Operation::ClearPurge) return;
     if (result.duplicate && !result.enriched) return;
-    // Only committed aggregate deltas and invalidation live here. There is no
-    // presentation cache or allocation between persistence and result visibility.
+
     if ((request.operation == Operation::CreateIncoming || request.operation == Operation::CreateOutgoing ||
          request.operation == Operation::DeleteConversation || request.operation == Operation::DeleteRecord || request.operation == Operation::Trim ||
          request.operation == Operation::MemoPromote || request.operation==Operation::RetainAudio ||
          request.operation == Operation::Reclaim) &&
         _historyRevision < UINT32_MAX) ++_historyRevision;
-    // A reclaim pass can retire several conversations at once.
+
     if (result.conversationDelta > 0)
         _totalConversations += std::min<uint32_t>(uint32_t(result.conversationDelta), UINT32_MAX - _totalConversations);
     if (result.conversationDelta < 0)

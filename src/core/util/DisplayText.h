@@ -6,8 +6,6 @@
 namespace handheld::display {
 inline bool continuation(uint8_t byte) { return (byte & 0xc0) == 0x80; }
 
-// Return a whole valid UTF-8 code point, zero for an incomplete suffix, or one
-// escaped byte for invalid input. Invalid/control bytes remain visibly present.
 inline size_t codepoint(const uint8_t* bytes, size_t length, bool final, bool& escape) {
     const uint8_t first = bytes[0];
     if (first < 0x80) {
@@ -27,4 +25,4 @@ inline size_t codepoint(const uint8_t* bytes, size_t length, bool final, bool& e
     if (length < count) { escape = final; return final ? 1 : 0; }
     return count;
 }
-} // namespace handheld::display
+}

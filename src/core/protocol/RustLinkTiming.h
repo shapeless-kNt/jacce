@@ -4,9 +4,6 @@
 
 namespace RustLinkTiming {
 
-// Trusted Reticulum timing: one normalised protocol MTU of first-hop serialization plus the
-// six-second baseline, followed by six seconds for every hop. A zero bitrate preserves the
-// authoritative unavailable-interface fallback.
 constexpr uint32_t PROTOCOL_MTU_BYTES = 500;
 constexpr uint32_t PER_HOP_TIMEOUT_MS = 6000;
 
@@ -27,4 +24,4 @@ static_assert(establishmentTimeoutMs(1, 0) == 12000, "unknown-bitrate fallback d
 static_assert(establishmentTimeoutMs(1, 3515) == 13138, "Medium Fast timing drifted");
 static_assert(establishmentTimeoutMs(1, 1070) == 15739, "Long Fast timing drifted");
 
-}  // namespace RustLinkTiming
+}

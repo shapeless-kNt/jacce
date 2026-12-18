@@ -1,8 +1,7 @@
-// GNSS on demand (D38, src/power/GnssPolicy.h).
 #include "check.h"
 #include "power/GnssPolicy.h"
 
-using namespace bothy::power;
+using namespace jacce::power;
 using P = GnssPolicy;
 
 namespace {
@@ -25,7 +24,7 @@ TEST(sntp_ends_a_sync_window_too) {
     GnssPolicy p;
     GnssInputs in;
     CHECK(p.step(in, 0));
-    in.clock_synced = true;  // SNTP over LTE: GNSS never counted a sync
+    in.clock_synced = true;
     CHECK(!p.step(in, kMin));
 }
 
@@ -35,7 +34,7 @@ TEST(no_clock_backs_off_up_to_the_cap) {
     uint32_t t = 0;
     CHECK(p.step(in, t));
     t += P::kWindowMs;
-    CHECK(!p.step(in, t));  // the window timed out
+    CHECK(!p.step(in, t));
     uint32_t wait = P::kFirstRetryMs;
     for (int i = 0; i < 6; ++i) {
         CHECK(!p.step(in, t + wait - 1));
@@ -44,24 +43,24 @@ TEST(no_clock_backs_off_up_to_the_cap) {
         CHECK(p.why() == P::Why::Sync);
         t += P::kWindowMs;
         CHECK(!p.step(in, t));
-        wait = wait * 2 > P::kMaxRetryMs ? P::kMaxRetryMs : wait * 2;
+        wait = wait * 2 > P::kLimitRetryMs ? P::kLimitRetryMs : wait * 2;
     }
-    CHECK_EQ(p.msUntilNextWindow(t), P::kMaxRetryMs);
+    CHECK_EQ(p.msUntilNextWindow(t), P::kLimitRetryMs);
 }
 
 TEST(daily_refresh_ends_at_a_new_gnss_sync) {
     GnssPolicy p;
     GnssInputs in;
-    in.clock_synced = true;  // set before the first step (SNTP was faster)
-    CHECK(p.step(in, 0));    // the boot window is a refresh then
+    in.clock_synced = true;
+    CHECK(p.step(in, 0));
     CHECK(p.why() == P::Why::Refresh);
     in.gnss_syncs = 3;
     CHECK(!p.step(in, kMin));
     CHECK(!p.step(in, kMin + P::kRefreshMs - 1));
     CHECK(p.step(in, kMin + P::kRefreshMs));
     CHECK(p.why() == P::Why::Refresh);
-    CHECK(p.step(in, 2 * kMin + P::kRefreshMs));  // no new sync yet
-    CHECK(!p.step(in, kMin + P::kRefreshMs + P::kWindowMs));  // timed out: next refresh in a day
+    CHECK(p.step(in, 2 * kMin + P::kRefreshMs));
+    CHECK(!p.step(in, kMin + P::kRefreshMs + P::kWindowMs));
     CHECK_EQ(p.msUntilNextWindow(kMin + P::kRefreshMs + P::kWindowMs), P::kRefreshMs);
 }
 
@@ -97,7 +96,7 @@ TEST(console_hold) {
     p.hold(kMin, 10 * kMin);
     CHECK(p.step(in, 2 * kMin));
     CHECK(p.why() == P::Why::Hold);
-    p.hold(3 * kMin, kMin);  // shorter: the longer hold stays
+    p.hold(3 * kMin, kMin);
     CHECK(p.step(in, 10 * kMin));
     CHECK(!p.step(in, 11 * kMin));
 }
@@ -107,7 +106,7 @@ TEST(millis_wrap) {
     GnssInputs in;
     const uint32_t t0 = 0xFFFFFFFFu - 2 * kMin;
     CHECK(p.step(in, t0));
-    CHECK(p.step(in, t0 + 5 * kMin));  // wrapped past 0
+    CHECK(p.step(in, t0 + 5 * kMin));
     CHECK(!p.step(in, t0 + P::kWindowMs));
     CHECK(!p.step(in, t0 + P::kWindowMs + P::kFirstRetryMs - 1));
     CHECK(p.step(in, t0 + P::kWindowMs + P::kFirstRetryMs));
@@ -115,15 +114,15 @@ TEST(millis_wrap) {
 
 TEST(console_release) {
     GnssPolicy p;
-    GnssInputs in;  // clock not synchronized
-    CHECK(p.step(in, 0));  // the window at boot
+    GnssInputs in;
+    CHECK(p.step(in, 0));
     p.release(in, 2 * kMin);
     CHECK(!p.step(in, 2 * kMin));
-    CHECK(!p.step(in, 2 * kMin + P::kFirstRetryMs - 1));  // the usual back-off, counted from the release
+    CHECK(!p.step(in, 2 * kMin + P::kFirstRetryMs - 1));
     CHECK(p.step(in, 2 * kMin + P::kFirstRetryMs));
     p.hold(40 * kMin, 10 * kMin);
-    p.release(in, 41 * kMin);  // ends a console hold too (and the retry window that was open)
+    p.release(in, 41 * kMin);
     CHECK(!p.step(in, 41 * kMin));
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

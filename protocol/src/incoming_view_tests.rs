@@ -69,7 +69,7 @@ fn direct_view_borrows_validated_input_spans_without_truncation() {
         assert_eq!(view.timestamp, 1234567890.5);
         assert_eq!(view.is_reaction, 0);
         assert_eq!(packed, original);
-        // No valid spans are returned for the wrong source key or a forgery.
+
         unsafe {
             assert_eq!(
                 rs_handheld_rns_lxmf_parse_link_view(

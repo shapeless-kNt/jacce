@@ -3,9 +3,6 @@
 #include <stdint.h>
 #include "KeyEvent.h"
 
-// UI-owner arbitration for a trackball or encoder. Motion is deliberately
-// coalesced (Deck +/-20 pulses, Pager +/-2 detents); clicks are discrete.
-// Two pending clicks plus LvInput's six keys fit the eight-event input budget.
 class PointerInput {
 public:
     void update(int dx, int dy, bool down, bool screenOn, uint32_t now,
@@ -41,7 +38,7 @@ public:
                 _fired = true;
                 _x = _y = 0;
                 _clicks = 0;
-                // A wake hold must not wake the display again after timeout.
+
                 activity = strongActivity = longPress;
             }
         } else if (_down && now - _lastDown >= 80) {
@@ -49,7 +46,7 @@ public:
             if (!_fired && _fromScreenOn && screenOn && _clicks < 2) {
                 ++_clicks;
                 activity = strongActivity = true;
-                // Motion accompanying a click belongs to the clicked position.
+
                 _x = _y = 0;
             }
             _fired = false;

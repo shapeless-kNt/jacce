@@ -8,9 +8,6 @@
 
 namespace handheld::storage {
 
-// ESP32's ordinary heap can return four-byte alignment, while JSON arena
-// headers require max_align_t (eight bytes on Xtensa). Keep malloc's existing
-// internal/PSRAM selection and retain its original pointer for the paired free.
 inline constexpr size_t StorageMemoryAlignment = alignof(std::max_align_t);
 inline constexpr size_t AlignedStorageOverhead = sizeof(void*) + StorageMemoryAlignment - 1;
 static_assert((StorageMemoryAlignment & (StorageMemoryAlignment - 1)) == 0);
@@ -34,4 +31,4 @@ inline void freeAlignedStorage(void* memory) {
     std::free(original);
 }
 
-} // namespace handheld::storage
+}

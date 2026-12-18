@@ -3,10 +3,7 @@
 #include <cstdint>
 
 namespace handheld::storage {
-// Flash cache suspension can starve audio DMA even when storage runs on the
-// other CPU. A recording requests a quiet interval, then waits for admitted
-// transactions to finish before starting the microphone. No filesystem mutex
-// is held by the audio task. Nested leases belong to their outer transaction.
+
 class CaptureQuiet {
 public:
     static bool enter() {

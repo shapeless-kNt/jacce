@@ -1,0 +1,781 @@
+[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05a) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+
+![jacceOS 0.5a for T-Deck Pro · shapeless-kNt/jacce](docs/jacceos.svg)
+
+# jacce
+
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [Release 0.5a](https://github.com/shapeless-kNt/jacce/releases/tag/0.5a)
+
+**jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck Pro**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and use your handheld as a phone. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
+
+[![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
+
+<table>
+<tr>
+<td align="center"><img src="docs/screens/boot.png" width="172" alt="Starting jacceOS"><br>Boot</td>
+<td align="center"><img src="docs/screens/home.png" width="172" alt="Application launcher"><br>Home</td>
+<td align="center"><img src="docs/screens/rrc-connected.png" width="172" alt="RRC rooms"><br>RRC rooms</td>
+<td align="center"><img src="docs/screens/about.png" width="172" alt="Version and credits"><br>About</td>
+</tr>
+</table>
+
+## From Pescara to the Apennines
+
+[Metro Olografix](https://olografix.org/) is a hacker association founded in Pescara, Italy, in 1994. Back then, exchanging messages could mean dialling into a bulletin board run by someone in your town. Today, putting a radio node on a rooftop can connect people on opposite sides of a valley.
+
+[Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) carries that tradition forward. Its aim is to help communities stay in touch where coverage is poor or existing networks fail. The association has been experimenting with 868 MHz LoRa links around Pescara and Chieti, along the Adriatic coast and inland towards L’Aquila. Its Meshtastic and [Reticulum](https://reticulum.network/) networks use distinct protocols, even when they share the same radio technology.
+
+Michelangelo developed [Bothy](https://github.com/Metro-Olografix/bothy), the basis of jacce, on this Reticulum network. The technical foundations come from [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) and Mark Qvist’s reference implementations of Reticulum and [LXMF](https://github.com/markqvist/LXMF). Over LoRa you can reach another compatible node without a mobile provider whenever a radio path exists. On Wi-Fi or LTE, you can join the same network over TCP. Group conversations need a reachable RRC service such as [rrcd](https://github.com/Metro-Olografix/rrcd).
+
+## From a bothy to a jacce
+
+A Scottish *bothy* is a simple shelter in the hills, often a stone building once used by shepherds or estate workers. Many are now left unlocked for walkers to use free of charge. Most have no electricity or running water. Travellers get a roof over their heads and leave the place ready for the next person. That custom inspired the name Bothy.
+
+On the high summer pastures of Abruzzo, shepherds needed somewhere to gather their flocks at night, sleep and process milk. A *stazzo* could include a sheepfold and a hut built from local stone. These places came back to life each grazing season as the flocks moved between winter and summer pastures.
+
+**jacce** draws on the word *iaccë*, recorded in the dialect of Scanno, in the province of L’Aquila, with the meaning of *stazzo*. It survives in the place names *Iaccë dë lla Rjéië* and *Iaccë dë lla Sparvèra*. The j in the project name stands for the initial sound of the English word *yes*. A *jacce* can refer to the whole pastoral site, including the enclosure. What links it to a Scottish bothy is the idea of a stopping place in the mountains, built with local resources and sustained by the work of those who came before.
+
+**Further reading** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, entries 78 and 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
+
+## Download jacceOS 0.5a
+
+The target is a **T-Deck Pro with an A7682E modem**, ESP32-S3, 16 MiB flash, 8 MiB PSRAM, a 240 × 320 GDEQ031T10 panel, XL9555 expander at 0x20, ES8311 codec and SX1262 radio. Check the [pin assignments](src/boards/tdeckpro/config/BoardConfig.h) against your board before flashing.
+
+| Download | Destination | Use |
+| --- | --- | --- |
+| [Full firmware](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-T-Deck-Pro-full.bin) | `0x0` | First installation. Includes the bootloader, partition table, OTA data and application. Overwrites the NVS area. |
+| [Application only](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-T-Deck-Pro-app.bin) | `0x10000` | Requires a compatible bootloader, the [matching partition table](partitions/jacce-16mb.csv) and `app0` as the active slot. |
+| [Local files and notes](release/) · [SHA-256](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/SHA256SUMS) | Computer | Check integrity before flashing. |
+| [Project source](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a.zip) · [LGPL library sources](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-library-sources.tar.xz) | Computer | Build the firmware or relink modified libraries. |
+
+> [!WARNING]
+> This is experimental firmware. Compilation and simulator tests cannot establish how the hardware will behave. Check the display, MP3 playback, modem and sleep on your own unit. BT Chat is experimental and did not work on the unit tested. Keep a working phone available for emergencies. Never place a test call to 112.
+
+### USB installation
+
+1. Back up your microSD card and flash, and keep the information needed to recover your identity. jacceOS uses the `/jacce/` directory and its own settings. There is no automatic migration. If Secure Boot or Flash Encryption is enabled, stop and check your board’s requirements before proceeding.
+2. Connect a data cable and close any serial monitor. In PowerShell, from the project root, replace `COM21` with the device port. Keep your flash backup in a protected location outside the repository.
+3. Check flash size and compare the selected file’s hash with [SHA256SUMS](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/SHA256SUMS). These commands prepare for a first installation.
+
+```powershell
+py -m pip install esptool==5.7.0
+py -m esptool --chip esp32s3 --port COM21 flash-id
+py -m esptool --chip esp32s3 --port COM21 --baud 460800 read-flash 0x0 0x1000000 ..\T-Deck-Pro-backup.bin
+Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-full.bin -Algorithm SHA256
+```
+
+After verifying the backup and the hash, write the full image once.
+
+```powershell
+py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x0 .\release\jacce-0.5a-T-Deck-Pro-full.bin
+```
+
+For an application-only update, first verify all the conditions in the table for `app0`. Use only the following commands in place of the full write.
+
+```powershell
+Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-app.bin -Algorithm SHA256
+py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x10000 .\release\jacce-0.5a-T-Deck-Pro-app.bin
+```
+
+After rebooting, check **Settings → About**. Connect the correct antenna and check the radio profile, radiated power and local constraints before enabling LoRa. The starting profile uses 868.000 MHz, 125 kHz bandwidth, SF8 and CR 4/5. These parameters need to match the destination network.
+
+## USB setup
+
+[![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
+
+The button opens a separate Web Serial page. You can also download [index.html](web/index.html) using GitHub’s download control and open it in desktop Chrome or Edge. If local serial access is blocked, run `py -m http.server 8000 --bind 127.0.0.1 --directory web` from the repository root and open [the local page](http://127.0.0.1:8000/#en).
+
+1. Enter the TCP hub host and port. Choose whether to use IFAC, supply the network name and passphrase if applicable, and enter the 32-digit hexadecimal RRC destination. Ask the network operator for these values.
+2. Check **Enable LoRa without IFAC**. When selected, it enables the radio and clears the LoRa interface’s IFAC settings. Leave this option unchecked to preserve your radio configuration.
+3. Select the serial port in the browser. On the unlocked T-Deck Pro, open **Settings → Device & controls → USB Configuration → Start → Yes**.
+4. Review the received values and tap **Apply** within two minutes. The page communicates directly over the serial port using `JACCE-CONFIG/1`. It does not send credentials to a server.
+
+## Illustrated guide
+
+Expand a section to see the controls and screens. The 137 entries include 229 native-resolution images from the animated tour and the jacceOS simulator. Screens show the Italian interface. Names, addresses, locations, calls and messages are examples.
+
+<details open>
+<summary><strong>01 · First unlock, Home and keyboards</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Starting jacceOS</strong><br>Power on the T-Deck Pro and wait for the lock screen. Create a personal passcode on first use. You will need it to reach Home after each restart.</td>
+<td align="center"><img src="docs/screens/boot.png" width="138" alt="jacceOS boot"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Create a passcode</strong><br>On first use, choose a six-digit PIN or a longer passphrase. Use 6–64 printable ASCII characters with at least two distinct characters and no leading or trailing spaces. There is no factory PIN.</td>
+<td align="center"><img src="docs/screens/enroll.png" width="138" alt="Create a passcode"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Lock screen</strong><br>Check the time, date, battery and radio status without opening an app. Tap <code>Unlock</code> to enter your code or <code>Sleep</code> to leave only the wallpaper and wake prompt on the display.</td>
+<td align="center"><img src="docs/screens/lockscreen.png" width="138" alt="Lock screen"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Unlocking</strong><br>Switch between the number pad and the full keyboard using the bottom button. You can also type on the physical keys. The emergency control stays available while locked.</td>
+<td align="center"><img src="docs/screens/unlock-keyboard.png" width="122" alt="Unlock with passphrase"> <img src="docs/screens/unlock.png" width="122" alt="PIN pad"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Checking your code</strong><br>The first unlock after a restart may take a few seconds. Failed attempts increase the delay up to five minutes. Restarting preserves the failure count.</td>
+<td align="center"><img src="docs/screens/unlock-check.png" width="138" alt="Checking the passcode"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Home and shortcuts</strong><br>Tap an icon or press its boxed letter. Use <code>M</code> for Messaging, <code>U</code> for Utilities or <code>S</code> for Settings. The top-left arrow takes you back one level.</td>
+<td align="center"><img src="docs/screens/home.png" width="138" alt="Home screen"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Quick controls</strong><br>Tap the status bar for the LTE modem, Wi-Fi, LoRa, GNSS, Bluetooth, audio, keyboard lighting and inversion. The SD icon shows card status. Adjust local playback from 0 to 100% and the frontlight from 0 to 3. Calls have a separate volume control.</td>
+<td align="center"><img src="docs/screens/quick-controls.png" width="138" alt="Quick controls"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Display inversion</strong><br>Use <code>Invert</code> to swap black and white across the e-paper display. The change applies to the boot screen, PIN pad and games too.</td>
+<td align="center"><img src="docs/screens/inverted.png" width="138" alt="Inverted display"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Physical and touch keyboards</strong><br>The on-screen keyboard keeps the active field in view. On the physical keyboard, use <code>Shift</code> for capitals and <code>SYM</code> or <code>Alt</code> for printed symbols. Tap a modifier once or hold it down. Press <code>SYM + MIC</code> to type zero.</td>
+<td align="center"><img src="docs/screens/keyboard.png" width="122" alt="Touch keyboard"> <img src="docs/screens/keyboard-shift.png" width="122" alt="Uppercase keyboard"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Numbers, punctuation and symbols</strong><br>Tap <code>123</code> for numbers and punctuation. Step through the symbol pages for brackets, currency signs and fractions. The arrows move the cursor without closing the keyboard.</td>
+<td align="center"><img src="docs/screens/keyboard-numbers.png" width="92" alt="Numbers and punctuation"> <img src="docs/screens/keyboard-symbols.png" width="92" alt="Symbol keyboard"> <img src="docs/screens/keyboard-more.png" width="92" alt="More symbols"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Accented letters</strong><br>The accented-letter pages include capital letters. Hide the keyboard when you finish typing to review the form before saving.</td>
+<td align="center"><img src="docs/screens/keyboard-accents.png" width="122" alt="Accents"> <img src="docs/screens/keyboard-capitals.png" width="122" alt="Uppercase accents"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>02 · Phone, contacts and SMS</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Speakerphone calls</strong><br>Enter a number with its country code and tap <code>Call</code>. Ordinary calls need a powered modem, a compatible SIM and registration on your carrier’s network. Mobile data can stay off.</td>
+<td align="center"><img src="docs/screens/phone.png" width="138" alt="Phone dial pad"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Recent calls</strong><br>Open <code>Recent</code> to see incoming, outgoing and missed calls. Each entry shows a time or day and the duration when available. Tap an entry to put the number back on the dial pad.</td>
+<td align="center"><img src="docs/screens/recent-calls.png" width="138" alt="Call history"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Answering and voicemail</strong><br>Saved numbers appear with their contact names. Answer, decline or choose <code>Voicemail</code>. The voicemail action declines the call and relies on your carrier’s forwarding on busy.</td>
+<td align="center"><img src="docs/screens/incoming-call.png" width="138" alt="Incoming call"></td>
+</tr>
+<tr>
+<td width="62%"><strong>During a call</strong><br>Check the contact or number and elapsed call time. Use <code>Mute</code> to silence the microphone, the volume buttons to adjust the speakerphone and <code>Hang up</code> to end the call.</td>
+<td align="center"><img src="docs/screens/active-call.png" width="138" alt="In-call controls"></td>
+</tr>
+<tr>
+<td width="62%"><strong>DTMF tones</strong><br>During a call, tap <code>Keys</code> to respond to automated voice menus. The keypad sends digits, star and hash tones. Hide it to return to the call controls.</td>
+<td align="center"><img src="docs/screens/dtmf.png" width="138" alt="DTMF keypad"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Shared address book</strong><br>Choose <code>Add</code> and enter a name with at least one way to reach the person. Save a phone number, a 32-digit hexadecimal LXMF address or both. This lets you keep a mesh address alongside a cellular number.</td>
+<td align="center"><img src="docs/screens/contacts.png" width="122" alt="Address book"> <img src="docs/screens/new-contact.png" width="122" alt="Add a contact"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Contact card</strong><br>Use the buttons beside each address to call, send an SMS or open an LXMF conversation. Tap <code>Edit</code> to correct the name, phone number or mesh destination.</td>
+<td align="center"><img src="docs/screens/contact.png" width="138" alt="Contact details"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Pick a channel</strong><br>In Messaging, <code>X</code> opens SMS and <code>R</code> opens the LoRa menu for LXMF and RRC. BT Chat and ESP-NOW are for nearby devices. Each channel has different requirements and delivery behavior.</td>
+<td align="center"><img src="docs/screens/messaging.png" width="138" alt="Messaging menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Start an SMS</strong><br>Select a thread to continue from the latest message or tap <code>New</code>. You can type a number or choose a saved contact. Your carrier can read ordinary SMS messages.</td>
+<td align="center"><img src="docs/screens/sms.png" width="122" alt="SMS inbox"> <img src="docs/screens/sms-new.png" width="122" alt="New text message"></td>
+</tr>
+<tr>
+<td width="62%"><strong>SMS length and billing units</strong><br>The counter accounts for GSM-7 or UCS-2 encoding. Some characters reduce the space per segment. jacceOS asks before sending a multipart text and allows up to eight segments per send.</td>
+<td align="center"><img src="docs/screens/sms-thread.png" width="138" alt="SMS thread"></td>
+</tr>
+<tr>
+<td width="62%"><strong>From a message to Contacts</strong><br>Open <code>Info</code> to check the sender. You can call the number, open an existing contact or save a new sender under a familiar name.</td>
+<td align="center"><img src="docs/screens/sms-info.png" width="122" alt="Sender details"> <img src="docs/screens/sms-add.png" width="122" alt="Save sender"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>03 · Private messages and the LXMF node</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Messaging → LoRa</strong><br>Open direct messages, RRC rooms and the node panel here. Reticulum can use LoRa without a SIM or Internet, or a configured IP connection. A route to the destination is needed over the chosen network.</td>
+<td align="center"><img src="docs/screens/lora-messages.png" width="138" alt="LoRa messaging menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>LXMF name</strong><br>Choose the name to include in LXMF announces or leave it blank to use the device name. Verify a contact by comparing the full address through a trusted channel.</td>
+<td align="center"><img src="docs/screens/lxmf-name.png" width="138" alt="LXMF name"></td>
+</tr>
+<tr>
+<td width="62%"><strong>LXMF Direct</strong><br>Threads show the sender, time, a preview and unread messages. Tap <code>Announce</code> to advertise your destination on active interfaces. <code>Node</code> opens network details without a trip to Settings.</td>
+<td align="center"><img src="docs/screens/lxmf.png" width="138" alt="LXMF inbox"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Choose a recipient</strong><br>Tap <code>New</code> to browse both your contacts and nodes heard on the mesh. Short addresses help distinguish identical names. The hop count shows how many steps a route takes.</td>
+<td align="center"><img src="docs/screens/lxmf-new.png" width="122" alt="New LXMF message"> <img src="docs/screens/lxmf-heard.png" width="122" alt="Heard destinations"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Conversation and delivery</strong><br>Enter text and tap the arrow to send. Each bubble shows a time and available transport or delivery details. Queued messages wait for an available route when connectivity drops.</td>
+<td align="center"><img src="docs/screens/lxmf-thread.png" width="138" alt="LXMF thread"></td>
+</tr>
+<tr>
+<td width="62%"><strong>LXMF voice notes</strong><br>Use the audio icon beside the text field or the <code>MIC</code> key to record up to 15 seconds. jacceOS compresses the audio with Codec2. Send or discard the clip. Tap an incoming voice note to play it. Each clip travels as a message with no live call.</td>
+<td align="center"><img src="docs/screens/keyboard-chat.png" width="122" alt="Voice note button beside the text field"> <img src="docs/screens/lxmf-voice.png" width="122" alt="Voice note ready to send"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Address and privacy</strong><br>Open <code>Info</code> to see the full LXMF address and save it to Contacts. Reticulum encrypts the content end to end. An available propagation node can hold the encrypted message for an offline recipient.</td>
+<td align="center"><img src="docs/screens/lxmf-info.png" width="122" alt="LXMF destination details"> <img src="docs/screens/lxmf-add.png" width="122" alt="Save a mesh contact"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Node dashboard</strong><br>Check the last announce, interfaces and propagation sync. Send a fresh announce, request a sync and check the number of heard nodes and known paths.</td>
+<td align="center"><img src="docs/screens/lxmf-node.png" width="138" alt="LXMF node"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Heard nodes</strong><br>See the age and hop count of each announce, plus received power in dBm and signal-to-noise ratio when available. <code>PN</code> marks a propagation node. Tap a destination to inspect or save it.</td>
+<td align="center"><img src="docs/screens/lxmf-peers.png" width="138" alt="Heard nodes"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Network interfaces</strong><br>Read the frequency, bandwidth and radio state. Check Wi-Fi, LTE and the TCP node together to see whether Reticulum has an IP route as well as a radio link.</td>
+<td align="center"><img src="docs/screens/interfaces.png" width="138" alt="Network interfaces"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>04 · RRC rooms and nearby chat</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Discover an RRC hub</strong><br>Choose a hub announced on the mesh. The list shows transport, hop count and saved hubs. Tap an entry to connect, bookmark it or forget it.</td>
+<td align="center"><img src="docs/screens/rrc.png" width="138" alt="RRC hubs"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Connect by address</strong><br>If the hub is missing, ask its operator for the RRC service destination, a 32-digit hexadecimal value. Set the TCP transport host and port separately under Reticulum over IP.</td>
+<td align="center"><img src="docs/screens/rrc-address.png" width="138" alt="RRC service address"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Nickname and connection</strong><br>Set the name people will see in the room. Use the hub panel to change destinations or disconnect. Disconnecting leaves all rooms until you connect again.</td>
+<td align="center"><img src="docs/screens/rrc-hub.png" width="122" alt="Hub selection"> <img src="docs/screens/rrc-nickname.png" width="122" alt="RRC nickname"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Room directory</strong><br>Once connected, refresh <code>All rooms</code> to ask the hub for its directory. Your rooms show conversations and unread counts. Assume other members and the hub operator can read anything you post.</td>
+<td align="center"><img src="docs/screens/rrc-rooms.png" width="122" alt="Room directory"> <img src="docs/screens/rrc-connected.png" width="122" alt="Connected RRC hub"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Join, write and leave</strong><br>You can join by name even without a directory. The hub may create a room for an unknown name. Keep messages within its byte limit. Leaving keeps your local messages. Clearing them locally leaves other people’s copies intact.</td>
+<td align="center"><img src="docs/screens/rrc-join.png" width="122" alt="Join by name"> <img src="docs/screens/rrc-chat.png" width="122" alt="Conversation in the hut room"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Bluetooth Low Energy</strong><br>Connections contains the BLE switch and a shortcut to BT Chat. The radio is used for data exchange. Bluetooth headphones and microphones are unsupported.</td>
+<td align="center"><img src="docs/screens/bluetooth.png" width="138" alt="BLE settings"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Experimental BT Chat</strong><br><strong>BT Chat does not work on the T-Deck Pro tested.</strong> The interface provides a custom name, nearby discovery and six-digit numeric comparison. Only accept pairing when both codes match. Leaving or locking ends the session.</td>
+<td align="center"><img src="docs/screens/bluetooth-chat.png" width="122" alt="Bluetooth discovery"> <img src="docs/screens/bluetooth-name.png" width="122" alt="Bluetooth name"></td>
+</tr>
+<tr>
+<td width="62%"><strong>BLE pairing and files</strong><br>The simulator shows pairing, chat and file selection. The protocol is designed for two devices, messages of up to 120 bytes depending on the link, and files of up to 4 KiB. Card folders are <code>/jacce/bt-outbox/</code> for sending and <code>/jacce/bt-inbox/</code> for accepted files.</td>
+<td align="center"><img src="docs/screens/bluetooth-pair.png" width="92" alt="Bluetooth pairing code"> <img src="docs/screens/bluetooth-conversation.png" width="92" alt="Simulated Bluetooth conversation"> <img src="docs/screens/bluetooth-files.png" width="92" alt="Bluetooth file picker"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Join ESP-NOW</strong><br>Enable Wi-Fi on compatible devices using the same radio channel. Pick a name and enter the same random 128-bit key as 32 hexadecimal digits. The room works without Internet access.</td>
+<td align="center"><img src="docs/screens/esp-now.png" width="92" alt="Enable Wi-Fi for ESP-NOW"> <img src="docs/screens/esp-now-name.png" width="92" alt="ESP-NOW display name"> <img src="docs/screens/esp-now-key.png" width="92" alt="ESP-NOW room key"></td>
+</tr>
+<tr>
+<td width="62%"><strong>ESP-NOW room</strong><br>Send up to 160 bytes per message. Anyone with the room key can post under any name. The room keeps up to 12 lines in memory and clears them when you leave. There is no forwarding between nodes or delivery receipt.</td>
+<td align="center"><img src="docs/screens/esp-now-chat.png" width="138" alt="Encrypted ESP-NOW room"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>05 · Utilities, alarms and planner</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Utilities</strong><br>Press <code>U</code> on Home. The grid contains the calculator, planner, notes, maps, feed reader and alarm. The letters beside the icons work inside this menu too.</td>
+<td align="center"><img src="docs/screens/utilities.png" width="138" alt="Utilities menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Eight independent alarms</strong><br>Check the date, local time and time zone before saving an alarm. Set the hour and minute, choose once or daily, then pick one of three built-in tunes. Tap a saved alarm to edit, disable or delete it.</td>
+<td align="center"><img src="docs/screens/alarms.png" width="122" alt="Alarm list"> <img src="docs/screens/alarm.png" width="122" alt="Alarm settings"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Alarm sound from microSD</strong><br>Use <code>Audio file</code> to choose a compatible MP3 or PCM WAV on the card. If the card is missing or the track fails to play, the alarm uses the selected internal melody.</td>
+<td align="center"><img src="docs/screens/alarm-file.png" width="92" alt="Missing microSD card"> <img src="docs/screens/alarm-audio.png" width="92" alt="Choose alarm audio"> <img src="docs/screens/alarm-custom.png" width="92" alt="Custom sound with fallback"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Snooze and stop</strong><br>Snooze for nine minutes or stop the alarm. Even while locked or asleep, it can interrupt playback, recording and SSH, override mute and temporarily raise volume to at least 75%. It vibrates during calls. It cannot ring when powered off. Test wake-up on your device first.</td>
+<td align="center"><img src="docs/screens/alarm-ringing.png" width="138" alt="Snooze and stop"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Scientific calculator</strong><br>Enter an expression with parentheses and powers. Open <code>SCI</code> for roots, logarithms, constants and trigonometry. Switch between degrees and radians with <code>DEG</code> or <code>RAD</code>. In degrees, <code>sin(30)+2^3</code> gives 8.5.</td>
+<td align="center"><img src="docs/screens/calculator.png" width="122" alt="Calculator"> <img src="docs/screens/calculator-expression.png" width="122" alt="Scientific expression"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Navigate the calendar</strong><br>Weeks start on Monday. Use single arrows to change the month and double arrows to change the year. Tap the heading to jump to a month and year, or <code>Today</code> to return to the current date.</td>
+<td align="center"><img src="docs/screens/calendar.png" width="122" alt="Calendar grid"> <img src="docs/screens/calendar-jump.png" width="122" alt="Jump to date"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Link an event to a task</strong><br>Tap a day to save one local event of up to 96 characters for that date. Check <code>Also show in Tasks</code> to put the dated entry on your task list. Completing it updates the same calendar event without creating a duplicate.</td>
+<td align="center"><img src="docs/screens/calendar-event.png" width="122" alt="Event and task checkbox"> <img src="docs/screens/calendar-tasks.png" width="122" alt="Linked task"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Standalone tasks</strong><br>For an item without a deadline, tap <code>New</code> in Tasks. Save up to 64 entries of 120 characters each. Check an item to mark it done, tap the text to edit it or the bin to delete it.</td>
+<td align="center"><img src="docs/screens/task-editor.png" width="122" alt="New task"> <img src="docs/screens/task-list.png" width="122" alt="Standalone task"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Text notes</strong><br>Keep up to 64 local notes of 120 characters each. Reopen a note to edit it. A separate entry at the bottom of the list opens recordings.</td>
+<td align="center"><img src="docs/screens/notes.png" width="122" alt="Notes list"> <img src="docs/screens/note-editor.png" width="122" alt="Note editor"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Local recordings</strong><br>Insert a microSD card, allow microphone access and tap <code>Record</code>. Each clip lasts up to five minutes and is saved as 8 kHz mono PCM WAV in <code>/Voice/</code>. Play existing clips even with recording disabled. The recorder keeps local clips separate from LXMF messages.</td>
+<td align="center"><img src="docs/screens/voice-notes.png" width="122" alt="Voice recorder"> <img src="docs/screens/voice-notes-sd.png" width="122" alt="Recording requires microSD"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>06 · Maps, feeds, music and reading</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Local position</strong><br>In Utilities → Navigation, enable <code>Local GPS</code> for this session. Wait for a valid fix to see latitude and longitude. You can still view a map from microSD without satellite reception.</td>
+<td align="center"><img src="docs/screens/navigation.png" width="122" alt="Local GPS switch"> <img src="docs/screens/gps.png" width="122" alt="GPS coordinates"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Offline maps</strong><br>Open a monochrome P4 PBM map up to 224 × 240 pixels. To plot a fix, use a north-up equirectangular map. Place <code>map.pbm.bounds</code> next to <code>map.pbm</code> with four space-separated values in decimal degrees, ordered west, south, east, north.</td>
+<td align="center"><img src="docs/screens/map.png" width="122" alt="Offline PBM map"> <img src="docs/screens/gps-map.png" width="122" alt="Simulated position marker"></td>
+</tr>
+<tr>
+<td width="62%"><strong>RSS and Atom reader</strong><br>Save a direct feed URL as a favorite. Tap the feed to fetch updates over Wi-Fi or LTE. Choose a headline to read its summary and link. The reader handles up to 16 favorites and 32 entries per feed.</td>
+<td align="center"><img src="docs/screens/rss.png" width="122" alt="RSS and Atom reader"> <img src="docs/screens/rss-add.png" width="122" alt="Add a feed"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Media</strong><br>Press <code>E</code> on Home. In the Media menu use <code>P</code> for the microSD player, <code>S</code> for streaming or <code>L</code> for the library. Only streaming needs an IP connection.</td>
+<td align="center"><img src="docs/screens/media.png" width="138" alt="Media menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Local player</strong><br>Browse folders, open a track and tap <code>Play</code>. The player supports MP3 and 16-bit PCM WAV, mono or stereo, from 8 to 48 kHz. Stop playback on the same screen.</td>
+<td align="center"><img src="docs/screens/player.png" width="122" alt="Music browser"> <img src="docs/screens/playback.png" width="122" alt="Local playback"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Internet radio</strong><br>Save a direct HTTP or HTTPS URL for an MP3 stream. If a link opens the station website, look for its audio stream address. Redirects, playlists, AAC and HLS are unsupported.</td>
+<td align="center"><img src="docs/screens/radio.png" width="122" alt="Internet radio"> <img src="docs/screens/radio-add.png" width="122" alt="Add station"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Stations and track details</strong><br>Keep up to 16 favorite stations. When a station supplies ICY metadata, the player shows the track title, station and bitrate. A counter shows bytes received during the current session.</td>
+<td align="center"><img src="docs/screens/radio-favorites.png" width="122" alt="Saved stations"> <img src="docs/screens/radio-playing.png" width="122" alt="ICY metadata and session traffic"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Library</strong><br>Read plain text, Markdown source, CSV files, logs and PBM images. Browse ZIP and EPUB archives and read small TXT, HTML or XHTML entries as text, up to 8 KiB. For PDFs, prepare pages on your computer first with <code>scripts/prepare-document.py</code>.</td>
+<td align="center"><img src="docs/screens/library.png" width="122" alt="Library"> <img src="docs/screens/reader.png" width="122" alt="Text reader"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>07 · Files, motion and SSH</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Browse microSD</strong><br>From Home open Tools → Files. The list shows folders and file sizes in bytes, up to 24 entries per page. Tap a folder to open it and <code>..</code> to move up one level.</td>
+<td align="center"><img src="docs/screens/tools.png" width="122" alt="Tools menu"> <img src="docs/screens/files.png" width="122" alt="Storage browser"></td>
+</tr>
+<tr>
+<td width="62%"><strong>New folder</strong><br>Open the desired location, choose <code>New folder</code> and enter a name. Organize recordings, documents and maps without moving the card to a computer.</td>
+<td align="center"><img src="docs/screens/new-folder.png" width="138" alt="New folder"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Preview and delete</strong><br>Open a document to check its contents. Scroll through the text before choosing whether to rename, copy or delete the file. Deletion requires confirmation. The reserved <code>/jacce/</code> folder stays outside the file manager.</td>
+<td align="center"><img src="docs/screens/file-actions.png" width="122" alt="File actions"> <img src="docs/screens/file-preview.png" width="122" alt="Text preview"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Extract an archive entry</strong><br>Library lists the files in an archive. To extract one, use Tools → Files. Choose a stored or Deflate entry up to 8 KiB in a ZIP or EPUB. Specify an unused destination path for the extracted file. Encrypted archives and ZIP64 are unsupported.</td>
+<td align="center"><img src="docs/screens/archive.png" width="138" alt="ZIP entries"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Rename, move and copy</strong><br>Edit the destination path to rename or move a file. Choose <code>Copy</code> to make a second copy. Pick an unused name to avoid conflicts with existing files.</td>
+<td align="center"><img src="docs/screens/rename.png" width="122" alt="Rename destination"> <img src="docs/screens/copy.png" width="122" alt="Copy destination"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Step counter</strong><br>Enable the sensor, choose a target between 1,000 and 20,000 steps and follow the progress bar. The reading estimates steps since the last reset. Use <code>Reset</code> when you start a new walk.</td>
+<td align="center"><img src="docs/screens/steps.png" width="138" alt="Steps and target"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Motion wake</strong><br>Enable motion wake independently of step counting. The fall detection entry opens Settings. Set recipients under Settings → Alerts &amp; SOS → Emergency.</td>
+<td align="center"><img src="docs/screens/motion.png" width="138" alt="Motion controls"></td>
+</tr>
+<tr>
+<td width="62%"><strong>SSH-2 connection</strong><br>To connect to your server, enter the host, port, user and password. Check the SHA256 fingerprint of the ECDSA or RSA host key against an independent trusted source. The client verifies it before sending the password and does not store the password.</td>
+<td align="center"><img src="docs/screens/ssh.png" width="122" alt="SSH connection details"> <img src="docs/screens/ssh-fingerprint.png" width="122" alt="Server fingerprint"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Line terminal</strong><br>Send one line at a time, read the output and use <code>Interrupt</code> for Ctrl+C. Closing, locking, a call or an alarm can end the session. The client uses password authentication. SFTP and graphical terminal applications are unsupported.</td>
+<td align="center"><img src="docs/screens/ssh-terminal.png" width="138" alt="Terminal status"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>08 · Games and scores</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Games menu</strong><br>Open Games and pick a title. During play, <code>B</code> toggles music and <code>M</code> toggles sound effects. Press the space bar to pause or resume.</td>
+<td align="center"><img src="docs/screens/games.png" width="138" alt="Games menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Trail</strong><br>Steer with <code>W A S D</code> to collect signals. Each pickup lengthens the trail, leaving less room for the next turn. Avoid the edges and your own trail.</td>
+<td align="center"><img src="docs/screens/trail.png" width="138" alt="Trail"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Rebound</strong><br>Launch with <code>W</code> or Enter. Move the paddle with <code>A</code> and <code>D</code> to send the ball back at the targets. Watch your remaining lives and use <code>S</code> to pause.</td>
+<td align="center"><img src="docs/screens/rebound.png" width="138" alt="Rebound"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Stack</strong><br>Move with <code>A D</code> and turn with <code>P L</code>. Use <code>S</code> for a single step down or <code>W</code> for an instant drop. Press <code>O</code> or <code>H</code> to hold a piece. Fill complete rows to clear space.</td>
+<td align="center"><img src="docs/screens/stack.png" width="138" alt="Stack"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Pause and exit</strong><br>The left touch key pauses play and asks before exiting. Press a key to resume. Confirming exit discards the current game.</td>
+<td align="center"><img src="docs/screens/pause.png" width="138" alt="Exit confirmation"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Local high scores</strong><br>Each game keeps its ten highest scores. If you qualify, enter three letters or digits before starting your next game.</td>
+<td align="center"><img src="docs/screens/trail-scores.png" width="122" alt="Trail scores"> <img src="docs/screens/stack-scores.png" width="122" alt="Stack scores"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>09 · Settings, clock, buttons, USB and display</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Find a setting</strong><br>On Home press <code>S</code>, then tap <code>Find</code>. Type a term such as “time”, “font” or “PIN” to jump to a matching page. The <code>?</code> button opens help for the current screen where available.</td>
+<td align="center"><img src="docs/screens/settings.png" width="122" alt="Settings menu"> <img src="docs/screens/settings-search.png" width="122" alt="Settings search"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Language</strong><br>Choose Italian, English or Spanish. Your choice takes effect immediately and is saved. Settings search also recognizes labels in the selected language.</td>
+<td align="center"><img src="docs/screens/language.png" width="122" alt="Language choices"> <img src="docs/screens/spanish.png" width="122" alt="Spanish interface"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Device name and shortcuts</strong><br>In <code>Device &amp; controls</code> choose a name of up to 16 characters. LXMF, RRC, BT Chat and ESP-NOW use it unless you set a separate name. You can hide the shortcut letters on app icons.</td>
+<td align="center"><img src="docs/screens/device.png" width="122" alt="Device and controls"> <img src="docs/screens/device-name.png" width="122" alt="Device name"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Time zone and GNSS</strong><br>Select your local time zone for the calendar and alarms. Enable the GNSS receiver to correct the clock from satellites. After a complete loss of power, check the time before setting an alarm.</td>
+<td align="center"><img src="docs/screens/clock.png" width="122" alt="Date and time"> <img src="docs/screens/time-zone.png" width="122" alt="Time zone"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Set the clock manually</strong><br>Without a network or satellite fix, enter the year, month, day, hour and minute in local 24-hour time. GNSS and NTP may correct the value if enabled.</td>
+<td align="center"><img src="docs/screens/clock-entry.png" width="138" alt="Manual clock entry"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Network time</strong><br>Enable automatic NTP, check the sync status and choose a server by name or IPv4 address. You can restore <code>pool.ntp.org</code>. Time sync uses an active IP link without opening LTE just for the clock. NTP here is unauthenticated.</td>
+<td align="center"><img src="docs/screens/ntp.png" width="122" alt="Network time"> <img src="docs/screens/ntp-server.png" width="122" alt="NTP server"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Key feedback and defaults</strong><br>Set vibration and sound for typing and controls separately. Notification profiles remain independent. Choose <code>Restore defaults</code> to restore the initial button assignments.</td>
+<td align="center"><img src="docs/screens/keys.png" width="122" alt="Key settings"> <img src="docs/screens/keys-reset.png" width="122" alt="Restore defaults"></td>
+</tr>
+<tr>
+<td width="62%"><strong>BOOT side button</strong><br>When unlocked, assign one press to lock, return Home or do nothing. When locked it toggles PIN entry. Five quick presses still open the emergency panel with any assignment.</td>
+<td align="center"><img src="docs/screens/side-key.png" width="122" alt="Side key mapping"> <img src="docs/screens/keys-help.png" width="122" alt="BOOT behavior"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Three touch keys</strong><br>Customize the heart, circle and enter keys. Assign Back, Home, primary action, page up or down, LXMF, node status, sync, lock or voice note. Select <code>None</code> to disable a key.</td>
+<td align="center"><img src="docs/screens/left-key.png" width="92" alt="Left touch key"> <img src="docs/screens/center-key-lxmf.png" width="92" alt="Center key shortcuts"> <img src="docs/screens/right-key-voice.png" width="92" alt="Right key voice note"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Power and reset buttons</strong><br>The power button acts on the power circuit. <code>RST</code> resets the hardware and cannot be reassigned. Holding BOOT during reset enters firmware download mode.</td>
+<td align="center"><img src="docs/screens/keys-reset-help.png" width="138" alt="Hardware reset help"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Authorize USB setup</strong><br>Connect a trusted computer. With the device unlocked, open Device &amp; controls → USB Configuration. Tap <code>Start</code> and confirm. The receiving window lasts two minutes and accepts one configuration.</td>
+<td align="center"><img src="docs/screens/usb.png" width="122" alt="USB configuration"> <img src="docs/screens/usb-consent.png" width="122" alt="USB consent"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Review and apply</strong><br>Check the received values on the T-Deck Pro. Passwords and passphrases are hidden. Tap <code>Apply</code> or cancel. Locking or leaving closes the session. Check network status and saved settings afterward.</td>
+<td align="center"><img src="docs/screens/usb-review.png" width="138" alt="Review before applying"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Lighting and screen refresh</strong><br>Set the frontlight and keyboard lighting separately. If traces of an earlier screen remain, choose <code>Clean the screen</code> to force a full e-paper refresh.</td>
+<td align="center"><img src="docs/screens/display.png" width="122" alt="Display and fonts"> <img src="docs/screens/refresh.png" width="122" alt="Full display refresh"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Fonts and readability</strong><br>Preview Open Sans, Atkinson, DejaVu Mono and ProgCleanCo. Choose compact, standard or large text. The status bar keeps its own size and buttons fit their labels to the available space.</td>
+<td align="center"><img src="docs/screens/fonts.png" width="122" alt="Font families"> <img src="docs/screens/font-size.png" width="122" alt="Text size"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Built-in wallpapers</strong><br>Select the shelter, dish or Cyberdeck. Return to the lock screen to see how the picture, clock and date fit together.</td>
+<td align="center"><img src="docs/screens/wallpapers.png" width="92" alt="Wallpaper picker"> <img src="docs/screens/wallpaper-dish.png" width="92" alt="Dish wallpaper"> <img src="docs/screens/wallpaper-cyberdeck.png" width="92" alt="Cyberdeck wallpaper"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Custom wallpaper</strong><br>Prepare a 240 × 320 one-bit monochrome BMP with <code>scripts/lockscreen-wallpaper.py</code>. Copy it to <code>/jacce/lockscreen.bmp</code> on microSD and choose <code>Import from SD</code>. Anyone can see the picture without the passcode.</td>
+<td align="center"><img src="docs/screens/wallpaper-import.png" width="138" alt="Import wallpaper"></td>
+</tr>
+<tr>
+<td width="62%"><strong>About</strong><br>Open <code>About</code> to identify your jacceOS version and check the battery and storage in use. The page also credits the original project.</td>
+<td align="center"><img src="docs/screens/about.png" width="138" alt="About jacceOS"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Restart and power off</strong><br>Use the power menu to restart or shut down. Unplug USB power for a full shutdown. The panel retains its last image without power. Hold the power button to start again.</td>
+<td align="center"><img src="docs/screens/power.png" width="122" alt="Power menu"> <img src="docs/screens/off.png" width="122" alt="Shutdown screen"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Sleep</strong><br>In sleep, the clock stops refreshing on screen and the lights go out. Tap the display or use motion wake if enabled. The device returns to the lock screen. Active radios and services may continue drawing power.</td>
+<td align="center"><img src="docs/screens/sleep.png" width="138" alt="Sleep screen"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>10 · Wi-Fi, mobile network and SIM</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Connections</strong><br>Check LoRa, Wi-Fi, Bluetooth, the modem and SIM in one place. On a fresh setup, Wi-Fi, modem power and mobile data start off. Enable the links you need.</td>
+<td align="center"><img src="docs/screens/connections.png" width="138" alt="Connections menu"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Saved Wi-Fi networks</strong><br>jacceOS tries up to eight saved networks in the order shown, starting with the most recently added. Tap a network to change its IP settings or forget it. Wi-Fi passwords are stored in plaintext on the device.</td>
+<td align="center"><img src="docs/screens/wifi.png" width="122" alt="Wi-Fi status"> <img src="docs/screens/wifi-saved.png" width="122" alt="Saved network actions"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Scanning and hidden networks</strong><br>Choose <code>Add network</code> and scan. For a hidden network, open <code>Other network</code> and enter the exact name and password. Leave the password blank only for an open network.</td>
+<td align="center"><img src="docs/screens/wifi-scan.png" width="122" alt="Scan for networks"> <img src="docs/screens/wifi-hidden.png" width="122" alt="Hidden network"></td>
+</tr>
+<tr>
+<td width="62%"><strong>DHCP and static IPv4</strong><br>DHCP assigns the address and DNS automatically. For a manual configuration enter an unused address, mask, gateway, primary DNS and an optional secondary DNS. Each network keeps its own settings.</td>
+<td align="center"><img src="docs/screens/wifi-ip.png" width="122" alt="DHCP and static options"> <img src="docs/screens/wifi-static.png" width="122" alt="Static IPv4 form"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Modem and network registration</strong><br>Check carrier and modem status. Switching the modem off stops ordinary calls, SMS and cellular data. If you need calls and messages, leave the modem on and disable mobile data only.</td>
+<td align="center"><img src="docs/screens/mobile.png" width="122" alt="Mobile network"> <img src="docs/screens/modem-off.png" width="122" alt="Modem shutdown"></td>
+</tr>
+<tr>
+<td width="62%"><strong>On-demand mobile data</strong><br>Choose off, always on or on demand. In on-demand mode, if network priority allows, LTE can start for LXMF sync or when a message has not left over LoRa within 15 seconds. Schedule sync every 15, 30, 60 or 120 minutes.</td>
+<td align="center"><img src="docs/screens/mobile-data.png" width="138" alt="Mobile data modes"></td>
+</tr>
+<tr>
+<td width="62%"><strong>SIM status, PIN and PUK</strong><br>Refresh SIM information to check the network, provider and remaining attempts where available. Enter the SIM PIN when requested. To unblock the SIM use the carrier’s PUK and confirm a new PIN. Repeated mistakes can permanently block the card.</td>
+<td align="center"><img src="docs/screens/sim.png" width="92" alt="SIM status"> <img src="docs/screens/sim-pin.png" width="92" alt="SIM PIN"> <img src="docs/screens/sim-puk.png" width="92" alt="SIM PUK"></td>
+</tr>
+<tr>
+<td width="62%"><strong>USSD services</strong><br>Enter a carrier-provided code to query a service. Read the reply or cancel the request on the SIM page. Availability depends on your network and modem. SIM Toolkit applications are unsupported.</td>
+<td align="center"><img src="docs/screens/ussd.png" width="122" alt="USSD request"> <img src="docs/screens/ussd-reply.png" width="122" alt="USSD response"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Data usage</strong><br>Check PPP bytes received and sent over LTE. Lifetime, current month and resettable totals are separate. <code>Reset counter</code> clears only the resettable figure. The monthly total needs a valid date. Counts exclude Wi-Fi, voice and SMS and can differ from carrier billing.</td>
+<td align="center"><img src="docs/screens/data-totals.png" width="122" alt="Received and transmitted bytes"> <img src="docs/screens/data-reset.png" width="122" alt="Confirm partial reset"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>11 · LoRa and Reticulum settings</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>LoRa radio and profile</strong><br>You can leave reception on and disable transmission separately. Check the region, frequency, bandwidth, spreading factor and coding rate. Nodes need compatible parameters. This page shows the radio profile set in the firmware.</td>
+<td align="center"><img src="docs/screens/lora.png" width="122" alt="LoRa radio settings"> <img src="docs/screens/lora-profile.png" width="122" alt="Radio profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Antenna and power</strong><br>If using SMA, connect an antenna suited to the band before selecting it. Check the antenna, radiated power and airtime allowed in your location before enabling transmission. Values shown are simulator examples.</td>
+<td align="center"><img src="docs/screens/lora-power.png" width="122" alt="Transmit power"> <img src="docs/screens/lora-antenna.png" width="122" alt="Antenna choices"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Identity and announces</strong><br>Review the LXMF name and address. Advertise the node every 30 minutes or every one, two or six hours. If you turn periodic announces off, you can still send one manually from the LXMF node panel.</td>
+<td align="center"><img src="docs/screens/reticulum.png" width="122" alt="Reticulum settings"> <img src="docs/screens/announce.png" width="122" alt="Announce interval"></td>
+</tr>
+<tr>
+<td width="62%"><strong>TCP transport node</strong><br>Open Reticulum → Reticulum over IP and enter the host and port supplied by the operator. This link carries Reticulum traffic. To join a room you must also choose an RRC hub. Clear the host field to remove the TCP node.</td>
+<td align="center"><img src="docs/screens/reticulum-ip.png" width="122" alt="Reticulum over IP"> <img src="docs/screens/tcp-node.png" width="122" alt="TCP transport details"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Uplink priority</strong><br>Prefer Wi-Fi or LTE and keep the other as a fallback, or restrict traffic to just one. Reticulum uses one IP uplink at a time.</td>
+<td align="center"><img src="docs/screens/uplink.png" width="138" alt="Uplink priority"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Propagation node</strong><br>Automatic selection looks for a node that can store LXMF messages while you are unreachable. Check which node was found and tap <code>Sync now</code> to retrieve messages without waiting for a scheduled sync.</td>
+<td align="center"><img src="docs/screens/propagation.png" width="138" alt="Propagation sync"></td>
+</tr>
+<tr>
+<td width="62%"><strong>IFAC access codes</strong><br>In Advanced, set the network name and passphrase separately for LoRa and TCP. Match the other nodes on each interface. Leave both fields empty to disable IFAC for that interface.</td>
+<td align="center"><img src="docs/screens/ifac-lora.png" width="122" alt="LoRa IFAC"> <img src="docs/screens/ifac-tcp.png" width="122" alt="TCP IFAC"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Stamps and ratchet keys</strong><br>Requiring stamps discards announces and path requests without a valid stamp. Ratchets are required by default, so messages addressed to you must use a ratchet key except over an established link. Some peers may be incompatible.</td>
+<td align="center"><img src="docs/screens/reticulum-advanced.png" width="122" alt="Advanced Reticulum options"> <img src="docs/screens/ratchet-help.png" width="122" alt="Stamp and ratchet help"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>12 · Notifications, ringtones and vibration</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Alerts and SOS</strong><br>Open Notifications to manage calls, messages, rooms and device alerts. The panel also lets you mute audio and choose whether to display message banners. Configured vibration remains active while muted.</td>
+<td align="center"><img src="docs/screens/alerts.png" width="122" alt="Alerts and SOS"> <img src="docs/screens/notifications.png" width="122" alt="Notification settings"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Previews</strong><br>Choose what appears on Home. Hide message icons, show counts only or include the latest text. Hide the text when others can see your screen.</td>
+<td align="center"><img src="docs/screens/message-preview.png" width="138" alt="Home preview options"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Per-event profiles</strong><br>Open an event and select silent, sound only, vibration only or both. Use <code>Test</code> to hear and feel how that profile behaves.</td>
+<td align="center"><img src="docs/screens/message-alerts.png" width="122" alt="Call and message profiles"> <img src="docs/screens/alert-mode.png" width="122" alt="Alert modes"></td>
+</tr>
+<tr>
+<td width="62%"><strong>SMS, LXMF and BT Chat</strong><br>Give cellular texts, private mesh messages and Bluetooth chat distinct alerts. You can identify a channel from the sound or rhythm even while the screen is locked.</td>
+<td align="center"><img src="docs/screens/alert-sms.png" width="92" alt="SMS profile"> <img src="docs/screens/alert-lxmf.png" width="92" alt="LXMF profile"> <img src="docs/screens/alert-bluetooth.png" width="92" alt="BT Chat profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>RRC room profiles</strong><br>Set a common profile and customize individual rooms after joining. jacceOS stores up to 12 overrides by hub address and room name. Restore the channel default to remove an override.</td>
+<td align="center"><img src="docs/screens/room-alerts.png" width="122" alt="Room overrides"> <img src="docs/screens/alert-rrc.png" width="122" alt="RRC profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Incoming and missed calls</strong><br>Set a ringtone and a separate missed-call alert. While ringing, press a physical key to silence the alert without answering.</td>
+<td align="center"><img src="docs/screens/alert-call.png" width="122" alt="Incoming call profile"> <img src="docs/screens/alert-missed.png" width="122" alt="Missed call profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Battery and charging</strong><br>In Device alerts, distinguish a low battery from the start of charging. Leave one silent and assign a vibration or tune to the other.</td>
+<td align="center"><img src="docs/screens/device-alerts.png" width="122" alt="Device alert profiles"> <img src="docs/screens/alert-battery.png" width="122" alt="Low battery profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Warnings, falls and send failures</strong><br>Customize public warning, possible fall and failed-send alerts. The profile controls how you are notified. Set up fall detection and recipients separately on the Emergency page.</td>
+<td align="center"><img src="docs/screens/alert-public.png" width="92" alt="Public warning profile"> <img src="docs/screens/alert-fall.png" width="92" alt="Fall profile"> <img src="docs/screens/alert-failed.png" width="92" alt="Send failure profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Cell broadcast warnings</strong><br>When the modem receives a compatible public warning, jacceOS shows the text and message ID even while locked. A call takes priority. Mark the message as read to dismiss it. Reception is not guaranteed.</td>
+<td align="center"><img src="docs/screens/cell-broadcast.png" width="138" alt="Simulated cell broadcast"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Built-in ringtones</strong><br>Choose from eleven melodies. Their names reflect the default events, but you can assign any tune to any profile.</td>
+<td align="center"><img src="docs/screens/ringtones.png" width="92" alt="Message ringtones"> <img src="docs/screens/ringtones-calls.png" width="92" alt="Call ringtones"> <img src="docs/screens/ringtones-device.png" width="92" alt="Device ringtones"></td>
+</tr>
+<tr>
+<td width="62%"><strong>WAV alerts on microSD</strong><br>Place files in <code>/jacce/ringtones/</code> and select <code>Select WAV from SD</code> in the profile. Use 16-bit little-endian PCM, mono or stereo, at 8 or 16 kHz. The alert uses up to eight seconds. If the file is missing or invalid the built-in tune plays instead.</td>
+<td align="center"><img src="docs/screens/call-alerts.png" width="122" alt="Call profiles"> <img src="docs/screens/alert-charging.png" width="122" alt="WAV selector in an alert profile"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Compose a melody</strong><br>Set the tempo in BPM. Use <code>1–7</code> for notes, <code>0</code> for a rest, <code>8/9</code> for length, <code>*</code> for octave, <code>#</code> for a sharp and <code>.</code> for a dotted note. Undo the last step, preview and save up to 24 events in eight seconds.</td>
+<td align="center"><img src="docs/screens/melody.png" width="122" alt="Melody editor"> <img src="docs/screens/melody-help.png" width="122" alt="Composer controls"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Vibration patterns</strong><br>Pair one of eleven vibration patterns with your chosen sound or use it alone. Change the rhythm without changing the ringtone.</td>
+<td align="center"><img src="docs/screens/vibrations.png" width="92" alt="Message vibration patterns"> <img src="docs/screens/vibrations-calls.png" width="92" alt="Call vibration patterns"> <img src="docs/screens/vibrations-device.png" width="92" alt="Device vibration patterns"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Compose a vibration</strong><br>Alternate pulses and pauses of 60–1,500 milliseconds each. For instance, <code>250,100,250</code> creates two short pulses. Test and save a sequence of up to 24 intervals within eight seconds.</td>
+<td align="center"><img src="docs/screens/vibration.png" width="138" alt="Vibration editor"></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>13 · Locking, privacy and emergencies</strong></summary>
+
+<table>
+<tr>
+<td width="62%"><strong>Automatic lock</strong><br>In Security &amp; privacy → Screen lock, choose 30 seconds, one minute or five minutes. To lock immediately, use <code>Lock now</code> or BOOT with its default assignment.</td>
+<td align="center"><img src="docs/screens/security.png" width="122" alt="Security menu"> <img src="docs/screens/lock-timeout.png" width="122" alt="Lock timeout"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Change the passcode</strong><br>Enter the current passcode, choose a new one and repeat it for confirmation. The device passcode is separate from the SIM PIN.</td>
+<td align="center"><img src="docs/screens/screen-lock.png" width="122" alt="Screen lock"> <img src="docs/screens/change-code.png" width="122" alt="Change passcode"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Data protection</strong><br>The lock restricts access to the interface. jacceOS encrypts new phone journal entries on microSD using AES-GCM. This protection does not extend to flash storage, other files or physical access through USB or JTAG.</td>
+<td align="center"><img src="docs/screens/lock-now.png" width="122" alt="Lock now"> <img src="docs/screens/screen-lock-help.png" width="122" alt="Screen lock limitations"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Radio silence</strong><br>Blocks new LoRa transmissions, turns off Wi-Fi and requests modem shutdown. A LoRa transmission already in progress may finish. A confirmed emergency call can temporarily reactivate the modem.</td>
+<td align="center"><img src="docs/screens/privacy.png" width="122" alt="Privacy controls"> <img src="docs/screens/privacy-help.png" width="122" alt="Radio silence help"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Voice-note microphone</strong><br>Disable new voice-note recordings. This software setting leaves the microphone physically connected. The modem handles the call microphone separately.</td>
+<td align="center"><img src="docs/screens/microphone-help.png" width="138" alt="Microphone help"></td>
+</tr>
+<tr>
+<td width="62%"><strong>SOS limitations</strong><br><strong>Keep a working phone available. Never place a test call to 112.</strong> The emergency functions have no end-to-end hardware validation. Network availability, power, coverage and modem state can prevent calls or alert delivery.</td>
+<td align="center"><img src="docs/screens/emergency.png" width="122" alt="Emergency settings"> <img src="docs/screens/emergency-help.png" width="122" alt="Emergency control help"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Emergency contact</strong><br>Select a number from Contacts or enter 6–15 digits with an optional leading <code>+</code>. This contact is used by the SOS slider and, if enabled, by fall alert texts. The number stays hidden on the locked screen.</td>
+<td align="center"><img src="docs/screens/emergency-contact.png" width="122" alt="Select phone contact"> <img src="docs/screens/emergency-number.png" width="122" alt="Emergency phone number"></td>
+</tr>
+<tr>
+<td width="62%"><strong>LXMF recipient</strong><br>Choose a mesh contact or enter the destination’s 32 hexadecimal digits. The LXMF recipient can differ from the phone contact. Check both addresses before enabling alerts.</td>
+<td align="center"><img src="docs/screens/emergency-peer.png" width="122" alt="Select mesh contact"> <img src="docs/screens/emergency-destination.png" width="122" alt="LXMF recipient"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Emergency panel</strong><br>Press BOOT five times quickly, even while locked. Opening the panel alone places no call. Separate sliders let you call the SOS contact, request 112 or power off. Each action requires a full swipe.</td>
+<td align="center"><img src="docs/screens/sos.png" width="138" alt="Emergency sliders"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Emergency call</strong><br>The confirmation screen reminds you to use 112 only in a real emergency. The call uses the cellular modem with controls for mute, volume and hang-up. These images show a simulation. If the device fails, use another phone immediately.</td>
+<td align="center"><img src="docs/screens/sos-confirm.png" width="122" alt="Simulated emergency confirmation"> <img src="docs/screens/emergency-call.png" width="122" alt="Simulated emergency call"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Fall detection</strong><br>Set at least one recipient and choose SMS, LXMF or both. The sensor looks for reduced acceleration followed by impact and stillness. It can miss a fall or trigger when the device is dropped. It is not a medical device.</td>
+<td align="center"><img src="docs/screens/fall-alerts.png" width="138" alt="Fall alert options"></td>
+</tr>
+<tr>
+<td width="62%"><strong>Cancel a false alarm</strong><br>You have ten seconds to cancel using the slider. jacceOS then attempts to notify the selected recipients, respecting radio silence. The last GPS fix and its UTC timestamp may be stale or missing. <strong>Fall detection never automatically calls 112.</strong></td>
+<td align="center"><img src="docs/screens/fall-countdown.png" width="138" alt="Fall alert countdown"></td>
+</tr>
+</table>
+
+</details>
+
+## Build
+
+On Linux x86-64 or Ubuntu 24.04 in WSL, install Python 3.12 with `venv` and `pip`, a C/C++ toolchain, Git, Bash, curl and coreutils. Keep work directories outside the repository. The first command retrieves the Bosch firmware. The second verifies downloads, sets up the toolchain and builds for ESP32-S3.
+
+```bash
+bash scripts/fetch-bhi260ap.sh
+python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
+```
+
+The merged image is at `../jacce-build/jacce-0.5a-T-Deck-Pro-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+
+### Simulator and tests
+
+Install CMake, a C++17 compiler, zlib, Python, Pillow and NumPy. The headless simulator runs the firmware UI with sample data. For an interactive window install SDL2 and configure with `-DJACCE_HEADLESS_ONLY=OFF`.
+
+```bash
+python3 scripts/verify-release.py
+python3 scripts/check-localizations.py
+python3 scripts/check-pixel-icons.py
+python3 scripts/check-packed-ink.py
+cmake -S sim -B build/sim -DJACCE_HEADLESS_ONLY=ON -DJACCE_TEST_PACKED_INK=ON
+cmake --build build/sim -j4
+ctest --test-dir build/sim --output-on-failure
+cmake -S tests/host -B build/host
+cmake --build build/host -j4
+ctest --test-dir build/host --output-on-failure
+```
+
+## License and credits
+
+The jacce project retains the [Reticulum License](LICENSE) from [Bothy](https://github.com/Metro-Olografix/bothy). The full terms include the Ratspeak LLC copyright and require preservation of the notices. They exclude use in systems designed to deliberately harm people and in creating datasets for AI, machine learning or language model training. See [NOTICE](NOTICE) and [third-party licenses](THIRD_PARTY_NOTICES.md).
+
+Thank you to [Michelangelo (@michelangelomo)](https://github.com/michelangelomo) for creating Bothy and sharing its source. Thanks to the people at Metro Olografix and Abruzzo Off-Grid who host nodes, install antennas and test links in the field, to Mark Qvist for Reticulum and LXMF, and to Ratspeak for the handheld software.

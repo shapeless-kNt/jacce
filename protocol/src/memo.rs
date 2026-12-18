@@ -1,5 +1,3 @@
-//! Recorded audio uses LXMF fields and native Codec2 frames, never LXST packets.
-//! The embedding storage/audio owners decide when to record, persist and play.
 use super::*;
 
 pub const RS_HANDHELD_MEMO_MODE: u8 = lxmf_codec::AM_CODEC2_700C;
@@ -14,17 +12,10 @@ pub struct RsHandheldMemoInfo {
     pub sample_rate: u32,
     pub frame_samples: u32,
     pub frame_bytes: u32,
-    /// The existing codec owner accepts this internal profile. It is NOT an
-    /// LXMF mode and must never be prepended to the stored audio bytes.
+
     pub codec_profile: u32,
 }
 
-/// Inspect supported headerless native audio before allocating/starting playback.
-/// Only 700C, a positive integral frame count and <=30 seconds are supported.
-/// The separate recorder limit is 15 seconds. This validates framing/duration,
-/// not the perceptual quality or trustworthiness of the recorded sound.
-/// # Safety
-/// `out` is aligned and writable; it stays unchanged on error.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_memo_inspect(
     mode: u8,
@@ -40,15 +31,10 @@ pub unsafe extern "C" fn rs_handheld_memo_inspect(
     inspect_700c(byte_length, out)
 }
 
-// Codec2 700C frame shape, from upstream Codec2 (drowe67/codec2 @ 310777b1c6f1af0bc7c72f5b32f80f6fd9136962, fetched
-// by scripts/fetch-codec2.sh; Bothy decodes memos with it, src/audio/Codec2Voice.cpp, owner decision D21):
-// codec2_bits_per_frame = 28 for 700C (src/codec2.c:318), codec2_bytes_per_frame = (28 + 7) / 8 = 4
-// (src/codec2.c:334-335), codec2_samples_per_frame = 320 (src/codec2.c:355), sample rate 8000 Hz
-// (src/codec2.c:132, c2const_create(8000, N_S)). 320 samples at 8 kHz = 40 ms per frame.
 const CODEC2_700C_FRAME_BYTES: usize = 4;
 const CODEC2_700C_FRAME_SAMPLES: usize = 320;
 const CODEC2_SAMPLE_RATE: usize = 8000;
-/// The codec profile the memo owner initialises (`VoiceWorker.cpp` MemoProfile, 700C).
+
 const MEMO_CODEC_PROFILE: u32 = 0x10;
 
 fn inspect_700c(byte_length: usize, out: *mut RsHandheldMemoInfo) -> RsHandheldStatus {
@@ -72,9 +58,6 @@ fn inspect_700c(byte_length: usize, out: *mut RsHandheldMemoInfo) -> RsHandheldS
     RsHandheldStatus::Ok
 }
 
-/// Exact full packed size, without recipient stamp or propagation wrapping.
-/// # Safety
-/// `out_size` is aligned and writable; errors leave it unchanged.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_audio_packed_size(
     title_len: usize,
@@ -97,15 +80,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_audio_packed_size(
     }
 }
 
-/// Build a native audio-bearing LXMF message for Direct or existing PN wrapping.
-/// Audio is covered by the ID/signature. No codec validation occurs here: a
-/// stored unsupported mode can be retained/forwarded without claiming playback.
-/// The exact whole-message Resource bound is enforced before allocation/signing.
-/// # Safety
-/// `ctx` is live; public key is 64 readable bytes; byte inputs are readable for
-/// their lengths (NULL only for zero length). Outputs are aligned/writable for
-/// their stated sizes. Every input/output region is disjoint. Scalar outputs
-/// are unchanged on failure; read the packed buffer only on success.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_audio(
@@ -147,7 +121,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_audio(
         let Some(identity) = (unsafe { &*ctx }).identity.as_ref() else {
             return RsHandheldStatus::ErrNotReady;
         };
-        // Size checks precede slicing, including hostile usize lengths.
+
         let bytes = |p: *const u8, n| {
             if n == 0 {
                 &[][..]
@@ -189,8 +163,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_audio(
     })
 }
 
-/// Audio field state: 0 absent, 1 well-framed, 2 malformed. Unsupported modes
-/// remain well-framed; `memo_inspect` separately decides local playback support.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RsHandheldAudioView {
@@ -253,13 +225,6 @@ fn media_view(
     })
 }
 
-/// Authenticate a full Link/Resource message and expose its text/audio spans.
-/// Malformed audio is reported separately from message authentication. No proof,
-/// persistence, playback or pointer is retained by this function.
-/// # Safety
-/// Inputs have their declared readable lengths; context is live, out is aligned
-/// and writable. All regions are disjoint. Spans borrow the exact immutable data
-/// and are valid only on success. Output is unchanged on authentication failure.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_media_view(
     ctx: *const RsHandheldRns,
@@ -300,15 +265,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_media_view(
     })
 }
 
-/// Authenticate opportunistic media using the exact hint from `peek_source_hint`
-/// and the caller's recalled source key, as in `lxmf_parse_hint`. All spans refer to the
-/// caller-owned plaintext scratch, never the encrypted input or a Rust local.
-/// # Safety
-/// Context is live; inputs readable, all outputs aligned/writable
-/// and disjoint. `plain` has at least MAX_ECIES_PLAINTEXT bytes. On failure its
-/// contents are unspecified and MUST NOT be consumed. Metadata outputs remain
-/// unchanged. On success retain plaintext unchanged until the storage owner has
-/// copied/admitted every referenced span.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_hint_media(
     ctx: *const RsHandheldRns,

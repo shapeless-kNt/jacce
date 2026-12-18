@@ -6,17 +6,11 @@
 
 namespace handheld::storage {
 
-// Ordering is applied across persisted peers before selecting a bounded page.
-// Recent preserves fractional timestamps and uses the peer as its tie-breaker.
-
 struct ConversationCursor {
     double timestamp = 0;
     uint8_t peer[16] = {};
 };
 
-// A selector binds the preview to the particular latest record observed by the
-// page query. Later arrivals may change counts, but cannot silently substitute
-// a different message body/time while retaining this selector's sort position.
 struct ConversationSelector {
     ConversationCursor cursor;
     uint32_t counter = 0;
@@ -25,9 +19,6 @@ struct ConversationSelector {
     uint16_t reserved = 0;
 };
 
-// One bounded presentation row; no names, avatars or whole message strings.
-// Two banks of these rows plus their controls fit the adopted 160 bytes/peer.
-// Status and durableStatus are distinct so an unsaved proof remains truthful.
 struct ConversationView {
     double timestamp = 0;
     uint8_t peer[16] = {};
@@ -75,4 +66,4 @@ static_assert(sizeof(ConversationView) == 72, "Two summary banks must fit the ad
 static_assert(std::is_trivially_copyable<ConversationSelector>::value &&
               std::is_trivially_copyable<ConversationView>::value, "Conversation IPC uses copied values");
 
-} // namespace handheld::storage
+}

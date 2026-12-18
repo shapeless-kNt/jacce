@@ -7,9 +7,6 @@
 #include "LXMFMessage.h"
 #include "storage/MessageStore.h"
 
-// Store-backed LXMF read surface. Wire
-// protocol lives in the Rust FFI; send, queueing, links, and delivery proofs
-// live in the backend engines behind the ProtocolBackend facade.
 class LXMFManager {
 public:
     struct CommittedMessage {
@@ -22,7 +19,6 @@ public:
 
     bool beginStoreOnly(MessageStore* store);
 
-    // Engine-owned queue state stays behind the ProtocolBackend facade.
     int queuedCount() const { return 0; }
 
     uint32_t storeRevision() const { return _store ? _store->revision() : 0; }

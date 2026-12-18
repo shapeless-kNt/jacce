@@ -13,14 +13,12 @@
 
 namespace handheld::storage {
 
-// Storage-only semantic executor. All record reads, revisions, counters and
-// medium selection happen under one filesystem lease on the executor task.
 class MessageTransactions final : public WriteQueue::Executor {
 public:
     bool begin(FlashStore* flash, SDStore* sd, bool external, bool deferred);
-    bool expireTemporaryMemos(); // boot owner, before queue admission; never message records
+    bool expireTemporaryMemos();
     void execute(const Request&, uint8_t*, size_t length, size_t capacity, Result&) override;
-    void setExternal(bool enabled) { _external = enabled; clearSummaries(); } // owner, quiescent only
+    void setExternal(bool enabled) { _external = enabled; clearSummaries(); }
     bool external() const { return _external; }
 
     struct Cursor {
@@ -30,22 +28,20 @@ public:
         uint8_t medium = 0;
         bool opened = false, includeDeleted = false, audioOnly = false, flashOnly = false;
         Error error = Error::None;
-        // BOTHY: in read-only operations the flash directory is listed once (FlashStore::listNames) instead of
-        // opening every entry with openNextFile (a stat and an fopen each, ~60 ms per entry on LittleFS).
+
         std::vector<char> listing; size_t listingAt = 0; bool listed = false, listingRefused = false;
     };
-    // Caller holds an explicit filesystem lease.
+
     void beginRecords(Cursor&, const uint8_t peer[16], MessageDocument* scratch = nullptr);
     bool nextRecord(Cursor&, RecordKey&);
-    bool nextPeer(Cursor&, char peerHex[33]); // unordered unique peers, one pass per root
+    bool nextPeer(Cursor&, char peerHex[33]);
     bool nextPeer(const char* afterHex, char peerHex[33], Error&);
     Error load(const RecordKey&, MessageDocument&, StoredRecordHeader&, uint8_t* selectedMedium = nullptr);
     uint32_t deletedThrough(const uint8_t peer[16]);
     uint32_t nextCounter() const { return _nextCounter; }
-    uint64_t mutationEpoch() const { return _mutationEpoch; } // caller holds lease
+    uint64_t mutationEpoch() const { return _mutationEpoch; }
     using RecentIds = std::vector<std::pair<uint32_t, std::string>>;
-    // Shared aggregate semantics. Optional bounded startup hints
-    // run on the boot owner only; ordinary queries pass no heap-owning outputs.
+
     Error summarize(const uint8_t peer[16], ConversationView&, ConversationSelector&,
         RecentIds* recent = nullptr, size_t recentCapacity = 0, uint32_t* latestRevision = nullptr);
 
@@ -62,21 +58,15 @@ private:
     Summary* findSummary(const uint8_t peer[16]);
     void rememberSummary(const ConversationView&, const ConversationSelector&, uint32_t revision);
     void checkSummaryMedia();
-    // BOTHY (2026-12-09): the names in one flash directory, valid for one FlashStore::generation(). A lookup on
-    // LittleFS costs 15-45 ms and one message load made about ten of them, nearly all for names that do not exist
-    // (.deleted markers, tombstones, .bak copies): 260 ms per message, 14 s for the boot scan of 69 records. A name
-    // the listing does not hold is answered from here; a name it holds still goes to the filesystem, so a stale
-    // "present" cannot hurt, and a stale "absent" cannot happen while the generation stands. Used only inside
-    // read-only operations (execute()): a mutation would drop the listing at every step.
+
     struct NameCache {
         bool valid = false, present = false;
         uint32_t generation = 0;
         char dir[96] = {};
         std::vector<char> names;
-        int lookup(FlashStore& flash, const char* path);  // 1 listed, 0 certainly absent, -1 unknown
+        int lookup(FlashStore& flash, const char* path);
     };
-    // BOTHY (2026-12-10): the last small file read from flash, valid for one FlashStore::generation(). The RRC
-    // walks ask for a file's size and then for its record: one read serves both (RrcTransactions.inc).
+
     struct SmallFile {
         bool valid = false;
         uint32_t generation = 0;
@@ -101,20 +91,18 @@ private:
             if (flash && names && mode[0] == 'r' && !mode[1] && names->lookup(*flash, path) == 0) { errno = ENOENT; return File(); }
             return flash ? flash->openFile(path, mode) : sd ? sd->openFile(path, mode) : File();
         }
-        // Names in a flash directory (FlashStore::listNames): 1 listed, 0 no such directory, -1 unknown.
-        int listNames(const char* dir, std::vector<char>& out) { return flash ? flash->listNames(dir, out, NameListingMax) : -1; }
-        // A file of at most `capacity` (<= 512) bytes: 1 read, 0 absent, -1 error; length = capacity + 1 if longer.
-        // `out` may be null to ask for the length only.
+
+        int listNames(const char* dir, std::vector<char>& out) { return flash ? flash->listNames(dir, out, NameListingLimit) : -1; }
+
         int readSmall(const char* path, uint8_t* out, size_t capacity, size_t& length);
         Error write(const char* path, const AtomicSource& source) { return flash ? flash->writeAtomic(path, source) : sd ? sd->writeAtomic(path, source) : Error::Unavailable; }
     };
     Medium medium(unsigned index) const {
         return index == 0 ? Medium{_flash, nullptr, _namesEnabled ? &_names : nullptr} : Medium{nullptr, _external ? _sd : nullptr, nullptr};
     }
-    // Static: this object lives in MessageStore's fixed inline buffer (static_assert in MessageStoreTransactions.cpp)
-    // and there is one flash filesystem. Both are only touched under the storage lease.
+
 public:
-    // For read-only passes outside execute() (the boot summary): the caller holds the storage lease.
+
     struct ReadScope {
         ReadScope() : _previous(_namesEnabled) { _namesEnabled = true; }
         ~ReadScope() { _namesEnabled = _previous; }
@@ -126,8 +114,8 @@ public:
 private:
     static NameCache _names;
     static SmallFile _small;
-    static bool _namesEnabled;  // set by execute() for the duration of a read-only operation
-    static constexpr size_t NameListingMax = 64 * 1024;
+    static bool _namesEnabled;
+    static constexpr size_t NameListingLimit = 64 * 1024;
     void path(const RecordKey&, unsigned medium, char output[128], const char* suffix = "") const;
     void directory(const uint8_t peer[16], unsigned medium, char output[96]) const;
     Error openDirectory(unsigned medium, const char* path, bool required, File&);
@@ -181,4 +169,4 @@ private:
     Summary _summaries[SummaryCapacity];
 };
 
-} // namespace handheld::storage
+}

@@ -1,4 +1,3 @@
-
 #include "protocol/RustLinkManager.h"
 #include "protocol/RustClock.h"
 #include "protocol/RustEntropy.h"
@@ -16,16 +15,14 @@ static_assert(RustLinkManager::MAX_LINKS <= RustIncomingDelivery::NoLink,
               "Receipt link-slot sentinel must not overlap a Link owner slot");
 
 namespace {
-// Python RNS 1.2.5 Link.py constants.
-constexpr uint32_t KEEPALIVE_MS = 360000;             // KEEPALIVE_MAX
-constexpr uint32_t KEEPALIVE_MIN_MS = 5000;           // KEEPALIVE_MIN
-constexpr uint32_t ESTABLISHMENT_TIMEOUT_PER_HOP_MS = 6000;  // DEFAULT_PER_HOP_TIMEOUT
-constexpr uint32_t STALE_GRACE_MS = 5000;             // STALE_GRACE
-constexpr double KEEPALIVE_PER_RTT = 360.0 / 1.75;         // KEEPALIVE_MAX / KEEPALIVE_MAX_RTT
+
+constexpr uint32_t KEEPALIVE_MS = 360000;
+constexpr uint32_t KEEPALIVE_MIN_MS = 5000;
+constexpr uint32_t ESTABLISHMENT_TIMEOUT_PER_HOP_MS = 6000;
+constexpr uint32_t STALE_GRACE_MS = 5000;
+constexpr double KEEPALIVE_PER_RTT = 360.0 / 1.75;
 constexpr double RTT_MAX_SECS = 720.0;
 
-// Adapted from the trusted full Rust Link peer-RTT comparison. Clamp the
-// complete local result too before any integer timer conversion.
 double boundedRtt(double value) {
     if (isnan(value) || value < 0.0) return 0.0;
     return value > RTT_MAX_SECS ? RTT_MAX_SECS : value;
@@ -37,7 +34,6 @@ void secureZero(uint8_t* p, size_t n) {
     while (n--) *v++ = 0;
 }
 
-// msgpack float64: 0xCB || 8-byte big-endian IEEE-754. RTT is a double in SECONDS.
 size_t packF64(double value, uint8_t* out) {
     out[0] = 0xCB;
     uint64_t bits;
@@ -46,8 +42,6 @@ size_t packF64(double value, uint8_t* out) {
     return 9;
 }
 
-// msgpack float64 decode; false unless data is the 0xCB form (the only shape umsgpack
-// emits for a Python float RTT).
 bool unpackF64(const uint8_t* data, size_t len, double* out) {
     if (len != 9 || data[0] != 0xCB) return false;
     uint64_t bits = 0;
@@ -55,7 +49,7 @@ bool unpackF64(const uint8_t* data, size_t len, double* out) {
     memcpy(out, &bits, 8);
     return true;
 }
-}  // namespace
+}
 
 void RustLinkManager::begin(const Deps& deps) { _d = deps; }
 
@@ -85,10 +79,7 @@ RustLinkManager::Link* RustLinkManager::allocLink(bool reclaimHalfOpen) {
         }
     }
     if (!reclaimHalfOpen) return nullptr;
-    // Pool full: reclaim the oldest responder half-open. Every initiator retry
-    // arrives under a fresh link_id, so lost handshakes would otherwise pin all
-    // slots for the full RespPending timeout (~366s) and deny link-path LXMF.
-    // Active/InitRequested/Stale slots carry real sessions — never evicted.
+
     Link* oldest = nullptr;
     for (auto& l : _links) {
         if (l.state != State::RespPending || _generations[&l - _links] == UINT32_MAX) continue;
@@ -127,9 +118,7 @@ void RustLinkManager::closeLink(Link& l) {
 }
 
 void RustLinkManager::failSetup(Link& l) {
-    // Full Rust expires failed endpoint Link routes and queues LXMF recovery.
-    // Report the failed route to that same outgoing owner instead of starting
-    // another handshake against a route already known to have failed.
+
     rs_handheld_route_t failedRoute = {};
     failedRoute.kind = RS_HANDHELD_ROUTE_DIRECT;
     failedRoute.interface_id = l.iface;
@@ -141,7 +130,7 @@ void RustLinkManager::failSetup(Link& l) {
 }
 
 void RustLinkManager::endAll() {
-    // Runtime teardown retires consumer ownership without a reentrant restart.
+
     _request = {};
     _rrcTx = {};
     _rrcSink = nullptr;
@@ -187,10 +176,7 @@ bool RustLinkManager::frameToDest(uint8_t ifaceId, const uint8_t dest[16], uint8
 
 bool RustLinkManager::sendLinkFrame(Link& l, uint8_t context, const uint8_t* payload, size_t len,
                                     uint8_t* outHash) {
-    // Link frames address the link_id (LINK dest): HEADER_1 broadcast in BOTH directions —
-    // post-establishment traffic rides hub link_tables unmodified (Transport.py:1632-1667).
-    // TX deliberately does NOT touch the watchdog baseline (Python last_outbound is not
-    // part of the ACTIVE/STALE rule — refreshing it here would mask peer death).
+
     return frameToDest(l.iface, l.linkId, 0, nullptr, RustWire::PT_DATA, RustWire::DT_LINK, context,
                 payload, len, outHash);
 }
@@ -222,25 +208,23 @@ bool RustLinkManager::ensureOwnedLink(const uint8_t dest[16], const uint8_t pubk
     if (l && l->initiator && (l->iface != route.interface_id ||
             l->hasNextHop != (route.header_type == 1) ||
             (l->hasNextHop && memcmp(l->nextHop, route.next_hop, 16)))) {
-        // An established Link is bound to its original first hop. Let any
-        // current transfer finish before replacing it on Rust's selected path.
-        // Neither a busy transfer nor this retirement is a peer setup failure.
+
         if (_request.sink || (_d.resources && _d.resources->activeTransfers())) return false;
         closeLink(*l); l = nullptr;
     }
     if (l && l->state == State::Active) return true;
     if (l && l->state == State::InitRequested) {
         if (uint32_t(uint32_t(millis()) - l->requestMs) < l->establishmentTimeoutMs)
-            return false;  // still establishing
+            return false;
         failSetup(*l);
-        return false; // Let its owner recover the route before another handshake.
+        return false;
     }
     if (l && l->state == State::Stale) {
-        closeLink(*l);  // peer went quiet past 2*keepalive; tear down and re-establish
+        closeLink(*l);
         l = nullptr;
     }
     if (!l) l = allocLink(owner != Owner::Voice);
-    if (!l) return false;  // no free slot
+    if (!l) return false;
 
     uint8_t x25519[32], ed25519[32];
     RustEntropy::fill(x25519, sizeof(x25519));
@@ -287,7 +271,6 @@ bool RustLinkManager::ensureOwnedLink(const uint8_t dest[16], const uint8_t pubk
         return false;
     }
 
-    // LINKREQUEST -> the destination (SINGLE), packet_type LINKREQUEST, context None.
     const bool accepted = frameToDest(l->iface, dest, route.header_type, route.next_hop, RustWire::PT_LINKREQUEST,
                 RustWire::DT_SINGLE, RustWire::CTX_NONE, req, reqLen);
     secureZero(x25519, sizeof(x25519));
@@ -314,7 +297,7 @@ void RustLinkManager::onLrProof(Link& l, const rs_handheld_local_frame_t& f) {
     }
     l.haveKey = true;
     secureZero(l.ephPriv, sizeof(l.ephPriv));
-    // LRRTT activation (handshake msg 3): encrypted msgpack-f64 RTT in seconds.
+
     l.rttSecs = boundedRtt(uint32_t(uint32_t(millis()) - l.requestMs) / 1000.0);
     uint8_t rttMp[9];
     packF64(l.rttSecs, rttMp);
@@ -327,7 +310,7 @@ void RustLinkManager::onLrProof(Link& l, const rs_handheld_local_frame_t& f) {
     }
     if (!sendLinkFrame(l, RustWire::CTX_LRRTT, enc, encLen)) { closeLink(l); return; }
     l.state = State::Active;
-    l.lastInboundMs = millis();  // activation + last_proof baseline (Link.py:434-438)
+    l.lastInboundMs = millis();
     updateKeepalive(l, l.rttSecs);
     Serial.println("[RUST-LINK] initiator link ACTIVE (LRRTT sent)");
     if (l.owner == Owner::Voice && _voiceSink) {
@@ -338,7 +321,7 @@ void RustLinkManager::onLrProof(Link& l, const rs_handheld_local_frame_t& f) {
 }
 
 void RustLinkManager::updateKeepalive(Link& l, double rttSecs) {
-    // Link.py:844-846: keepalive = clamp(rtt * (360/1.75), 5, 360)s; stale = 2*keepalive.
+
     l.rttSecs = boundedRtt(rttSecs);
     l.staleGraceMs = uint32_t(l.rttSecs * 4000.0) + STALE_GRACE_MS;
     double ka = l.rttSecs * KEEPALIVE_PER_RTT * 1000.0;
@@ -349,7 +332,7 @@ void RustLinkManager::updateKeepalive(Link& l, double rttSecs) {
 }
 
 void RustLinkManager::sendTeardown(Link& l) {
-    // Python Link.__teardown_packet: LINKCLOSE context, payload = link.encrypt(link_id).
+
     if (!l.haveKey) return;
     uint8_t iv[16], enc[80];
     RustEntropy::fill(iv, sizeof(iv));
@@ -361,7 +344,7 @@ void RustLinkManager::sendTeardown(Link& l) {
 }
 
 void RustLinkManager::queueKeepalive(Link& l) {
-    if (l.keepalivePending) return; // duplicate requests never renew a held echo
+    if (l.keepalivePending) return;
     l.keepalivePending = true;
     l.keepaliveAttempted = true;
     l.keepaliveBornMs = _d.clock ? _d.clock->nowMs() : uint64_t(millis());
@@ -405,7 +388,7 @@ void RustLinkManager::retryKeepalive(Link& l) {
 
 void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t ifaceId) {
     if (!_d.ourDestHash) return;
-    // Python counts the receiving hop before Link.validate_request; frames carry wire hops.
+
     const uint8_t hops = f.hops < 255 ? f.hops + 1 : 255;
     const bool voice = _d.ourVoiceHash && !memcmp(f.destination_hash, _d.ourVoiceHash, 16);
     if (!voice && memcmp(f.destination_hash, _d.ourDestHash, 16)) return;
@@ -415,7 +398,7 @@ void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t 
         for (const auto& link : _links)
             if (link.owner == Owner::Voice && link.state != State::Free && link.state != State::Closed) return;
     }
-    // Exact destination selects both link-id binding and consumer ownership.
+
     uint8_t initX[32];
     if (rs_handheld_rns_link_request_parse(f.payload, f.payload_len, initX, nullptr, nullptr,
                                            nullptr) != RS_HANDHELD_OK) {
@@ -441,7 +424,7 @@ void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t 
     }
     if (rs_handheld_rns_link_derive(respX, initX, linkId, l->sessionKey) != RS_HANDHELD_OK) {
         secureZero(respX, sizeof(respX));
-        secureZero(l->sessionKey, sizeof(l->sessionKey));  // drop partial derive output
+        secureZero(l->sessionKey, sizeof(l->sessionKey));
         return;
     }
     secureZero(respX, sizeof(respX));
@@ -451,15 +434,15 @@ void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t 
     l->interfaceGeneration = _d.pump ? _d.pump->interfaceGeneration(ifaceId) : 0;
     l->haveKey = true;
     memcpy(l->linkId, linkId, 16);
-    l->hops = hops;  // responder establishment timeout scales per Link.py:204
+    l->hops = hops;
     l->requestMs = millis();
     l->lastInboundMs = l->requestMs;
-    memcpy(l->peerDest, f.destination_hash, 16);  // responder routing placeholder, never an authenticated source
+    memcpy(l->peerDest, f.destination_hash, 16);
     if (rs_handheld_rns_link_register(_d.ctx, linkId) != RS_HANDHELD_OK) {
         closeLink(*l);
         return;
     }
-    // LRPROOF is a PROOF packet (context Lrproof) addressed to the link_id.
+
     if (!frameToDest(l->iface, linkId, 0, nullptr, RustWire::PT_PROOF, RustWire::DT_LINK,
                      RustWire::CTX_LRPROOF, proof, proofLen)) { closeLink(*l); return; }
     Serial.println("[RUST-LINK] responder LRPROOF sent; awaiting LRRTT");
@@ -467,8 +450,7 @@ void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t 
 
 void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
     if (!l.haveKey) return;
-    // Link.py:974: the INITIATOR ignores an inbound 0xFF keepalive entirely (no liveness
-    // credit, no echo) — only the peer's 0xFE responses count.
+
     if (f.context == RustWire::CTX_KEEPALIVE && l.initiator && f.payload_len == 1 &&
         f.payload[0] == 0xFF) {
         return;
@@ -480,8 +462,6 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         if (l.initiator) l.keepalivePending = false;
         if (l.state == State::Stale) l.state = State::Active;
     };
-    // Liveness belongs to authenticated/accepted protocol traffic. Callback
-    // reentry cannot credit a replacement occupant of this same slot.
 
     if (f.context == RustWire::CTX_LRRTT) {
         if (l.initiator || (l.state != State::RespPending && l.state != State::Active && l.state != State::Stale) ||
@@ -492,7 +472,7 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         if (l.owner == Owner::Voice && (!isfinite(received) || received < 0)) return;
         double measured = l.state == State::RespPending
             ? uint32_t(uint32_t(millis()) - l.requestMs) / 1000.0 : l.rttSecs;
-        // NaN and negative peer values never win the full Rust max comparison.
+
         if (received > measured) measured = received;
         updateKeepalive(l, measured);
         credit();
@@ -506,17 +486,16 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         return;
     }
     if (f.context == RustWire::CTX_KEEPALIVE) {
-        // Link.py holds the echo until LRRTT: LRPROOF counts as outbound and the interval is still 360 s.
+
         if ((l.state != State::Active && l.state != State::Stale) || f.payload_len != 1 ||
             f.payload[0] != (l.initiator ? 0xFE : 0xFF)) return;
         credit();
-        // Canonical plaintext keepalives preserve the protocol exception.
+
         if (!l.initiator) { queueKeepalive(l); retryKeepalive(l); }
         return;
     }
     if (f.context == RustWire::CTX_LINKCLOSE) {
-        // Peer teardown (Python Link.teardown: encrypted link_id). Close only on an
-        // authenticated close that names this link.
+
         uint8_t pt[32];
         size_t ptLen = 0;
         if (rs_handheld_rns_link_decrypt(l.sessionKey, f.payload, f.payload_len, pt, sizeof(pt),
@@ -527,8 +506,7 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         }
         return;
     }
-    // Link.py receive() refuses only a closed Link: an initiator turns Active on
-    // the proof and may identify or send before its LRRTT reaches this responder.
+
     const bool established = l.state == State::Active || l.state == State::Stale;
     if (!established && l.state != State::RespPending) return;
     if (l.owner == Owner::Voice) {
@@ -540,8 +518,8 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
                 rs_handheld_rns_link_verify_identification(l.linkId, plaintext, length, publicKey) == RS_HANDHELD_OK) {
                 credit();
                 memcpy(l.pubkey, publicKey, sizeof l.pubkey);
-                l.identified = true; // install before callback: a repeated identity cannot replace it
-                // The sink learns of a voice Link at LRRTT; an earlier identity follows it there.
+                l.identified = true;
+
                 if (established) _voiceSink->onVoiceIdentity(handle(l), l.pubkey);
             }
         } else if (established && f.context == RustWire::CTX_NONE && (l.initiator || l.identified)) {
@@ -552,14 +530,13 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
                 _voiceSink->onVoicePacket(handle(l), plaintext, length);
             }
         }
-        return; // ProveNone; no Resource, delivery receipt or LXMF plaintext path
+        return;
     }
     if (f.context == RustWire::CTX_RESOURCE_ADV || f.context == RustWire::CTX_RESOURCE_REQ ||
         f.context == RustWire::CTX_RESOURCE_ICL || f.context == RustWire::CTX_RESOURCE_RCL ||
         f.context == RustWire::CTX_RESOURCE_PRF || f.context == RustWire::CTX_RESOURCE) {
         if (l.owner == Owner::Rrc) {
-            // Resource capability is false. Reject an authenticated ADV without
-            // borrowing or replacing the shared LXMF/PN Resource workspace.
+
             if (f.context == RustWire::CTX_RESOURCE_ADV) {
                 uint8_t adv[RS_HANDHELD_LINK_MDU], hash[32], raw[128]; size_t n = 0, rn = 0;
                 if (rs_handheld_rns_link_decrypt(l.sessionKey, f.payload, f.payload_len,
@@ -599,7 +576,7 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         return;
     }
     if (f.context == RustWire::CTX_NONE) {
-        // Link-delivered LXMF (DIRECT): decrypt -> full packed message -> LXMF engine.
+
         uint8_t pt[RS_HANDHELD_LINK_MDU + 32];
         size_t ptLen = 0;
         if (rs_handheld_rns_link_decrypt(l.sessionKey, f.payload, f.payload_len, pt, sizeof(pt),
@@ -616,8 +593,7 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
                     RustWire::CTX_NONE, nullptr, l.linkId, proof, proofLen, raw, sizeof(raw),
                     &rawLen) != RS_HANDHELD_OK || !rawLen) return;
             }
-            // Initiator-role packet proofs require a discarded ephemeral signing
-            // key; preserve the existing no-proof policy while still storing safely.
+
             if (!_d.lxmf->incoming().captureSeed(seed,
                 l.initiator ? RustIncomingDelivery::Kind::NoProof : RustIncomingDelivery::Kind::LinkPacket,
                 l.iface, raw, rawLen, l.linkId)) return;
@@ -627,12 +603,12 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
 }
 
 void RustLinkManager::onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t ifaceId) {
-    // LINKREQUEST to our dest -> responder handshake.
+
     if (f.packet_type == RustWire::PT_LINKREQUEST) {
         onLinkRequest(f, ifaceId);
         return;
     }
-    // LRPROOF (PROOF + Lrproof) matches an initiator link by link_id (the frame dest).
+
     if (f.packet_type == RustWire::PT_PROOF && f.context == RustWire::CTX_LRPROOF) {
         Link* l = findByLinkId(f.destination_hash);
         if (l && l->iface == ifaceId && (l->owner == Owner::Delivery ||
@@ -640,14 +616,14 @@ void RustLinkManager::onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t i
             onLrProof(*l, f);
         return;
     }
-    // Resource delivery proof rides a PROOF packet (Python Packet.py:196) addressed to the link.
+
     if (f.packet_type == RustWire::PT_PROOF && f.context == RustWire::CTX_RESOURCE_PRF) {
         Link* l = findByLinkId(f.destination_hash);
         if (l && l->iface == ifaceId && (l->owner == Owner::Delivery ||
             (_d.pump && _d.pump->interfaceGeneration(ifaceId) == l->interfaceGeneration))) onLinkData(*l, f);
         return;
     }
-    // Link DATA (LRRTT / keepalive / resource / link-LXMF) routed by link_id.
+
     if (f.packet_type == RustWire::PT_DATA) {
         Link* l = findByLinkId(f.destination_hash);
         if (l && l->iface == ifaceId && (l->owner == Owner::Delivery ||
@@ -729,7 +705,7 @@ bool RustLinkManager::startGet(const uint8_t dest[16], uint8_t operation, const 
     _request.slot = uint8_t(link - _links); _request.iface = link->iface;
     _request.linkGeneration = _generations[_request.slot];
     _request.interfaceGeneration = _d.pump->interfaceGeneration(link->iface);
-    memcpy(_request.id, hash, 16); // packet requests use the transmitted packet hash
+    memcpy(_request.id, hash, 16);
     if (!identify(*link) || _request.sequence != sequence) {
         if (_request.sequence == sequence) _request = {};
         return false;
@@ -839,10 +815,9 @@ void RustLinkManager::loop() {
         if (l.state == State::Active || l.state == State::Stale || l.state == State::RespPending)
             retryKeepalive(l);
         if (l.state == State::Active) {
-            // Python watchdog (Link.py:786-810): baseline is last INBOUND/proof/activation.
+
             if (now - l.lastInboundMs >= l.keepaliveMs) {
-                // Only the initiator schedules keepalives, on the two-condition rule
-                // (quiet inbound AND quiet since our last 0xFF — Link.py:792-794).
+
                 const uint64_t clockNow = _d.clock ? _d.clock->nowMs() : uint64_t(now);
                 if (l.initiator && !l.keepalivePending &&
                     now - l.lastKeepaliveSentMs >= l.keepaliveMs &&
@@ -858,18 +833,14 @@ void RustLinkManager::loop() {
                 }
             }
         } else if (l.state == State::Stale) {
-            // Grace = rtt*4 + 5s (Link.py:797); any inbound flips back to Active. Then
-            // LINKCLOSE teardown (encrypted link_id) + close, reason TIMEOUT. Note:
-            // Python's WATCHDOG_MAX_SLEEP(5) caps its effective grace at ~5s; we honor
-            // the nominal value — more lenient on high-RTT (LoRa) links, wire-neutral.
+
             if (uint32_t(now - l.staleSinceMs) >= l.staleGraceMs) {
                 sendTeardown(l);
                 Serial.println("[RUST-LINK] link stale; closing");
                 closeLink(l);
             }
         } else if (l.state == State::RespPending) {
-            // Responder awaiting LRRTT: Link.py:207 establishment timeout
-            // (per-hop x max(1,hops) + KEEPALIVE), not the stale sweep.
+
             uint32_t timeout = l.owner == Owner::Voice ? 30000 :
                 ESTABLISHMENT_TIMEOUT_PER_HOP_MS * (l.hops < 1 ? 1 : l.hops) + KEEPALIVE_MS;
             if (now - l.requestMs > timeout) {
@@ -902,7 +873,7 @@ bool RustLinkManager::openRrc(const uint8_t dest[16], const uint8_t pubkey[64],
                              const rs_handheld_route_t& route, Handle& out) {
     out = {};
     if (!_rrcSink) return false;
-    // One live hub on every device. Browsing does not call this operation.
+
     for (const auto& l : _links)
         if (l.owner == Owner::Rrc && l.state != State::Free && l.state != State::Closed &&
             memcmp(l.peerDest, dest, 16)) return false;
@@ -967,7 +938,7 @@ bool RustLinkManager::rrcReceipt(handheld::TxReceipt receipt, handheld::TxReceip
     if (event == handheld::TxReceiptEvent::Validate) return rrcTxLive();
     const auto tx = _rrcTx;
     const bool started = event == handheld::TxReceiptEvent::Started && rrcTxLive();
-    _rrcTx = {}; // retire before a callback can submit its next operation
+    _rrcTx = {};
     if (tx.identify) {
         if (started) _links[tx.link.slot].identified = true;
     } else if (_rrcSink) _rrcSink->onRrcTransmit(tx.link, tx.token, started);
@@ -985,7 +956,7 @@ bool RustLinkManager::proveRrc(Handle h, const uint8_t packetHash[32]) {
 }
 
 void RustLinkManager::closeRrc(Handle h) {
-    // A changed interface is already ineligible for TX, but still needs cleanup.
+
     if (!h.valid() || _generations[h.slot] != h.generation) return;
     auto& l = _links[h.slot];
     if (l.owner != Owner::Rrc || l.state == State::Closed || l.state == State::Free) return;

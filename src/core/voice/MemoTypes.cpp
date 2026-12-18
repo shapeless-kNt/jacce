@@ -1,8 +1,7 @@
 #include "MemoTypes.h"
 namespace handheld::memo {
 const char* description(const Status& status) {
-    // Stored messages and unsent previews both play a sealed clip. Failed
-    // capture has no sealed length after the controller retires its work.
+
     const bool playback=status.fromMessage || status.length;
     switch(status.reason) {
     case Code::Busy: return "Audio busy";

@@ -2,12 +2,10 @@
 #include "voice/VoiceTypes.h"
 #include <atomic>
 namespace handheld::voice {
-// One worker per device, created only after explicit audio action. All PCM,
-// codec state, I2S waits and teardown belong to this worker, never Service/UI.
+
 class VoiceWorker final : public AudioPort {
 public:
-    // Retained scalar diagnostics for the last failed memory admission. No
-    // codec, identity or audio content; reading does not acquire the hardware.
+
     enum class MemoryStage : uint32_t { None, Initial, Owner, Task, CodecBudget, Buffers, Driver, RunningHeap, RunningStack };
     struct MemoryStatus {
         MemoryStage stage=MemoryStage::None;
@@ -31,8 +29,7 @@ public:
     bool receive(const Encoded&) override;
     bool take(Encoded&) override;
 #else
-    // SDK seam for host protocol/UI tests. Hardware qualification uses the
-    // actual Arduino implementation and separate audio-worker concurrency tests.
+
     static void keepInputAlive() {}
     static MemoryStatus memoryStatus() {return {};}
     uint8_t capabilities() const override { return 0; }
@@ -46,14 +43,13 @@ public:
     bool receive(const Encoded&) override { return false; }
     bool take(Encoded&) override { return false; }
 #endif
-    // The UI calls this before queueing TalkUp/End. Stops capture independently
-    // of a full command mailbox; it never starts or re-arms capture.
+
     static void emergencyStop() {
         auto value=_stopEpoch.load();
         while(value!=UINT32_MAX && !_stopEpoch.compare_exchange_weak(value,value+1)) {}
     }
     static uint32_t stopEpoch() { return _stopEpoch.load(); }
-    static uint32_t heartbeat() { return _inputHeartbeat.load(); }  // Bothy: diagnostics
+    static uint32_t heartbeat() { return _inputHeartbeat.load(); }
 private:
     struct Impl;
     Impl* _impl = nullptr;

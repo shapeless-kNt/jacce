@@ -18,18 +18,16 @@ bool sameBytes(const String& left, const String& right) {
 }
 
 bool fitsWiFiString(const String& value, size_t maximum) {
-    // Empty remains the AP auto-name or an unused STA slot. The SDK receives
-    // C strings, so an embedded NUL cannot represent the saved SSID faithfully.
+
     return value.length() <= maximum && (!value.length() || !memchr(value.c_str(), 0, value.length()));
 }
 
 bool validAPPassword(const String& value) {
     const size_t length = value.length();
-    if (!length) return true; // Open network.
+    if (!length) return true;
     if (length < 8 || !fitsWiFiString(value, 64)) return false;
     if (length < 64) return true;
-    // Pinned ESP32 SDK: 64 bytes select hexstr2bin(..., 32), not the
-    // passphrase derivation used for 8..63 bytes by our WPA2 access point.
+
     for (size_t i = 0; i < length; ++i) {
         const char c = value[i];
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
@@ -45,17 +43,14 @@ const char* changedCredentialError(const UserSettings& saved, const UserSettings
         return "AP key: empty/8-63 bytes/64 hex";
     for (const auto& network : edited.wifiSTANetworks) {
         bool knownSSID = false, unchanged = false;
-        // Preserve existing legacy values on unrelated edits and when another
-        // slot is removed/reordered; vector position is not network identity.
+
         for (const auto& old : saved.wifiSTANetworks) {
             if (!sameBytes(old.ssid, network.ssid)) continue;
             knownSSID = true;
             unchanged = unchanged || sameBytes(old.password, network.password);
         }
         if (!knownSSID && !fitsWiFiString(network.ssid, 32)) return "STA SSID: 0-32 bytes; no NUL";
-        // STA negotiates authentication, including SAE with a password rather
-        // than a raw WPA2 PSK. No auth mode is stored here: enforce only the
-        // shared SDK field/C-string bound, leaving auth-specific checks to it.
+
         if (!unchanged && !fitsWiFiString(network.password, 64)) return "STA key: 0-64 bytes; no NUL";
     }
     return nullptr;
@@ -86,7 +81,7 @@ bool SettingsTransaction::matches(const UserConfig& config, const std::string& h
 SettingsTransaction::Result SettingsTransaction::apply(UserConfig& effective, UserConfig& candidate,
         IdentityManager& identities, SDStore& sd, FlashStore& flash) {
     handheld::assertDeviceOwner();
-    // One lease spans every record of the transaction; a busy worker is not a recovery.
+
     handheld::storage::StorageLease lease;
     if (!lease.held()) return Busy;
     if (&effective == &candidate) return {State::Invalid, "Settings candidate must be separate"};
@@ -104,8 +99,7 @@ SettingsTransaction::Result SettingsTransaction::apply(UserConfig& effective, Us
         return {State::Invalid, "Name must contain at most 16 valid characters"};
     candidate._recoveryRequired = false;
     if (!bind(candidate, slot.hash)) return Recovery;
-    // Completion cannot be undone by a stale UI value snapshot. New empty
-    // completion is explicit; nonempty input completes the optional name step.
+
     candidate.settings().nameComplete = candidate.settings().nameComplete || slot.nameComplete || !candidate.settings().displayName.isEmpty();
     candidate._namePending = candidate.settings().displayName != slot.displayName ||
         candidate.settings().nameComplete != slot.nameComplete;
@@ -122,13 +116,13 @@ SettingsTransaction::Result SettingsTransaction::apply(UserConfig& effective, Us
     if (saved != UserConfig::SaveResult::Complete)
         return {State::Invalid, "Save failed; settings unchanged"};
     if (candidate._namePending) {
-        // Do not replace effective values until both required records agree.
+
         effective._namePending = true;
         memcpy(effective._nameIdentity, candidate._nameIdentity, sizeof effective._nameIdentity);
         effective._nameBound = true;
         return settle(effective, candidate, identities, sd, flash);
     }
-    // A swap cannot fail after the durable commit, so no publication copy.
+
     effective.swap(candidate);
     return Complete;
 }
@@ -146,7 +140,7 @@ SettingsTransaction::Result SettingsTransaction::applyScalars(UserConfig& effect
     const auto& slot = identities.identities()[index];
     const String& name = effective.settings().displayName;
     scalars.nameComplete = scalars.nameComplete || slot.nameComplete || !name.isEmpty();
-    // Only a reconciled binding skips the staged two-record name transaction.
+
     if (!matches(effective, slot.hash) || !sameBytes(name, slot.displayName) ||
         scalars.nameComplete != slot.nameComplete) {
         UserConfig candidate;
@@ -201,9 +195,7 @@ SettingsTransaction::Result SettingsTransaction::recover(UserConfig& effective, 
     const auto& slot = identities.identities()[index];
     if (matches(effective, slot.hash) && effective.settings().displayName == slot.displayName &&
         effective.settings().nameComplete == slot.nameComplete && effective._source == UserConfig::Source::Flash) return Complete;
-    // Unbound global names cannot establish which identity they belong to.
-    // Existing per-slot names (including legacy lengths and explicit empty)
-    // remain canonical; no automatic migration writes a name into another slot.
+
     UserConfig candidate;
     if (!candidate.tryAssign(effective) || !UserConfig::trySetString(candidate.settings().displayName,
             slot.displayName.c_str(), slot.displayName.length())) return NoMemory;
@@ -211,8 +203,7 @@ SettingsTransaction::Result SettingsTransaction::recover(UserConfig& effective, 
     if (!bind(candidate, slot.hash)) return Recovery;
     candidate._namePending = false;
     UserConfig::sanitizeSettings(candidate._settings);
-    // Legacy settings may exceed the new UI transfer limit: preserve them on
-    // reconciliation rather than imposing a new limit on already stored data.
+
     if (!candidate.saveRequired(flash)) return {State::Invalid, "Name mirror save failed"};
     effective.swap(candidate);
     return Complete;

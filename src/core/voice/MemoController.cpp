@@ -59,8 +59,7 @@ Code Controller::command(const Command& command,sm::Command send) {
         _draft={};_media={};_failure=Code::Ok;_closed=false;_stopping=_pausing=false;_resumeFrame=0;
         _playOnOpen=command.playOnOpen;if(_playOnOpen) _epoch=command.stopEpoch;
         _status.storageStep=_status.storageError=_status.audioError=0;
-        // Stored playback cannot revive a temporary recording. Defer its
-        // cleanup until a recorder is opened or this conversation ends.
+
         _work=_status.fromMessage?Work::Message:!_conversation?Work::Fresh:Work::Inspect;phase(Phase::Loading);return Code::Ok;
     }
     if(command.view!=_status.view || command.generation!=_status.generation ||
@@ -105,8 +104,7 @@ Code Controller::command(const Command& command,sm::Command send) {
         if(command.action==Action::Record && _draft.state==sm::State::Ready) return Code::Invalid;
         if(command.stopEpoch==UINT32_MAX || command.stopEpoch!=_d.audio->cancellationEpoch()) return Code::Stale;
         _epoch=command.stopEpoch;_started=_now;_stopping=false;_written=0;_packet={};_status.frames=0;
-        // Record again is an explicit delete confirmation. Commit that deletion
-        // before a new recording, so cancellation/failure cannot revive the clip.
+
         _work=command.action==Action::Replace?Work::ClearReplace:Work::Begin;
         phase(command.action==Action::Replace?Phase::Saving:Phase::Starting);return Code::Ok;
     case Action::Play: return play(command.stopEpoch);
@@ -250,10 +248,7 @@ void Controller::settle() {
         if(_stopping || _closed || _epoch!=_d.audio->cancellationEpoch()) _work=Work::Cancel;
         break;
     case Work::Append:
-        // A pending append owns its payload until settlement. fail() clears the
-        // controller copy while that write can still succeed; its length no
-        // longer describes the submitted payload. Retain the initiating error
-        // and let cancellation retire the committed working draft.
+
         if(_failure!=Code::Ok) break;
         if(snapshot.workingLength!=_written+_packet.length) {fail(Code::Interrupted);break;}
         _written=snapshot.workingLength;_packet={};break;
@@ -298,8 +293,7 @@ void Controller::audio() {
             _d.audio->prepareMemoPlayback(_status.generation,_status.length/sm::FrameBytes,_status.volume,_epoch,_resumeFrame);
         if(code==voice::Code::Busy && _now-_started<3000) return;
         if(code!=voice::Code::Ok) {
-            // A failed post-task memory check can still own a stopping worker.
-            // Retain that ownership until cooperative teardown has finished.
+
             _status.audioError=uint8_t(code);
             _audioOwned=_d.audio->status().generation==_status.generation;
             fail(audioError(code));return;

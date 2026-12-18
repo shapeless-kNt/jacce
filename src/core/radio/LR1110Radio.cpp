@@ -18,10 +18,10 @@ bool LR1110Radio::checked(int16_t result, const char* operation) {
 bool LR1110Radio::begin(uint32_t frequency) {
     if (!initializeSharedSPIBus()) return false;
     _online = _tx = _txFailed = false; packetAvailable = false; _written = 0;
-    _module.spiConfig.timeout = 2000; // Individual BUSY waits; not a total boot deadline.
+    _module.spiConfig.timeout = 2000;
     if (!checked(_chip.begin(frequency / 1000000.0f, _bandwidth / 1000.0f,
             _sf, _cr, RADIOLIB_LR11X0_LORA_SYNC_WORD_PRIVATE, _power, _preamble, 3.3f), "begin")) return false;
-    // Initialization resets chip DIO state; install the board switch afterward.
+
     if (!checked(_chip.configureM9Switch(), "RF switch") ||
         !checked(_chip.setRegulatorDCDC(), "regulator") ||
         !checked(_chip.forceLDRO(lowDataRateEnabled()), "LDRO")) return false;
@@ -123,8 +123,7 @@ void LR1110Radio::setInvertIQ(bool enabled) {
 }
 void LR1110Radio::standby() { if (_online) checked(_chip.standby(), "standby"); }
 void LR1110Radio::sleep() {
-    // Initial beta uses RF standby. Retention sleep has chip-firmware-specific
-    // errata; do not enable it merely because the UI disables the radio.
+
     standby();
 }
 int LR1110Radio::currentRssi() { return _online ? int(_chip.getRSSI(false)) : -127; }
@@ -139,7 +138,7 @@ uint32_t LR1110Radio::getIrqFlags() {
     return irq;
 }
 float LR1110Radio::getAirtime(uint16_t bytes) { return (_chip.getTimeOnAir(bytes) + 999) / 1000; }
-// RadioLib's automatic LDRO uses the 16 ms rule; peers expect RNode's, so it is forced.
+
 bool LR1110Radio::lowDataRateEnabled() const {
     return handheld::sx1262_timing::lowDataRateOptimize(_sf, RadioBandwidth::code(_bandwidth));
 }

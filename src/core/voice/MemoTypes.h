@@ -14,8 +14,7 @@ struct Command {
     Action action = Action::Close;
     uint8_t volume = 70;
     bool incoming = false;
-    // Explicit foreground intent, carried with Open to avoid a second UI round
-    // trip before playing a stored message. Epoch still cancels a queued start.
+
     bool playOnOpen = false;
 };
 static_assert(sizeof(Command) == 40, "Memo command IPC budget changed");
@@ -28,8 +27,7 @@ struct Status {
     Code reason = Code::Ok;
     uint8_t capabilities = 0, volume = 70;
     bool fromMessage = false, incoming = false, retryable = false;
-    // Numeric diagnostics only, no identity/audio content. High bit distinguishes
-    // admission rejection from a completed storage Error; step is Controller::Work.
+
     uint8_t storageStep = 0, storageError = 0, audioError = 0;
 };
 static_assert(sizeof(Status) <= 64 && std::is_trivially_copyable<Status>::value, "Memo status IPC budget changed");
@@ -38,4 +36,4 @@ constexpr bool busy(Phase phase) {
         phase == Phase::Stopping || phase == Phase::Saving || phase == Phase::Playing || phase == Phase::Sending || phase == Phase::Pausing;
 }
 const char* description(const Status&);
-} // namespace handheld::memo
+}

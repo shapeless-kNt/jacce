@@ -10,8 +10,6 @@
 #include <string.h>
 #include "ratspeak_protocol.h"
 
-// Derive the 32-hex identity hash from a raw 64-byte slot key via the FFI
-// (replaces the retired micro load_private_key/hexhash pair; same format).
 static bool identityHashFromKey(const uint8_t key[64], std::string& outHex) {
     uint8_t hash[16];
     if (rs_handheld_rns_validate_identity(key, hash, nullptr) != RS_HANDHELD_OK) return false;
@@ -33,23 +31,19 @@ bool IdentityManager::begin(FlashStore* flash, SDStore* sd) {
     loadSlotMeta();
     if (!_metadataReadable) return false;
 
-    // If no slots exist, import the current active identity as slot 0.
     if (_slots.empty()) {
         if (_flash->exists(PATH_IDENTITY)) {
             IdentitySlot slot;
             slot.keyPath = slotKeyPath(0);
             slot.active = true;
 
-            // Load the key to get its hash
             uint8_t keyData[64];
             size_t bytesRead = 0;
             if (_flash->readFile(PATH_IDENTITY, keyData, sizeof(keyData), bytesRead) &&
                 bytesRead == sizeof(keyData)) {
                 identityHashFromKey(keyData, slot.hash);
             }
-            // On a pre-slot installation, two disagreeing raw key copies give
-            // no evidence that either is a newer identity. Preserve both for
-            // recovery instead of replacing an intact NVS key during import.
+
             uint8_t nvsKey[64];
             const bool conflictingNvs = !slot.hash.empty() && readNvsIdentityKey(nvsKey) &&
                 memcmp(nvsKey, keyData, sizeof(nvsKey)) != 0;
@@ -89,8 +83,6 @@ bool IdentityManager::begin(FlashStore* flash, SDStore* sd) {
         _activeIdx = activeIdx;
     }
 
-    // Validate the catalogued active slot before reconciling the switch mirror.
-    // Stage an invalid marker without discarding independent recovery evidence.
     if (_activeIdx >= 0) {
         uint8_t activeKey[64];
         size_t activeLen = 0;
@@ -104,15 +96,11 @@ bool IdentityManager::begin(FlashStore* flash, SDStore* sd) {
         if (!activeValid) {
             _slots[_activeIdx].active = false;
             _activeIdx = -1;
-            // Stage the marker repair until a valid recovery source has been
-            // selected. A contradictory mirror must not rewrite the catalogue.
+
             _metadataDirty = true;
         }
     }
 
-    // PATH_IDENTITY is the switch commit point, but a raw 64-byte file is not
-    // self-authenticating. Reconcile it against a catalogue hash or an exact
-    // unlisted staged slot; an unknown mirror alone cannot replace an identity.
     if (_flash->exists(PATH_IDENTITY) && !adoptPathIdentityWhenNoActive()) return false;
 
     if (_activeIdx >= 0) mirrorActiveIdentityToNvs();
@@ -141,10 +129,7 @@ bool IdentityManager::adoptPathIdentityWhenNoActive() {
     }
     if (index < 0) {
         if ((int)_slots.size() >= MAX_IDENTITIES) return false;
-        // createIdentityFromRaw commits a separate slot key before the active
-        // mirror and metadata. Recover that interrupted operation only when its
-        // exact independent slot bytes still exist. The finite slot namespace
-        // is the same one used by nextFreeSlotNum; no directory or body cache.
+
         String stagedPath;
         for (int slotNum = 0; slotNum < MAX_IDENTITIES * 2; ++slotNum) {
             const String candidate = slotKeyPath(slotNum);
@@ -195,8 +180,7 @@ String IdentityManager::slotKeyPath(int slotNum) const {
 
 int IdentityManager::nextFreeSlotNum() const {
     handheld::assertDeviceOwner();
-    // Never derive from _slots.size(): after a mid-vector delete that count
-    // collides with a surviving slot's file and would overwrite its key.
+
     for (int n = 0; n < MAX_IDENTITIES * 2; n++) {
         String kp = slotKeyPath(n);
         bool taken = _flash && _flash->exists(kp.c_str());
@@ -300,7 +284,7 @@ int IdentityManager::importIdentity(const String& displayName) {
     mirrorActiveIdentityToNvs();
     Serial.printf("[IDMGR] Imported identity %d from %s: %s\n",
                   slotNum, importPath.c_str(), slot.hash.substr(0, 16).c_str());
-    return (int)_slots.size() - 1;  // vector index (slot file number may differ)
+    return (int)_slots.size() - 1;
 }
 
 int IdentityManager::createIdentity(const String& displayName) {
@@ -308,7 +292,6 @@ int IdentityManager::createIdentity(const String& displayName) {
     (void)displayName;
     if ((int)_slots.size() >= MAX_IDENTITIES) return -1;
 
-    // Generate new identity from TRNG entropy via the FFI
     uint8_t entropy[64];
     uint8_t privKey[64];
     uint8_t identityHash[16];
@@ -330,7 +313,7 @@ int IdentityManager::createIdentity(const String& displayName) {
 
     IdentitySlot slot;
     slot.hash = newHash;
-    slot.displayName = "";  // New identity starts unnamed
+    slot.displayName = "";
     slot.keyPath = keyPath;
     slot.active = false;
     _slots.push_back(slot);
@@ -338,25 +321,22 @@ int IdentityManager::createIdentity(const String& displayName) {
     if (!saveSlotMeta()) return -1;
     mirrorActiveIdentityToNvs();
     Serial.printf("[IDMGR] Created identity %d: %s\n", slotNum, slot.hash.substr(0, 16).c_str());
-    return (int)_slots.size() - 1;  // vector index (slot file number may differ)
+    return (int)_slots.size() - 1;
 }
 
 bool IdentityManager::deleteIdentity(int index) {
     handheld::assertDeviceOwner();
     if (index < 0 || index >= (int)_slots.size()) return false;
-    if ((int)_slots.size() <= 1) return false;  // Can't delete last identity
-    if (_slots[index].active) return false;      // Can't delete active identity
+    if ((int)_slots.size() <= 1) return false;
+    if (_slots[index].active) return false;
 
     const auto previous = _slots;
     const int previousActive = _activeIdx;
     const String keyPath = _slots[index].keyPath;
     _slots.erase(_slots.begin() + index);
 
-    // Adjust active index
     if (_activeIdx > index) _activeIdx--;
 
-    // Commit the catalogue before deleting key bytes. A metadata failure must
-    // never strand a still-listed identity with its private key removed.
     if (!saveSlotMeta()) {
         _slots = previous; _activeIdx = previousActive; _metadataDirty = false;
         return false;
@@ -371,7 +351,6 @@ bool IdentityManager::switchTo(int index) {
     if (index < 0 || index >= (int)_slots.size()) return false;
     if (index == _activeIdx) return mirrorActiveIdentityToNvs();
 
-    // Load the key
     uint8_t keyData[64];
     size_t bytesRead = 0;
     if (!_flash->readFile(_slots[index].keyPath.c_str(), keyData, sizeof(keyData), bytesRead) ||
@@ -390,13 +369,11 @@ bool IdentityManager::switchTo(int index) {
         return false;
     }
 
-    // Plain persistence rule: the active slot is always mirrored to PATH_IDENTITY.
     if (!_flash->writeAtomic(PATH_IDENTITY, keyData, sizeof(keyData))) {
         Serial.printf("[IDMGR] Failed to write active identity for slot %d\n", index);
         return false;
     }
 
-    // Mark old active as inactive
     if (_activeIdx >= 0 && _activeIdx < (int)_slots.size()) {
         _slots[_activeIdx].active = false;
     }
@@ -415,8 +392,7 @@ bool IdentityManager::setDisplayName(int index, const String& name, bool complet
     if (!_metadataReadable || index < 0 || index >= (int)_slots.size()) return false;
     String publication;
     if (!UserConfig::trySetString(publication, name.c_str(), name.length())) return false;
-    // Serialize a staged name directly into the existing catalogue. A failed
-    // write must not publish an attempted name or make dirty retry adopt it.
+
     const bool wasDirty = _metadataDirty;
     if (!saveSlotMeta(index, &name, complete)) { _metadataDirty = wasDirty; return false; }
     std::swap(_slots[index].displayName, publication);
@@ -457,16 +433,10 @@ void IdentityManager::refresh() {
 }
 
 namespace {
-constexpr size_t MetadataBytes = 32768; // Existing complete-record read limit.
-// The pinned parser retains each string's geometric capacity and can overlap
-// old/new blocks while growing the current string: <3x selected input bytes,
-// plus the bounded <=8-row nodes, allocator headers and SDK pool reserve.
-// This is a ceiling, not an up-front allocation; Card admits each increment.
+constexpr size_t MetadataBytes = 32768;
+
 constexpr size_t MetadataJsonBytes = 3 * MetadataBytes + 8192;
 
-// The pinned SDK owns all JSON parsing. Keep only the five fields consumed by
-// this catalogue, so ignored legacy extensions cannot grow the metadata DOM.
-// This filter is a stateless value: constructing it cannot allocate or fail.
 struct SlotMetadataFilter {
     enum Level : uint8_t { Root, Slots, Slot, Value, Discard } level = Root;
     bool allow() const { return level != Discard; }
@@ -491,9 +461,7 @@ struct SlotMetadataFilter {
 bool stageSlotHash(std::string& value, const char* bytes) {
     using handheld::config::Memory;
     const size_t length = strlen(bytes);
-    // libstdc++ may double the fresh string's SSO capacity on first growth.
-    // Reserve that actual upper bound before assigning; no unchecked copy is
-    // used to publish a catalogue row.
+
     if (length > value.capacity()) {
         const size_t capacity = std::max(length, 2 * value.capacity());
         if (!Memory::admits(Memory::charge(capacity + 1))) return false;
@@ -522,7 +490,7 @@ void IdentityManager::loadSlotMeta() {
             if (source != FlashStore::RecordSource::Primary && source != FlashStore::RecordSource::Backup) return;
             if (deserializeJson(doc, json.c_str(), json.length(), SlotMetadataFilter{}) ||
                 !doc["slots"].is<JsonArray>()) return;
-        } // SDK-owned DOM strings outlive this complete input; free it before copies.
+        }
         JsonArray arr = doc["slots"];
         if (arr.size() > MAX_IDENTITIES) return;
         for (JsonVariant value : arr) {
@@ -550,7 +518,7 @@ void IdentityManager::loadSlotMeta() {
         _activeIdx = active;
         _metadataReadable = true;
     } catch (const std::bad_alloc&) {
-        // Retain the complete old catalogue and block metadata writes until retry.
+
     }
 }
 
@@ -567,8 +535,7 @@ bool IdentityManager::saveSlotMeta(int nameIndex, const String* name, bool compl
     _metadataDirty = true;
     if (!_metadataReadable || !_flash || _slots.size() > MAX_IDENTITIES) return false;
     try {
-        // Character data can approach the complete 32 KiB legacy record;
-        // the same bounded/admitted allocator used by settings covers it.
+
         handheld::config::JsonAllocator allocator(2 * MetadataBytes);
         JsonDocument doc(&allocator);
         JsonArray arr = doc["slots"].to<JsonArray>();
@@ -673,8 +640,7 @@ int IdentityManager::createIdentityFromRaw(const uint8_t key[64], const char* ha
         Serial.println("[IDMGR] Failed to save rust-created identity key");
         return -1;
     }
-    // Plain persistence rule (switchTo semantics): the active slot is always
-    // mirrored to PATH_IDENTITY (existing devices + SD-import path rely on it).
+
     if (!_flash->writeAtomic(PATH_IDENTITY, key, 64)) {
         Serial.println("[IDMGR] Failed to mirror rust-created identity to legacy path");
         return -1;
@@ -687,7 +653,7 @@ int IdentityManager::createIdentityFromRaw(const uint8_t key[64], const char* ha
     slot.active = true;
     if (_activeIdx >= 0 && _activeIdx < (int)_slots.size()) _slots[_activeIdx].active = false;
     _slots.push_back(slot);
-    _activeIdx = (int)_slots.size() - 1;  // vector index (slot file number may differ)
+    _activeIdx = (int)_slots.size() - 1;
     if (!saveSlotMeta() || !mirrorIdentityToNvs(key)) return -1;
     Serial.printf("[IDMGR] Created identity %d (rust): %s\n",
                   slotNum, slot.hash.substr(0, 16).c_str());

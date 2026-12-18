@@ -1,18 +1,15 @@
-// libFuzzer target: the 27.010 CMUX decoder (ModemCmux, D24 LTE data link) on arbitrary modem bytes.
-// First byte selects how the rest is split into feed() calls (chunk size 1..256), so frame boundaries land anywhere.
-// Invariants: payloads never exceed kMaxInfo, DLCI fits the address field, and a re-encoded payload round-trips.
 #include <cstdint>
 #include <vector>
 
 #include "ModemCmux.h"
 
-using bothy::modem::Cmux;
+using jacce::modem::Cmux;
 
 namespace {
 struct Sink : Cmux::Sink {
     void onCmuxData(uint8_t dlci, const uint8_t* d, size_t n) override {
-        if (n == 0 || n > Cmux::kMaxInfo || dlci == 0 || dlci > 63) __builtin_trap();
-        volatile uint8_t x = d[0] ^ d[n - 1];  // payload memory must be readable
+        if (n == 0 || n > Cmux::kLimitInfo || dlci == 0 || dlci > 63) __builtin_trap();
+        volatile uint8_t x = d[0] ^ d[n - 1];
         (void)x;
         last.assign(d, d + n);
         last_dlci = dlci;
@@ -23,7 +20,7 @@ struct Sink : Cmux::Sink {
     std::vector<uint8_t> last;
     uint8_t last_dlci = 0;
 };
-}  // namespace
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     if (size < 1) return 0;
@@ -31,7 +28,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     Sink sink;
     Cmux mux([](const uint8_t*, size_t) {}, sink);
     for (size_t i = 1; i < size; i += chunk) mux.feed(data + i, size - i < chunk ? size - i : chunk);
-    if (!sink.last.empty()) {  // round trip through our own encoder
+    if (!sink.last.empty()) {
         std::vector<uint8_t> wire;
         Sink back;
         Cmux enc([&wire](const uint8_t* d, size_t n) { wire.insert(wire.end(), d, d + n); }, back);

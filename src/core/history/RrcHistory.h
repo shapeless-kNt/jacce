@@ -12,8 +12,6 @@
 namespace handheld::history::rrc {
 namespace disk = storage::rrc;
 
-// A stateless adapter onto the existing reader/window. Conversation keys are
-// local storage identifiers; these projected headers never go to LXMF or RNS.
 template<class Store>
 inline storage::Submission submit(Store& store, const disk::Context& context,
                                   const HistoryWindow::Query& query) {
@@ -51,20 +49,17 @@ inline bool decode(const disk::Record& record, const disk::Context& context, rs_
             rs_handheld_rrc_storage_key(1, incoming ? view.meta.source : view.meta.destination, 16, key) != RS_HANDHELD_OK) return false;
     }
     if(!std::memcmp(key, context.conversation, 16)) return true;
-    // Room-scoped hub replies also arrive before membership (invitations and
-    // denials). The owner stores these in Hub notices, preserving original CBOR.
+
     const uint8_t empty[16]{};
     return incoming && view.room.length && (view.meta.kind==21 || view.meta.kind==40) &&
         !std::memcmp(context.conversation,empty,16) && handheld::rrc::hubText::source(view.meta.source,context.hub);
 }
 
-// The native renderer stores seconds in 32 bits. Out-of-range wire times are
-// displayed as unknown, preserving raw CBOR on disk instead of inventing a date.
 inline uint32_t timestamp(uint64_t milliseconds) {
     return milliseconds / 1000 <= UINT32_MAX ? uint32_t(milliseconds / 1000) : 0;
 }
 inline uint8_t displayedStatus(disk::Status status) {
-    // Pending on disk cannot prove whether a pre-restart transmission started.
+
     return uint8_t(status == disk::Status::Pending ? disk::Status::Unconfirmed : status);
 }
 inline const char* statusName(uint8_t status) {
@@ -97,8 +92,6 @@ inline bool detail(const disk::Record& record,const disk::Context& context,handh
     std::memcpy(out.text,unsupported?reinterpret_cast<const uint8_t*>(handheld::rrc::UnsupportedResourceText):record.payload()+view.text.offset,out.length);return true;
 }
 
-// Input/output share the caller's existing 512-byte read scratch. Only one
-// transient record copy is needed; no body or selector survives this call.
 inline bool project(const disk::Context& context, const HistoryWindow::Query& query,
                     storage::Result& result, uint8_t* bytes, size_t capacity, uint32_t statusRevision) {
     if (result.outcome != storage::Outcome::Committed) { result.length = 0; return false; }
@@ -141,8 +134,7 @@ inline bool project(const disk::Context& context, const HistoryWindow::Query& qu
     constexpr char hex[] = "0123456789abcdef";
     for (size_t n=0;n<6;++n) { id[2*n]=hex[view.meta.source[n]>>4]; id[2*n+1]=hex[view.meta.source[n]&15]; }
     const size_t nickLength = std::min(size_t(view.nickname.length), size_t(32));
-    // Nicknames remain untrusted text. The full identity is available through
-    // message details; a short suffix distinguishes equal visible nicknames.
+
     std::snprintf(title, sizeof title, "%s%.*s%s%s", view.meta.kind == 22 ? "* " : "",
         int(nickLength), reinterpret_cast<const char*>(record.payload() + view.nickname.offset), nickLength ? " / " : "", id);
     if(boundary) std::snprintf(title,sizeof title,"Local history");

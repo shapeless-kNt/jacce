@@ -1,22 +1,15 @@
-//! LXMF message encoding, validation, and destination encryption.
-
 use super::*;
 
 #[cfg(test)]
 #[path = "incoming_view_tests.rs"]
 mod incoming_view_tests;
 
-/// Inline caps for the decoded message event. Sized to the FULL single-frame payload budget so the
-/// `> cap` check can never wrongly reject a message that already fit one frame + passed validation
-/// (title + content together are <= MAX_LXMF_PAYLOAD; either alone is <= it).
 pub const RS_HANDHELD_LXMF_TITLE_MAX: usize = lxmf_lite_core::lxmf::MAX_LXMF_PAYLOAD;
 pub const RS_HANDHELD_LXMF_CONTENT_MAX: usize = lxmf_lite_core::lxmf::MAX_LXMF_PAYLOAD;
 pub const RS_HANDHELD_LXMF_BASE_KEY_HINT: u8 = 0xff;
 const _: () =
     assert!(rns_lite_core::ratchet::RATCHET_RING_MAX < RS_HANDHELD_LXMF_BASE_KEY_HINT as usize);
 
-/// A validated, decrypted inbound single-frame LXMF message, for the C++ MessageStore. `#[repr(C)]`;
-/// `title`/`content` hold `*_len` valid bytes (the remainder is zeroed).
 #[repr(C)]
 pub struct RsHandheldLxmfMessage {
     pub message_id: [u8; 32],
@@ -26,8 +19,7 @@ pub struct RsHandheldLxmfMessage {
     pub title: [u8; RS_HANDHELD_LXMF_TITLE_MAX],
     pub content_len: u32,
     pub content: [u8; RS_HANDHELD_LXMF_CONTENT_MAX],
-    /// 1 if the message carries a reaction (standard `FIELD_REACTION` 0x40 or the legacy
-    /// Ratspeak envelope). The C++ engine proofs it but skips store/UI.
+
     pub is_reaction: u8,
 }
 
@@ -53,11 +45,6 @@ pub(super) fn fill_lxmf_message(
     RsHandheldStatus::Ok
 }
 
-/// Reaction detection over the raw signature-covered `fields` element: standard
-/// `FIELD_REACTION` (0x40, LXMF 1.0.1) or the legacy Ratspeak envelope (`FIELD_CUSTOM_TYPE`
-/// 0xFB == "ratspeak.reaction", or "ratspeak.chat.v1"/"v2" whose `FIELD_CUSTOM_DATA` 0xFC
-/// bin-wrapped map carries kind == "reaction"). Mirrors the micro backend's
-/// `lxmfPayloadIsRatspeakReaction` so both backends drop the same messages.
 pub(super) fn lxmf_is_reaction(fields: &[u8]) -> bool {
     use lxmf_lite_core::lxmf::{field_value, map_bytes_value, value_as_bytes};
     const FIELD_REACTION: u8 = 0x40;
@@ -82,32 +69,11 @@ pub(super) fn lxmf_is_reaction(fields: &[u8]) -> bool {
         .is_some_and(|kind| kind == b"reaction")
 }
 
-// ABI pins: the caps must match the C header `#define`s (303), and the f64 `timestamp` must sit at
-// offset 48 (message_id[32] + source_hash[16]) — its 8-byte alignment introduces no hidden padding,
-// so the Rust `#[repr(C)]` and the C struct agree byte-for-byte.
 const _: () = {
     assert!(RS_HANDHELD_LXMF_TITLE_MAX == 303 && RS_HANDHELD_LXMF_CONTENT_MAX == 303);
     assert!(core::mem::offset_of!(RsHandheldLxmfMessage, timestamp) == 48);
 };
 
-/// Build a single-frame OPPORTUNISTIC LXMF message from the active identity (the source) to
-/// `recipient_public_key` (the recipient's 64-byte public key, from their announce). Writes the
-/// ECIES-encrypted RNS packet payload into `out` (the bytes to transmit to `*out_dest_hash`, the
-/// recipient's lxmf.delivery destination), `*out_len` its length, and the 32-byte `*out_message_id`.
-///
-/// `timestamp` is the LXMF message timestamp. `wall_secs` (`0` if unavailable) and current-boot
-/// `uptime_ms` are separate local clocks used only to expire the selected peer ratchet.
-/// `ephemeral_priv` (32) + `iv` (16) are caller entropy
-/// (`no_std`: no RNG) — fix them for deterministic vectors; on-device use platform randomness, fresh
-/// per message. `title`/`content` may be null iff their length is 0. `out` must not overlap inputs.
-///
-/// `ErrNotReady` if no identity is loaded; `ErrCapacity` if the message is too large for a single
-/// frame or `out` is too small; `ErrInvalidArg` on null/contract violations; `ErrCrypto` on failure.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `recipient_public_key` 64 readable bytes; `ephemeral_priv` 32;
-/// `iv` 16; `title`/`content` their lengths (or null iff 0); `out` `out_cap` writable; `out_len`,
-/// `out_dest_hash` (16), `out_message_id` (32) writable.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_build(
@@ -143,12 +109,12 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build(
         if (title.is_null() && title_len != 0) || (content.is_null() && content_len != 0) {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
         };
-        // SAFETY: pointers non-null + correctly sized per the contract.
+
         let title = if title_len == 0 {
             &[][..]
         } else {
@@ -162,8 +128,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build(
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
         let mut dest = [0u8; DESTINATION_LENGTH];
         let mut mid = [0u8; 32];
-        // Prefer the recipient's remembered announce ratchet (upstream Destination.encrypt);
-        // base identity key when none is known. `timestamp` is host wall time — the expiry clock.
+
         let recipient = unsafe { &*recipient_public_key };
         let recipient_dest = {
             let idh = rns_lite_core::identity::identity_hash(recipient);
@@ -190,7 +155,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build(
             &mut mid,
         ) {
             Ok(n) => {
-                // SAFETY: out pointers non-null + writable per the contract.
+
                 unsafe {
                     *out_len = n;
                     *out_dest_hash = dest;
@@ -205,18 +170,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build(
     })
 }
 
-/// Decrypt + validate an inbound single-frame OPPORTUNISTIC LXMF packet payload (`data`/`data_len`,
-/// addressed to the active identity) signed by the identity whose 64-byte public key is
-/// `source_public_key` (known from the source's announce). Fills `*out_message` for the C++
-/// MessageStore.
-///
-/// `ErrNotReady` if no identity is loaded; `ErrCrypto` if decryption, the signature, or the
-/// source-hash binding fails; `ErrCapacity` if the title/content exceed the event caps;
-/// `ErrInvalidArg` on null or malformed input.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `data` `data_len` readable bytes; `source_public_key` 64
-/// readable bytes; `out_message` a writable, aligned `RsHandheldLxmfMessage`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse(
     ctx: *const RsHandheldRns,
@@ -229,14 +182,14 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse(
         if ctx.is_null() || data.is_null() || source_public_key.is_null() || out_message.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
         };
         let data = unsafe { core::slice::from_raw_parts(data, data_len) };
         let mut scratch = [0u8; rns_lite_core::crypto::MAX_ECIES_PLAINTEXT];
-        // Ring first (peers encrypt to our announced ratchet), base key fallback — never enforced.
+
         let ring = unsafe { &*ctx }.ratchet_ring.private_keys();
         let mut fields = match unsafe { &*ctx }.lxmf_field_scratch.try_borrow_mut() {
             Ok(fields) => fields,
@@ -269,12 +222,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse(
     })
 }
 
-/// Final opportunistic parse using exactly the key hint returned by
-/// `lxmf_peek_source_hint`. `0xff` means base key; `0..63` means that retained
-/// ring index. Incorrect or out-of-range hints fail closed without rescanning.
-///
-/// # Safety
-/// `ctx` is live; inputs name their declared readable sizes; `out_message` is writable/aligned.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_hint(
     ctx: *const RsHandheldRns,
@@ -332,17 +279,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_hint(
     })
 }
 
-/// Decrypt, resolve the embedded source through Rust-owned destination memory, and validate an
-/// inbound single-frame OPPORTUNISTIC LXMF payload in one call. Resolution checks the durable
-/// known-destination table first and the volatile path table second. If neither contains the
-/// source key, returns `ErrSourceUnknown` without treating the payload as delivered.
-///
-/// On success `out_resolved_public_key` receives the exact key used for signature/source binding,
-/// so the host can persist the same authenticated sender identity with the decoded message.
-///
-/// # Safety
-/// `ctx` is live with a loaded identity and open node; `data` is `data_len` readable bytes;
-/// `out_message` and `out_resolved_public_key` are writable and aligned.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_auto(
     ctx: *mut RsHandheldRns,
@@ -443,14 +379,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_auto(
     })
 }
 
-/// Decrypt-only PEEK of an inbound OPPORTUNISTIC payload's embedded 16-byte source hash,
-/// so C++ can recall the source public key BEFORE the full validating `lxmf_parse` (Python
-/// `Identity.recall` flow — the source is unknown at arrival). Fail-closed: reveals only the hash,
-/// validates + stores nothing. `ErrNotReady` if no identity; `ErrCrypto` on decrypt failure;
-/// `ErrInvalidArg` on null/malformed.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `data` `data_len` readable bytes; `out_source_hash` 16 writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_peek_source(
     ctx: *const RsHandheldRns,
@@ -462,7 +390,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_peek_source(
         if ctx.is_null() || data.is_null() || out_source_hash.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
@@ -487,11 +415,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_peek_source(
     })
 }
 
-/// Ratchet-aware source peek that also returns the authenticated exact-key
-/// hint for `lxmf_parse_hint` (`0xff` = base key, otherwise ring index).
-///
-/// # Safety
-/// `ctx` is live; `data` names `data_len` readable bytes; both outputs are writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_peek_source_hint(
     ctx: *const RsHandheldRns,
@@ -541,15 +464,8 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_peek_source_hint(
     })
 }
 
-/// Max FULL packed LXMF message (dest||source||sig||payload) the link/resource path carries — the
-/// resource plaintext bound; a message larger than this cannot be delivered and is refused upstream.
 pub(super) const LXMF_PACKED_MAX: usize = rns_resource::DATA_MAX;
 
-/// Exact packed LXMF length from the construction encoder, without reading
-/// bodies, allocating, or requiring an identity. Capacity is a caller policy.
-///
-/// # Safety
-/// `out_size` is writable and aligned. It is unchanged on error.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_packed_size(
     title_len: usize,
@@ -598,18 +514,6 @@ mod packed_size_tests {
     }
 }
 
-/// Build a FULL packed LXMF message for LINK/RESOURCE (DIRECT) delivery: `dest(16) ||
-/// source(16) || signature(64) || msgpack payload` — no ECIES wrap (the link session crypto
-/// replaces it). Byte-identical to Python `LXMessage.pack()`. Transmit this either as a single
-/// link data packet (link-encrypted) when it fits the link MDU, or as a resource. Writes the packed
-/// bytes to `out`, `*out_len` its length, `*out_dest_hash` (16) the recipient lxmf.delivery dest,
-/// `*out_message_id` (32). `timestamp` caller-supplied; `title`/`content` may be null iff len 0.
-/// `ErrNotReady` if no identity; `ErrCapacity` if too large / `out` too small.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `recipient_public_key` 64; `title`/`content` their lengths
-/// (or null iff 0); `out` `out_cap` writable; `out_len`, `out_dest_hash` (16), `out_message_id` (32)
-/// writable.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_link(
@@ -639,12 +543,12 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_link(
         if (title.is_null() && title_len != 0) || (content.is_null() && content_len != 0) {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
         };
-        // SAFETY: non-null + sized per the contract.
+
         let title = if title_len == 0 {
             &[][..]
         } else {
@@ -656,8 +560,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_link(
             unsafe { core::slice::from_raw_parts(content, content_len) }
         };
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
-        // Scratch off the task stack (heap-visible to [HEART]); big messages otherwise blow the
-        // loopTask stack. box_zeroed: Box::new would materialise the array on the stack.
+
         let mut scratch: Box<[u8; LXMF_PACKED_MAX]> = match box_zeroed() {
             Some(b) => b,
             None => return RsHandheldStatus::ErrInternal,
@@ -689,20 +592,6 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_build_link(
     })
 }
 
-/// Validate a FULL packed LXMF message received over a link / assembled from a resource:
-/// `dest(16) || source(16) || signature(64) || msgpack payload`. `me` must be the delivery dest
-/// (`ErrCrypto` on mismatch/forgery); `source_public_key` is recalled by the caller from
-/// `data[16..32]`. Writes the decoded fields into caller buffers (title/content can exceed the
-/// single-frame event caps for link/resource messages, so they are NOT the fixed
-/// `RsHandheldLxmfMessage` — size them to `RS_HANDHELD_RESOURCE_DATA_MAX`). Truncates title/content
-/// to the provided capacities (returns the true length in `*out_*_len`; caller sizes to DATA_MAX).
-/// `*out_is_reaction` receives 1 if the message carries a reaction (standard 0x40 or legacy
-/// Ratspeak envelope) — the caller proofs it but skips store/UI.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `data` `data_len` readable; `source_public_key` 64;
-/// `out_message_id` (32), `out_source_hash` (16), `out_timestamp` writable; `title`/`content` buffers
-/// their capacities writable; `out_title_len`/`out_content_len` writable.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_link(
@@ -752,7 +641,7 @@ pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_link(
         };
         let tn = view.title.len().min(title_cap);
         let cn = view.content.len().min(content_cap);
-        // SAFETY: out pointers non-null + sized per the contract.
+
         unsafe {
             *out_message_id = view.message_id;
             *out_source_hash = view.source_hash;
@@ -797,7 +686,6 @@ pub(super) fn validated_direct_view<'a>(
     })
 }
 
-/// Validated direct payload spans borrowing the immutable input. No body copy is retained.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct RsHandheldLxmfView {
@@ -811,12 +699,6 @@ pub struct RsHandheldLxmfView {
     pub is_reaction: i32,
 }
 
-/// Validate with the same codec as the copying direct API and return input-relative spans.
-///
-/// # Safety
-/// `ctx` must be live; `data` must contain `data_len` immutable readable bytes;
-/// `source_public_key` must contain 64 readable bytes and `out` be writable.
-/// Output spans are valid only while that exact input remains alive and unchanged.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_lxmf_parse_link_view(
     ctx: *const RsHandheldRns,

@@ -1,4 +1,3 @@
-//! In-place relay operations over the existing shared codec workspace.
 use super::*;
 use lxmf_lite_core::propagation as relay;
 
@@ -10,9 +9,6 @@ fn failure(error: LxmfError) -> RsHandheldStatus {
     }
 }
 
-/// Check the full upload size before any PoW or encryption.
-/// # Safety
-/// Outputs are non-null, aligned, writable and disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_relay_size(
     packed_length: usize,
@@ -52,10 +48,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_relay_size(
     })
 }
 
-/// Append a recipient PoW without changing signed bytes or message ID.
-/// # Safety
-/// Buffer is exclusively writable for capacity; other non-null pointers are
-/// readable/writable as declared and disjoint. Capacity is bounded to DATA_MAX.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_append_stamp(
     buffer: *mut u8,
@@ -85,12 +77,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_append_stamp(
     })
 }
 
-/// Encrypt in place using the existing accepted peer ratchet, or its base key.
-/// Persist the returned exact entry before upload; never persist caller entropy.
-/// # Safety
-/// Live serialized context; buffer writable for capacity; remaining non-null
-/// pointers are disjoint, aligned and readable/writable for their declared size.
-/// On crypto failure the buffer is not usable; scalar outputs remain unchanged.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_lxmf_relay_encrypt(
@@ -152,10 +138,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_relay_encrypt(
     })
 }
 
-/// Recompute the transient hash over the encrypted entry, excluding the PN stamp.
-/// This is an integrity/binding primitive, not validation of encrypted contents.
-/// # Safety
-/// Non-null readable input and disjoint writable output, sized as declared.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_transient_id(
     data: *const u8,
@@ -173,9 +155,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_transient_id(
     })
 }
 
-/// Wrap one persisted entry plus its mandatory 32-byte node stamp in place.
-/// # Safety
-/// Non-null exclusive buffer and disjoint stamp/scalar output, sized as declared.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_relay_upload(
     buffer: *mut u8,
@@ -206,11 +185,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_relay_upload(
     })
 }
 
-/// Decrypt a downloaded entry using retained local ratchets then the base key.
-/// Caller must still validate sender/signature through ordinary LXMF admission.
-/// # Safety
-/// Live serialized context; buffer exclusively writable for length; scalar and
-/// hash outputs are non-null, aligned and disjoint. Buffer unusable on failure.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_relay_decrypt(
     ctx: *const RsHandheldRns,
@@ -235,7 +209,7 @@ pub unsafe extern "C" fn rs_handheld_lxmf_relay_decrypt(
         let bytes = unsafe { core::slice::from_raw_parts_mut(buffer, length) };
         match relay::decrypt_message(bytes, identity, c.ratchet_ring.private_keys()) {
             Ok((_, _, ring_index)) if ratchet_refused(c, ring_index) => {
-                // Fail closed: do not leave base-key plaintext in the caller's buffer.
+
                 bytes.fill(0);
                 RsHandheldStatus::ErrCrypto
             }
@@ -251,10 +225,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_relay_decrypt(
     })
 }
 
-/// Validate the complete available-ID array but retain only its first ID.
-/// An empty list publishes zero ID/count; invalid input publishes nothing.
-/// # Safety
-/// Non-null readable input and disjoint aligned writable outputs.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_available_first(
     data: *const u8,
@@ -265,10 +235,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_available_first(
     unsafe { rs_handheld_lxmf_available_at(data, length, 0, id, count) }
 }
 
-/// Validate the complete list and copy one indexed ID. Out-of-range positions
-/// publish zero ID with the actual count; malformed input publishes nothing.
-/// # Safety
-/// Non-null readable input and disjoint aligned writable outputs.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_available_at(
     data: *const u8,
@@ -297,10 +263,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_available_at(
     })
 }
 
-/// Borrow the sole fetched entry's span; an empty response returns length zero.
-/// # Safety
-/// Non-null readable input and disjoint writable offsets. Keep input live and
-/// unchanged until the borrowed span has been consumed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_fetched_view(
     data: *const u8,
@@ -459,7 +421,7 @@ mod tests {
                         RsHandheldStatus::Ok
                     );
                     assert_eq!(count, expected_upload);
-                    // Free nodes still receive the mandatory all-zero 32-byte stamp.
+
                     assert_eq!(&buffer[count - 32..count], &[0; 32]);
                     if ratcheted {
                         let mut wrong = encrypted.clone();
@@ -487,7 +449,7 @@ mod tests {
                     );
                     assert_eq!(&buffer[..count], original.as_slice());
                     assert_eq!(transient, recomputed);
-                    // The fifth stamp element does not change the signed message ID.
+
                     let source = (*sender).identity.as_ref().unwrap();
                     let mut scratch = [0; rns_resource::DATA_MAX];
                     let view = lxmf_codec::parse_link(

@@ -2,8 +2,6 @@
 
 #include <stdint.h>
 
-// Bands with image-calibration settings supported by the SX1262 driver.
-// These are not regional permissions or a guarantee of board/antenna coverage.
 struct LoRaFrequencyBand {
     uint32_t minHz;
     uint32_t maxHz;

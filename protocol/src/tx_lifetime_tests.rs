@@ -211,7 +211,7 @@ fn ffi_local_link_generation_prevents_unregister_reregister_revival() {
     );
     let old = capture(ctx, id, true, PacketContext::Keepalive);
     assert!(live(ctx, &old, 1000));
-    // Idempotent registration does not retire a live session.
+
     assert_eq!(
         unsafe { rs_handheld_rns_link_register(ctx, &id) },
         RsHandheldStatus::Ok

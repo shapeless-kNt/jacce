@@ -9,6 +9,7 @@
 #include "config/Config.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_attr.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -18,24 +19,21 @@
 
 namespace handheld::voice {
 namespace {
-#ifdef BOTHY_TDECKMAX
-// Bothy: upstream Codec2 700C decode needs ~18 KB of stack (tests/audio stack probe), so 24 KB minus the 6 KB reserve
-// would stop playback with RunningStack.
+#ifdef JACCE_TDECKPRO
+
 constexpr uint32_t StackBytes=32768, DriverAllowance=8192, StackReserve=6144, PcmBytes=640;
 #else
 constexpr uint32_t StackBytes=24576, DriverAllowance=8192, StackReserve=6144, PcmBytes=640;
 #endif
-constexpr uint8_t MemoProfile=0x10; // LXST ULBW selects native 700C; LXMF audio mode remains 0x03.
+constexpr uint8_t MemoProfile=0x10;
 #ifdef RSCARDPUTER
 constexpr size_t FreeFloor=ResourceBudget::CardInternalFree, LargestFloor=ResourceBudget::CardLargestBlock;
 #else
 constexpr size_t FreeFloor=ResourceBudget::LargeInternalFree, LargestFloor=ResourceBudget::LargeLargestBlock;
 #endif
-#ifdef BOTHY_TDECKMAX
-// Bothy: the voice task's 32 KB stack is reserved once, in internal RAM. Allocated per take, it needed one free 33 KB
-// block; with Wi-Fi up (D29) the internal heap had ~90 KB free but no block that large, and every voice note stopped
-// at once with "Not enough memory" (measured 2026-12-09). One take runs at a time (prepareUse drains the last one).
-StackType_t voiceStack[StackBytes];
+#ifdef JACCE_TDECKPRO
+
+EXT_RAM_BSS_ATTR StackType_t voiceStack[StackBytes];
 StaticTask_t voiceTcb;
 #endif
 portMUX_TYPE memoryMux=portMUX_INITIALIZER_UNLOCKED;
@@ -56,9 +54,7 @@ bool memorySafe() {
 }
 
 uint64_t nowMs() { return uint64_t(esp_timer_get_time())/1000; }
-// Bothy: age of the UI heartbeat. The UI task (other core) can store a newer millisecond between this task reading
-// the clock and reading the heartbeat; the unsigned difference then wrapped to ~4e9 ms and every voice note stopped
-// within 2-3 s with "Recording stopped" (InputLost) although the heartbeat was fresh (measured 2026-12-09).
+
 uint32_t heartbeatAge() {
     const uint32_t beat=VoiceWorker::heartbeat();
     const int32_t age=int32_t(uint32_t(nowMs())-beat);
@@ -81,20 +77,17 @@ struct VoiceWorker::Impl {
     uint32_t memoEpoch=0;
     uint32_t generation=0;
     uint8_t* codec=nullptr;
-    // Encoded-only retention survives microphone teardown until storage drains.
+
     uint8_t* memo=nullptr;
     uint16_t memoLength=0, memoOffset=0;
     int16_t* pcm=nullptr;
     TaskHandle_t task=nullptr;
     Code allocate() {
-        // The notification owner has now stopped its task and DMA. Admission
-        // accounts for the already allocated worker stack, then reserves the
-        // actual active-direction driver without double-counting notifications.
+
 #ifdef RSCARDPUTER
         const uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
-#elif defined(BOTHY_TDECKMAX)
-        // Bothy: the Codec2 state (~33 KB) plus buffers would exceed the 64 KB internal-RAM cap below; the Max has
-        // 8 MB of PSRAM, so memos keep codec, PCM and memo buffers there, like calls.
+#elif defined(JACCE_TDECKPRO)
+
         const uint32_t caps=MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT;
 #else
         const uint32_t caps=(use==AudioUse::Call?MALLOC_CAP_SPIRAM:MALLOC_CAP_INTERNAL)|MALLOC_CAP_8BIT;
@@ -142,7 +135,7 @@ VoiceWorker::MemoryStatus VoiceWorker::memoryStatus() {
 }
 void VoiceWorker::keepInputAlive() { _inputHeartbeat=uint32_t(nowMs()); }
 uint8_t VoiceWorker::capabilities() const {
-#if defined(RSDECK) || defined(RATPAGER) || defined(RSCARDPUTER) || (defined(BOTHY_TDECKMAX) && BOTHY_AUDIO_DEVICE)
+#if defined(RSDECK) || defined(RATPAGER) || defined(RSCARDPUTER) || (defined(JACCE_TDECKPRO) && JACCE_AUDIO_DEVICE)
     return 3;
 #else
     return 0;
@@ -170,8 +163,8 @@ Code VoiceWorker::prepareUse(uint32_t generation,uint8_t profile,uint8_t volumeV
         _impl->use==use && _impl->frameLimit==frames && _impl->memoEpoch==epoch && _impl->resumeFrame==resumeFrame) return Code::Ok;
     if (_impl) { stop(); if(!drained()) return Code::Busy; }
     portENTER_CRITICAL(&memoryMux);memoryReport={};portEXIT_CRITICAL(&memoryMux);
-#ifdef BOTHY_TDECKMAX
-    // Bothy: the task stack is reserved at boot (voiceStack below), so only the owner block and the floor are needed.
+#ifdef JACCE_TDECKPRO
+
     if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)<sizeof(Impl)+FreeFloor)
         return memoryFailure(MemoryStage::Initial,sizeof(Impl)+FreeFloor,sizeof(Impl));
 #else
@@ -188,17 +181,16 @@ Code VoiceWorker::prepareUse(uint32_t generation,uint8_t profile,uint8_t volumeV
         i->~Impl();heap_caps_free(i);return Code::Busy;
     }
     _impl=i;
-    // The owner must reclaim the suspended task on its affinity core. An
-    // unpinned floating-point task can acquire a different affinity in IDF.
-#ifdef BOTHY_TDECKMAX
-    // drained() deletes the previous task (suspended, so its stack is released at once) before a new take gets here.
+
+#ifdef JACCE_TDECKPRO
+
     i->task=xTaskCreateStaticPinnedToCore(run,"voice-audio",StackBytes,i,2,voiceStack,&voiceTcb,xPortGetCoreID());
     if (!i->task) {
 #else
     if (xTaskCreatePinnedToCore(run,"voice-audio",StackBytes,i,2,&i->task,xPortGetCoreID())!=pdPASS) {
 #endif
         i->stop=true;i->done=true;
-        // UI may be between suspend and publication. drained() waits for its handoff.
+
         const auto code=memoryFailure(MemoryStage::Task,StackBytes+FreeFloor,StackBytes);
         drained();return code;
     }
@@ -211,10 +203,7 @@ bool VoiceWorker::drained() {
     if (!i) return true;
     if (!i->done.load()) return false;
     if (i->task) {
-        // Completion is published before the worker leaves its stack. IDF
-        // checks both running cores; only a suspended task on this core can
-        // be deleted with immediate stack/TCB/TLS reclamation. Self-deletion
-        // defers that memory to idle and can make the next preview fail.
+
         if (eTaskGetState(i->task)!=eSuspended || xTaskGetAffinity(i->task)!=xPortGetCoreID()) return false;
         vTaskDelete(i->task);i->task=nullptr;
     }
@@ -362,13 +351,12 @@ void VoiceWorker::run(void* pointer) {
             if(failure!=Code::Ok) break;
         }
     }
-    // Hardware and sensitive buffers retire before readiness/completion is published.
+
     if(owned) i.device.end();
     i.queues();clear(&encoded,sizeof encoded);i.releaseBuffers();
     i.update(false,false,false,failure);
     i.done.store(true);
-    // No Impl access after publication. The owner confirms kernel suspension
-    // and reclaims this task before restoring notifications or admitting replay.
+
     for(;;) vTaskSuspend(nullptr);
 }
 
@@ -383,11 +371,7 @@ void VoiceWorker::runMemo(Impl& i) {
     auto alive=[&] {return inputAge()<=1000;};
     auto cancelled=[&] {return i.finish.load() || i.memoEpoch!=VoiceWorker::_stopEpoch.load();};
     auto foreground=[&] {
-        // A bounded clip has no open microphone. A slow UI-owned DMA handoff
-        // or redraw can miss the recording watchdog without losing the view.
-        // Pause before decoding/writing more PCM, then require a fresh UI
-        // heartbeat to resume. Actual abandonment still has a finite timeout;
-        // explicit Pause/Close/lock cancellation does not wait for recovery.
+
         while(!alive()) {
             if(i.stop || cancelled()) return false;
             if(record || inputAge()>=3000) {failure=Code::InputLost;return false;}
@@ -402,14 +386,9 @@ void VoiceWorker::runMemo(Impl& i) {
         auto& maximum=encoding?i.status.encodeUs:i.status.decodeUs;
         if(elapsed>maximum) maximum=elapsed;
         portEXIT_CRITICAL(&i.mux);
-        // Capture owns 80 ms of bounded buffering. A scheduling/flash stall
-        // longer than one 40 ms frame is not proof of missing samples; actual
-        // RX exhaustion/overflow is checked by the adapter on the next read.
-        // Decode still has a frame-period budget; live-call policy is separate.
-#ifdef BOTHY_TDECKMAX
-        // Bothy: the Max buffers 240 ms of capture (boards/tdeckmax/audio/AudioDevice.cpp) and reports a real overrun
-        // as CaptureOverflow, so one frame may take up to 200 ms; at 80 ms a single stall (e.g. the flash cache paused
-        // for a write elsewhere) ended the take with "Audio processing too slow" (81.8 ms, 2026-12-09).
+
+#ifdef JACCE_TDECKPRO
+
         return elapsed<=(encoding?200000u:40000u);
 #else
         return elapsed<=(encoding?80000u:40000u);
@@ -423,8 +402,7 @@ void VoiceWorker::runMemo(Impl& i) {
         const auto before=esp_timer_get_time();
         const auto code=rs_handheld_voice_codec_encode_frame(i.codec,i.pcm,320,i.memo+total*4,4);
         const bool withinBudget=timing(before,true);
-        // A padded tail is processed after capture ends. Stop also makes any
-        // further capture deadline irrelevant: retain the accepted PCM.
+
         const bool timely=withinBudget || !captureRunning || cancelled();
         clear(i.pcm,PcmBytes);used=0;
         if(code!=RS_HANDHELD_OK || !timely) {failure=timely?Code::AudioUnavailable:Code::SlowCodec;return false;}
@@ -462,8 +440,7 @@ void VoiceWorker::runMemo(Impl& i) {
         i.device.volume(i.volume);
         if(record) {
             const auto got=i.device.read(i.pcm+used,160);
-            // An in-flight read may span Stop. Only PCM already accepted before
-            // that stop belongs to the draft; never append post-stop samples.
+
             if(cancelled()) {normalStop=true;break;}
             if(got!=160) {failure=i.device.error();break;}
             used+=got;
@@ -489,7 +466,7 @@ void VoiceWorker::runMemo(Impl& i) {
                     if(i.device.write(i.pcm+offset,160)!=160) {failure=Code::AudioUnavailable;break;}
                 clear(i.pcm,PcmBytes);
                 if(failure!=Code::Ok) break;
-                // A frame whose last half reached the driver counts even if Pause arrived during that write.
+
                 if(total<i.resumeFrame || offset==320) {++total;frames();}
                 if(i.stop || cancelled()) break;
             }
@@ -504,9 +481,8 @@ void VoiceWorker::runMemo(Impl& i) {
         };
         if(!i.device.drain(interrupted,&i) && !i.stop && !cancelled()) failure=Code::AudioUnavailable;
     }
-    if(!record) frames(); // Pause retains only a fully played frame boundary.
-    // Stop DMA/microphone before the tail is encoded. Only a final partial
-    // native frame is padded (less than 40 ms), never another packet/read.
+    if(!record) frames();
+
     if(owned) i.device.end();
     if(quiet) storage::CaptureQuiet::resume();
     if(record && normalStop && !i.stop && failure==Code::Ok) {

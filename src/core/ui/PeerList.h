@@ -6,9 +6,7 @@
 #include <vector>
 
 namespace handheld {
-// A directory-sized ID order, with independent keyboard and pixel anchors.
-// Record indices are used only inside sync's current publication; renderers
-// resolve hash() against their current view whenever they bind visible rows.
+
 class PeerList {
 public:
     void reset() { _ids.clear(); _selected = 0; _scrollY = 0; }
@@ -61,8 +59,7 @@ public:
                 found->retained = true;
             }
         }
-        // Prefer the successor on an equal-distance tie. Both anchors are
-        // chosen from the old order before removals compact that order.
+
         auto survivor = [&](size_t oldIndex) -> std::string {
             for (size_t distance = 0; distance < total(); ++distance) {
                 if (oldIndex + distance < total() && survives[oldIndex + distance]) return _ids[oldIndex + distance];

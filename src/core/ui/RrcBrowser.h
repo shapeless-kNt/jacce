@@ -7,9 +7,6 @@
 
 namespace handheld::ui {
 
-// Four visible metadata rows, never a transcript or a duplicate discovery table.
-// The native host supplies snapshots on its appropriate owner (Service or board
-// loop). All user actions carry the identity selected before an asynchronous read.
 class RrcBrowser {
 public:
     using Page = RrcNavigation::Page;
@@ -21,7 +18,7 @@ public:
         uint8_t id[16]{};
         char name[65]{};
         uint32_t unread = 0;
-        uint32_t state = 0; // Row phase/flags, or the private inbox cursor.
+        uint32_t state = 0;
     };
     RrcNavigation navigation;
     Send send;
@@ -45,7 +42,7 @@ public:
             (dataPage() || detailPage());
     }
     uint32_t beginRows() { _pending = navigation.revision(); _dirty = false; return _pending; }
-    // The host also fences session and local identity before calling this.
+
     bool completeRows(uint32_t view, bool ok) {
         if (_pending != view) return false;
         _pending = 0;
@@ -68,7 +65,7 @@ public:
             size_t found = _count;
             for (size_t n=0;n<_count;++n) if (!std::memcmp(previous.id,_rows[n].id,16) &&
                 !std::strcmp(previous.name,_rows[n].name)) { found=n;break; }
-            // A disappearing row loses selection, never silently selects its successor.
+
             navigation.select(found == _count ? SIZE_MAX : found+prefix);
         } else if (_previousCount && selected >= _previousCount + prefix && _count != _previousCount) {
             navigation.select(SIZE_MAX);
@@ -148,9 +145,9 @@ public:
     size_t count() const {
         if (failed()) return 2;
         switch (navigation.page()) {
-        case Page::Hubs: return _count + 2 + pagerCount(); // address, back
-        case Page::Channels: return 1 + _count + 2 + pagerCount(); // hub, join, directory
-        case Page::Directory: case Page::People: return _count + 3 + pagerCount(); // refresh, state/reply, back
+        case Page::Hubs: return _count + 2 + pagerCount();
+        case Page::Channels: return 1 + _count + 2 + pagerCount();
+        case Page::Directory: case Page::People: return _count + 3 + pagerCount();
         case Page::SavedRooms: case Page::Inbox: return _count+2+pagerCount();
         case Page::ActiveHub: return sizeof RrcNavigation::HubActions / sizeof(RrcNavigation::Item);
         case Page::Room: return sizeof RrcNavigation::RoomActions / sizeof(RrcNavigation::Item);
@@ -310,7 +307,7 @@ public:
         if (dataPage()) {
             size_t n = index - (page == Page::Channels ? 1 : 0);
             if (n < _count) {
-                const auto row = _rows[n]; // immutable across navigation/callbacks
+                const auto row = _rows[n];
                 if(page==Page::Inbox) {
                     rrc::Conversation binding;std::memcpy(binding.hub,navigation.conversation().hub,16);
                     std::memcpy(binding.participant,row.id,16);if(open) open(binding,nullptr);return;

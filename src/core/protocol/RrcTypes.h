@@ -20,8 +20,7 @@ enum class Code : uint8_t { Ok, Busy, Stale, Offline, Invalid, TooLong, Unsuppor
 enum class SendPhase : uint8_t { Idle, Saving, Sending, Awaiting, Confirmed, Transmitted, NotSent, Unconfirmed };
 enum class Action : uint8_t { Connect, Disconnect, Join, Leave, Message, PrivateNotice, Emote,
     Directory, Who, Topic, Nickname, Advanced, Retry, Mute, SaveHub, ForgetHub, Draft, ClearHistory, MarkRead, ForgetRoom, ForgetKey };
-// A local view binding. Empty room/participant means hub notices. Participant
-// notices have their own history and never become a Direct conversation.
+
 struct Conversation {
     uint8_t hub[16]{}, participant[16]{};
     char room[65]{};
@@ -36,7 +35,7 @@ struct MessageDetail {
     char nickname[33]{};
     uint16_t length = 0;
     uint8_t kind = 0, status = 0;
-    bool invitation = false; // Exact hub-source, room-context invitation grammar.
+    bool invitation = false;
     char text[PacketCapacity + 1]{};
 };
 inline const char* codeName(Code code) {
@@ -55,11 +54,11 @@ inline const char* codeName(Code code) {
     return "Hub action failed";
 }
 struct Command {
-    uint32_t generation = 0, revision = 0, counter = 0; // MarkRead uses counter; revision identifies the request.
+    uint32_t generation = 0, revision = 0, counter = 0;
     uint8_t hub[16]{}, participant[16]{};
     char room[65]{};
     Action action = Action::Connect;
-    uint8_t flags = 0; // remember key / enabled; Draft bit0=CAS using counter, bit1=durable send intent
+    uint8_t flags = 0;
 };
 enum class HubRoute : uint8_t { Unknown, LoRa, Tcp, LocalWifi, AccessPoint };
 struct HubView {
@@ -71,7 +70,7 @@ struct HubView {
     bool heard = false;
     HubRoute route = HubRoute::Unknown;
 };
-// Persisted HRP1 values retain the original 0=All / 1=Muted meaning.
+
 enum class Notifications : uint8_t { All=0, Muted=1, Mentions=2 };
 enum class Speaking : uint8_t { Unknown, Allowed, Denied };
 enum class Restriction : uint8_t { None, Key, InviteOnly, Kicked, Banned, Missing };
@@ -97,7 +96,7 @@ struct RoomView {
     Notifications notifications = Notifications::All;
     bool muted = false, membersComplete = false, needsKey = false;
     bool keyRemembered = false, unreadKnown = false;
-    uint8_t registered = 0; // unknown=0, registered=1, unregistered=2
+    uint8_t registered = 0;
     Speaking speaking = Speaking::Unknown;
     Restriction restriction = Restriction::None;
 };
@@ -126,6 +125,7 @@ struct Status {
     uint32_t preferenceRevision = 0;
     uint32_t preferenceRecordRevision = 0;
     Code preferenceResult = Code::Ok;
+    bool preferencesReady = false;
 };
 inline const char* phaseName(Phase phase) {
     switch (phase) {

@@ -34,8 +34,7 @@ bool MessageStore::begin(FlashStore* flash, SDStore* sd, bool externalStorageEna
                 return false;
             }
 #if LEGACY_READ_CTR_MIGRATION
-            // Boot owns the executor until migration has settled. Deferred worker
-            // registration begins only at the ordinary initialization below.
+
             if (!transactions().begin(_flash, _sd, _externalStorageEnabled, false)) {
                 Serial.println("[MSGSTORE] Initialization deferred: legacy read state needs recovery");
                 return false;
@@ -48,8 +47,7 @@ bool MessageStore::begin(FlashStore* flash, SDStore* sd, bool externalStorageEna
         return false;
     }
 #if LEGACY_MSG_FILENAME_MIGRATION
-    // Retain the donor marker for compatibility, but never use a global flag
-    // to skip an absent/reinserted medium or an interrupted migration.
+
     Preferences marker;
     if (marker.begin(NVS_NS_MSG, false)) {
         marker.putBool("fs_migrated", true);
@@ -74,7 +72,7 @@ bool MessageStore::begin(FlashStore* flash, SDStore* sd, bool externalStorageEna
 MessageStore::BootResult MessageStore::beginForBoot(FlashStore* flash, SDStore* sd, bool externalStorageEnabled) {
     _cardPending = false;
     if (begin(flash, sd, externalStorageEnabled)) return BootResult::Ready;
-    // Without the card, a legacy item's conflict with its card copy is unprovable.
+
     if (!externalStorageEnabled || !sd || !sd->isReady() || !begin(flash, sd, false, false)) return BootResult::Failed;
     _cardPending = true;
     Serial.println("[MSGSTORE] SD messages not loaded; using internal storage for this boot");

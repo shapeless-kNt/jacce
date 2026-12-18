@@ -3,10 +3,8 @@
 #include "PreparedEnvelope.h"
 
 namespace handheld::storage::rrc {
-// Private, versioned storage namespace. The payload of Message is the original
-// RRC CBOR envelope (at most one Link MDU), never an LXMF record or message ID.
-// Explicit little-endian fields avoid compiler padding and board ABI changes.
-constexpr size_t Header = 80, Payload = 431, Maximum = Header + Payload;
+
+constexpr size_t Header = 80, Payload = 431, SizeLimit = Header + Payload;
 enum class Kind : uint8_t { Message = 1, Preferences, Draft, ReadMarker, Tombstone, Observation };
 enum class Status : uint8_t { Received, Pending, Unconfirmed, Confirmed, Transmitted, Failed };
 inline bool transition(Status from, Status to) {
@@ -16,8 +14,8 @@ inline bool transition(Status from, Status to) {
         return to == Status::Unconfirmed || to == Status::Confirmed ||
                to == Status::Transmitted || to == Status::Failed;
     case Status::Unconfirmed: return to == Status::Confirmed || to == Status::Transmitted;
-    case Status::Failed: return to == Status::Confirmed; // authenticated late echo
-    default: return false; // incoming and terminal records cannot become sends
+    case Status::Failed: return to == Status::Confirmed;
+    default: return false;
     }
 }
 struct Context { uint8_t local[16]{}, hub[16]{}, conversation[16]{}; };
@@ -28,7 +26,7 @@ struct Selector {
     uint8_t flags = 0;
 };
 struct Record {
-    uint8_t bytes[Maximum]{};
+    uint8_t bytes[SizeLimit]{};
     Kind kind() const { return Kind(bytes[4]); }
     Status status() const { return Status(bytes[5]); }
     uint8_t flags() const { return bytes[6]; }
@@ -46,7 +44,7 @@ struct Record {
     void status(Status value) { bytes[5] = uint8_t(value); }
     void flags(uint8_t value) { bytes[6] = value; }
     bool valid(size_t size) const {
-        return size >= Header && size <= Maximum && !std::memcmp(bytes, "HRC1", 4) &&
+        return size >= Header && size <= SizeLimit && !std::memcmp(bytes, "HRC1", 4) &&
             bytes[4] >= uint8_t(Kind::Message) && bytes[4] <= uint8_t(Kind::Observation) &&
             bytes[5] <= uint8_t(Status::Failed) && !(bytes[6] & ~1u) && !bytes[7] &&
             !bytes[74] && !bytes[75] && length() == size && prepared::read32(bytes + 76) ==
@@ -64,9 +62,7 @@ struct Record {
         out.seal(); return true;
     }
 };
-// These local-only records cannot be manufactured by a wire CBOR envelope.
-// The durable observation cursor prevents a trimmed/cleared boundary from being
-// recreated by every subsequent message in the same live session.
+
 inline bool observation(const Record& record) {
     return record.kind()==Kind::Observation && record.status()==Status::Received && !record.flags() &&
         record.counter() && record.payloadLength()==20 && !std::memcmp(record.payload(),"HGO1",4);
@@ -75,8 +71,7 @@ inline bool boundary(const Record& record) {
     return record.kind()==Kind::Message && record.status()==Status::Received && record.flags()==1 &&
         record.counter() && record.payloadLength()==20 && !std::memcmp(record.payload(),"HGB1",4);
 }
-// A worker page contains metadata only. Keys are local conversation identities,
-// never RNS destinations. The transcript is not counted by this metadata query.
+
 struct SavedRoom {
     uint8_t key[16]{};
     char name[65]{};
@@ -88,8 +83,7 @@ struct PrivateNotice {
     uint8_t participant[16]{}, key[16]{};
     uint32_t counter=0, unread=0;
 };
-// HRN1 is a private-notice conversation descriptor, not a message. Its immutable
-// counter provides a stable inbox cursor even when history is cleared.
+
 inline bool privateDescriptor(const Record& record) {
     if (record.kind()!=Kind::Preferences || record.status()!=Status::Received || record.flags() || record.payloadLength()!=20 ||
         std::memcmp(record.payload(),"HRN1",4) || !record.counter()) return false;

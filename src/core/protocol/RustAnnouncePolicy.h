@@ -6,9 +6,6 @@
 #include "protocol/RustRatchetStore.h"
 #include "ratspeak_protocol.h"
 
-// The single C++ acceptance seam for a validated lxmf.delivery announce. Transport freshness is
-// enforced before this is called. Continuity must accept before the public peer-ratchet table is
-// allowed to change; keeping the ordering in one helper makes that security property testable.
 class RustAnnouncePolicy {
 public:
     static bool accept(rs_handheld_rns_t* ctx, RustKeyMap& keymap, RustRatchetStore& ratchets,

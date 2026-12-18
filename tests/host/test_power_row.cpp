@@ -1,10 +1,9 @@
-// Power log rows on the SD card (D38, src/power/PowerRow.h).
 #include <string>
 
 #include "check.h"
 #include "power/PowerRow.h"
 
-using namespace bothy::power;
+using namespace jacce::power;
 
 namespace {
 size_t columns(const char* s) {
@@ -12,7 +11,7 @@ size_t columns(const char* s) {
     for (; *s; ++s) n += *s == ',';
     return n;
 }
-}  // namespace
+}
 
 TEST(row_has_the_header_columns) {
     PowerSample b;
@@ -58,10 +57,10 @@ TEST(current_stats_round_to_nearest) {
     c.add(-10);
     c.add(-11);
     c.fill(s);
-    CHECK_EQ(s.ma_mean, -11);  // -10.5 rounds away from zero
+    CHECK_EQ(s.ma_mean, -11);
     CHECK_EQ(s.ma_min, -11);
     CHECK_EQ(s.ma_max, -10);
-    c.add(400);  // USB plugged in mid-period: the max shows it
+    c.add(400);
     c.fill(s);
     CHECK_EQ(s.readings, 3);
     CHECK_EQ(s.ma_max, 400);
@@ -76,8 +75,8 @@ TEST(state_compare) {
     b.front = 2;
     CHECK(a != b);
     b = a;
-    b.rails = 0x0004;  // only the GNSS rail moved
+    b.rails = 0x0004;
     CHECK(a != b);
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

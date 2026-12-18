@@ -1,5 +1,3 @@
-// Runs on the existing storage executor. One eviction per job, fixed scratch,
-// no retained directory, key vector, extra queue or whole-audio allocation.
 void MessageTransactions::retainAudio(const Request& request, Result& result) {
     const auto limit=request.offset;
     if(limit<1 || limit>50) {result.error=Error::InvalidRecord;return;}
@@ -21,9 +19,9 @@ void MessageTransactions::retainAudio(const Request& request, Result& result) {
         while(nextRecord(records,key)) {
             StoredRecordHeader header;
             result.error=load(key,document,header);
-            if(result.error!=Error::None) return; // An unreadable newer record may change ordering.
+            if(result.error!=Error::None) return;
             if(header.audio.state==3) {
-                // Finish interrupted sidecar cleanup before admitting another eviction.
+
                 if(!removeExpiredBytes(key)) {result.error=Error::Write;return;}
                 continue;
             }
@@ -49,13 +47,11 @@ void MessageTransactions::retainAudio(const Request& request, Result& result) {
     document.document().remove("prop_prepared");
     document.document()["store_revision"]=++header.revision;
     result.key=oldest;result.revision=header.revision;
-    // Only this peer may change, including a partial/failed commit. A no-op
-    // sweep must preserve the summaries reduced during startup.
+
     invalidateSummary(oldest.peer);
     result.error=commit(oldest,document,false,result,nullptr,UINT8_MAX,true);
     if(result.error!=Error::None || !result.flash.committed) return;
-    // Publish a durable removed descriptor before destroying any bytes. It also
-    // wins over old SD mirrors if that card is reinserted later.
+
     result.outcome=Outcome::Committed;result.total=1;result.more=count>limit+1;
     if(!removeExpiredBytes(oldest)) result.error=Error::Write;
 }

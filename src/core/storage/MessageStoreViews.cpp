@@ -9,19 +9,18 @@ bool MessageStore::loadStartupMetadata() {
     handheld::assertDeviceOwner();
     StorageLease lease;
     if (!lease.held()) return false;
-    MessageTransactions::ReadScope names;  // BOTHY: one directory listing per conversation instead of a lookup per name
+    MessageTransactions::ReadScope names;
     _startupRecentMessageIds.clear();
     int unread = 0; uint32_t total = 0;
     char after[33] = {}, peer[33]; MessageTransactions::RecentIds recent;
     Error scanError = Error::None;
-    // Preserve the established lexical peer/counter tie order for boot hints.
-    // Runtime views use typed queries and never retain these aggregate rows.
+
     while (transactions().nextPeer(after, peer, scanError)) {
         memcpy(after, peer, sizeof(after));
         uint8_t peerBytes[16]; decodeHex(peer, 32, peerBytes, 16);
         ConversationView row; ConversationSelector selector;
         const auto error = transactions().summarize(peerBytes, row, selector, &recent, STARTUP_RECENT_CAP);
-        // Lists show an unreadable conversation as a placeholder; it must not stop startup.
+
         if (error == Error::InvalidRecord) continue;
         if (error != Error::None) { releaseStartupSeeds(); return false; }
         if (!row.totalCount) continue;

@@ -4,13 +4,11 @@
 #include <cstring>
 
 namespace handheld::storage::prepared {
-// Private storage format, not a wire format. Only public metadata and the
-// recipient-encrypted entry are retained; never persist ephemeral private keys.
-// These fixed bytes precede the encrypted entry in the existing storage payload.
+
 constexpr size_t Header = 112;
-constexpr size_t EntryMax = Budget::MaxMessageBody - 46; // upload array + PN stamp
-constexpr size_t Max = Header + EntryMax;
-static_assert(Max <= Budget::LargePayload, "Prepared envelope must use one existing credit");
+constexpr size_t EntryLimit = Budget::LimitMessageBody - 46;
+constexpr size_t Limit = Header + EntryLimit;
+static_assert(Limit <= Budget::LargePayload, "Prepared envelope must use one existing credit");
 inline uint32_t read32(const uint8_t* p) {
     return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
@@ -29,20 +27,19 @@ inline bool make(uint8_t (&out)[Header], const RecordKey& key, const uint8_t sou
                  const uint8_t messageId[32], const uint8_t transientId[32],
                  const uint8_t* entry, size_t length, uint8_t recipientCost = 0) {
     if (!key.counter || key.incoming || !source || !messageId || !transientId || !entry ||
-        length < 112 || length > EntryMax || std::memcmp(entry, key.peer, 16)) return false;
+        length < 112 || length > EntryLimit || std::memcmp(entry, key.peer, 16)) return false;
     std::memset(out, 0, Header); std::memcpy(out, "HPW1", 4); write32(out + 4, key.counter);
     std::memcpy(out + 8, source, 16); std::memcpy(out + 24, key.peer, 16);
     std::memcpy(out + 40, messageId, 32); std::memcpy(out + 72, transientId, 32);
     out[104] = uint8_t(length); out[105] = uint8_t(length >> 8);
-    out[106] = recipientCost; // Frozen recipient policy satisfied before encryption.
+    out[106] = recipientCost;
     write32(out + 108, ~checksum(checksum(UINT32_MAX, out, 108), entry, length));
     return true;
 }
-// CRC detects storage damage. The protocol owner independently recomputes the
-// transient hash and validates its message binding before any network operation.
+
 inline bool validParts(const uint8_t* bytes, const uint8_t* entry, size_t length, const RecordKey& key,
                        const uint8_t source[16], const uint8_t* messageId = nullptr) {
-    if (!bytes || !entry || !source || !key.counter || key.incoming || length < 112 || length > EntryMax ||
+    if (!bytes || !entry || !source || !key.counter || key.incoming || length < 112 || length > EntryLimit ||
         std::memcmp(bytes, "HPW1", 4) || read32(bytes + 4) != key.counter ||
         std::memcmp(bytes + 8, source, 16) || std::memcmp(bytes + 24, key.peer, 16) ||
         std::memcmp(entry, key.peer, 16) || bytes[107] ||

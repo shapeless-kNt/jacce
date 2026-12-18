@@ -16,13 +16,11 @@ class GPSManager {
 public:
     void setPowerControl(bool (*control)(bool)) { _powerControl = control; }
     void begin();
-    void loop();       // Non-blocking: reads available UART bytes, feeds parser
-    void stop();       // Disable UART, clear state
+    void loop();
+    void stop();
 
-    // Time
     bool hasTimeFix() const { return _timeValid; }
 
-    // Location
     bool hasLocationFix() const { return _locationValid; }
     double latitude() const { return _parser.data().latitude; }
     double longitude() const { return _parser.data().longitude; }
@@ -31,7 +29,6 @@ public:
     double hdop() const { return _parser.data().hdop; }
     uint8_t fixQuality() const { return _parser.data().fixQuality; }
 
-    // Diagnostics
     uint32_t charsProcessed() const { return _parser.charsProcessed(); }
     uint32_t sentencesParsed() const { return _parser.sentencesParsed(); }
     uint32_t fixAgeMs() const;
@@ -40,12 +37,11 @@ public:
     uint32_t baudRate() const { return _running ? BAUD_RATES[_baudAttemptIdx] : 0; }
     bool baudDetected() const { return _baudDetected; }
     void printDiagnostics() const;
-    // UBX-NAV-TIMEUTC answers seen and the last one (diagnostics; console `gps`, `gps ubx` polls once).
+
     uint32_t ubxAnswers() const { return _ubxAnswers; }
     const handheld::gnss::UbxUtc& ubxLast() const { return _ubx.utc(); }
-    void requestUbxTime() { _ubxRequested.store(true); }  // any task
+    void requestUbxTime() { _ubxRequested.store(true); }
 
-    // Configuration (set from outside before or after begin())
     void setPosixTZ(const char* tz);
     void setTimeEnabled(bool enable) {
         if (enable && !_timeEnabled) _lastTimeSyncMs = millis() - TIME_SYNC_INTERVAL_MS;
@@ -72,21 +68,20 @@ private:
 
     bool (*_powerControl)(bool) = nullptr;
     NMEAParser _parser;
-    HardwareSerial _serial{2};   // UART2 on ESP32-S3
+    HardwareSerial _serial{2};
     bool _running = false;
     bool _timeEnabled = true;
-    bool _nvsRestored = false;  // BOTHY (D38): the NVS seed is applied once per boot
+    bool _nvsRestored = false;
     bool _timeValid = false;
     bool _locationValid = false;
     unsigned long _lastTimeSyncMs = 0;
     unsigned long _lastFixMs = 0;
     unsigned long _lastPersistMs = 0;
     uint32_t _timeSyncCount = 0;
-    char _posixTZ[48] = "EST5EDT,M3.2.0,M11.1.0";  // POSIX TZ string
+    char _posixTZ[48] = "EST5EDT,M3.2.0,M11.1.0";
 
-    // Baud auto-detect state
     bool _baudDetected = false;
-    // A fix at millis()==0 is valid; pack this flag in existing padding.
+
     bool _hadLocationFix = false;
     int _baudAttemptIdx = 0;
     unsigned long _baudAttemptStart = 0;
@@ -94,11 +89,11 @@ private:
     static constexpr int BAUD_RATE_COUNT = 3;
     static constexpr unsigned long BAUD_DETECT_TIMEOUT_MS = 3000;
 
-    static constexpr unsigned long TIME_SYNC_INTERVAL_MS = 60000;   // Re-sync every 60s
-    static constexpr unsigned long PERSIST_INTERVAL_MS = 300000;     // Persist to NVS every 5 min
-    static constexpr unsigned long FIX_TIMEOUT_MS = 10000;           // Fix stale after 10s
+    static constexpr unsigned long TIME_SYNC_INTERVAL_MS = 60000;
+    static constexpr unsigned long PERSIST_INTERVAL_MS = 300000;
+    static constexpr unsigned long FIX_TIMEOUT_MS = 10000;
 
-    static constexpr const char* NVS_NAMESPACE = "bothy_gps";  // Bothy: own NVS namespaces only (AGENTS.md)
+    static constexpr const char* NVS_NAMESPACE = "jacce_gps";
 };
 
-#endif // HAS_GPS
+#endif

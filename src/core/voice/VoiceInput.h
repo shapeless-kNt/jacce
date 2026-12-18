@@ -2,9 +2,7 @@
 #include "voice/VoiceWorker.h"
 
 namespace handheld::voice {
-// Physical edges belong to UI, independently of the ordinary key mailbox.
-// Opening a panel never replays a held key. Release/cancel retires queued audio
-// immediately, even when the Service mailbox is full.
+
 class VoiceInput {
 public:
     enum Source : uint8_t { Key, Touch };

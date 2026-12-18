@@ -1,10 +1,5 @@
 #pragma once
 
-// =============================================================================
-// SX1262 LoRa Radio Driver — Direct port from Ratputer
-// Pin assignments come from BoardConfig.h (T-Deck Plus pins)
-// =============================================================================
-
 #include <Arduino.h>
 #include <SPI.h>
 #include "RadioConstants.h"
@@ -16,11 +11,9 @@ public:
            int reset, int irq, int busy, int rxen = -1,
            bool tcxo = true, bool dio2_as_rf_switch = true);
 
-    // --- Lifecycle ---
     bool begin(uint32_t frequency);
     void end();
 
-    // --- TX ---
     int  beginPacket(int implicitHeader = 0);
     int  endPacket(bool async = false);
     bool isTxBusy();
@@ -28,7 +21,6 @@ public:
     size_t write(uint8_t byte);
     size_t write(const uint8_t* buffer, size_t size);
 
-    // --- RX ---
     void receive(int size = 0);
     int  available();
     int  read();
@@ -36,7 +28,6 @@ public:
     int  parsePacket(int size = 0);
     void readBytes(uint8_t* buffer, size_t size);
 
-    // --- Configuration ---
     void setFrequency(uint32_t frequency);
     uint32_t getFrequency();
     void setTxPower(int level);
@@ -53,7 +44,6 @@ public:
     void enableCrc();
     void disableCrc();
 
-    // --- Status ---
     int  currentRssi();
     int  packetRssi();
     float packetSnr();
@@ -70,22 +60,17 @@ public:
     uint32_t getBitrate();
     bool lowDataRateEnabled() const { return _ldro; }
 
-    // --- FIFO access ---
     void readBuffer(uint8_t* buffer, size_t size);
     const uint8_t* packetBuffer() const { return _packet; }
 
-    // --- Interrupt-driven RX ---
     void onReceive(void(*callback)(int));
 
-    // --- Yield callback (called during blocking TX wait) ---
     using YieldCallback = void(*)();
     void setYieldCallback(YieldCallback cb) { _yieldCb = cb; }
 
-    // --- Power ---
     void standby();
     void sleep();
 
-    // --- Misc ---
     uint8_t random();
 
 private:
@@ -150,7 +135,7 @@ private:
     bool _ioFailed = false;
     bool _sleeping = false;
     uint32_t _txStartMs = 0;
-    uint32_t _txBudgetMs = 0;  // elapsed-form (millis()-wrap safe), never an absolute deadline
+    uint32_t _txBudgetMs = 0;
 
     uint8_t _packet[MAX_PACKET_SIZE] = {};
     void (*_onReceive)(int) = nullptr;
@@ -167,9 +152,8 @@ private:
     static int _irqPin;
 
 public:
-    // Interrupt-driven RX availability flag (set by DIO1 ISR)
+
     volatile bool packetAvailable = false;
-    // Bothy (docs/03 "Wake pins"): DIO1 is a level interrupt so that it also wakes the chip from light sleep. The
-    // handler masks it; irqService(), called on every interface pass, arms it again once DIO1 is low.
+
     void irqService();
 };

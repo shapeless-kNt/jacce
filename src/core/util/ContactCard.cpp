@@ -38,14 +38,14 @@ std::string base64Url(const std::string& input) {
         }
     }
     if (count) out += alphabet[(bits << (6 - count)) & 63];
-    return out; // URL-safe, without padding, matching the desktop contact card.
+    return out;
 }
 
 std::string cardName(const std::string& input) {
     const auto first = input.find_first_not_of(" \t\r\n\v\f");
     if (first == std::string::npos) return {};
     size_t end = std::min(input.find_last_not_of(" \t\r\n\v\f") + 1, first + 40);
-    // Never split a UTF-8 code point at Ratspeak's 40-byte name boundary.
+
     while (end < input.size() && end > first &&
            (static_cast<unsigned char>(input[end]) & 0xC0) == 0x80) --end;
     if (end <= first) return {};

@@ -141,10 +141,10 @@ bool DeviceDiagnostics::setDiagnosticTxPower(int powerDbm) {
         Serial.println("[SERIAL] radio unavailable or busy");
         return false;
     }
-    static constexpr int kMaxDiagnosticTxPower = 22;
-    if (powerDbm < -9 || powerDbm > kMaxDiagnosticTxPower) {
+    static constexpr int kLimitDiagnosticTxPower = 22;
+    if (powerDbm < -9 || powerDbm > kLimitDiagnosticTxPower) {
         Serial.printf("[SERIAL] TX power out of range: %d dBm (allowed -9..%d)\n",
-                      powerDbm, kMaxDiagnosticTxPower);
+                      powerDbm, kLimitDiagnosticTxPower);
         return false;
     }
     radio.setTxPower((int8_t)powerDbm);
@@ -233,10 +233,10 @@ bool DeviceDiagnostics::sendDiagnosticLxmf(size_t length, const char* explicitDe
         Serial.println("[SERIAL] LXMF test failed: rust backend protocol not ready");
         return false;
     }
-    static constexpr size_t kMaxDiagnosticLxmfChars = 512;
-    if (length == 0 || length > kMaxDiagnosticLxmfChars) {
+    static constexpr size_t kLimitDiagnosticLxmfChars = 512;
+    if (length == 0 || length > kLimitDiagnosticLxmfChars) {
         Serial.printf("[SERIAL] LXMF test length out of range: %u (allowed 1..%u)\n",
-                      (unsigned)length, (unsigned)kMaxDiagnosticLxmfChars);
+                      (unsigned)length, (unsigned)kLimitDiagnosticLxmfChars);
         return false;
     }
 
@@ -244,7 +244,7 @@ bool DeviceDiagnostics::sendDiagnosticLxmf(size_t length, const char* explicitDe
     std::string peerLabel;
     if (!selectDiagnosticPeer(explicitDest, destHash, peerLabel)) return false;
 
-    char payload[kMaxDiagnosticLxmfChars + 1];
+    char payload[kLimitDiagnosticLxmfChars + 1];
     makeDiagnosticLxmfPayload(payload, length);
     const auto submitted = backend->lxmfSubmit(destHash.data(), nullptr, 0,
         reinterpret_cast<const uint8_t*>(payload), length, false);
@@ -298,10 +298,10 @@ void DeviceDiagnostics::fillDiagnosticPayload(uint8_t* payload, size_t len, uint
 }
 
 bool DeviceDiagnostics::sendDiagnosticLiteHeader2Data(size_t length, const char* explicitDest) {
-    static constexpr size_t kMaxDiagnosticTransportPayload = 160;
-    if (length == 0 || length > kMaxDiagnosticTransportPayload) {
+    static constexpr size_t kLimitDiagnosticTransportPayload = 160;
+    if (length == 0 || length > kLimitDiagnosticTransportPayload) {
         Serial.printf("[SERIAL] usage: H<len> [dest_hash], length 1..%u\n",
-                      (unsigned)kMaxDiagnosticTransportPayload);
+                      (unsigned)kLimitDiagnosticTransportPayload);
         return false;
     }
 
@@ -309,7 +309,7 @@ bool DeviceDiagnostics::sendDiagnosticLiteHeader2Data(size_t length, const char*
     std::string peerLabel;
     if (!selectDiagnosticPeer(explicitDest, destHash, peerLabel)) return false;
 
-    uint8_t payload[kMaxDiagnosticTransportPayload];
+    uint8_t payload[kLimitDiagnosticTransportPayload];
     fillDiagnosticPayload(payload, length, 0x48);
 
     rs::Bytes raw;
@@ -347,7 +347,7 @@ bool DeviceDiagnostics::sendDiagnosticLiteLinkRequest(const char* explicitDest) 
 }
 
 bool DeviceDiagnostics::sendDiagnosticLiteLinkData(const char* contextArg) {
-    uint8_t context = 0x0E;  // Channel
+    uint8_t context = 0x0E;
     if (!parseSerialContextByte(contextArg, context, context)) return false;
 
     uint8_t payload[24];
@@ -365,7 +365,7 @@ bool DeviceDiagnostics::sendDiagnosticLiteLinkData(const char* contextArg) {
 }
 
 bool DeviceDiagnostics::sendDiagnosticLiteLinkProof(const char* contextArg) {
-    uint8_t context = 0xFD;  // LinkProof
+    uint8_t context = 0xFD;
     if (!parseSerialContextByte(contextArg, context, context)) return false;
 
     uint8_t payload[64];
@@ -459,7 +459,7 @@ void DeviceDiagnostics::handleSerialLineCommand(const char* line) {
             }
             if (command.wifi && traceWifi) traceWifi(command.address, command.password);
             if (!command.wifi && traceTcp) traceTcp(command.address, command.port);
-            // This stack object is short-lived and is never retained by a hook.
+
             volatile char* password = command.password;
             for (size_t i = 0; i < sizeof(command.password); ++i) password[i] = 0;
             break;
@@ -526,10 +526,10 @@ void DeviceDiagnostics::startRssiMonitor() {
     if (!radioOnline) { Serial.println("[RSSI] Radio offline"); return; }
     rssiWindow.toggle(static_cast<uint32_t>(millis()));
     if (rssiWindow.active()) {
-        rssiMin = 0; rssiMax = -200; rssiSamples = 0;
+        rssiMin = 0; rssiLimit = -200; rssiSamples = 0;
         Serial.println("[RSSI] Sampling for 5 seconds...");
     } else {
-        Serial.printf("[RSSI] Stopped: %d samples, min=%d max=%d dBm\n", rssiSamples, rssiMin, rssiMax);
+        Serial.printf("[RSSI] Stopped: %d samples, min=%d max=%d dBm\n", rssiSamples, rssiMin, rssiLimit);
     }
 }
 void DeviceDiagnostics::pollSamples() {
@@ -541,12 +541,12 @@ void DeviceDiagnostics::pollSamples() {
     if (rssiWindow.due(now) && radioOnline) {
         const int rssi = radio.currentRssi();
         if (rssi < rssiMin) rssiMin = rssi;
-        if (rssi > rssiMax) rssiMax = rssi;
+        if (rssi > rssiLimit) rssiLimit = rssi;
         ++rssiSamples;
         Serial.printf("[RSSI] %d dBm\n", rssi);
     }
     if (wasActive && !rssiWindow.active())
-        Serial.printf("[RSSI] Done: %d samples, min=%d max=%d dBm\n", rssiSamples, rssiMin, rssiMax);
+        Serial.printf("[RSSI] Done: %d samples, min=%d max=%d dBm\n", rssiSamples, rssiMin, rssiLimit);
     if (irqWindow.due(now) && radioOnline)
         Serial.printf("[IRQ] flags=0x%04X rssi=%d\n", radio.getIrqFlags(), radio.currentRssi());
 }
@@ -578,16 +578,14 @@ void DeviceDiagnostics::pollResults() {
         bool connected = true;
         size_t available = diagnostics::RemoteUiReplyDelivery::TxCapacity;
 #if (defined(RSDECK) && ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE) || defined(RSM9)
-        // Admit whole replies to the bounded HWCDC/UART transmit queue.
-        // On HWCDC this also lets IN_EMPTY establish the connection and
-        // avoids its offline FIFO path silently discarding the reply.
+
         connected = static_cast<bool>(Serial);
         const int writable = connected ? Serial.availableForWrite() : 0;
         available = writable > 0 ? static_cast<size_t>(writable) : 0;
 #endif
         remoteUiDelivery.poll(*remoteUi, static_cast<uint32_t>(millis()), connected, available,
             [](const char* data, size_t length) {
-                // One mutex-protected write preserves framing beside logs.
+
                 return Serial.write(reinterpret_cast<const uint8_t*>(data), length);
             });
     }
@@ -612,8 +610,7 @@ void DeviceDiagnostics::pollResults() {
 void DeviceDiagnostics::poll() {
     assertDeviceOwner();
     pollResults();
-    // Bound both byte consumption and commands. A flood cannot monopolize the
-    // service loop by executing dozens of expensive diagnostics in one tick.
+
     for (unsigned read = 0; read < 96 && Serial.available() > 0; ++read) {
         const char c = static_cast<char>(Serial.read());
         const auto result = commands.feed(c);
@@ -646,4 +643,4 @@ void DeviceDiagnostics::poll() {
         break;
     }
 }
-} // namespace handheld
+}

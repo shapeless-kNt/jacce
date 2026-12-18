@@ -4,10 +4,6 @@
 
 namespace handheld::history {
 
-// A projection read failure is not a delivery state. Keep the known message
-// facts visible, retry normally, and offer one contextual action only after
-// consecutive failed passes span this grace period. Stored in the existing
-// page metadata reserve, so neither frontend needs a timer or another cache.
 class StatusRefresh {
 public:
     static constexpr uint32_t GraceMs = 30000;
@@ -22,4 +18,4 @@ private:
     bool _failing = false, _delayed = false;
 };
 
-} // namespace handheld::history
+}

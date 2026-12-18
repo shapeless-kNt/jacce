@@ -6,9 +6,6 @@
 
 namespace handheld::rrc {
 
-// Public builds keep RRC unavailable until its release qualification. They
-// must not retain an idle session's tables or start its storage/link work.
-// Enabling the existing feature switch selects the complete engine unchanged.
 class UnavailableEngine {
 public:
     void begin(const RustRrcEngine::Deps&) {}
@@ -31,4 +28,4 @@ using RuntimeEngine = std::conditional_t<ui::RrcEnabled, RustRrcEngine, Unavaila
 static_assert(ui::RrcEnabled || std::is_empty<RuntimeEngine>::value,
               "Unavailable RRC must not reserve runtime state");
 
-} // namespace handheld::rrc
+}

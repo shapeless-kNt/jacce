@@ -2,13 +2,12 @@
 #include "config/Config.h"
 
 struct TimezoneEntry {
-    const char* label;      // Display name (e.g., "New York (EST/EDT)")
-    const char* posixTZ;    // POSIX TZ string for setenv("TZ", ...)
-    int8_t baseOffset;      // Base UTC offset for display (e.g., -5 for EST)
-    uint8_t radioRegion;    // Mapped RadioRegion for ISM band defaults
+    const char* label;
+    const char* posixTZ;
+    int8_t baseOffset;
+    uint8_t radioRegion;
 };
 
-// Major world timezones with DST rules where applicable
 static const TimezoneEntry TIMEZONE_TABLE[] = {
     {"Honolulu",              "HST10",                                    -10, REGION_AMERICAS},
     {"Anchorage",             "AKST9AKDT,M3.2.0,M11.1.0",               -9,  REGION_AMERICAS},

@@ -82,7 +82,7 @@ void Ui::update(const Status& value,bool foregroundAllowed) {
         value.generation>=_status.generation && value.revision>=_status.revision) {
         if(!_pending || (_action!=Action::Close && _action!=Action::Stop && value.revision>_anchor &&
             (_action!=Action::Volume || value.volume==_status.volume))) {
-            // A confirmation belongs to the clip the user saw, not a newer one.
+
             if(value.phase==Phase::Sent && value.reason==Code::Ok && value.counter &&
                !_inline && !value.fromMessage && _status.length) {
                 _sentCounter=value.counter;_sentLength=_status.length;
@@ -111,8 +111,7 @@ void Ui::update(const Status& value,bool foregroundAllowed) {
     }
     if(_visible && !foregroundAllowed) hide();
     if(_visible && foregroundAllowed && !_close) voice::VoiceWorker::keepInputAlive();
-    // Close/Stop remain outstanding across mailbox pressure or an Open whose
-    // generation had not reached the UI yet. Hardware cancellation is immediate.
+
     if(_end && (_status.phase==Phase::Closed) && !_pending) {
         _end=_endAccepted=_close=_stop=false;
         if(_openAfterEnd) {
@@ -135,7 +134,7 @@ void Ui::update(const Status& value,bool foregroundAllowed) {
 void Ui::stop(bool close) {
     voice::VoiceWorker::emergencyStop();_menu=Menu::Main;
     _close|=close;_stop=!_close;
-    // Supersede a queued Record; its epoch can no longer start the microphone.
+
     if(_status.generation) send(_end?Action::EndConversation:_close?Action::Close:Action::Stop);
 }
 void Ui::hide() {

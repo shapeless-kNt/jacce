@@ -1,5 +1,5 @@
-// Bothy desktop simulator: runs the real UI code (src/ui) on LVGL 8.3.11 with an emulated 240x320 1-bit e-paper
-// panel, so screens can be designed before the T-Deck Max hardware is available. See sim/README.md.
+#include "assets/assets.h"
+
 #include <SDL.h>
 
 #include <algorithm>
@@ -21,19 +21,19 @@
 #include "Theme.h"
 #include "lvgl.h"
 
-#ifndef BOTHY_VERSION
-#define BOTHY_VERSION "0.1.0-dev"
+#ifndef JACCE_VERSION
+#define JACCE_VERSION "0.5a"
 #endif
 
 namespace {
 
 constexpr int kW = 240;
 constexpr int kH = 320;
-constexpr int kBezel = 14;        // px (unscaled) of dark frame around the panel
-constexpr int kKeysH = 40;        // extra bezel below the panel for the three capacitive touch keys
+constexpr int kBezel = 14;
+constexpr int kKeysH = 40;
 constexpr uint32_t kStepMs = 5;
 
-using bothy::ui::shell::TouchKey;
+using jacce::ui::shell::TouchKey;
 
 struct TimedEvent {
     uint32_t at;
@@ -43,21 +43,21 @@ struct TimedEvent {
 
 struct Options {
     int scale = 2;
-    bool scale_set = false;  // --device defaults to scale 1: the framed window is tall
+    bool scale_set = false;
     bool headless = false;
-    uint32_t run_ms = 0;  // 0 = until the window closes
+    uint32_t run_ms = 0;
     std::string snap_dir;
     bool instant = false;
     bool no_lock = false;
-    bool start_locked = false;  // D13: the device starts unlocked
+    bool start_locked = false;
     bool fresh = false;
-    bool cellular = false;  // D24: off, like the firmware
-    bool emergency = false;  // D39: the 112 call is off, like the firmware
-    std::string device;  // --device: the frame BMP made by sim/make-device-frame.sh (+ its .txt layout)
-    std::vector<std::pair<uint32_t, std::string>> shots;  // --shot MS:FILE, whole-window BMPs
-    std::string pin = "1234";
+    bool cellular = false;
+    bool emergency = false;
+    std::string device;
+    std::vector<std::pair<uint32_t, std::string>> shots;
+    std::string pin = "123456";
     std::vector<std::pair<std::string, std::string>> failures;
-    std::vector<TimedEvent> events;  // times are relative to the shell start
+    std::vector<TimedEvent> events;
 };
 
 struct Sim {
@@ -65,10 +65,10 @@ struct Sim {
     EpdPanelSim* panel = nullptr;
     std::vector<uint8_t> frame = std::vector<uint8_t>(size_t(kW) * kH, 0);
     uint32_t now = 0;
-    bothy::ui::InputQueue input;  // keyboard + touch keys in press order (src/ui/InputQueue.h)
+    jacce::ui::InputQueue input;
     bool mouse_down = false;
     int mouse_x = 0, mouse_y = 0;
-    uint32_t release_at = 0;  // scripted tap: when to lift the finger
+    uint32_t release_at = 0;
     bool overlay = false;
     int snap_index = 0;
     std::unique_ptr<FakeBackend> backend;
@@ -78,10 +78,10 @@ struct Sim {
 
 void usage() {
     std::printf(
-        "Usage: bothy_sim [options]\n"
+        "Usage: jacce_sim [options]\n"
         "  --scale N            window scale factor (default 2)\n"
-        "  --device [BMP]       draw the panel inside the T-Deck Max photo (default sim/build/device.bmp,\n"
-        "                       made by sim/make-device-frame.sh); click its touch keys\n"
+        "  --device [BMP]       draw the panel inside the T-Deck Pro photo (default sim/build/device.bmp,\n"
+        "                       use a matching BMP file); click its touch keys\n"
         "  --shot MS:FILE       save the whole window (frame included) as BMP at MS ms; repeatable;\n"
         "                       works without a display with SDL_VIDEODRIVER=offscreen\n"
         "  --instant            no e-paper refresh delay (layout work)\n"
@@ -89,11 +89,11 @@ void usage() {
         "  --headless           no window; virtual time runs as fast as possible\n"
         "  --run-ms N           exit after N ms of simulated time\n"
         "  --snap-dir DIR       save a BMP of the panel after every refresh\n"
-        "  --locked             start on the lock screen (the device starts unlocked, D13)\n"
+        "  --locked             start on the lock screen\n"
         "  --no-lock            never auto-lock\n"
-        "  --cellular           cellular calls and SMS on (frozen in the firmware by D24)\n"
-        "  --emergency          the 112 call on while cellular is off (off in the firmware for now, D39)\n"
-        "  --pin DIGITS         lock-screen PIN (default 1234)\n"
+        "  --cellular           cellular calls and SMS on\n"
+        "  --emergency          the 112 call on while cellular is off\n"
+        "  --pin DIGITS         demo passcode (default 123456)\n"
         "  --fresh              first-boot state: no conversations, contacts or call log\n"
         "  --event MS:NAME[=ARG]  run an event MS ms after the shell starts (repeatable). NAME is one of\n"
         "                       %s,\n"
@@ -102,7 +102,7 @@ void usage() {
         "  --demo               a message, an SMS and a call over the first minute\n"
         "Keys: F1/F2/F3 touch keys heart / circle / send (back / face<->apps / main action), F5 reboot,\n"
         "      F6 refresh-area overlay,\n"
-        "      F7 full refresh, F8 screenshot, F9 lock, Ctrl+Q quit.\n"
+        "      F7 full refresh, F8 screenshot, F9 side button (lock/PIN), Ctrl+Q quit.\n"
         "      Ctrl+1 SMS in, Ctrl+2 call in, Ctrl+3 LXMF in, Ctrl+4 voice note in, Ctrl+5 remote hang-up,\n"
         "      Ctrl+6 announce heard, Ctrl+7 battery 8%%, Ctrl+8 pull/insert SIM+SD tray, Ctrl+9 public warning.\n"
         "      Up/Down and Tab move the keyboard focus; Esc goes back; typed text goes to the focused field.\n",
@@ -173,22 +173,17 @@ bool parseArgs(int argc, char** argv, Options& o) {
     return true;
 }
 
-// ---- LVGL display + input drivers ----
-
-// direct_mode = 1, like the firmware: LVGL redraws only what changed (src/ui/EpdFlush.h).
 void flushCb(lv_disp_drv_t* drv, const lv_area_t*, lv_color_t* color_p) {
     if (lv_disp_flush_is_last(drv))
-        g.panel->setFrame(g.frame, bothy::ui::copyRedrawnAreas(color_p, g.frame.data(), kW, kH), g.now);
+        g.panel->setFrame(g.frame, jacce::ui::copyRedrawnAreas(color_p, g.frame.data(), kW, kH), g.now);
     lv_disp_flush_ready(drv);
 }
 
-// Keyboard key: the shell sees it first (back, shortcuts, PIN, send), then LVGL, in press order with the touch keys
-// (pumpInput, like the firmware's main.cpp).
 void sendKey(uint32_t k) { g.input.key(k); }
 void sendTouch(TouchKey k) { g.input.touch(uint8_t(k == TouchKey::Left ? 0 : k == TouchKey::Center ? 1 : 2)); }
 
 void pumpInput() {
-    namespace shell = bothy::ui::shell;
+    namespace shell = jacce::ui::shell;
     g.input.pump([](uint32_t k) { return shell::running() && shell::key(k); },
                  [](uint8_t id) {
                      if (shell::running())
@@ -217,12 +212,12 @@ void keypadRead(lv_indev_drv_t*, lv_indev_data_t* data) {
         data->key = last;
         data->state = LV_INDEV_STATE_RELEASED;
     }
-    data->continue_reading = release_pending;  // press and release in one read; the next key comes from pumpInput
+    data->continue_reading = release_pending;
 }
 
 uint32_t sdlKeyToLv(SDL_Keycode k) {
     switch (k) {
-        // The T-Deck Max has no arrows or trackball; in the simulator Up/Down move the focus like Shift+Tab/Tab.
+
         case SDLK_UP: return LV_KEY_PREV;
         case SDLK_DOWN: return LV_KEY_NEXT;
         case SDLK_LEFT: return LV_KEY_LEFT;
@@ -238,10 +233,6 @@ uint32_t sdlKeyToLv(SDL_Keycode k) {
     }
 }
 
-// ---- window layout ----
-
-// Where the panel and the three touch keys sit, in unscaled window pixels. Default: a dark bezel with drawn keys.
-// --device: LilyGO's product photo of the front, with the positions from sim/make-device-frame.sh.
 struct Layout {
     int w = kW + 2 * kBezel;
     int h = kH + 2 * kBezel + kKeysH;
@@ -252,7 +243,7 @@ struct Layout {
 Layout layout;
 
 void defaultLayout() {
-    // Three keys centred under the panel, like the capacitive keys of the T-Deck Max.
+
     const int w = 44, h = 22, gap = 30;
     const int total = 3 * w + 2 * gap;
     const int x0 = kBezel + (kW - total) / 2;
@@ -260,7 +251,6 @@ void defaultLayout() {
     for (int i = 0; i < 3; ++i) layout.keys[i] = SDL_Rect{x0 + i * (w + gap), y0, w, h};
 }
 
-// Reads the .txt written next to the BMP by sim/make-device-frame.sh.
 bool deviceLayout(const std::string& bmp) {
     const std::string txt = bmp.substr(0, bmp.rfind('.')) + ".txt";
     FILE* f = std::fopen(txt.c_str(), "r");
@@ -282,7 +272,6 @@ bool deviceLayout(const std::string& bmp) {
 
 SDL_Rect scaled(const SDL_Rect& r, int s) { return SDL_Rect{r.x * s, r.y * s, r.w * s, r.h * s}; }
 
-// The rendered window (frame + panel) as a BMP; call before SDL_RenderPresent.
 void saveWindow(SDL_Renderer* ren, int w, int h, const std::string& file) {
     SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!sf) return;
@@ -293,8 +282,6 @@ void saveWindow(SDL_Renderer* ren, int w, int h, const std::string& file) {
         std::fprintf(stderr, "[sim] window shot failed: %s\n", SDL_GetError());
     SDL_FreeSurface(sf);
 }
-
-// ---- touch keys and scripted events ----
 
 SDL_Rect touchKeyRect(int i, int s) { return scaled(layout.keys[i], s); }
 
@@ -309,16 +296,16 @@ void drawTouchKeys(SDL_Renderer* ren, int s) {
                 SDL_RenderDrawLine(ren, cx + pts[k][0] * u / 2, cy + pts[k][1] * u / 2, cx + pts[k + 1][0] * u / 2,
                                    cy + pts[k + 1][1] * u / 2);
         };
-        if (i == 0) {  // heart (back)
+        if (i == 0) {
             static const int heart[][2] = {{0, 4}, {-4, 0}, {-4, -2}, {-3, -3}, {-1, -3}, {0, -2},
                                            {1, -3}, {3, -3}, {4, -2}, {4, 0}, {0, 4}};
             poly(heart, 11);
-        } else if (i == 1) {  // circle (face / app list)
+        } else if (i == 1) {
             const int pts[9][2] = {{2, 0}, {1, 1}, {0, 2}, {-1, 1}, {-2, 0}, {-1, -1}, {0, -2}, {1, -1}, {2, 0}};
             for (int k = 0; k < 8; ++k)
                 SDL_RenderDrawLine(ren, cx + pts[k][0] * u, cy + pts[k][1] * u, cx + pts[k + 1][0] * u,
                                    cy + pts[k + 1][1] * u);
-        } else {  // send (main action): the tilted arrowhead of the photo
+        } else {
             static const int send[][2] = {{-4, 0}, {4, -4}, {0, 4}, {-1, 1}, {-4, 0}};
             poly(send, 5);
         }
@@ -328,7 +315,7 @@ void drawTouchKeys(SDL_Renderer* ren, int s) {
 uint32_t keyByName(const std::string& n) {
     if (n == "enter") return LV_KEY_ENTER;
     if (n == "esc") return LV_KEY_ESC;
-    if (n == "mic") return bothy::ui::shell::kKeyMic;
+    if (n == "mic") return jacce::ui::shell::kKeyMic;
     if (n == "tab" || n == "down") return LV_KEY_NEXT;
     if (n == "up") return LV_KEY_PREV;
     if (n == "left") return LV_KEY_LEFT;
@@ -338,7 +325,7 @@ uint32_t keyByName(const std::string& n) {
 }
 
 void runEvent(const TimedEvent& e) {
-    namespace shell = bothy::ui::shell;
+    namespace shell = jacce::ui::shell;
     std::printf("[sim] %u ms: event %s%s%s\n", unsigned(g.now), e.name.c_str(), e.arg.empty() ? "" : "=",
                 e.arg.c_str());
     if (e.name == "tap") {
@@ -356,8 +343,10 @@ void runEvent(const TimedEvent& e) {
         if (uint32_t k = keyByName(e.arg)) sendKey(k);
     } else if (e.name == "touch") {
         sendTouch(e.arg == "left" ? TouchKey::Left : e.arg == "center" ? TouchKey::Center : TouchKey::Right);
-    } else if (e.name == "scroll") {  // the device's BOOT button: scroll=down (short press) / scroll=up (hold)
-        bothy::ui::shell::scrollPage(e.arg == "up" ? -1 : +1);
+    } else if (e.name == "scroll") {
+        jacce::ui::shell::scrollPage(e.arg == "up" ? -1 : +1);
+    } else if (e.name == "sidebutton") {
+        shell::sideButton();
     } else if (e.name == "lock") {
         shell::lock();
     } else if (e.name == "open") {
@@ -369,11 +358,10 @@ void runEvent(const TimedEvent& e) {
 
 void requestFullRefresh() { g.panel->requestFull(g.now); }
 void typing() { g.panel->typing(g.now); }
+void interaction() { g.panel->interaction(g.now); }
 
-// ---- output ----
-
-const char* kindName(bothy::epd::RefreshKind k) {
-    return k == bothy::epd::RefreshKind::Full ? "full" : k == bothy::epd::RefreshKind::Partial ? "partial" : "none";
+const char* kindName(jacce::epd::RefreshKind k) {
+    return k == jacce::epd::RefreshKind::Full ? "full" : k == jacce::epd::RefreshKind::Partial ? "partial" : "none";
 }
 
 void saveBmp(const std::string& path) {
@@ -387,13 +375,13 @@ void saveBmp(const std::string& path) {
 void updateTitle(SDL_Window* win) {
     if (!win) return;
     char t[128];
-    std::snprintf(t, sizeof t, "Bothy sim  |  e-paper refreshes: %u partial, %u full%s",
+    std::snprintf(t, sizeof t, "jacceOS sim  |  e-paper refreshes: %u partial, %u full%s",
                   unsigned(g.panel->policy().partialCount()), unsigned(g.panel->policy().fullCount()),
                   g.opt.instant ? "  |  instant" : "");
     SDL_SetWindowTitle(win, t);
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, g.opt)) return 2;
@@ -413,7 +401,7 @@ int main(int argc, char** argv) {
 
     EpdPanelSim::Timing timing;
     if (g.opt.instant) timing = {0, 0};
-    EpdPanelSim panel(kW, kH, timing, bothy::epd::EpdRefreshPolicy::Config{});
+    EpdPanelSim panel(kW, kH, timing, jacce::epd::EpdRefreshPolicy::Config{});
     g.panel = &panel;
 
     SDL_Window* win = nullptr;
@@ -430,8 +418,8 @@ int main(int argc, char** argv) {
     if (layout.photo && !g.opt.scale_set) g.opt.scale = 1;
     const int s = g.opt.scale;
     if (!g.opt.headless) {
-        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");  // nearest neighbour: keep pixels square
-        win = SDL_CreateWindow("Bothy sim", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, layout.w * s,
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+        win = SDL_CreateWindow("jacceOS sim", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, layout.w * s,
                                layout.h * s, 0);
         ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC) : nullptr;
         tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, kW, kH) : nullptr;
@@ -449,7 +437,7 @@ int main(int argc, char** argv) {
         SDL_StartTextInput();
     }
 
-    panel.onRefreshDone([&](bothy::epd::RefreshKind kind, const bothy::epd::Rect& r, uint32_t now) {
+    panel.onRefreshDone([&](jacce::epd::RefreshKind kind, const jacce::epd::Rect& r, uint32_t now) {
         std::printf("[epd] %6u ms: %-7s refresh %3dx%-3d at (%d,%d)  [total %u partial, %u full]\n", unsigned(now),
                     kindName(kind), r.x2 - r.x1 + 1, r.y2 - r.y1 + 1, r.x1, r.y1,
                     unsigned(panel.policy().partialCount()), unsigned(panel.policy().fullCount()));
@@ -461,7 +449,7 @@ int main(int argc, char** argv) {
         updateTitle(win);
     });
 
-    // LVGL
+    if (!jacce_ink_assets_init()) return 1;
     lv_init();
     static lv_disp_draw_buf_t draw_buf;
     static std::vector<lv_color_t> buf(size_t(kW) * kH);
@@ -486,7 +474,7 @@ int main(int argc, char** argv) {
     key_drv.read_cb = keypadRead;
     lv_indev_t* keypad = lv_indev_drv_register(&key_drv);
 
-    bothy::ui::theme::init(disp);
+    jacce::ui::theme::init(disp);
     std::stable_sort(g.opt.events.begin(), g.opt.events.end(),
                      [](const TimedEvent& a, const TimedEvent& b) { return a.at < b.at; });
 
@@ -501,28 +489,29 @@ int main(int argc, char** argv) {
         b.lora_ok = boot.stageOk("lora") && boot.stageOk("io");
         b.modem_ok = boot.stageOk("modem") && boot.stageOk("io");
         g.backend = std::make_unique<FakeBackend>(cfg, b);
-        bothy::ui::shell::Hooks hooks;
+        jacce::ui::shell::Hooks hooks;
         hooks.request_full_refresh = requestFullRefresh;
+        hooks.arcade=[](bool on){g.panel->arcade(on);};
         hooks.typing = typing;
-        bothy::ui::shell::Options so;
+        hooks.interaction = interaction;
+        jacce::ui::shell::Options so;
         so.start_locked = g.opt.start_locked && !g.opt.no_lock;
         so.auto_lock = !g.opt.no_lock;
-        so.version = "bothyOS " BOTHY_VERSION;
-        bothy::ui::shell::start(*g.backend, keypad, hooks, so);
+        so.version = "jacceOS " JACCE_VERSION;
+        jacce::ui::shell::start(*g.backend, keypad, hooks, so);
         g.shell_start = g.now;
         g.next_event = 0;
-        if (!g.opt.no_lock) std::printf("[sim] PIN is %s (--pin to change, --locked to start locked, --no-lock: never lock)\n", g.opt.pin.c_str());
+        if (!g.opt.no_lock) std::printf("[sim] Demo passcode configured (--pin to change, --locked to start locked, --no-lock: never lock)\n");
     };
 
-    // A fresh panel holds unknown content: the first refresh is always full (same on the device).
     panel.requestFull(g.now);
-    boot.start(g.now, "bothyOS " BOTHY_VERSION);
+    boot.start(g.now, "jacceOS " JACCE_VERSION);
 
     std::vector<uint32_t> px(size_t(kW) * kH);
     uint32_t last_real = SDL_GetTicks();
     bool quit = false;
     while (!quit) {
-        // Advance time: real time with a window, fixed virtual steps when headless.
+
         uint32_t dt = kStepMs;
         if (!g.opt.headless) {
             const uint32_t real = SDL_GetTicks();
@@ -552,7 +541,7 @@ int main(int argc, char** argv) {
                             break;
                         }
                         g.mouse_down = e.type == SDL_MOUSEBUTTONDOWN && inside;
-                        if (g.mouse_down) bothy::ui::shell::activity();
+                        if (g.mouse_down) jacce::ui::shell::activity();
                         g.mouse_x = px;
                         g.mouse_y = py;
                         break;
@@ -574,27 +563,27 @@ int main(int argc, char** argv) {
                             static const char* const kEv[] = {"sms",  "call",    "lxmf", "memo", "hangup",
                                                               "announce", "battery", "tray", "alert"};
                             runEvent({g.now, kEv[k - SDLK_1], k == SDLK_7 ? "8" : ""});
-                        } else if (k == SDLK_F4) sendKey(bothy::ui::shell::kKeyMic);  // keyboard mic key (D21)
+                        } else if (k == SDLK_F4) sendKey(jacce::ui::shell::kKeyMic);
                         else if (k == SDLK_F1) sendTouch(TouchKey::Left);
                         else if (k == SDLK_F2) sendTouch(TouchKey::Center);
                         else if (k == SDLK_F3) sendTouch(TouchKey::Right);
-                        else if (k == SDLK_F9) bothy::ui::shell::lock();
-                        else if (k == SDLK_PAGEDOWN) bothy::ui::shell::scrollPage(+1);  // BOOT button, short
-                        else if (k == SDLK_PAGEUP) bothy::ui::shell::scrollPage(-1);    // BOOT button, held
+                        else if (k == SDLK_F9) { if (!e.key.repeat) jacce::ui::shell::sideButton(); }
+                        else if (k == SDLK_PAGEDOWN) jacce::ui::shell::scrollPage(+1);
+                        else if (k == SDLK_PAGEUP) jacce::ui::shell::scrollPage(-1);
                         else if (k == SDLK_F5) {
-                            bothy::ui::shell::stop();
+                            jacce::ui::shell::stop();
                             g.backend.reset();
                             panel.requestFull(g.now);
-                            boot.start(g.now, "bothyOS " BOTHY_VERSION);
+                            boot.start(g.now, "jacceOS " JACCE_VERSION);
                         } else if (k == SDLK_TAB && (e.key.keysym.mod & KMOD_SHIFT)) sendKey(LV_KEY_PREV);
                         else if (k == SDLK_F6) g.overlay = !g.overlay;
                         else if (k == SDLK_F7) panel.requestFull(g.now);
                         else if (k == SDLK_F8) {
                             char name[64];
-                            std::snprintf(name, sizeof name, "bothy_sim_%06u.bmp", unsigned(g.now));
+                            std::snprintf(name, sizeof name, "jacce_sim_%06u.bmp", unsigned(g.now));
                             saveBmp(name);
                             std::printf("[sim] saved %s\n", name);
-                            if (layout.photo) want_window_shot = true;  // also the framed window
+                            if (layout.photo) want_window_shot = true;
                         } else if (uint32_t lk = sdlKeyToLv(k)) sendKey(lk);
                         break;
                     }
@@ -605,18 +594,18 @@ int main(int argc, char** argv) {
 
         boot.tick(g.now);
         if (boot.takeFinished()) startShell();
-        if (bothy::ui::shell::running()) {
+        if (jacce::ui::shell::running()) {
             while (g.next_event < g.opt.events.size() &&
                    g.now - g.shell_start >= g.opt.events[g.next_event].at) {
                 runEvent(g.opt.events[g.next_event++]);
             }
             pumpInput();
-            bothy::ui::shell::tick(g.now);
-            if (g.backend && g.backend->takeRestart()) {  // Power > Restart: reboot like F5
-                bothy::ui::shell::stop();
+            jacce::ui::shell::tick(g.now);
+            if (g.backend && g.backend->takeRestart()) {
+                jacce::ui::shell::stop();
                 g.backend.reset();
                 panel.requestFull(g.now);
-                boot.start(g.now, "bothyOS " BOTHY_VERSION);
+                boot.start(g.now, "jacceOS " JACCE_VERSION);
             }
         }
         if (g.release_at && g.now >= g.release_at) {
@@ -633,15 +622,15 @@ int main(int argc, char** argv) {
             SDL_UpdateTexture(tex, nullptr, px.data(), kW * 4);
             SDL_SetRenderDrawColor(ren, 38, 38, 40, 255);
             SDL_RenderClear(ren);
-            if (photo) SDL_RenderCopy(ren, photo, nullptr, nullptr);  // the photo carries its own touch keys
+            if (photo) SDL_RenderCopy(ren, photo, nullptr, nullptr);
             const SDL_Rect dst = scaled(layout.panel, s);
             SDL_RenderCopy(ren, tex, nullptr, &dst);
             if (!photo) drawTouchKeys(ren, s);
-            if (g.overlay && panel.lastKind() != bothy::epd::RefreshKind::None && g.now - panel.lastEndMs() < 1500) {
+            if (g.overlay && panel.lastKind() != jacce::epd::RefreshKind::None && g.now - panel.lastEndMs() < 1500) {
                 const auto& r = panel.lastArea();
                 const SDL_Rect box{(layout.panel.x + r.x1) * s, (layout.panel.y + r.y1) * s, (r.x2 - r.x1 + 1) * s,
                                    (r.y2 - r.y1 + 1) * s};
-                if (panel.lastKind() == bothy::epd::RefreshKind::Full) SDL_SetRenderDrawColor(ren, 40, 90, 230, 255);
+                if (panel.lastKind() == jacce::epd::RefreshKind::Full) SDL_SetRenderDrawColor(ren, 40, 90, 230, 255);
                 else SDL_SetRenderDrawColor(ren, 230, 40, 40, 255);
                 SDL_RenderDrawRect(ren, &box);
             }
@@ -656,17 +645,17 @@ int main(int argc, char** argv) {
             if (want_window_shot) {
                 want_window_shot = false;
                 char name[64];
-                std::snprintf(name, sizeof name, "bothy_sim_device_%06u.bmp", unsigned(g.now));
+                std::snprintf(name, sizeof name, "jacce_sim_device_%06u.bmp", unsigned(g.now));
                 saveWindow(ren, layout.w * s, layout.h * s, name);
             }
             SDL_RenderPresent(ren);
-            SDL_Delay(4);  // in case vsync is unavailable
+            SDL_Delay(4);
         }
     }
 
     std::printf("[sim] %u ms simulated: %u partial + %u full e-paper refreshes\n", unsigned(g.now),
                 unsigned(panel.policy().partialCount()), unsigned(panel.policy().fullCount()));
-    bothy::ui::shell::stop();
+    jacce::ui::shell::stop();
     if (photo) SDL_DestroyTexture(photo);
     if (tex) SDL_DestroyTexture(tex);
     if (ren) SDL_DestroyRenderer(ren);

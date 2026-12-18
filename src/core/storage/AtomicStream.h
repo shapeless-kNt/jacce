@@ -14,15 +14,12 @@ public:
     size_t write(uint8_t byte) { return write(&byte, 1); }
 };
 
-// A source emits the same bytes on both passes: write and readback comparison.
-// Its lifetime is bounded by the synchronous storage transaction, never queued.
 class AtomicSource {
 public:
     virtual ~AtomicSource() = default;
     virtual size_t length() const = 0;
     virtual bool emit(ByteSink&) const = 0;
-    // After both passes, release handles that would block atomic promotion on
-    // ESP LittleFS. No input is read again after this point, even on rollback.
+
     virtual void releaseInputs() const {}
 };
 
@@ -38,8 +35,6 @@ private:
     size_t _length;
 };
 
-// Buffer the serializer's single-byte writes into actual file operations. The
-// comparison pass uses the same buffer plus a second 512-byte readback buffer.
 class FileSink final : public ByteSink {
 public:
     FileSink(File& file, uint8_t* scratch, size_t expected, bool compare)
@@ -73,10 +68,6 @@ private:
     bool _compare, _ok = true;
 };
 
-// Both media use this one existing tmp/verify/backup/promote contract. The
-// caller holds its filesystem transaction lease; driver calls retain their own
-// short bus locks. Failure never removes the sole previous committed primary
-// or backup. A leftover tmp is never treated as a committed record.
 template<class Store>
 Error atomicStream(Store& store, const char* path, const AtomicSource& source) {
     if (!path || path[0] != '/' || !store.isReady()) return Error::Unavailable;
@@ -117,4 +108,4 @@ Error atomicStream(Store& store, const char* path, const AtomicSource& source) {
     return Error::None;
 }
 
-} // namespace handheld::storage
+}

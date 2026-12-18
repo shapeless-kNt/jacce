@@ -16,9 +16,7 @@ struct ResetResult {
     const char* detail() const;
 };
 
-// Only after MaintenanceBarrier's one-shot claim, or a fresh boot-recovery
-// confirmation before any asynchronous/protocol owners have started.
 ResetResult performFactoryReset(FlashStore& flash, SDStore& sd,
                                bool replaceInvalidScope = false);
 
-} // namespace handheld
+}

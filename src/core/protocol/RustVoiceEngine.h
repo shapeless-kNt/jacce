@@ -5,7 +5,6 @@ class RustClock;
 class RustKeyMap;
 class RustInterfacePump;
 
-// One serialized telephone session. No PCM, codec or driver work on this owner.
 class RustVoiceEngine final : public RustLinkManager::VoiceSink {
 public:
     struct Deps {
@@ -25,7 +24,7 @@ public:
     void loop(uint32_t cancellationEpoch);
     void stop();
     bool drained() const;
-    // Stop and drain before releasing dependencies; repeated end() is safe.
+
     void end();
     bool voiceMediaEligible(RustLinkManager::Handle,uint32_t) const override;
     bool admitVoice(uint8_t,uint8_t) const override;

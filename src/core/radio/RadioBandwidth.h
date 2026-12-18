@@ -2,8 +2,6 @@
 
 #include <cstdint>
 
-// The SX1262 driver's established bandwidth values and rounding policy. Keep
-// saved values and editors aligned with the value actually sent to the modem.
 namespace RadioBandwidth {
 struct Value { uint32_t hz; uint8_t code; const char* label; };
 inline constexpr Value values[] = {
@@ -16,7 +14,6 @@ inline constexpr Value values[] = {
 };
 inline constexpr int count = sizeof(values) / sizeof(values[0]);
 
-// Preserve the driver's existing upward rounding, including both end clamps.
 inline constexpr int index(uint32_t requestedHz) {
     for (int i = 0; i < count - 1; ++i)
         if (requestedHz <= values[i].hz) return i;
@@ -32,4 +29,4 @@ inline constexpr uint32_t fromCode(uint8_t code) {
     for (const auto& value : values) if (value.code == code) return value.hz;
     return 0;
 }
-} // namespace RadioBandwidth
+}

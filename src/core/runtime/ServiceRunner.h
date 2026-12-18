@@ -20,5 +20,5 @@ private:
     bool _threaded = false;
     bool _started = false;
 };
-} // namespace handheld
+}
 #endif

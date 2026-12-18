@@ -15,9 +15,7 @@ inline bool validDraftText(const uint8_t* text, size_t length) {
     }
     return true;
 }
-// Private application payloads inside CRC-protected, identity/hub-bound records.
-// The root and hub indices hold keys only; saved room bodies are read on demand.
-// All layouts are byte-defined, never serialized compiler structs.
+
 constexpr size_t SavedRoomCapacity = RoomCapacity * 2;
 struct SavedIndex {
     uint8_t keys[16][16]{};
@@ -53,8 +51,7 @@ inline bool decodeIndex(const uint8_t* data, size_t length, SavedIndex& index, c
     if (nickname) std::memcpy(nickname, data + 39, 33);
     return true;
 }
-// 72 bytes of metadata + at most 352 encrypted bytes = one 431-byte payload.
-// With a 64-byte room and 160-byte key, RSCHKEY v1 seals to exactly 352 bytes.
+
 constexpr size_t RoomPreferenceHeader = 72, SealedKeyCapacity = 352;
 inline size_t roomPreference(uint8_t* out, const char* name, uint8_t notifications, const uint8_t* sealed, size_t length) {
     if (notifications > 2 || length > SealedKeyCapacity || (length && !sealed) || !name || !name[0] || strnlen(name, 65) > 64) return 0;

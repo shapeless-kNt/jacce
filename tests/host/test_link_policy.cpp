@@ -1,8 +1,7 @@
-// Uplink choice between Wi-Fi and LTE (D29, src/net/LinkPolicy.h).
 #include "check.h"
 #include "net/LinkPolicy.h"
 
-using namespace bothy::net;
+using namespace jacce::net;
 
 namespace {
 LinkDecision run(Priority p, bool enabled, bool wifi, bool lte) {
@@ -13,12 +12,12 @@ LinkDecision run(Priority p, bool enabled, bool wifi, bool lte) {
     in.lte_up = lte;
     return decide(in);
 }
-}  // namespace
+}
 
 TEST(wifi_first_prefers_wifi_and_holds_lte_back) {
     auto d = run(Priority::WifiFirst, true, true, true);
     CHECK(d.active == Uplink::Wifi);
-    CHECK(!d.lte_allowed);  // an on-demand session ends when Wi-Fi is there
+    CHECK(!d.lte_allowed);
     d = run(Priority::WifiFirst, true, false, true);
     CHECK(d.active == Uplink::Lte);
     CHECK(d.lte_allowed);
@@ -59,4 +58,4 @@ TEST(wifi_off_is_off_everywhere) {
     }
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

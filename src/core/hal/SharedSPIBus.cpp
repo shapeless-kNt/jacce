@@ -2,7 +2,7 @@
 #include <atomic>
 
 static std::atomic<uint32_t> maxWaitUs{0}, maxHoldUs{0};
-static void recordMax(std::atomic<uint32_t>& metric, uint32_t value) {
+static void recordLimit(std::atomic<uint32_t>& metric, uint32_t value) {
     auto old = metric.load(std::memory_order_relaxed);
     while (value > old && !metric.compare_exchange_weak(old, value, std::memory_order_relaxed)) {}
 }
@@ -20,12 +20,12 @@ SharedSPILock::SharedSPILock(TickType_t timeout) {
     const auto started = micros();
     _locked = mutex && (xSemaphoreTakeRecursive(mutex, timeout) == pdTRUE);
     _startUs = micros();
-    recordMax(maxWaitUs, _startUs - started);
+    recordLimit(maxWaitUs, _startUs - started);
 }
 
 SharedSPILock::~SharedSPILock() {
     if (_locked) {
-        recordMax(maxHoldUs, micros() - _startUs);
+        recordLimit(maxHoldUs, micros() - _startUs);
         xSemaphoreGiveRecursive(sharedSPIMutexHandle());
     }
 }

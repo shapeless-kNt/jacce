@@ -12,10 +12,8 @@
 #include <esp_partition.h>
 #include <algorithm>
 
-// Global LittleFS mutex — prevents cross-task corruption (WriteQueue task)
 SemaphoreHandle_t FlashStore::_mutex = nullptr;
 
-// See FlashStore::generation(). Bumped by every function below that can change the set of names.
 static std::atomic<uint32_t> flashGeneration{1};
 uint32_t FlashStore::generation() const { return flashGeneration.load(std::memory_order_acquire); }
 
@@ -25,8 +23,7 @@ SemaphoreHandle_t FlashStore::mutex() {
 }
 
 namespace {
-// Our standalone images label the partition "littlefs"; bmorcelli/Launcher
-// calls the same partition "spiffs". Probe in that order.
+
 const char* FLASH_PARTITION_LABELS[] = {"littlefs", "spiffs"};
 constexpr const char* FLASH_BASE_PATH = "/littlefs";
 constexpr const char* RESET_SCOPE = "/.factory-reset";
@@ -61,8 +58,6 @@ const esp_partition_t* dataPartition() {
 
 enum class Contents : uint8_t { Blank, LittleFs, Other, Unreadable };
 
-// LittleFS keeps two superblock copies, each naming itself at byte 8 of
-// blocks 0 and 1. Without either, nothing in the partition was ever ours.
 Contents unmountedContents(const esp_partition_t* partition) {
     uint8_t bytes[512];
     for (size_t block : {size_t(0), size_t(4096)}) {
@@ -79,8 +74,6 @@ Contents unmountedContents(const esp_partition_t* partition) {
     return Contents::Blank;
 }
 
-// A mounted filesystem with entries but none of ours (shared with another
-// Launcher app) is never adopted silently.
 bool holdsOtherFiles() {
     static const char* ours[] = {"identity", "transport", "config", "contacts", "messages",
                                  ".factory-reset", ".factory-reset.tmp", ".factory-reset.bak"};
@@ -131,8 +124,7 @@ void recoverAtomicArtifact(const String& artifactPath,
 
     String primaryPath = artifactPath.substring(0, artifactPath.length() - 4);
     if (LittleFS.exists(primaryPath.c_str())) {
-        // The storage layer cannot validate config/key payloads. Retain this
-        // rollback copy until a verified replacement write supersedes it.
+
         (void)removedBak;
         return;
     }
@@ -167,7 +159,7 @@ void recoverArtifactsInDir(const char* dirPath,
     }
     dir.close();
 }
-}  // namespace
+}
 
 bool FlashStore::begin() {
     ++flashGeneration;
@@ -175,7 +167,7 @@ bool FlashStore::begin() {
     if (!handheld::storage::StorageLease::initialize()) return false;
     handheld::storage::StorageLease lease;
     if (!lease.held()) return false;
-    // Create mutex before any LittleFS access
+
     if (!_mutex) {
         _mutex = xSemaphoreCreateMutex();
     }
@@ -189,8 +181,7 @@ bool FlashStore::begin() {
     const auto* partition = dataPartition();
     if (!partition) { _startup = Startup::Missing; return false; }
     if (!LittleFS.begin(false, FLASH_BASE_PATH, 10, partition->label)) {
-        // Only completely erased factory media initializes here. Everything
-        // else is classified and stays intact until startup decides.
+
         switch (unmountedContents(partition)) {
         case Contents::Blank:
             if (!LittleFS.begin(true, FLASH_BASE_PATH, 10, partition->label)) return false;
@@ -199,7 +190,7 @@ bool FlashStore::begin() {
             Serial.println("[FLASH] Mount failed; existing data preserved for recovery");
             _startup = Startup::Damaged; return false;
         case Contents::Other:
-            // Launcher allocates our partition over removed apps without erasing it.
+
             _startup = strcmp(partition->label, FLASH_PARTITION_LABELS[0]) ? Startup::Foreign : Startup::Unprepared;
             return false;
         case Contents::Unreadable:
@@ -212,8 +203,6 @@ bool FlashStore::begin() {
     }
     _ready = true; _startup = Startup::Ready;
 
-    // Never restore backups or initialize application directories while a
-    // destructive operation is incomplete (including an unreadable probe).
     _resetState = resetStateLocked();
     if (_resetState != ResetState::Clear) return false;
 
@@ -232,10 +221,6 @@ bool FlashStore::begin() {
     return true;
 }
 
-// Interrupted-writeAtomic cleanup for the small config-class dirs: drop stale
-// .tmp, restore orphaned .bak (primary lost mid-rename). Deliberately excludes
-// /messages to avoid an extra full history walk at boot. MessageStore discovers
-// backup-only files and validates both media while reading history.
 void FlashStore::recoverAtomicArtifacts() {
     ++flashGeneration;
     handheld::storage::assertOwner();
@@ -324,7 +309,7 @@ File FlashStore::openDir(const char* path) {
 }
 
 File FlashStore::openFile(const char* path, const char* mode) {
-    if (!mode || mode[0] != 'r' || mode[1]) ++flashGeneration;  // anything but a plain read may create the file
+    if (!mode || mode[0] != 'r' || mode[1]) ++flashGeneration;
     handheld::storage::assertOwner();
     handheld::storage::StorageLease lease;
     if (!lease.held()) return File();
@@ -488,8 +473,7 @@ String FlashStore::readString(const char* path) {
         f = LittleFS.open(bakPath.c_str(), "r");
         if (!f) return "";
     }
-    // Guard against corrupted/huge files exhausting heap.
-    // 32KB clears the worst legit case (names.json at 300 cached entries).
+
     if (f.size() > 32768) {
         Serial.printf("[FLASH] readString: file too large (%d bytes): %s\n", (int)f.size(), path);
         f.close();
@@ -544,14 +528,13 @@ bool FlashStore::format() {
     bool ok;
     {
         FSLock lock;
-        // The factory-reset intent must outlive NVS erase and internal data
-        // removal. A legacy/direct format must never erase that recovery gate.
+
         if (!_ready || resetStateLocked() != ResetState::Clear) return false;
         LittleFS.end();
         _ready = false;
         ok = LittleFS.format();
     }
-    // Re-mount with fresh filesystem (begin() takes its own lock)
+
     if (ok) ok = begin();
     return ok;
 }
@@ -568,8 +551,7 @@ bool FlashStore::prepare() {
         Serial.printf("[FLASH] Preparing internal storage (%s, %lu bytes)\n", partition->label,
                       (unsigned long)partition->size);
         LittleFS.end();
-        // Format-on-fail covers an unmountable partition; a mountable one that
-        // holds another app's files must be formatted explicitly.
+
         bool ok = LittleFS.begin(true, FLASH_BASE_PATH, 10, partition->label);
         if (ok && holdsOtherFiles()) ok = LittleFS.format();
         LittleFS.end();
@@ -600,7 +582,7 @@ bool FlashStore::prepareReset(bool includesSD, bool replaceInvalidScope) {
         using namespace handheld::storage::reset;
         _resetState = resetStateLocked();
         if (_resetState == ResetState::Unavailable) return false;
-        // A directory in a reserved record path cannot be overwritten safely.
+
         for (const char* path : RESET_PATHS)
             if (probe(FLASH_BASE_PATH, path) == Presence::Directory) return false;
     }
@@ -638,8 +620,7 @@ bool FlashStore::completeReset() {
         FSLock lock;
         if (!handheld::storage::reset::containsOnly(FLASH_BASE_PATH, resetArtifact)) return false;
     }
-    // Keep the full original scope in the primary until the final removal.
-    // In particular, a failed artifact cleanup never discards that metadata.
+
     for (unsigned i = 1; i < 3; ++i) {
         handheld::storage::reset::Presence state;
         { FSLock lock; state = handheld::storage::reset::probe(FLASH_BASE_PATH, RESET_PATHS[i]); }

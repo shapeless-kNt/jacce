@@ -50,4 +50,4 @@ inline void apply(UserScalars& settings, int index) {
     settings.loraPreamble = preset.preamble;
 }
 
-} // namespace RadioPresets
+}

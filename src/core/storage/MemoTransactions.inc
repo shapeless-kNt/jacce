@@ -1,13 +1,7 @@
-// Included once inside handheld::storage. Drafts share the ordinary storage
-// executor/credits and flash deletion fence. Removable media is never authority
-// for a draft: reinserting an old card cannot resurrect a discarded recording.
 namespace {
 template<class Medium> [[gnu::noinline]]
 Error memoCutoff(Medium& store, const char* parent, uint32_t& cutoff) {
-    // Recording must not borrow the 7 KiB message JSON arena alongside the
-    // codec. The deletion marker has one integer and a 512-byte file ceiling;
-    // parse it with the same SDK and a bounded stack arena instead. Keep this
-    // frame out of the later promotion/JSON-write call chain.
+
     cutoff = 0;
     for (const char* suffix : {"", ".bak"}) {
         char path[144]; snprintf(path, sizeof path, "%s/.deleted%s", parent, suffix);
@@ -64,8 +58,6 @@ struct MemoFile {
     }
 };
 
-// Verify and copy in the same pass, including the exact header used to bind
-// the requested slice. A corrupt newer primary never falls back to old audio.
 bool memoVerify(File& file, const MemoFile& header, uint8_t* output = nullptr,
                 size_t offset = 0, size_t count = 0) {
     if (!file || file.size() != MemoFile::Size + header.length() ||
@@ -151,8 +143,7 @@ Error memoWrite(Medium& store, const char* path, MemoFile& next, File& previous,
 }
 template<class Medium>
 void memoRemoveWork(Medium& store, const char* path) {
-    // Best-effort cleanup only after a newer main revision has invalidated the
-    // work. Failed removal cannot resurrect it, even if both copies survive.
+
     char other[192];
     for (const char* suffix : {".bak", ".tmp", ""}) {
         snprintf(other, sizeof other, "%s%s", path, suffix);
@@ -162,8 +153,7 @@ void memoRemoveWork(Medium& store, const char* path) {
 }
 
 bool MessageTransactions::expireTemporaryMemos() {
-    // A reboot ends every conversation. Also retire clips made by older builds.
-    // Use bounded directory cursors and release file handles before unlinking.
+
     auto store=medium(0);File root;
     if(openDirectory(0,PATH_MESSAGES,true,root)!=Error::None || !root) return false;
     for(;;) {
@@ -187,7 +177,7 @@ bool MessageTransactions::expireTemporaryMemos() {
                 char path[176];snprintf(path,sizeof path,"%s/%s",parent,name);
                 entry.close();dir.close();
                 if(!store.remove(path)) return false;
-                removed=true;break; // Reopen after unlink; never skip shifted entries.
+                removed=true;break;
             }
             if(!removed) break;
             yield();
@@ -204,10 +194,8 @@ bool MessageTransactions::memoRetains(const RecordKey& key, const StoredRecordHe
     snprintf(name, sizeof name, "%s/.memo-%s.saved", parent, local);
     MemoFile saved; File file;
     if (memoLoad(store, name, request, saved, file) != Error::None) return true;
-    if (!file) return false; // An expired conversation cannot retry its old promotion.
-    // A newer main revision proves explicit replacement/discard after retirement.
-    // Until then a failed retirement must pin the exact outbox record, even if
-    // delivery has already completed and ordinary retention would remove it.
+    if (!file) return false;
+
     return saved.revision() < revision ||
         (saved.revision() == revision && (saved.state() != memo::State::Sent || saved.counter() != key.counter));
 }
@@ -226,8 +214,7 @@ void MessageTransactions::memoTransaction(const Request& request, uint8_t* bytes
     char parent[96], local[33], savedPath[176], workPath[176];
     directory(request.key.peer, 0, parent); encodeHex(request.source, 16, local);
     if(request.operation==Operation::MemoExpire) {
-        // The controller has drained this conversation's audio and storage work.
-        // Remove only its temporary clip; committed outbox/audio records remain.
+
         for(const char* kind:{"work","saved"}) for(const char* suffix:{".bak",".tmp",""}) {
             char path[192];snprintf(path,sizeof path,"%s/.memo-%s.%s%s",parent,local,kind,suffix);
             if(store.exists(path) && !store.remove(path)) {result.error=Error::Write;return;}
@@ -249,8 +236,7 @@ void MessageTransactions::memoTransaction(const Request& request, uint8_t* bytes
         savedFile = {}; saved = {}; saved.put(4, cutoff);
         memcpy(saved.bytes + 24, request.source, 16); memcpy(saved.bytes + 40, request.key.peer, 16);
     }
-    // Clear can recover from an interrupted/corrupt working copy. The new main
-    // CAS token invalidates it before cleanup, without touching saved audio.
+
     if (request.operation != Operation::MemoClear && request.operation != Operation::MemoPromote) {
         result.error = memoLoad(store, workPath, request, work, workFile);
         if (result.error != Error::None) return;
@@ -340,8 +326,7 @@ void MessageTransactions::memoTransaction(const Request& request, uint8_t* bytes
             if (!write(savedPath, next, workFile, work)) return;
             saved = next; workFile = {}; memoRemoveWork(store, workPath); publish(); return;
         }
-        // Persist cancellation, rather than deleting the only record of the
-        // session. Delayed append/seal requests then fail their state check.
+
         next.bytes[60] = uint8_t(State::Empty); next.put(56, 0);
         File none;
         if (!write(workPath, next, none, next)) return;
@@ -395,15 +380,12 @@ void MessageTransactions::memoTransaction(const Request& request, uint8_t* bytes
         create(createRequest, bytes, result, key.counter);
         if (result.outcome != Outcome::Committed) return;
     }
-    // A committed outbox record is already a successful Send, even if retiring
-    // the draft fails. Recovery checks that exact counter before attempting any
-    // creation, preserving status/receipts and the frozen timestamp/policy.
+
     MemoFile sent = saved; sent.bytes[60] = uint8_t(State::Sent);
     try {
         if (memoWrite(store, savedPath, sent, savedFile, saved) == Error::None) saved = sent;
     } catch (...) {
-        // Optional retirement cannot hide an already committed Send. Its
-        // reservation remains durable and the record stays pinned for recovery.
+
     }
     publish(); result.error = Error::None;
 }

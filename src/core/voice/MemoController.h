@@ -5,8 +5,7 @@
 
 class MessageStore;
 namespace handheld::memo {
-// Protocol/Service owner only. Storage and audio workers retain their own
-// bounded credits. No filesystem, codec call or PCM buffer lives in this owner.
+
 class Controller {
 public:
     struct Deps {

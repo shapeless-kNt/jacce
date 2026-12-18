@@ -1,22 +1,22 @@
+#include "PasscodePolicy.h"
 #include "FakeBackend.h"
 #include "Shell.h"
-
 
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
 
 #include "Text.h"
+#include "ClockSettings.h"
+#include <cstdlib>
 
-using namespace bothy::model;
-using bothy::ui::Alert;
-
-// Logs follow the firmware rule (AGENTS.md): never print phone numbers or message text.
+using namespace jacce::model;
+using jacce::ui::Alert;
 
 namespace {
 
-constexpr uint32_t kRingTimeoutMs = 20000;  // unanswered incoming call becomes a missed call
-constexpr uint32_t kDrainEveryMs = 120000;  // -1 % battery (fake)
+constexpr uint32_t kRingTimeoutMs = 20000;
+constexpr uint32_t kDrainEveryMs = 120000;
 constexpr uint32_t kAnnounceEveryMs = 45000;
 
 const char* const kIdentity = "5a3c9e1f2b7d4c8a9e0f1a2b3c4d5e6f";
@@ -26,9 +26,16 @@ const char* const kCarol = "9f8e7d6c5b4a39281706f5e4d3c2b1a0";
 const char* const kRelay = "77e1d2c3b4a5968778695a4b3c2d1e0f";
 const char* const kPn = "e0e1e2e3e4e5e6e7e8e9eaebecedeeef";
 
-}  // namespace
+}
 
-int64_t FakeBackend::now() { return static_cast<int64_t>(std::time(nullptr)); }
+int64_t FakeBackend::now() { return static_cast<int64_t>(std::time(nullptr)) + clock_offset_; }
+
+bool FakeBackend::setClock(int64_t epoch) {
+    if (epoch < 1700000000 || epoch > 2145916799) return false;
+    clock_offset_ = epoch - static_cast<int64_t>(std::time(nullptr));
+    emit(Change::Status);
+    return true;
+}
 
 void FakeBackend::after(uint32_t ms, std::function<void()> fn) {
     timers_.push_back({now_ms_ + ms, timer_seq_++, std::move(fn)});
@@ -38,29 +45,33 @@ void FakeBackend::emit(Change::What what, uint32_t conv, uint32_t msg, bool inco
     pending_.push_back(Change{what, conv, msg, incoming});
 }
 
-// ---------------------------------------------------------------- load
-
 void FakeBackend::load(Model& m) {
+    m.motion.available=true;m.motion.counting=true;m.motion.waking=true;m.motion.fall_ready=true;m.motion.steps=1243;
     m_ = &m;
+    m.settings.font_pack = cfg_.font_pack;
+    m.settings.font_size = cfg_.font_size;
+    m.settings.language=cfg_.language;
     m.features.cellular = cfg_.cellular;
+    m.settings.modem_power = cfg_.cellular || cfg_.emergency_call;
+    setenv("TZ", jacce::clock::zone(m.settings.timezone_idx)->posix, 1); tzset();
     m.features.emergency_call = cfg_.emergency_call;
     const int64_t t = now();
     Status& st = m.status;
     st.storage_ok = boot_.storage_ok;
     st.lora_ok = boot_.lora_ok;
-    st.modem = boot_.modem_ok ? ModemState::Registering : ModemState::Error;
+    st.modem = !m.settings.modemOn() ? ModemState::Off : boot_.modem_ok ? ModemState::Registering : ModemState::Error;
     st.battery_pct = 87;
-    st.gnss_sats = 7;  // the simulated receiver has a fix
+    st.gnss_sats = 7;
     st.gnss_fix = true;
 
     m.mesh.identity_hash = kIdentity;
-    m.mesh.lora_summary = "868.000 MHz, BW 125 kHz, SF 8, CR 4/5 (D9; simulated radio)";
+    m.mesh.lora_summary = "868.000 MHz, BW 125 kHz, SF 8, CR 4/5 (simulated radio)";
     m.mesh.last_announce = t - 600;
     m.mesh.paths = 5;
-    rrcLoad();  // D31: heard hubs, and with seed data a saved session to reconnect to
+    rrcLoad();
 
     if (cfg_.seed) {
-        m.settings.hub_host = "hub.example.org";  // the owner's transport node (simulated)
+        m.settings.hub_host = "hub.example.org";
         m.mesh.propagation_node = "Valley PN";
         m.mesh.last_sync = t - 3 * 3600;
 
@@ -83,7 +94,7 @@ void FakeBackend::load(Model& m) {
             Message x;
             x.id = next_msg_++;
             x.outgoing = out;
-            x.text = bothy::text::sanitizeUntrusted(text);
+            x.text = jacce::text::sanitizeUntrusted(text);
             x.time = t - ago;
             x.state = out ? Delivery::Delivered : Delivery::Received;
             x.via = via;
@@ -149,17 +160,15 @@ void FakeBackend::load(Model& m) {
     }
 }
 
-// ---------------------------------------------------------------- poll
-
 void FakeBackend::poll(Model&, uint32_t now_ms, std::vector<Change>& out) {
     if (!started_) {
-        // load() ran before the clock was known: make its timers relative to the first poll.
+
         started_ = true;
         for (auto& t : timers_) t.at += now_ms;
         last_drain_ms_ = last_announce_ms_ = now_ms;
     }
     now_ms_ = now_ms;
-    // Run due timers in creation order; timers may add timers.
+
     for (;;) {
         auto it = std::min_element(timers_.begin(), timers_.end(), [](const Timer& a, const Timer& b) {
             return a.at != b.at ? a.at < b.at : a.seq < b.seq;
@@ -189,8 +198,33 @@ void FakeBackend::poll(Model&, uint32_t now_ms, std::vector<Change>& out) {
     pending_.clear();
 }
 
-// ---------------------------------------------------------------- security
-
+bool FakeBackend::requestPasscode(jacce::ui::PasscodeAction action,const std::string& current,const std::string& next) {
+    if (!Backend::requestPasscode(action,current,next)) return false;
+    auth_requested_at_=now_ms_; auth_delayed_=true; return true;
+}
+jacce::ui::PasscodeResult FakeBackend::takePasscodeResult() {
+    if (auth_delayed_ && now_ms_-auth_requested_at_<cfg_.auth_delay_ms) return jacce::ui::PasscodeResult::Pending;
+    auth_delayed_=false; return Backend::takePasscodeResult();
+}
+bool FakeBackend::enrollPasscode(const std::string& pin) {
+    if (!cfg_.pin.empty() || !jacce::security::validPasscode(pin)) return false;
+    cfg_.pin = pin; return true;
+}
+bool FakeBackend::changePasscode(const std::string& current, const std::string& next) {
+    if (!unlock(current) || !jacce::security::validPasscode(next)) return false;
+    cfg_.pin = next; return true;
+}
+void FakeBackend::emergencyContactCall() {
+    if(!m_->features.cellular || !jacce::net::validEmergencyContact(m_->settings.emergency_contact) || m_->call.state!=CallState::Idle)return;
+    auto before=m_->status.modem;m_->status.modem=ModemState::Idle;dial(m_->settings.emergency_contact);m_->status.modem=before;
+}
+void FakeBackend::emergencyCall() {
+    if (!m_->features.emergency_call || m_->call.state != CallState::Idle) return;
+    const auto before = m_->status.modem;
+    m_->status.modem = ModemState::Idle;
+    dial("112");
+    m_->status.modem = before;
+}
 bool FakeBackend::unlock(const std::string& pin) {
     const bool ok = pin == cfg_.pin;
     std::printf("[sec] %u ms: unlock %s\n", unsigned(now_ms_), ok ? "ok" : "rejected");
@@ -200,8 +234,6 @@ bool FakeBackend::unlock(const std::string& pin) {
 void FakeBackend::locked() {
     std::printf("[pwr] %u ms: lock screen drawn with a full refresh; light sleep allowed\n", unsigned(now_ms_));
 }
-
-// ---------------------------------------------------------------- messages
 
 Message* FakeBackend::message(uint32_t conv, uint32_t msg) {
     Conversation* c = m_->conversation(conv);
@@ -224,7 +256,7 @@ void FakeBackend::receive(uint32_t conv, const std::string& text, Via via) {
     if (!c) return;
     Message x;
     x.id = next_msg_++;
-    x.text = bothy::text::sanitizeUntrusted(text);
+    x.text = jacce::text::sanitizeUntrusted(text);
     x.time = now();
     x.via = via;
     c->messages.push_back(x);
@@ -253,7 +285,7 @@ void FakeBackend::sendMessage(uint32_t conv, const std::string& text) {
     Message x;
     x.id = next_msg_++;
     x.outgoing = true;
-    x.text = bothy::text::sanitizeUntrusted(text);
+    x.text = jacce::text::sanitizeUntrusted(text);
     x.time = now();
     x.state = Delivery::Sending;
     x.via = c->kind == Kind::Sms ? Via::Cellular : Via::LoRa;
@@ -282,9 +314,9 @@ void FakeBackend::deliverOutgoing(uint32_t conv, uint32_t id) {
             const bool lora = m_->status.lora_ok && s.loraTransmits();
             const Via via = lora ? Via::LoRa : Via::Lte;
             if (!lora && !m_->status.hub_up) {
-                // Waits for LoRa TX or the LTE hub; On demand brings LTE up after the grace period.
+
                 setState(conv, id, Delivery::Queued, Via::LoRa);
-                data_.request(bothy::net::DataPolicy::Reason::Send, now_ms_);
+                data_.request(jacce::net::DataPolicy::Reason::Send, now_ms_);
                 return;
             }
             setState(conv, id, Delivery::Sending, via);
@@ -308,8 +340,6 @@ void FakeBackend::markRead(uint32_t conv) {
         emit(Change::Conversations);
     }
 }
-
-// ---------------------------------------------------------------- calls
 
 std::string FakeBackend::nameForNumber(const std::string& number) const {
     for (const auto& c : m_->contacts)
@@ -384,6 +414,10 @@ void FakeBackend::setMute(bool mute) {
     emit(Change::Call);
 }
 
+void FakeBackend::setMasterVolume(uint8_t percent) {
+    applied_.audio_volume = m_->settings.audio_volume = std::min<uint8_t>(percent,100);
+}
+
 void FakeBackend::setVolume(uint8_t step) {
     m_->call.volume = step;
     std::printf("[modem] %u ms: AT+CLVL=%u\n", unsigned(now_ms_), unsigned(step));
@@ -395,8 +429,6 @@ void FakeBackend::markCallsSeen() {
     emit(Change::CallLog);
 }
 
-// ---------------------------------------------------------------- voice notes (D21)
-
 void FakeBackend::startMemo(uint32_t conv) {
     Conversation* c = m_->conversation(conv);
     if (!c || c->kind != Kind::Lxmf || m_->memo.phase != MemoState::Phase::Idle) return;
@@ -404,10 +436,10 @@ void FakeBackend::startMemo(uint32_t conv) {
     memo_started_ms_ = now_ms_;
     const uint32_t gen = ++memo_gen_;
     std::printf("[memo] %u ms: recording\n", unsigned(now_ms_));
-    after(kMemoMaxMs, [this, gen] {
+    after(kMemoLimitMs, [this, gen] {
         if (gen != memo_gen_ || m_->memo.phase != MemoState::Phase::Recording) return;
         m_->memo.phase = MemoState::Phase::Recorded;
-        m_->memo.length_ms = kMemoMaxMs;
+        m_->memo.length_ms = kMemoLimitMs;
         std::printf("[memo] %u ms: 15 s limit reached, waiting for send or discard\n", unsigned(now_ms_));
         emit(Change::Memo);
     });
@@ -418,7 +450,7 @@ void FakeBackend::stopMemo(bool send) {
     MemoState& mm = m_->memo;
     if (mm.phase != MemoState::Phase::Recording && mm.phase != MemoState::Phase::Recorded) return;
     uint32_t len = mm.phase == MemoState::Phase::Recorded ? mm.length_ms : now_ms_ - memo_started_ms_;
-    len = std::min<uint32_t>(std::max<uint32_t>(len, 1000), kMemoMaxMs);
+    len = std::min<uint32_t>(std::max<uint32_t>(len, 1000), kMemoLimitMs);
     const uint32_t conv = mm.conv;
     mm = MemoState{};
     ++memo_gen_;
@@ -445,7 +477,7 @@ void FakeBackend::stopMemo(bool send) {
 void FakeBackend::playMemo(uint32_t conv, uint32_t msg) {
     MemoState& mm = m_->memo;
     if (mm.phase == MemoState::Phase::Recording || mm.phase == MemoState::Phase::Recorded) return;
-    if (mm.phase == MemoState::Phase::Playing && mm.msg == msg) {  // second tap stops
+    if (mm.phase == MemoState::Phase::Playing && mm.msg == msg) {
         mm = MemoState{};
         ++memo_gen_;
         emit(Change::Memo);
@@ -475,8 +507,6 @@ void FakeBackend::acknowledgeWarning(uint32_t id) {
     emit(Change::Warning);
 }
 
-// ---------------------------------------------------------------- mesh
-
 void FakeBackend::announce() {
     m_->mesh.last_announce = now();
     std::printf("[lora] %u ms: announce sent\n", unsigned(now_ms_));
@@ -485,7 +515,7 @@ void FakeBackend::announce() {
 
 void FakeBackend::syncPropagation() {
     std::printf("[lxmf] %u ms: propagation node sync requested\n", unsigned(now_ms_));
-    if (m_->settings.lteData() != LteData::Off) data_.request(bothy::net::DataPolicy::Reason::Sync, now_ms_);
+    if (m_->settings.lteData() != LteData::Off) data_.request(jacce::net::DataPolicy::Reason::Sync, now_ms_);
     m_->mesh.sync_state = "syncing";
     emit(Change::Mesh);
     after(3000, [this] {
@@ -499,19 +529,17 @@ void FakeBackend::syncPropagation() {
     });
 }
 
-// ---------------------------------------------------------------- settings and storage
-
 void FakeBackend::modemOn() {
     Status& st = m_->status;
     st.modem = ModemState::Booting;
     emit(Change::Status);
     after(1500, [this] {
-        if (!m_->settings.modem_power) return;
+        if (!m_->settings.modemOn()) return;
         m_->status.modem = ModemState::Registering;
         emit(Change::Status);
     });
     after(4500, [this] {
-        if (!m_->settings.modem_power || tray_out_) return;
+        if (!m_->settings.modemOn() || tray_out_) return;
         m_->status.modem = ModemState::Idle;
         m_->status.operator_name = "TIM";
         m_->status.rat = "4G";
@@ -523,11 +551,14 @@ void FakeBackend::modemOn() {
 void FakeBackend::saveSettings(const Settings& s) {
     const Settings old = applied_;
     applied_ = s;
+    cfg_.language=s.language;
+    if (const auto* z = jacce::clock::zone(s.timezone_idx)) { setenv("TZ", z->posix, 1); tzset(); }
     Status& st = m_->status;
+    st.lora_ok=boot_.lora_ok&&s.lora_power;
     std::printf("[cfg] %u ms: settings saved\n", unsigned(now_ms_));
 
-    if (old.modem_power != s.modem_power) {
-        if (!s.modem_power) {
+    if (old.modemOn() != s.modemOn()) {
+        if (!s.modemOn()) {
             if (m_->call.state != CallState::Idle) endCall(false);
             st.modem = ModemState::Off;
             st.signal_bars = -1;
@@ -541,7 +572,7 @@ void FakeBackend::saveSettings(const Settings& s) {
     if (old.lte_sync_min != s.lte_sync_min) data_.setInterval(s.lte_sync_min, now_ms_);
     if (old.hub_host != s.hub_host || old.hub_port != s.hub_port) {
         std::printf("[net] %u ms: hub %s:%u (applied live)\n", unsigned(now_ms_), s.hub_host.c_str(), unsigned(s.hub_port));
-        st.uplink = Uplink::None;  // pollData reconnects the hub over the active uplink
+        st.uplink = Uplink::None;
         st.hub_up = false;
     }
     if (old.lora_ifac != s.lora_ifac || old.hub_ifac != s.hub_ifac || old.stamps_enforced != s.stamps_enforced ||
@@ -552,8 +583,6 @@ void FakeBackend::saveSettings(const Settings& s) {
     if (old.frontlight != s.frontlight) setFrontlight(s.frontlight);
     emit(Change::Status);
 }
-
-// ---------------------------------------------------------------- LTE data link (D24, D25)
 
 void FakeBackend::flushQueued() {
     for (auto& c : m_->conversations)
@@ -571,7 +600,6 @@ void FakeBackend::dataDown() {
     emit(Change::Status);
 }
 
-// The simulated world's Wi-Fi networks (scan results and what can be joined).
 namespace {
 struct SimAp {
     const char* ssid;
@@ -584,7 +612,7 @@ const SimAp* simAp(const std::string& ssid) {
         if (ssid == a.ssid) return &a;
     return nullptr;
 }
-}  // namespace
+}
 
 void FakeBackend::wifiScan() {
     m_->wifi_scanning = true;
@@ -599,8 +627,6 @@ void FakeBackend::wifiScan() {
     });
 }
 
-// Wi-Fi station: join the first saved network that exists in the simulated world (any password works, except one
-// containing "wrong").
 void FakeBackend::pollWifi(bool allowed) {
     Status& st = m_->status;
     const Settings& s = m_->settings;
@@ -616,7 +642,7 @@ void FakeBackend::pollWifi(bool allowed) {
         if (st.wifi != WifiState::Off) {
             ++wifi_gen_;
             st.wifi = WifiState::Off;
-            st.wifi_ssid.clear();
+            st.wifi_ssid.clear();st.wifi_ip.clear();
             std::printf("[wifi] %u ms: off\n", unsigned(now_ms_));
             emit(Change::Status);
         }
@@ -626,13 +652,14 @@ void FakeBackend::pollWifi(bool allowed) {
         if (st.wifi != WifiState::NoNetwork) {
             ++wifi_gen_;
             st.wifi = WifiState::NoNetwork;
-            st.wifi_ssid.clear();
+            st.wifi_ssid.clear();st.wifi_ip.clear();
             emit(Change::Status);
         }
         return;
     }
-    if ((st.wifi == WifiState::Connected || st.wifi == WifiState::Connecting) && st.wifi_ssid == net->ssid) return;
-    st.wifi = WifiState::Connecting;
+    if ((st.wifi == WifiState::Connected || st.wifi == WifiState::Connecting) && st.wifi_ssid == net->ssid && wifi_ip_config_==net->ip) return;
+    st.wifi = WifiState::Connecting;st.wifi_ip.clear();
+    wifi_ip_config_=net->ip;
     st.wifi_ssid = net->ssid;
     emit(Change::Status);
     std::printf("[wifi] %u ms: joining a saved network\n", unsigned(now_ms_));
@@ -640,7 +667,8 @@ void FakeBackend::pollWifi(bool allowed) {
         if (g != wifi_gen_ || m_->status.wifi != WifiState::Connecting) return;
         m_->status.wifi = WifiState::Connected;
         m_->status.wifi_rssi = rssi;
-        std::printf("[wifi] %u ms: connected (DHCP)\n", unsigned(now_ms_));
+        m_->status.wifi_ip=wifi_ip_config_.manual?wifi_ip_config_.address:"192.168.10.100";
+        std::printf("[wifi] %u ms: connected (simulated IP)\n", unsigned(now_ms_));
         emit(Change::Status);
     });
 }
@@ -649,28 +677,27 @@ void FakeBackend::pollData(uint32_t now_ms) {
     Status& st = m_->status;
     const Settings& s = m_->settings;
 
-    // D29: which link carries the hub, and whether LTE may come up at all.
-    bothy::net::LinkInputs li;
-    li.priority = bothy::net::Priority(uint8_t(s.uplink_priority));
+    jacce::net::LinkInputs li;
+    li.priority = jacce::net::Priority(uint8_t(s.uplink_priority));
     li.wifi_enabled = s.wifiOn();
     li.wifi_connected = st.wifi == WifiState::Connected;
     li.lte_up = st.data == DataLink::Up;
-    const auto link = bothy::net::decide(li);
+    const auto link = jacce::net::decide(li);
     pollWifi(link.wifi_allowed);
 
-    bothy::net::DataInputs in;
-    in.mode = link.lte_allowed ? bothy::net::DataMode(uint8_t(s.lteData())) : bothy::net::DataMode::Off;
+    jacce::net::DataInputs in;
+    in.mode = link.lte_allowed ? jacce::net::DataMode(uint8_t(s.lteData())) : jacce::net::DataMode::Off;
     in.registered = st.modem == ModemState::Idle;
-    in.link = bothy::net::LinkState(uint8_t(st.data));
+    in.link = jacce::net::LinkState(uint8_t(st.data));
     in.hub_set = !s.hub_host.empty();
     for (const auto& c : m_->conversations)
         if (c.kind == Kind::Lxmf)
             for (const auto& x : c.messages)
                 if (x.outgoing && (x.state == Delivery::Queued || x.state == Delivery::Sending)) ++in.queued;
-    if (st.hub_up) in.queued = 0;  // the hub is already reachable: nothing waits for LTE
+    if (st.hub_up) in.queued = 0;
     in.sync_busy = m_->mesh.sync_state == "syncing";
     switch (data_.step(in, now_ms)) {
-        case bothy::net::DataPolicy::Action::Up:
+        case jacce::net::DataPolicy::Action::Up:
             std::printf("[lte] %u ms: data link up requested (ATD*99#)\n", unsigned(now_ms));
             st.data = DataLink::Starting;
             emit(Change::Status);
@@ -680,12 +707,17 @@ void FakeBackend::pollData(uint32_t now_ms) {
                 emit(Change::Status);
             });
             break;
-        case bothy::net::DataPolicy::Action::Down: dataDown(); break;
-        case bothy::net::DataPolicy::Action::None: break;
+        case jacce::net::DataPolicy::Action::Down: dataDown(); break;
+        case jacce::net::DataPolicy::Action::None: break;
     }
 
-    // The hub follows the active uplink: a change means a new TCP connection over the other link.
     const auto active = Uplink(uint8_t(link.active));
+    const bool ntp=s.ntp_enabled && !s.radio_silence && active!=Uplink::None && jacce::net::validNtpServer(s.ntp_server);
+    if(st.ntp_running!=ntp || (ntp&&(ntp_host_sim_!=s.ntp_server||active!=st.uplink))){
+        st.ntp_running=ntp;st.ntp_synced=false;ntp_host_sim_=s.ntp_server;const auto g=++ntp_gen_;
+        emit(Change::Status);
+        if(ntp)after(1000,[this,g]{if(g==ntp_gen_){m_->status.ntp_synced=true;emit(Change::Status);}});
+    }
     if (active != st.uplink) {
         st.uplink = active;
         st.hub_up = false;
@@ -706,7 +738,7 @@ void FakeBackend::pollData(uint32_t now_ms) {
 }
 
 void FakeBackend::saveContact(const Contact& c) {
-    std::printf("[store] %u ms: contact %u saved (/bothy/contacts, encrypted on the device)\n", unsigned(now_ms_), unsigned(c.id));
+    std::printf("[store] %u ms: contact %u saved (/jacce/contacts, encrypted on the device)\n", unsigned(now_ms_), unsigned(c.id));
 }
 
 void FakeBackend::restart() {
@@ -714,21 +746,21 @@ void FakeBackend::restart() {
     after(800, [this] { restart_ = true; });
 }
 
-// The simulated battery path is cut once the off picture is drawn; the window keeps showing it (as e-paper does).
-// With the "charge" event active the device is on USB, where cutting the battery cannot switch it off.
 void FakeBackend::powerOff() {
+    ++powerOffCount_;
     std::printf("[pwr] %u ms: power off requested\n", unsigned(now_ms_));
     after(2500, [this] {
         if (m_->status.charging) {
             std::printf("[pwr] %u ms: still powered by USB\n", unsigned(now_ms_));
-            bothy::ui::shell::powerOffFailed("USB is connected. Unplug it, then power off.");
+            jacce::ui::shell::powerOffFailed("USB is connected. Unplug it, then power off.");
         } else {
-            std::printf("[pwr] %u ms: BATFET off (simulated): Bothy is off\n", unsigned(now_ms_));
+            std::printf("[pwr] %u ms: BATFET off (simulated): jacceOS is off\n", unsigned(now_ms_));
         }
     });
 }
 
 void FakeBackend::alert(Alert a) {
+    if(a==Alert::IncomingCall)ringing_=true;
     const char* what = a == Alert::Message ? "message" : a == Alert::MissedCall ? "missed call"
                      : a == Alert::PublicWarning ? "public warning" : "low battery";
     std::printf("[haptic] %u ms: buzz (%s)\n", unsigned(now_ms_), what);
@@ -737,8 +769,6 @@ void FakeBackend::alert(Alert a) {
 void FakeBackend::setFrontlight(uint8_t level) {
     std::printf("[pwr] %u ms: front light level %u\n", unsigned(now_ms_), unsigned(level));
 }
-
-// ---------------------------------------------------------------- the outside world
 
 const char* FakeBackend::injectHelp() {
     return "sms, call, lxmf, memo, rrc, rrc_connect, rrc_drop, alert, hangup, announce, battery=N, charge, tray";
@@ -752,8 +782,8 @@ bool FakeBackend::inject(const std::string& name, const std::string& arg) {
     const int r = rot_++;
     Status& st = m_->status;
     if ((name == "sms" || name == "call") && !cfg_.cellular) {
-        // D24, like FirmwareBackend: SMS stay on the SD card only, cellular calls are rejected.
-        std::printf("[sim] %s ignored: cellular is off (D24; --cellular turns it on)\n", name.c_str());
+
+        std::printf("[sim] %s ignored: cellular is off (--cellular turns it on)\n", name.c_str());
         return true;
     }
     if (name == "sms") {
@@ -786,7 +816,7 @@ bool FakeBackend::inject(const std::string& name, const std::string& arg) {
             if (gen == call_gen_ && m_->call.state == CallState::Incoming) endCall(true);
         });
     } else if (name == "memo") {
-        // Incoming voice note in the first LXMF conversation (D21).
+
         for (auto& c : m_->conversations) {
             if (c.kind != Kind::Lxmf) continue;
             Message x;
@@ -803,13 +833,12 @@ bool FakeBackend::inject(const std::string& name, const std::string& arg) {
         }
     } else if (rrcInject(name)) {
     } else if (name == "alert") {
-        // Simulated public warning (D19). The message identifier 0 is a placeholder: the real IT-alert identifiers
-        // come from the modem core once their source is confirmed.
+
         PublicWarning w;
         w.id = next_msg_++;
         w.message_id = 0;
         w.time = now();
-        w.text = "TEST - simulated public warning. This is how an IT-alert cell broadcast would appear on Bothy.";
+        w.text = "TEST - simulated public warning. This is how an IT-alert cell broadcast would appear on jacceOS.";
         m_->warnings.insert(m_->warnings.begin(), w);
         std::printf("[cbs] %u ms: public warning received (simulated)\n", unsigned(now_ms_));
         emit(Change::Warning);
@@ -836,18 +865,18 @@ bool FakeBackend::inject(const std::string& name, const std::string& arg) {
         st.charging = !st.charging;
         emit(Change::Status);
     } else if (name == "tray") {
-        // SIM and microSD share one tray (docs/08, inferred): pulling it removes both.
+
         tray_out_ = !tray_out_;
         if (tray_out_) {
             if (m_->call.state != CallState::Idle) endCall(false);
             st.storage_ok = false;
-            if (m_->settings.modem_power) st.modem = ModemState::NoSim;
+            if (m_->settings.modemOn()) st.modem = ModemState::NoSim;
             st.signal_bars = -1;
             std::printf("[sd] tray removed: SD unmounted, SIM gone\n");
         } else {
             st.storage_ok = boot_.storage_ok;
             std::printf("[sd] tray inserted\n");
-            if (m_->settings.modem_power && boot_.modem_ok) modemOn();
+            if (m_->settings.modemOn() && boot_.modem_ok) modemOn();
         }
         emit(Change::Status);
     } else {

@@ -103,9 +103,7 @@ void RustVoiceEngine::findRoute() {
             return;
         }
         rejected=route.interface_id;
-        // Reticulum owns the path table. Ask other usable interfaces for a
-        // fresh path instead of rejecting an Auto call solely on a slow LoRa
-        // route; never invent or overwrite another interface's route locally.
+
         bool alternative=false;
         for(uint8_t iface=0;iface<=6;++iface)
             alternative|=iface!=rejected && allowedProfiles(iface,1)!=0;
@@ -140,7 +138,7 @@ void RustVoiceEngine::apply(uint32_t operation,uint32_t argument,uint32_t extra)
             case 21: if(_d.audio)_d.audio->flush();if(_d.links)_d.links->cancelVoiceMedia(_link);break;
             case 10: _closing=true;_closeAt=now()+1000;_audioWanted=false;if(_d.audio)_d.audio->stop();break;
             case 22: if(_status.reason==Code::Ok) _status.reason=Code(event.value);break;
-            default:break; // Dial/ring never open microphone or allocate a second audio owner.
+            default:break;
         }
     }
     publish();
@@ -188,8 +186,7 @@ void RustVoiceEngine::loop(uint32_t cancellationEpoch) {
         terminate(!_d.pump->interfaceOnline(_status.iface)?Code::RouteLost:_status.iface==0?Code::RfUnsupported:Code::SlowRoute);
     if(_sessionLive && !_closing) {
         if((_result.flags&2) && (_inputEpoch!=cancellationEpoch || (_status.iface==0 && now()-_talkBorn>=10000))) {
-            // Cancel the hardware immediately; keep Rust's held-input latch until
-            // an actual TalkUp arrives, so timeout cannot be renewed by repeats.
+
             if(_d.audio)_d.audio->capture(false);
             _blockedEpoch=_inputEpoch;apply(RS_HANDHELD_VOICE_PTT,0);_view=0;
         }
@@ -276,8 +273,7 @@ void RustVoiceEngine::onVoiceTransmit(RustLinkManager::Handle h,uint32_t token,b
     if(_controlToken==token) {_controlToken=0;if(!started && !_closing)terminate(Code::RouteLost);}
 }
 void RustVoiceEngine::mediaOutcome(uint32_t token,bool started) {
-    // A rejected offer may deliver an inline receipt before returning false.
-    // Each token contributes once; deliberate input cancellation is not congestion.
+
     if(token==_lastMediaOutcome) return;
     _lastMediaOutcome=token;
     if(started) {_mediaFailures=0;return;}
@@ -289,8 +285,7 @@ bool RustVoiceEngine::drained() const {return !active(_status.phase) && (!_d.aud
 void RustVoiceEngine::end() {
     stop();
     if(_d.links) _d.links->setVoiceSink(nullptr);
-    // The owner has drained the session and may now free its protocol context.
-    // Repeated shutdown (including the owner's destructor) must not reuse it.
+
     _d={};
 }
 

@@ -41,12 +41,10 @@ struct Request {
     uint32_t argument = 0;
     Operation operation = Operation::Nodes;
     char peer[33] = {};
-    bool incoming = false; // HistoryPage boundary / ReadRecord stable selector.
+    bool incoming = false;
     storage::HistoryDirection historyDirection = storage::HistoryDirection::Before;
 };
 
-// Summary selectors travel in the existing payload arena. Avoid enlarging every
-// mailbox request just to carry one query's full double timestamp and options.
 struct ConversationQuery {
     storage::ConversationSelector selector;
     storage::ConversationOrder order = storage::ConversationOrder::Recent;
@@ -68,8 +66,8 @@ struct Result {
     uint16_t length = 0;
     bool more = false;
     bool txSuppressed = false;
-    bool settingsCommitted = false; // Survives a later UI snapshot/copy failure.
-    uint8_t retainedOwners = 0; // Immutable maintenance failure snapshot.
+    bool settingsCommitted = false;
+    uint8_t retainedOwners = 0;
     char detail[80] = {};
 };
 
@@ -80,15 +78,15 @@ struct Status {
     memo::Status memo;
     uint32_t generation = 1;
     uint32_t storeRevision = 0;
-    uint32_t historyRevision = 0; // Structural invalidation only; MAX is exhausted.
-    uint32_t statusRevision = 0; // Outgoing network/status-persistence overlay.
+    uint32_t historyRevision = 0;
+    uint32_t statusRevision = 0;
     uint32_t nodeRevision = 0;
     uint32_t configRevision = 1;
     uint32_t identityRevision = 1;
     uint32_t incomingRevision = 0;
     uint32_t lastAnnounce = 0;
     uint32_t heartbeat = 0;
-    uint32_t serviceMaxMs = 0;
+    uint32_t serviceLimitMs = 0;
     uint32_t stackFree = 0;
     uint32_t flashUsed = 0;
     uint32_t flashTotal = 0;
@@ -114,12 +112,12 @@ struct Status {
     bool ap = false;
     bool sd = false;
     bool flash = false;
-    bool historyRolledOff = false; // The oldest history rolled off for space this boot.
+    bool historyRolledOff = false;
     storage::HistoryMode history = storage::HistoryMode::Rolling;
     bool scanRunning = false;
     bool gpsFix = false;
     char identity[33] = {};
-    char identityHex[33] = {}; // Full identity; identity above is display-only.
+    char identityHex[33] = {};
     char destination[33] = {};
     char publicKey[129] = {};
     char notice[80] = {};
@@ -134,4 +132,4 @@ static_assert(std::is_trivially_copyable<Result>::value, "Result must be a value
 static_assert(std::is_trivially_copyable<Status>::value && sizeof(Status) <= 1024,
               "Status must remain a bounded value snapshot");
 
-} // namespace handheld
+}

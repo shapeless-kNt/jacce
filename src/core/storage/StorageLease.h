@@ -10,8 +10,6 @@
 
 namespace handheld::storage {
 
-// Only MessageStore's storage executor registers this task. No protocol, UI or
-// configuration ownership changes when the storage adapters use this assertion.
 inline std::atomic<TaskHandle_t> workerTask{nullptr};
 inline bool isWorker() {
     const auto worker = workerTask.load(std::memory_order_acquire);
@@ -27,9 +25,6 @@ inline bool bindWorker() {
 }
 inline void clearWorker() { workerTask.store(nullptr, std::memory_order_release); }
 
-// Filesystem transaction ordering is separate from the SPI bus. The registered
-// worker may wait for an explicit owner history lease; owner calls only try and
-// defer. File/SPI primitives keep their much shorter bus critical sections.
 class StorageLease {
 public:
     explicit StorageLease(bool acquire = true) { if (acquire) tryAcquire(); }
@@ -41,15 +36,10 @@ public:
         if (this != &other) { release(); _held = other._held; other._held = false; }
         return *this;
     }
-    // Initialize on the setup owner, before constructing any storage worker.
+
     static bool initialize() {
         handheld::assertDeviceOwner();
-        // BOTHY: a binary semaphore with its own owner/recursion tracking, not a FreeRTOS mutex. The worker holds
-        // this lease for a whole job (a pending scan is ~10 s), and FreeRTOS only drops an inherited priority once a
-        // task holds no mutex at all: when the Wi-Fi task (priority 23) waited a moment for the flash lock under it,
-        // the worker kept priority 23 until the job ended, the UI loop and the idle task on its core starved and the
-        // task watchdog fired on most boots (measured 2026-12-09). Nobody ever blocks on the lease except the worker
-        // itself (owners only try), so priority inheritance on it protected nothing.
+
         if (!_mutex) {
             _mutex = xSemaphoreCreateBinary();
             if (_mutex) xSemaphoreGive(_mutex);
@@ -66,8 +56,7 @@ public:
                 ++_depth;_held=true;return true;
             }
             give();
-            // Accepted executor jobs retain their queue credits while capture
-            // runs. Owner calls defer normally; nested in-flight work can finish.
+
             if (worker) vTaskDelay(1);
         } while (worker);
         return false;
@@ -80,7 +69,7 @@ public:
         }
     }
 private:
-    // Recursive take/give on the binary semaphore: only the holder can see itself as owner.
+
     static bool take(TickType_t timeout) {
         const TaskHandle_t me = xTaskGetCurrentTaskHandle();
         if (_owner.load(std::memory_order_acquire) == me) { ++_recursion; return true; }
@@ -95,9 +84,9 @@ private:
     }
     inline static SemaphoreHandle_t _mutex = nullptr;
     inline static std::atomic<TaskHandle_t> _owner{nullptr};
-    inline static unsigned _recursion = 0; // Protected by the lease.
-    inline static unsigned _depth = 0; // Protected by the lease.
+    inline static unsigned _recursion = 0;
+    inline static unsigned _depth = 0;
     bool _held = false;
 };
 
-} // namespace handheld::storage
+}

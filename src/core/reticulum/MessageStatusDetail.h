@@ -2,7 +2,6 @@
 
 #include "LXMFMessage.h"
 
-// Shared phase wording; these labels describe the existing owner status facts.
 inline const char* messageStatusLabel(LXMFStatus status) {
     switch (status) {
         case LXMFStatus::QUEUED: return "queued";
@@ -27,7 +26,6 @@ inline const char* messageStatusLabel(LXMFStatus status) {
     }
 }
 
-// Shared transient caption; persisted/wire status values remain unchanged.
 inline const char* messageStatusDetail(LXMFStatus status, bool pending,
         handheld::storage::Error error, bool suppressed) {
     if (pending)

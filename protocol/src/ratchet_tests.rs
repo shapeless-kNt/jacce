@@ -87,8 +87,6 @@ fn persistence_transactions_gate_every_advertised_ratchet() {
     );
     assert_eq!((wire_value, ready), (1_000, 1));
 
-    // A failed durable write is represented by abandoning prepared bytes. Base-key
-    // availability remains, but the new public ratchet cannot be put on the wire.
     assert_eq!(
         announce_status(ctx, wire_value, core::ptr::null()),
         RsHandheldStatus::Ok
@@ -98,8 +96,6 @@ fn persistence_transactions_gate_every_advertised_ratchet() {
         RsHandheldStatus::ErrNotReady
     );
 
-    // Persisting only the ordering state is still insufficient: the matching private key
-    // must have been committed too.
     assert_eq!(
         unsafe {
             rs_handheld_rns_announce_state_commit(
@@ -135,8 +131,6 @@ fn persistence_transactions_gate_every_advertised_ratchet() {
         RsHandheldStatus::Ok
     );
 
-    // A second prepare supersedes the first pending transaction. Neither candidate changes
-    // the live key until the exact most-recent signed bytes are committed.
     let due = 1_000 + rns_lite_core::ratchet::RATCHET_INTERVAL_SECS;
     let mut stale_blob = [0u8; RS_HANDHELD_RATCHET_RING_BLOB_MAX];
     let mut stale_len = 0usize;
@@ -262,7 +256,6 @@ fn announce_order_state_is_monotonic_identity_bound_and_restart_safe() {
         assert_eq!((len, value, ready), (0, 500, 0));
     }
 
-    // No-clock mode prepares a durable logical successor, without changing live state.
     assert_eq!(
         prepare(ctx, 0, &mut blob, &mut len, &mut value, &mut ready),
         RsHandheldStatus::Ok
@@ -350,8 +343,6 @@ fn peer_seed_at_migrates_unknown_ages_and_rejects_flash_corruption_atomically() 
     let destination = [0x7C; DESTINATION_LENGTH];
     let ratchet = [0x7D; RATCHET_LEN];
 
-    // Legacy v1: version | count | destination | ratchet | age-seconds. A zero age is
-    // deliberately unknown, so boot must anchor it to a real local clock and persist v2.
     let mut legacy = [0u8; 2 + DESTINATION_LENGTH + RATCHET_LEN + 8];
     legacy[0] = 1;
     legacy[1] = 1;
@@ -394,7 +385,6 @@ fn peer_seed_at_migrates_unknown_ages_and_rejects_flash_corruption_atomically() 
         Some(ratchet)
     );
 
-    // Wall-anchored v2 data remains comparable after restart and needs no rewrite.
     assert_eq!(
         unsafe {
             rs_handheld_rns_peer_ratchets_seed_at(
@@ -410,7 +400,6 @@ fn peer_seed_at_migrates_unknown_ages_and_rejects_flash_corruption_atomically() 
     );
     assert_eq!(changed, 0);
 
-    // A malformed flash read is validated in full before live state is touched.
     let mut corrupt = persisted;
     corrupt[1] = 0xff;
     assert_eq!(
@@ -442,7 +431,6 @@ fn ratchet_rotate_interval_and_signed_persistence_roundtrip() {
     let ctx = ctx_with_identity(&prv);
     let mut out = [0u8; RATCHET_LEN];
 
-    // Never rotated: current is NotReady; the first rotate always fires.
     assert_eq!(
         unsafe { rs_handheld_rns_ratchet_current(ctx, &mut out) },
         RsHandheldStatus::ErrNotReady
@@ -450,12 +438,10 @@ fn ratchet_rotate_interval_and_signed_persistence_roundtrip() {
     let (first, first_action) = test_persist_commit_ratchet(ctx, &[0xA1; 32], 1_000, 0);
     assert_eq!(first_action, RATCHET_PREP_ROTATED);
 
-    // Within the rotation interval: no rotation, same current key.
     let (within, within_action) = test_persist_commit_ratchet(ctx, &[0xA2; 32], 1_010, 0);
     assert_eq!(within_action, RATCHET_PREP_UNCHANGED);
     assert_eq!(within, first);
 
-    // Interval elapsed: rotates to a new key; current follows.
     let due = 1_000 + rns_lite_core::ratchet::RATCHET_INTERVAL_SECS;
     let (second, second_action) = test_persist_commit_ratchet(ctx, &[0xA3; 32], due, 0);
     assert_eq!(second_action, RATCHET_PREP_ROTATED);
@@ -466,7 +452,6 @@ fn ratchet_rotate_interval_and_signed_persistence_roundtrip() {
     );
     assert_eq!(out, second);
 
-    // Signed export/seed roundtrip into a fresh ctx with the SAME identity.
     let mut blob = [0u8; RS_HANDHELD_RATCHET_RING_BLOB_MAX];
     let mut blob_len = 0usize;
     assert_eq!(
@@ -486,7 +471,6 @@ fn ratchet_rotate_interval_and_signed_persistence_roundtrip() {
     );
     assert_eq!(out, second);
 
-    // Tampered blob (or a different identity's blob) is rejected, ring untouched.
     let mut bad = blob;
     bad[4] ^= 0x01;
     assert_eq!(
@@ -506,9 +490,7 @@ fn ratchet_rotate_interval_and_signed_persistence_roundtrip() {
 
 #[test]
 fn ratcheted_announce_requires_the_context_flag_on_the_wire() {
-    // The trap this guards: the announce PAYLOAD carries the ratchet, but receivers only
-    // look for it when the packet header's context flag is set. Framed with the flag clear,
-    // a ratcheted announce is mis-parsed and fails validation at every peer.
+
     let ctx = ctx_with_identity(&[0x67u8; PRIVATE_KEY_LENGTH]);
     let (ratchet, action) = test_persist_commit_ratchet(ctx, &[0xE1; 32], 9_000, 0);
     assert_eq!(action, RATCHET_PREP_ROTATED);
@@ -540,8 +522,8 @@ fn ratcheted_announce_requires_the_context_flag_on_the_wire() {
     let build = |flag: i32, frame: &mut [u8; 640], frame_len: &mut usize| unsafe {
         rs_handheld_rns_packet_build_flagged(
             0,
-            1, // ANNOUNCE
-            0, // SINGLE
+            1,
+            0,
             0,
             flag,
             core::ptr::null(),
@@ -554,7 +536,6 @@ fn ratcheted_announce_requires_the_context_flag_on_the_wire() {
         )
     };
 
-    // Flag SET: the announce validates and the ratchet is surfaced.
     assert_eq!(build(1, &mut frame, &mut frame_len), RsHandheldStatus::Ok);
     let mut ev: RsHandheldAnnounceEvent = unsafe { std::mem::zeroed() };
     assert_eq!(
@@ -573,7 +554,6 @@ fn ratcheted_announce_requires_the_context_flag_on_the_wire() {
     assert_eq!(ev.has_ratchet, 1);
     assert_eq!(ev.ratchet, ratchet);
 
-    // Flag CLEAR (the bug): the same payload read as non-ratcheted fails validation.
     assert_eq!(build(0, &mut frame, &mut frame_len), RsHandheldStatus::Ok);
     let mut ev2: RsHandheldAnnounceEvent = unsafe { std::mem::zeroed() };
     assert_eq!(
@@ -602,7 +582,6 @@ fn lxmf_build_prefers_seeded_peer_ratchet_and_parse_uses_ring() {
     let recipient_id = LocalIdentity::from_private_key(&recipient_prv);
     let now: u64 = 10_000;
 
-    // Recipient rotates its ring; sender learns the announced ratchet via a seeded table.
     let (announced, action) = test_persist_commit_ratchet(recipient, &[0xB1; 32], now, 0);
     assert_eq!(action, RATCHET_PREP_ROTATED);
     let mut table = PeerRatchets::new();
@@ -618,8 +597,6 @@ fn lxmf_build_prefers_seeded_peer_ratchet_and_parse_uses_ring() {
         RsHandheldStatus::Ok
     );
 
-    // Retain a newer key locally after the sender learned the first one. The incoming frame
-    // below must therefore decrypt at ring index 1, not merely prove index-0 behavior.
     let (_newer, newer_action) = test_persist_commit_ratchet(
         recipient,
         &[0xB2; 32],
@@ -628,7 +605,6 @@ fn lxmf_build_prefers_seeded_peer_ratchet_and_parse_uses_ring() {
     );
     assert_eq!(newer_action, RATCHET_PREP_ROTATED);
 
-    // Sender builds: must target the ratchet, not the base key.
     let mut blob = [0u8; 600];
     let (mut n, mut dest, mut mid) = (0usize, [0u8; DESTINATION_LENGTH], [0u8; 32]);
     assert_eq!(
@@ -667,7 +643,6 @@ fn lxmf_build_prefers_seeded_peer_ratchet_and_parse_uses_ring() {
         "blob must not open with the base key when a peer ratchet is known"
     );
 
-    // Recipient's FFI parse succeeds via its ring; peek recalls the source first.
     let sender_id = LocalIdentity::from_private_key(&sender_prv);
     let mut src = [0u8; DESTINATION_LENGTH];
     let mut key_hint = RS_HANDHELD_LXMF_BASE_KEY_HINT;
@@ -718,7 +693,6 @@ fn lxmf_build_prefers_seeded_peer_ratchet_and_parse_uses_ring() {
         );
     }
 
-    // Fresh sender with an EMPTY peer table: base-key build still parses (fallback, never enforced).
     let plain_sender = ctx_with_identity(&[0x65u8; PRIVATE_KEY_LENGTH]);
     let plain_id = LocalIdentity::from_private_key(&[0x65u8; PRIVATE_KEY_LENGTH]);
     assert_eq!(

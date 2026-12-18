@@ -8,10 +8,6 @@
 #include "storage/StorageContract.h"
 #include "LXMFStatus.h"
 
-// Application and storage record; wire encoding lives in the Rust protocol library.
-// Preserve field meanings and the on-disk JSON schema when changing this type.
-// Append new values: existing numeric statuses are persisted on disk.
-
 struct LXMFMessage {
     rs::Bytes sourceHash;
     rs::Bytes destHash;
@@ -27,11 +23,9 @@ struct LXMFMessage {
     int retries = 0;
     unsigned long lastRetryMs = 0;
     uint32_t savedCounter = 0;
-    uint32_t receiveCounter = 0;  // Monotonic receive order (used by Ratcom)
+    uint32_t receiveCounter = 0;
     rs::Bytes messageId;
 
-    // Transient view metadata only. Storage/wire codecs never serialize these
-    // fields; status above presents the desired fact while persistence retries.
     LXMFStatus durableStatus = LXMFStatus::DRAFT;
     handheld::storage::Error statusError = handheld::storage::Error::None;
     bool statusPending = false;

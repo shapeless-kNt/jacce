@@ -4,10 +4,6 @@
 #include <time.h>
 #include "hal/ClockConfidence.h"
 
-// Monotonic 64-bit millisecond clock for the FFI. millis() wraps at
-// ~49.7 days; the accumulator is wrap-safe as long as nowMs() is called more
-// than once per wrap period (the backend ticks it every loop pass). All use is
-// restricted to the protocol owner task — no atomics needed.
 class RustClock {
 public:
     uint64_t nowMs() {
@@ -17,15 +13,11 @@ public:
         return _high | (uint64_t)m;
     }
 
-    // Best-effort Unix seconds for message/display dates, including an
-    // approximate saved epoch. This does not imply current-boot synchronization.
     static uint64_t epochSecs() {
         time_t t = time(nullptr);
         return (t > 1700000000) ? (uint64_t)t : 0;
     }
 
-    // Protocol ordering/expiry needs current-boot GPS or NTP synchronization.
-    // Zero selects the Rust protocol's existing clockless policies.
     static uint64_t synchronizedEpochSecs() {
         return handheld::ClockConfidence::synchronized() ? epochSecs() : 0;
     }

@@ -7,8 +7,6 @@
 
 class RustLxmfEngine;
 
-// One finite inbox transaction. It borrows the existing codec only inside the
-// response callback and holds scalar storage/results across polls.
 class RustPropagationInbox final : public RustLinkManager::RequestSink {
 public:
     void begin(RustLxmfEngine&);

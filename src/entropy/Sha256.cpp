@@ -2,10 +2,9 @@
 
 #include <cstring>
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 namespace {
 
-// FIPS 180-4 §4.2.2 round constants and §5.3.3 initial hash value.
 constexpr uint32_t K[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -20,7 +19,7 @@ constexpr uint32_t H0[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
 
 inline uint32_t rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
-}  // namespace
+}
 
 void Sha256::reset() {
     std::memcpy(h_, H0, sizeof h_);
@@ -126,4 +125,4 @@ void secureZero(void* p, size_t n) {
     while (n--) *v++ = 0;
 }
 
-}  // namespace bothy::entropy
+}

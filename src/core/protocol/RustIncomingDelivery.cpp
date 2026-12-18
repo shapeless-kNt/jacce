@@ -61,7 +61,7 @@ handheld::TxReceipt RustIncomingDelivery::allocateReceipt(const ReceiptSeed& see
     auto* owner = row(incoming);
     if (owner && __builtin_popcount(owner->proofMask & ProofBits) >= ReceiptsPerRow) return {};
     if (seed.length > 128 || (seed.length && !seed.raw) || !seed.interfaceGeneration ||
-        !seed.maxWaitMs || (seed.maxWaitMs > MaxWaitMs && seed.kind != Kind::ReservedResource)) return {};
+        !seed.maxWaitMs || (seed.maxWaitMs > LimitWaitMs && seed.kind != Kind::ReservedResource)) return {};
     if (seed.kind == Kind::Control) {
         size_t controls = 0;
         for (const auto& context : _receipts)
@@ -147,7 +147,7 @@ RustIncomingDelivery::ReceiveResult RustIncomingDelivery::accept(const MessageVi
     if (!incoming) return {ReceiveCode::Backpressured, {}, ReceiveError::Capacity};
     handheld::TxReceipt proof;
     if (seed.kind != Kind::NoProof && !held) {
-        // Identical live receipts coalesce without a fourth context or a new clock.
+
         for (uint8_t index = 0; index < ReceiptCount; ++index) {
             const auto& value = _receipts[index];
             if (!(incoming->proofMask & (1u << index)) || value.kind() != seed.kind ||
@@ -230,7 +230,7 @@ void RustIncomingDelivery::drainReceipt(handheld::TxReceipt ref) {
                                 value->bornMs, value->maxWaitMs, lease)) { retireReceipt(ref); return; }
     lease.setReceipt(ref);
     const auto offered = _d.pump->offerReceipt(value->raw, value->rawLength, lease);
-    value = receipt(ref); // the disposition hook can run inline and retire this generation
+    value = receipt(ref);
     if (!value) return;
     if (offered == handheld::TxOffer::Queued) value->state(State::Queued);
     else if (offered == handheld::TxOffer::Started || offered == handheld::TxOffer::Rejected) retireReceipt(ref);
@@ -249,8 +249,7 @@ void RustIncomingDelivery::poll() {
         const bool visible = _accepting && value.phase != Phase::Invisible && value.identityGeneration == _identityGeneration;
         if (result.outcome == Outcome::Committed && visible) {
             value.committedCounter = result.key.counter; value.commitRevision = result.revision; value.phase = Phase::Committed;
-            // Cache insertion is only a performance hint; a later cache hit still
-            // requires this row or an ordered retained-history transaction.
+
             rs_handheld_rns_seed_seen_message(_d.ctx, value.messageId);
             if (!result.duplicate && _d.onMessage && *_d.onMessage) {
                 const LXMFManager::CommittedMessage notice{result.key, result.revision};
@@ -259,8 +258,7 @@ void RustIncomingDelivery::poll() {
             }
         } else {
             value.phase = Phase::Invisible;
-            // Failed rows have no commit revision. Reuse that scalar for the
-            // retained failure, keeping the established 80-byte row budget.
+
             value.commitRevision = uint32_t(result.error == Error::None ? Error::Cancelled : result.error);
         }
         auto* current = row(ref);
@@ -288,7 +286,7 @@ handheld::TxReceipt RustIncomingDelivery::reserveResource(uint8_t iface, const u
     uint8_t binding[48]; memcpy(binding, linkId, 16); memcpy(binding + 16, hash, 32);
     ReceiptSeed seed;
     if (!captureSeed(seed, Kind::ReservedResource, iface, binding, sizeof(binding), linkId)) return {};
-    seed.maxWaitMs = UINT32_MAX; // refined to the advertised operation deadline before parts are accepted
+    seed.maxWaitMs = UINT32_MAX;
     return allocateReceipt(seed, {});
 }
 bool RustIncomingDelivery::sameResource(const ReceiptContext& value, uint8_t iface,
@@ -313,7 +311,7 @@ bool RustIncomingDelivery::resourceSeed(handheld::TxReceipt ref, ReceiptSeed& se
     if (value->kind() == Kind::ReservedResource) {
         const uint64_t now = _d.clock->nowMs();
         const uint32_t remaining = value->maxWaitMs - uint32_t(now - value->bornMs);
-        value->bornMs = now; value->maxWaitMs = std::min(MaxWaitMs, remaining);
+        value->bornMs = now; value->maxWaitMs = std::min(LimitWaitMs, remaining);
         value->set(Kind::PreparedResource, State::Reserved, value->linkSlot());
     }
     seed = {}; seed.kind = Kind::Resource; seed.reserved = ref; seed.raw = raw; seed.length = length;
@@ -334,16 +332,14 @@ void RustIncomingDelivery::setResourceDeadline(handheld::TxReceipt ref, uint32_t
 void RustIncomingDelivery::cancelResource(uint8_t iface, const uint8_t linkId[16], const uint8_t hash[32]) {
     for (uint8_t index = 0; index < ReceiptCount; ++index)
         if (sameResource(_receipts[index], iface, linkId, hash)) retireReceipt({_receipts[index].generation, index});
-    // An admitted valid message may still commit/notify. This revokes only the
-    // exact transfer's proof permission and never erases committed history.
+
 }
 void RustIncomingDelivery::releaseReservation(handheld::TxReceipt ref) { retireReceipt(ref); }
 bool RustIncomingDelivery::retainControl(uint8_t iface, const uint8_t linkId[16], const uint8_t* raw,
                                          size_t length, handheld::TxReceipt reservation) {
     ReceiptSeed seed;
     if (!captureSeed(seed, Kind::Control, iface, raw, length, linkId)) return false;
-    // A live assembly retains its reservation until terminal control admission
-    // succeeds. Do not lose that credit while the unrelated control quota is full.
+
     if (auto* reserved = receipt(reservation)) {
         if (reserved->kind() != Kind::ReservedResource && reserved->kind() != Kind::PreparedResource) return false;
         size_t controls = 0;
@@ -378,8 +374,7 @@ void RustIncomingDelivery::dropPeer(const uint8_t peer[16]) {
     for (uint8_t index = 0; index < ReceiptCount; ++index) {
         const auto& value = _receipts[index];
         if (value.state() == State::Free || value.rowIndex != NoRow || value.linkSlot() == NoLink) continue;
-        // An assembling Resource has no validated LXMF source yet, even when
-        // our initiator Link authenticates its remote delivery destination.
+
         const bool sourceUnknown = value.kind() == Kind::ReservedResource || value.kind() == Kind::PreparedResource;
         const auto* boundPeer = _d.links ? _d.links->receiptPeer(value.linkSlot(), value.linkGeneration) : nullptr;
         if (sourceUnknown || !boundPeer || !memcmp(boundPeer, peer, 16)) retireReceipt({value.generation, index});

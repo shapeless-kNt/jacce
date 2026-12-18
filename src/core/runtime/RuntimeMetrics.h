@@ -4,8 +4,7 @@
 #include <cstdint>
 
 namespace handheld {
-// One owner samples these values. A sampled minimum can miss an allocation
-// between polls; allocatorMinimum is the SDK's separate historical statistic.
+
 struct HeapObservation {
     uint32_t free = 0, largest = 0, allocatorMinimum = 0;
     uint32_t sampledMinimumFree = UINT32_MAX, sampledMinimumLargest = UINT32_MAX;
@@ -46,8 +45,7 @@ struct LatencyHistogram {
         return maximum;
     }
 };
-// UI owner only: input detection to completion of the next physical flush.
-// This is a proxy, not an interrupt timestamp or proof the input changed pixels.
+
 inline LatencyHistogram inputToFlush;
 inline uint32_t pendingInputAt = 0;
 inline bool inputPending = false;

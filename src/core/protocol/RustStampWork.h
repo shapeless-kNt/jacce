@@ -5,14 +5,11 @@
 #include "ratspeak_protocol.h"
 #include "runtime/ResourceBudget.h"
 
-// One job on the protocol owner, with no message body or storage lease retained.
-// The elapsed slice is checked between bounded Rust operations; target latency of
-// a single HKDF round must still be qualified on each release profile.
 class RustStampWork {
 public:
     enum class State : uint8_t { Idle, Preparing, Searching, Complete, Exhausted,
                                  Cancelled, TimedOut, Failed };
-    static constexpr uint16_t MaxCostFp = RS_HANDHELD_STAMP_COST_MAX_FP; // 8.8 fixed point
+    static constexpr uint16_t LimitCostFp = RS_HANDHELD_STAMP_COST_MAX_FP;
     static constexpr uint64_t DeadlineMs = 30000;
     static constexpr uint32_t SliceUs = 1000;
     RustStampWork() = default;
@@ -21,8 +18,8 @@ public:
     RustStampWork& operator=(const RustStampWork&) = delete;
 
     bool start(const uint8_t material[32], uint8_t kind, uint16_t costFp, uint64_t now) {
-        if (_job || !material || kind > 1 || costFp > MaxCostFp) return false;
-        if (costFp == 0) { // No work: upstream attaches no stamp at cost zero.
+        if (_job || !material || kind > 1 || costFp > LimitCostFp) return false;
+        if (costFp == 0) {
             _born = now; _progress = {}; _maxSliceUs = 0; _state = State::Complete;
             return true;
         }
@@ -53,7 +50,7 @@ public:
         if (elapsed > _maxSliceUs) _maxSliceUs = elapsed;
     }
     void cancel() {
-        if (!_job) return; // Completed and failed results remain stable.
+        if (!_job) return;
         rs_handheld_stamp_cancel(_job);
         advance(0, 0);
     }

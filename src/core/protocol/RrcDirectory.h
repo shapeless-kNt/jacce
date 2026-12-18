@@ -7,8 +7,7 @@
 #include <string_view>
 
 namespace handheld::rrc {
-// Retain one bounded NOTICE, not a second room/cache tree. Names are normalized
-// when projected. The hub's omission marker is never treated as pagination.
+
 class Directory {
 public:
     enum class Result : uint8_t { Unrelated, Invalid, Applied };
@@ -41,7 +40,7 @@ public:
                 marker = true; continue;
             }
             DirectoryView row; if (!parse(line, roomLimit, row)) return Result::Invalid;
-            // Compare earlier canonical names without retaining a name vector.
+
             bool duplicate = false; auto earlier = lines;
             while (!earlier.empty()) {
                 const auto old = next(earlier); if (old.data() == line.data()) break;

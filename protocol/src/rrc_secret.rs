@@ -1,5 +1,3 @@
-//! Identity-bound room secrets adapted from the trusted desktop channels.rs
-//! RSCHKEY v1 format. Encryption uses the already qualified Reticulum ECIES.
 use super::*;
 use rns_lite_core::{crypto, identity};
 use zeroize::Zeroizing;
@@ -8,9 +6,6 @@ const MAGIC: &[u8; 9] = b"RSCHKEY\0\x01";
 const HEADER: usize = 45;
 const MAX_KEY: usize = 160;
 
-/// Derive the control source only after checking this key's rrc.hub binding.
-/// # Safety
-/// All inputs readable at declared sizes; output writable and disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_hub_identity(
     destination: *const [u8; 16],
@@ -30,10 +25,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_hub_identity(
     })
 }
 
-/// Canonical LXMF delivery destination for a hub-attested participant identity.
-/// This derives an address; it does not authenticate an LXMF recipient key.
-/// # Safety
-/// identity readable for 16 bytes, out writable for 16 bytes; both nonnull.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_destination_for_identity(
     identity_hash: *const [u8; 16],
@@ -52,9 +43,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_destination_for_identity(
     })
 }
 
-/// Canonical RRC hub address for a previously authenticated control source.
-/// # Safety
-/// identity readable for 16 bytes, out writable for 16 bytes; both nonnull.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_destination_for_identity(
     identity_hash: *const [u8; 16],
@@ -87,9 +75,6 @@ fn canonical(room: &[u8]) -> bool {
         && normalized[..length] == *room
 }
 
-/// Seal a bounded room key to the loaded identity with desktop context binding.
-/// # Safety
-/// Context live; pointers valid for lengths and disjoint; entropy 48 fresh bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_seal_key(
     ctx: *const RsHandheldRns,
@@ -159,9 +144,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_seal_key(
     })
 }
 
-/// Authenticate and unseal only for this identity, hub, normalized room and v1.
-/// # Safety
-/// Context live; all buffers readable/writable for declared lengths and disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_unseal_key(
     ctx: *const RsHandheldRns,

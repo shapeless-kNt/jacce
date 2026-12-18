@@ -1,32 +1,17 @@
-//! Link handshake and session cryptography.
-
 use super::*;
-//
-// rsDeck is an endpoint: INITIATOR when it opens a link to send a large message, RESPONDER when a
-// peer links to it. These are the link cryptographic + wire primitives — the C++/ratdeck owner
-// drives the state machine, timers, packet send/receive, and holds each link's 64-byte session key
-// for the link's lifetime (passing it back per frame). The Rust side never holds link state.
 
-/// LINKREQUEST payload size: x25519_pub(32) || ed25519_pub(32) || signalling(3).
 pub const RS_HANDHELD_LINK_REQUEST_LEN: usize = LINK_REQUEST_LEN;
-/// LRPROOF payload size: signature(64) || responder_x25519_pub(32) || signalling(3).
+
 pub const RS_HANDHELD_LINK_PROOF_LEN: usize = LINK_PROOF_LEN;
-/// Derived link session key length: signing(32) || encryption(32).
+
 pub const RS_HANDHELD_LINK_KEY_LEN: usize = LINK_KEY_LENGTH;
 
-// ABI pins: these MUST equal the C header `#define`s.
 const _: () = {
     assert!(RS_HANDHELD_LINK_REQUEST_LEN == 67);
     assert!(RS_HANDHELD_LINK_PROOF_LEN == 99);
     assert!(RS_HANDHELD_LINK_KEY_LEN == 64);
 };
 
-/// Build the 128-byte LINKIDENTIFY plaintext for an ACTIVE initiator Link.
-/// The owner encrypts this under that Link and sends context LINKIDENTIFY.
-///
-/// # Safety
-/// `ctx` is live; `link_id` reads 16 bytes, `out` writes 128 bytes. Regions
-/// must not overlap. No output is changed if the identity is unavailable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_identify(
     ctx: *const RsHandheldRns,
@@ -37,7 +22,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_identify(
         if ctx.is_null() || link_id.is_null() || out.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: checked pointers, caller owns disjoint correctly sized regions.
+
         let Some(identity) = &unsafe { &*ctx }.identity else {
             return RsHandheldStatus::ErrNotReady;
         };
@@ -48,13 +33,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_identify(
     })
 }
 
-/// Verify a decrypted 128-byte LINKIDENTIFY on its exact responder Link, from the handshake on.
-/// C++ must retain the first verified identity and suppress repeat callbacks.
-///
-/// # Safety
-/// `link_id` reads 16 bytes, `data` reads `data_len`, `out_public` writes 64
-/// bytes; all regions are valid, correctly aligned and non-overlapping.
-/// Output is unchanged on any error. No Link state or caller policy is inferred.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_verify_identification(
     link_id: *const [u8; 16],
@@ -66,11 +44,11 @@ pub unsafe extern "C" fn rs_handheld_rns_link_verify_identification(
         if link_id.is_null() || data.is_null() || out_public.is_null() || data_len != 128 {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: exact length checked; disjoint regions guaranteed by caller.
+
         let plaintext = unsafe { core::slice::from_raw_parts(data, data_len) };
         match rns_link::verify_identification(unsafe { &*link_id }, plaintext) {
             Some(public) => {
-                // SAFETY: required output was checked and caller owns 64 bytes.
+
                 unsafe { *out_public = public };
                 RsHandheldStatus::Ok
             }
@@ -79,15 +57,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_verify_identification(
     })
 }
 
-/// Build a LINKREQUEST payload (initiator → destination) into `out`, `*out_len` its length (67).
-/// `x25519_priv` (32) + `ed25519_seed` (32) are the initiator's per-link EPHEMERAL key material
-/// (caller entropy; `no_std`: no RNG). The initiator MUST retain `x25519_priv` to derive the session
-/// key once the proof arrives. `mode` MUST be 1 (AES-256-CBC — rsDeck's only enabled mode); any other
-/// value returns `ErrUnsupported`. `mtu` must be 0 or 500; zero normalizes to 500.
-/// Other values return `ErrInvalidArg` without changing outputs.
-///
-/// # Safety
-/// `x25519_priv`/`ed25519_seed` 32 readable bytes each; `out` `out_cap` writable; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_request_build(
     x25519_priv: *const [u8; 32],
@@ -107,7 +76,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_request_build(
             Err(LinkError::UnsupportedMode) => return RsHandheldStatus::ErrUnsupported,
             Err(_) => return RsHandheldStatus::ErrInvalidArg,
         };
-        // SAFETY: non-null + correctly sized per the contract.
+
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
         match rns_link::build_link_request(
             unsafe { &*x25519_priv },
@@ -126,17 +95,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_request_build(
     })
 }
 
-/// Parse a LINKREQUEST payload (responder side). Writes the initiator's ephemeral X25519 public key
-/// (needed for [`rs_handheld_rns_link_derive`]) to `out_x25519_pub` (required); the initiator's ephemeral
-/// Ed25519 public key to `out_ed25519_pub`, the negotiated `mode`/`mtu` to `out_mode`/`out_mtu` (all
-/// optional — may be null). Only AES-256 is enabled (`ErrUnsupported` otherwise). A valid
-/// offer of at least 500 bytes selects this endpoint's 500-byte capacity; legacy and zero
-/// signalling also select 500. `ErrInvalidArg` on malformed length or sub-500 MTU.
-/// Outputs are unchanged on errors.
-///
-/// # Safety
-/// `data` `data_len` readable bytes; `out_x25519_pub` 32 writable; `out_ed25519_pub` null or 32
-/// writable; `out_mode` null or a writable u8; `out_mtu` null or a writable u32.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_request_parse(
     data: *const u8,
@@ -150,7 +108,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_request_parse(
         if data.is_null() || out_x25519_pub.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let data = unsafe { core::slice::from_raw_parts(data, data_len) };
         let view = match LinkRequestView::parse(data) {
             Ok(v) => v,
@@ -159,8 +117,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_request_parse(
         if view.signalling.mode != rns_link::MODE_AES256_CBC {
             return RsHandheldStatus::ErrUnsupported;
         }
-        // The strict parser already checked the offered MTU. This fixed-size endpoint
-        // can accept a larger offer, but can only promise the base 500-byte contract.
+
         unsafe {
             *out_x25519_pub = view.peer_x25519_pub;
             if !out_ed25519_pub.is_null() {
@@ -177,11 +134,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_request_parse(
     })
 }
 
-/// Compute the 16-byte link id from the destination hash and the LINKREQUEST payload. Both peers must
-/// agree on this id (it salts the session key). Stateless. `ErrInvalidArg` on null.
-///
-/// # Safety
-/// `dest_hash` 16 readable bytes; `request` `request_len` readable bytes; `out_link_id` 16 writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_id(
     dest_hash: *const [u8; DESTINATION_LENGTH],
@@ -193,7 +145,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_id(
         if dest_hash.is_null() || request.is_null() || out_link_id.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let request = unsafe { core::slice::from_raw_parts(request, request_len) };
         let id = rns_link::compute_link_id(unsafe { &*dest_hash }, request);
         unsafe { *out_link_id = id };
@@ -201,17 +153,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_id(
     })
 }
 
-/// Build an LRPROOF payload (responder side) into `out`, `*out_len` its length (99). Signs
-/// `link_id || responder_x25519_pub || identity_ed25519_pub || signalling` with the ACTIVE identity's
-/// long-term Ed25519 key (this authenticates the link). `responder_x25519_priv` (32) is the
-/// responder's per-link EPHEMERAL X25519 key (caller entropy; retain it for the key derivation).
-/// `mode` MUST be 1 (AES-256); any other value returns `ErrUnsupported`. `mtu` must be
-/// 0 or 500; zero normalizes to 500. Other values return `ErrInvalidArg`.
-/// `ErrNotReady` if no identity is loaded; `ErrCapacity` if `out` is too small.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `responder_x25519_priv` 32 readable bytes; `link_id` 16;
-/// `out` `out_cap` writable; `out_len` writable.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_link_proof_build(
@@ -233,7 +174,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_proof_build(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
@@ -243,7 +184,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_proof_build(
             Err(LinkError::UnsupportedMode) => return RsHandheldStatus::ErrUnsupported,
             Err(_) => return RsHandheldStatus::ErrInvalidArg,
         };
-        // SAFETY: non-null + correctly sized per the contract.
+
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
         match rns_link::build_link_proof(
             id,
@@ -263,25 +204,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_proof_build(
     })
 }
 
-/// Validate an LRPROOF (initiator side) against the destination identity's 64-byte public key (known
-/// from its announce) and the link id. Writes 1/0 to `*out_valid`, and — on a structurally valid
-/// and authenticated proof — the responder's ephemeral X25519 public key to `out_responder_x25519_pub` (optional;
-/// needed for [`rs_handheld_rns_link_derive`]). A malformed length, a non-AES-256 mode, or a bad signature
-/// is reported as `*out_valid = 0` with `RS_HANDHELD_OK` (not an arg error) — mirroring
-/// `rs_handheld_rns_proof_validate`. Stateless. `ErrInvalidArg` only on null required args.
-///
-/// ACTIVATION CONTRACT (the C++ link state machine is responsible — NOT done here): a valid proof
-/// authenticates the responder but does NOT by itself make the link ACTIVE. After this returns valid,
-/// the initiator MUST derive the session key ([`rs_handheld_rns_link_derive`]), then send an LRRTT packet —
-/// a [`rs_handheld_rns_link_encrypt`]-wrapped msgpack float of the measured RTT — to the link destination.
-/// The RESPONDER's link only transitions to ACTIVE once it receives and decrypts that RTT packet
-/// (Reticulum handshake message 3). Skipping it leaves the responder pending until it times out and
-/// tears the link down. The RTT measurement, msgpack framing, send sequencing, and ACTIVE/STALE/CLOSED
-/// state all live in the C++ owner; this call provides only the proof-validation primitive.
-///
-/// # Safety
-/// `identity_public_key` 64 readable bytes; `link_id` 16; `proof` `proof_len` readable bytes;
-/// `out_responder_x25519_pub` null or 32 writable; `out_valid` a writable i32.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_proof_validate(
     identity_public_key: *const [u8; PUBLIC_KEY_LENGTH],
@@ -299,12 +221,12 @@ pub unsafe extern "C" fn rs_handheld_rns_link_proof_validate(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let proof = unsafe { core::slice::from_raw_parts(proof, proof_len) };
         let view = match LinkProofView::parse(proof) {
             Ok(v) => v,
             Err(_) => {
-                // Structurally malformed -> not valid (not an arg error).
+
                 unsafe { *out_valid = 0 };
                 return RsHandheldStatus::Ok;
             }
@@ -322,14 +244,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_proof_validate(
     })
 }
 
-/// Derive the 64-byte link session key (`signing(32) || encryption(32)`) into `out_key`. Both peers
-/// call this with their own ephemeral X25519 private key and the peer's ephemeral X25519 public key
-/// plus the shared `link_id`, and arrive at the identical key. The C++ owner stores `out_key` for the
-/// link's lifetime (and MUST zeroize it on close). Stateless. `ErrInvalidArg` on null;
-/// `ErrCrypto` for a low-order peer key, which upstream refuses before proving or activating.
-///
-/// # Safety
-/// `my_x25519_priv`/`peer_x25519_pub` 32 readable bytes each; `link_id` 16; `out_key` 64 writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_derive(
     my_x25519_priv: *const [u8; 32],
@@ -345,7 +259,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_derive(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let Ok(keys) = LinkKeys::derive(
             unsafe { &*my_x25519_priv },
             unsafe { &*peer_x25519_pub },
@@ -358,14 +272,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_derive(
     })
 }
 
-/// Encrypt one link frame with the session `key` (64 bytes from [`rs_handheld_rns_link_derive`]). Output:
-/// `IV(16) || AES-256-CBC(PKCS7(pt)) || HMAC-SHA256(32)`, written to `out`, `*out_len` its length.
-/// `iv` (16) is caller entropy and MUST be fresh per frame (reuse leaks the CBC key-stream). `pt` may
-/// be null iff `pt_len == 0`. `ErrCapacity` if too large / `out` too small.
-///
-/// # Safety
-/// `key` 64 readable bytes; `pt` `pt_len` readable (or null iff 0); `iv` 16; `out` `out_cap`
-/// writable; `out_len` writable. `out` must NOT overlap inputs.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_link_encrypt(
@@ -384,7 +290,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_encrypt(
         if pt.is_null() && pt_len != 0 {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let plaintext = if pt_len == 0 {
             &[][..]
         } else {
@@ -406,12 +312,6 @@ pub unsafe extern "C" fn rs_handheld_rns_link_encrypt(
     })
 }
 
-/// Decrypt one link frame with the session `key`. Writes the plaintext to `out`, `*out_len` its
-/// length. Every malformed/forged frame returns `ErrCrypto` (no padding/HMAC oracle). `ErrCapacity`
-/// if `out` is too small.
-///
-/// # Safety
-/// `key` 64 readable bytes; `data` `data_len` readable; `out` `out_cap` writable; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_link_decrypt(
     key: *const [u8; LINK_KEY_LENGTH],
@@ -425,7 +325,7 @@ pub unsafe extern "C" fn rs_handheld_rns_link_decrypt(
         if key.is_null() || data.is_null() || out.is_null() || out_len.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null + correctly sized per the contract.
+
         let data = unsafe { core::slice::from_raw_parts(data, data_len) };
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
         let keys = LinkKeys::from_combined(unsafe { &*key });
@@ -451,7 +351,7 @@ mod identification_tests {
         let mut data = [0; 128];
         rns_link::build_identification(&identity, &[0x41; 16], &mut data).unwrap();
         let mut public = [0xa5; 64];
-        // SAFETY: all test buffers have exact lengths and disjoint ownership.
+
         unsafe {
             assert_eq!(
                 rs_handheld_rns_link_verify_identification(

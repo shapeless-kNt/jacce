@@ -1,7 +1,3 @@
-// libFuzzer target: the whole telephony core. Boots a scripted modem (tests/host/FakeModem.h) to Idle, then plays
-// an operation stream from the input: raw modem bytes, canned URCs/responses with fuzzed parameters, time steps,
-// UI requests (dial, answer, hang up, DTMF, SMS), RI pulses, SD failures. After every operation it checks the
-// owner rules on everything written to the modem and the shape of every event.
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -9,7 +5,7 @@
 #include "../FakeModem.h"
 #include "ModemGsm7.h"
 
-using namespace bothy::modem;
+using namespace jacce::modem;
 using fake::L;
 
 namespace {
@@ -46,7 +42,7 @@ void checkCommand(const std::string& c) {
         __builtin_trap();
     if (c.rfind("AT+CMGD=", 0) == 0) {
         for (size_t k = 8; k < c.size(); ++k)
-            if (c[k] < '0' || c[k] > '9') __builtin_trap();  // one index, no <delflag>
+            if (c[k] < '0' || c[k] > '9') __builtin_trap();
     }
     if (c.rfind("ATD", 0) == 0) {
         if (c.size() < 5 || c.back() != ';' || c.size() > 3 + 32 + 1) __builtin_trap();
@@ -56,7 +52,7 @@ void checkCommand(const std::string& c) {
         }
     }
     for (unsigned char x : c)
-        if (x == '\n' || x == 0) __builtin_trap();  // the core never writes LF or NUL inside a command
+        if (x == '\n' || x == 0) __builtin_trap();
 }
 
 void checkEvent(const ModemEvent& e) {
@@ -79,7 +75,7 @@ const char* kUrcs[] = {
     "+CTZV: +4,26/11/25,09:00:00,0",
 };
 
-}  // namespace
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     fake::Rig r;
@@ -93,7 +89,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             case 0: r.feed(in.bytes(96)); break;
             case 1: r.feed(L(kUrcs[in.u8() % (sizeof kUrcs / sizeof kUrcs[0])])); break;
             case 2: r.feed(L("+CMTI: \"SM\"," + std::to_string(in.u8()))); break;
-            case 3: {  // a CMGR/CMGL answer with a fuzzed PDU, for the next read
+            case 3: {
                 const std::string pdu = in.hex(80);
                 const int len = in.u8();
                 const std::string idx = std::to_string(in.u8() % 8);
@@ -111,7 +107,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             case 11: r.sms.ok = !r.sms.ok; break;
             case 12: r.m->onRingIndicator(); break;
             case 13: r.feed(L("+CLIP: \"" + in.bytes(40) + "\",145,,,,0")); break;
-            case 14: {  // a cell broadcast page: header length fuzzed, PDU from the input (often 88 octets)
+            case 14: {
                 const int len = (in.u8() & 1) ? 88 : in.u8();
                 std::string pdu = in.hex(88);
                 r.feed(L("+CBM: " + std::to_string(len)) + L(pdu));

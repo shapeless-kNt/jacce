@@ -4,9 +4,7 @@
 #include <string_view>
 
 namespace handheld::rrc::hubText {
-// Recognized text dialect from the trusted Rust channel_hub implementation.
-// Callers must separately authenticate the source and bind the envelope room.
-// Unknown hub text remains readable, with no inferred permission or command.
+
 inline bool invitation(const uint8_t* bytes,size_t length,char (&room)[65]) {
     std::string_view value(reinterpret_cast<const char*>(bytes),length);
     constexpr std::string_view prefix="You have been invited to join ";

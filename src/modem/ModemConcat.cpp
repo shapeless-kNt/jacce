@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 namespace {
 
@@ -14,7 +14,7 @@ uint64_t mix(uint64_t h, uint64_t v) {
     return fnv1a64(b, sizeof b, h);
 }
 
-}  // namespace
+}
 
 AssembledSms ConcatAssembler::single(const SmsPdu& pdu, uint16_t sim_index, uint64_t pdu_hash) {
     AssembledSms m;
@@ -26,7 +26,7 @@ AssembledSms ConcatAssembler::single(const SmsPdu& pdu, uint16_t sim_index, uint
     m.data = pdu.data;
     m.scts = pdu.scts;
     if (pdu.concat.present) {
-        // A part delivered on its own (message longer than max_parts): say which one it is.
+
         m.parts_total = pdu.concat.total;
         m.parts_present = 1;
         m.incomplete = pdu.concat.total > 1;
@@ -49,7 +49,7 @@ void ConcatAssembler::add(const SmsPdu& pdu, uint16_t sim_index, uint64_t pdu_ha
     });
     if (it == slots_.end()) {
         if (slots_.size() >= cfg_.slots) {
-            // Full: deliver the slot that was touched least recently, incomplete, to make room.
+
             auto oldest = std::min_element(slots_.begin(), slots_.end(), [&](const Slot& a, const Slot& b) {
                 return static_cast<uint32_t>(now - a.last_ms) > static_cast<uint32_t>(now - b.last_ms);
             });
@@ -71,8 +71,8 @@ void ConcatAssembler::add(const SmsPdu& pdu, uint16_t sim_index, uint64_t pdu_ha
     s.last_ms = now;
     if (std::find(s.sim_indices.begin(), s.sim_indices.end(), sim_index) == s.sim_indices.end())
         s.sim_indices.push_back(sim_index);
-    Part& p = s.parts[c.seq - 1];  // 1 <= seq <= total, checked by the decoder
-    if (p.have) return;            // duplicate part (same or another SIM index): keep the first copy
+    Part& p = s.parts[c.seq - 1];
+    if (p.have) return;
     p.have = true;
     p.text = pdu.text;
     p.data = pdu.data;
@@ -146,4 +146,4 @@ bool ConcatAssembler::nextDeadline(uint32_t& at) const {
     return true;
 }
 
-}  // namespace bothy::modem
+}

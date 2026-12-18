@@ -18,18 +18,14 @@ void GPSManager::begin() {
         return;
     }
 
-    // Restore last-known time from NVS on boot
     if (_timeEnabled) restoreTimeFromNVS();
 
-    // Previous-session sentences must not lock a newly powered receiver to
-    // the first candidate rate. Preserve the user's location opt-in only.
     const bool parseLocation = _parser.parseLocation();
     _parser = NMEAParser{};
     _parser.setParseLocation(parseLocation);
     _locationValid = false;
     _hadLocationFix = false;
 
-    // Prefer the board's factory rate, then keep cycling until valid NMEA.
     _baudDetected = false;
     _baudAttemptIdx = 0;
     for (int i = 0; i < BAUD_RATE_COUNT; ++i) {
@@ -46,26 +42,23 @@ void GPSManager::loop() {
     handheld::assertDeviceOwner();
     if (!_running) return;
 
-    // Read available bytes (up to 64 per call to stay non-blocking)
     int count = 0;
     while (_serial.available() && count < 64) {
         char c = _serial.read();
         _parser.feed(c);
-        // The UBX answer shares the UART; NMEA's checksum drops any '$' inside a binary frame.
+
         if (_ubx.feed(uint8_t(c))) onUbxTime();
         count++;
     }
     pollUbxTime();
 
-    // Baud rate auto-detection: if no valid sentence after timeout, try next rate
     if (!_baudDetected) {
         if (_parser.sentencesParsed() > 0) {
             _baudDetected = true;
             Serial.printf("[GPS] Baud detected: %lu (%lu sentences parsed)\n",
                           (unsigned long)baudRate(), (unsigned long)_parser.sentencesParsed());
         } else if (uint32_t(millis() - _baudAttemptStart) >= BAUD_DETECT_TIMEOUT_MS) {
-            // A quiet receiver may still be powering up. Exhausting one pass
-            // is not evidence of its baud rate and must not disable discovery.
+
             _baudAttemptIdx = (_baudAttemptIdx + 1) % BAUD_RATE_COUNT;
             _serial.end();
             _serial.begin(BAUD_RATES[_baudAttemptIdx], SERIAL_8N1, GPS_RX, GPS_TX);
@@ -73,7 +66,6 @@ void GPSManager::loop() {
         }
     }
 
-    // Check for new time data
     NMEAData& d = _parser.data();
     if (d.timeUpdated) {
         d.timeUpdated = false;
@@ -83,13 +75,12 @@ void GPSManager::loop() {
         if (_timeEnabled && d.timeValid && allowSync &&
             (millis() - _lastTimeSyncMs >= TIME_SYNC_INTERVAL_MS || _timeSyncCount == 0 || firstFix) &&
             syncSystemTime()) {
-            // Persist time to NVS so reboots without WiFi/GPS have approximate time
+
             persistToNVS();
             _lastPersistMs = millis();
         }
     }
 
-    // Check for new location data
     if (d.locationUpdated) {
         d.locationUpdated = false;
         _locationValid = d.locationValid;
@@ -99,10 +90,8 @@ void GPSManager::loop() {
         }
     }
 
-    // Stale fix detection
     if (_locationValid && (millis() - _lastFixMs >= FIX_TIMEOUT_MS)) {
-        // Don't clear _timeValid — system clock is still set and accurate.
-        // Only clear location validity since position may have changed.
+
         _locationValid = false;
     }
 }
@@ -122,7 +111,6 @@ void GPSManager::stop() {
     handheld::assertDeviceOwner();
     if (!_running) return;
 
-    // Persist current data before stopping
     if (_timeEnabled && (_timeValid || _locationValid)) {
         persistToNVS();
     }
@@ -135,8 +123,6 @@ void GPSManager::stop() {
     Serial.println("[GPS] Stopped");
 }
 
-// Until the clock is synchronized, ask the receiver for UBX-NAV-TIMEUTC every 5 s: it knows UTC from a single
-// satellite, well before the position fix NMEA needs (UbxTime.h).
 void GPSManager::pollUbxTime() {
     if (!_baudDetected) return;
     const bool asked = _ubxRequested.exchange(false);
@@ -151,7 +137,7 @@ void GPSManager::onUbxTime() {
     ++_ubxAnswers;
     const auto& utc = _ubx.utc();
     if (!_timeEnabled || !utc.trusted() || handheld::ClockConfidence::synchronized()) return;
-    // nano corrects the rounded fields by -5 ms .. +995 ms (manual §3.7.6): one second is fine for the clock.
+
     if (setClock(utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, true, "UBX")) {
         persistToNVS();
         _lastPersistMs = millis();
@@ -169,24 +155,19 @@ bool GPSManager::syncSystemTime() {
     return setClock(n.year, n.month, n.day, n.hour, n.minute, n.second, n.timeFromFix, "NMEA");
 }
 
-// BOTHY (2026-12-09): one clock setter for the NMEA fix and for UBX-NAV-TIMEUTC (UbxTime.h). trusted = UTC
-// from the satellites (RMC 'A', or the UBX validity flags); otherwise only an approximate seed is allowed.
 bool GPSManager::setClock(int year, int month, int day, int hour, int minute, int second, bool trusted,
                           const char* source) {
     const struct { int year, month, day, hour, minute, second; } d{year, month, day, hour, minute, second};
     if (!trusted && !handheld::ClockConfidence::canSeedApproximate()) return false;
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return false;
 
-    // Sanity check year range (reject spoofed/garbage data)
     if (d.year < 2024 || d.year > 2030) {
         Serial.printf("[GPS] Rejected time: year %d out of range\n", d.year);
         return false;
     }
 
-    // Convert GPS UTC date/time to Unix epoch using arithmetic
-    // (avoids mktime() TZ contamination and timegm() unavailability on ESP32)
     auto daysFromCivil = [](int y, int m, int d) -> int32_t {
-        // Converts civil date to days since 1970-01-01 (Howard Hinnant algorithm)
+
         y -= (m <= 2);
         int era = (y >= 0 ? y : y - 399) / 400;
         unsigned yoe = (unsigned)(y - era * 400);
@@ -212,7 +193,6 @@ bool GPSManager::setClock(int year, int month, int day, int hour, int minute, in
     _lastTimeSyncMs = millis();
     _timeSyncCount++;
 
-    // Set TZ so localtime() returns correct local time (with DST if applicable)
     setenv("TZ", _posixTZ, 1);
     tzset();
 
@@ -224,13 +204,12 @@ bool GPSManager::setClock(int year, int month, int day, int hour, int minute, in
 }
 
 void GPSManager::restoreTimeFromNVS() {
-    // BOTHY (D38): begin() now runs once per GNSS window. The stored epoch is only a seed for the first one: later it
-    // would set an unsynchronized clock back to the time of the last save.
+
     if (_nvsRestored) return;
     _nvsRestored = true;
     if (!handheld::ClockConfidence::canSeedApproximate()) return;
     Preferences prefs;
-    if (!prefs.begin(NVS_NAMESPACE, true)) return;  // read-only
+    if (!prefs.begin(NVS_NAMESPACE, true)) return;
 
     int64_t storedEpoch = prefs.getLong64("epoch", 0);
     prefs.end();
@@ -241,7 +220,6 @@ void GPSManager::restoreTimeFromNVS() {
         tv.tv_usec = 0;
         if (settimeofday(&tv, nullptr) != 0) return;
 
-        // Set TZ
         setenv("TZ", _posixTZ, 1);
         tzset();
 
@@ -253,9 +231,7 @@ void GPSManager::restoreTimeFromNVS() {
                           local->tm_year + 1900, local->tm_mon + 1, local->tm_mday,
                           local->tm_hour, local->tm_min);
         }
-        // Note: _timeValid stays false — this is approximate/stale time.
-        // The system clock is set so timestamps work, but the GPS indicator
-        // won't show as "fixed" until a real satellite fix arrives.
+
     }
 }
 
@@ -263,16 +239,16 @@ void GPSManager::persistToNVS() {
     handheld::storage::StorageLease lease;
     if (!lease.held()) return;
     time_t now = time(nullptr);
-    if (now < 1700000000) return;  // Don't persist if we don't have real time
+    if (now < 1700000000) return;
 
     Preferences prefs;
-    if (!prefs.begin(NVS_NAMESPACE, false)) return;  // read-write
+    if (!prefs.begin(NVS_NAMESPACE, false)) return;
 
     prefs.putLong64("epoch", (int64_t)now);
 
     const NMEAData& d = _parser.data();
     if (_parser.parseLocation() && d.locationValid) {
-        // Store as integers (microdegrees) to avoid float NVS issues
+
         prefs.putLong("lat_ud", (int32_t)(d.latitude * 1000000.0));
         prefs.putLong("lon_ud", (int32_t)(d.longitude * 1000000.0));
         prefs.putLong("alt_cm", (int32_t)(d.altitude * 100.0));
@@ -286,4 +262,4 @@ void GPSManager::setPosixTZ(const char* tz) {
     _posixTZ[sizeof(_posixTZ) - 1] = '\0';
 }
 
-#endif // HAS_GPS
+#endif

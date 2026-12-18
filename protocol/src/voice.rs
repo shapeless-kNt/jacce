@@ -1,4 +1,3 @@
-//! Caller-owned live voice state. No codec/PCM allocations occur in the bridge.
 use super::*;
 use lxst_embedded::{
     CallRole, CallTimes, EndReason, Event, Profile, ProfileSet, Session, SessionConfig, Signal,
@@ -33,8 +32,8 @@ pub struct RsHandheldVoiceResult {
     pub audio_generation: u32,
     pub status: u32,
     pub profile: u32,
-    pub ended: u32, // 0 = live; otherwise EndReason + 1.
-    pub flags: u32, // bit 0 media-ready, bit 1 capturing, bit 2 playback-admitted.
+    pub ended: u32,
+    pub flags: u32,
     pub event_count: u32,
     pub events: [RsHandheldVoiceEvent; 8],
 }
@@ -82,10 +81,7 @@ pub struct RsHandheldVoiceProfile {
     pub raw_bytes: u32,
     pub mode: u32,
 }
-/// Describe only executable native profiles. Raw size includes the encrypted
-/// HEADER_1 Link packet, but excludes interface framing such as the RNode byte.
-/// # Safety
-/// `out` is aligned, writable and exclusive; errors leave it unchanged.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_profile(
     value: u32,
@@ -103,7 +99,7 @@ pub unsafe extern "C" fn rs_handheld_voice_profile(
         };
         let frames = profile.sample_frames_per_packet() / native.samples();
         let bytes = 1 + frames * native.bytes();
-        let plaintext = 1 + bytes; // LXST single-frame codec header.
+        let plaintext = 1 + bytes;
         let raw = rns_lite_core::constants::HEADER_MINSIZE
             + rns_lite_core::crypto::TOKEN_OVERHEAD
             + (plaintext / 16 + 1) * 16;
@@ -138,9 +134,6 @@ pub extern "C" fn rs_handheld_voice_session_align() -> usize {
     core::mem::align_of::<SessionStorage>()
 }
 
-/// # Safety
-/// `storage` owns `capacity` aligned writable bytes, with no concurrent access.
-/// Initialize in its final allocation. Reinitialization discards all predictors.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_init(
     storage: *mut u8,
@@ -158,8 +151,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_init(
             return RsHandheldStatus::ErrUnsupported;
         };
         let state = storage.cast::<CodecStorage>();
-        // SAFETY: caller-owned final storage. Fields are initialized separately
-        // so the large native state never exists as a by-value temporary.
+
         unsafe {
             addr_of_mut!((*state).magic).write(0);
             lxst_codec2::Codec::initialise(&mut *addr_of_mut!((*state).native), mode);
@@ -170,10 +162,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_init(
         RsHandheldStatus::Ok
     })
 }
-/// # Safety
-/// `storage` is initialized live codec storage; PCM and output regions are valid
-/// for their counts, aligned, writable as appropriate and mutually disjoint.
-/// Read `out_len` only on success; a codec failure requires reinitialization.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_encode(
     storage: *mut u8,
@@ -188,7 +177,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_encode(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: caller provides initialized codec storage and disjoint buffers.
+
         let state = unsafe { &mut *storage.cast::<CodecStorage>() };
         if state.magic != CODEC_MAGIC || state.failed != 0 {
             return RsHandheldStatus::ErrNotReady;
@@ -220,9 +209,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_encode(
         }
     })
 }
-/// # Safety
-/// Same exclusive storage/buffer contract as encode. Payload includes the mode
-/// byte. Wrong length/mode/capacity leaves codec state and output unchanged.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_decode(
     storage: *mut u8,
@@ -276,10 +263,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_decode(
         }
     })
 }
-/// Encode one native frame (160/320 samples to 4/8 bytes), without a mode header.
-/// The worker aggregates exactly the negotiated profile's frame count.
-/// # Safety
-/// Same exclusive initialized storage and disjoint buffer contract as encode.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_encode_frame(
     storage: *mut u8,
@@ -315,10 +299,7 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_encode_frame(
         }
     })
 }
-/// Decode one native four/eight-byte frame to the negotiated 160/320 sample window.
-/// # Safety
-/// Same exclusive initialized storage and disjoint buffer contract as decode.
-/// Caller validates the aggregate packet's codec, mode and full length first.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_decode_frame(
     storage: *mut u8,
@@ -355,13 +336,11 @@ pub unsafe extern "C" fn rs_handheld_voice_codec_decode_frame(
         }
     })
 }
-/// # Safety
-/// `storage` is exclusive aligned writable storage of at least codec_size bytes.
-/// No encoder/decoder may retain access. Clears PCM histories before owner free.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_codec_clear(storage: *mut u8) {
     if aligned::<CodecStorage>(storage) {
-        // SAFETY: no Drop resources; MaybeUninit admits every byte pattern.
+
         unsafe {
             core::slice::from_raw_parts_mut(storage, rs_handheld_voice_codec_size()).zeroize()
         };
@@ -392,8 +371,7 @@ fn end_reason(value: u32) -> Option<EndReason> {
         _ => return None,
     })
 }
-/// Flatten session events into ABI events. A signal pair becomes two consecutive kind-1 events,
-/// which the owner sends together in one packet as upstream does on RINGING.
+
 fn event_views(events: &[Event], out: &mut [RsHandheldVoiceEvent; 8]) -> Option<u32> {
     let mut count = 0usize;
     let mut push = |view: RsHandheldVoiceEvent| -> Option<()> {
@@ -443,9 +421,7 @@ fn event_view(event: &Event) -> RsHandheldVoiceEvent {
     };
     RsHandheldVoiceEvent { kind, value }
 }
-/// # Safety
-/// Exclusive final storage with the queried size/alignment. The embedding owner
-/// has already admitted local device directions, codec and the exact route.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_session_init(
     storage: *mut u8,
@@ -509,7 +485,7 @@ pub unsafe extern "C" fn rs_handheld_voice_session_init(
             Ok(value) => value,
             Err(_) => return RsHandheldStatus::ErrUnsupported,
         };
-        // SAFETY: all fields are initialized in caller storage before publication.
+
         unsafe {
             storage.cast::<SessionStorage>().write(SessionStorage {
                 session: MaybeUninit::new(session),
@@ -519,10 +495,7 @@ pub unsafe extern "C" fn rs_handheld_voice_session_init(
         RsHandheldStatus::Ok
     })
 }
-/// # Safety
-/// Live exclusive initialized session storage and a disjoint writable result.
-/// PeerVerified is only authorized after cryptographic Link identity validation;
-/// callers fence every operation by session/view/interface generation.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_session_apply(
     storage: *mut u8,
@@ -577,9 +550,7 @@ pub unsafe extern "C" fn rs_handheld_voice_session_apply(
         RsHandheldStatus::Ok
     })
 }
-/// # Safety
-/// `data` reads `length` bytes, `out` is a disjoint writable packet view. Views
-/// borrow the input through offsets; the caller copies media before returning.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_packet_view(
     data: *const u8,
@@ -615,9 +586,7 @@ pub unsafe extern "C" fn rs_handheld_voice_packet_view(
         RsHandheldStatus::Ok
     })
 }
-/// # Safety
-/// Input slices and required outputs are valid, aligned and mutually disjoint.
-/// A null signal/payload pointer is permitted only with a zero count/length.
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_packet_encode(
     signals: *const u32,
@@ -1157,7 +1126,7 @@ mod tests {
                 ),
                 RsHandheldStatus::Ok
             );
-            // Link ready, peer verified, then the callee reports AVAILABLE.
+
             for (op, arg) in [(1, 0), (2, 0), (4, 3)] {
                 assert_eq!(
                     rs_handheld_voice_session_apply(storage.pointer, op, arg, 0, 1, &mut result),
@@ -1174,7 +1143,7 @@ mod tests {
                 .filter(|e| e.kind == 1)
                 .map(|e| e.value)
                 .collect();
-            // Profile then mode in one RINGING reply, as LXST 0.6.0 sends them.
+
             assert_eq!(signals, [0xFF + 0x20, 0xF0 + 0x01]);
             let first = events.iter().position(|e| e.kind == 1).unwrap();
             assert_eq!(events[first + 1].kind, 1);

@@ -4,11 +4,11 @@
 
 #include "BootScreen.h"
 
-namespace boot = bothy::ui::boot;
+namespace boot = jacce::ui::boot;
 
 namespace {
-constexpr uint32_t kReadyHoldMs = 1500;  // keep the splash up briefly after the last stage
-}  // namespace
+constexpr uint32_t kReadyHoldMs = 1500;
+}
 
 FakeBoot::FakeBoot() {
     stages_ = {

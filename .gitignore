@@ -15,15 +15,19 @@ __pycache__
 *.pyc
 .DS_Store
 
-# Bothy
 references/
 sim/build/
 images/LILYGO-*
-# ESP-IDF builds (pioarduino): downloaded components and the generated per-env sdkconfig.
-# The sources of truth are config/sdkconfig.defaults* and dependencies.lock (committed).
 managed_components/
-sdkconfig.tdeckmax*
-# Rust core sources (scripts/fetch-core-sources.sh)
+sdkconfig.tdeckpro*
 third_party/
 tests/*/build*/
 sdkconfig.test_*
+
+/src/boards/tdeckpro/hal/bosch/BHI260AP.fw.h
+
+/src/boards/tdeckpro/hal/bosch/BHI260AP.packed.h
+
+!release/*.bin
+.build/
+.deps/

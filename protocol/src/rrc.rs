@@ -1,9 +1,3 @@
-//! Bounded adaptation of Ratspeak `ratspeak-runtime/src/rrc.rs` (RRC v1).
-//! No allocation, IO, clocks, randomness, or session ownership. A decoded view
-//! borrows offsets into one authenticated Link packet. Unlike the desktop CBOR
-//! tree this endpoint rejects indefinite containers, duplicate known envelope
-//! keys, and nesting beyond four levels. Resource envelopes are not advertised.
-
 use super::{RsHandheldStatus, guard};
 #[path = "rrc_unicode.rs"]
 mod unicode;
@@ -11,12 +5,6 @@ mod unicode;
 const MDU: usize = 431;
 const MAX_DEPTH: usize = 4;
 
-/// Domain-separated local RRC conversation key. kind 0 names a normalized UTF-8
-/// room (1..64 bytes); kind 1 names a participant identity (exactly 16 bytes);
-/// kind 2 names a message by its full source identity followed by its 8-byte ID.
-/// This private storage key is never used as an LXMF/Reticulum destination.
-/// # Safety
-/// Input readable for length; output writable for 16 bytes, non-aliasing.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_storage_key(
     kind: u8,
@@ -82,9 +70,9 @@ pub struct RrcView {
     pub meta: RrcMeta,
     pub room: RrcSpan,
     pub nickname: RrcSpan,
-    pub body: RrcSpan, // complete encoded value; empty means absent
-    pub text: RrcSpan, // body text only (body_kind == 1)
-    pub body_kind: u8, // 0 absent, 1 text, 2 other CBOR
+    pub body: RrcSpan,
+    pub text: RrcSpan,
+    pub body_kind: u8,
 }
 
 #[repr(C)]
@@ -256,8 +244,6 @@ fn decode(bytes: &[u8]) -> Result<RrcView> {
     Ok(result)
 }
 
-// Counting and writing share the exact encoder. Capacity failure never publishes
-// partial bytes; callers can calculate limits using the actual envelope overhead.
 struct Writer<'a> {
     out: Option<&'a mut [u8]>,
     pos: usize,
@@ -359,7 +345,7 @@ fn encode_to(
                 w.uint(2)?;
                 w.head(5, 3)?;
                 w.uint(0)?;
-                w.raw(&[0xf4])?; // bounded packet client, no Resource envelope
+                w.raw(&[0xf4])?;
                 w.uint(1)?;
                 w.raw(&[0xf5])?;
                 w.uint(2)?;
@@ -442,8 +428,6 @@ fn status(error: Error) -> RsHandheldStatus {
     }
 }
 
-// Same contextual lowercasing as the trusted desktop str::to_lowercase, streamed
-// to avoid allocating either a transcript copy or an expanded nickname.
 fn context_is_cased(mut chars: impl Iterator<Item = char>) -> bool {
     chars
         .find(|c| {
@@ -496,10 +480,6 @@ fn contains_exact_mention(text: &str, target: &str) -> bool {
     false
 }
 
-/// Desktop literal, case-insensitive nickname/full-identity mention matching.
-/// Text <=431 bytes and nickname <=32 bytes, valid UTF-8. No allocation.
-/// # Safety
-/// All pointers nonnull/readable for declared lengths; out writable, disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_mentions(
     data: *const u8,
@@ -543,10 +523,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_mentions(
     })
 }
 
-/// Trim a nickname or trim/lowercase a room with the desktop client's Unicode
-/// rules. Output excludes a NUL terminator. No normalization of '#' or spaces.
-/// # Safety
-/// Input is readable for length; output writable for capacity; out_length writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_normalize(
     data: *const u8,
@@ -602,10 +578,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_normalize(
     })
 }
 
-/// Decode an RRC packet into checked, borrowed byte offsets. Output is untouched
-/// on failure. Offsets are valid only while the original input remains unchanged.
-/// # Safety
-/// `data` is readable for `length` bytes; `out` is writable and does not alias it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_decode(
     data: *const u8,
@@ -616,7 +588,7 @@ pub unsafe extern "C" fn rs_handheld_rrc_decode(
         if data.is_null() || out.is_null() || length > MDU {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: pointer lengths and exclusive output are the caller's contract.
+
         match decode(unsafe { core::slice::from_raw_parts(data, length) }) {
             Ok(view) => {
                 unsafe { *out = view };
@@ -627,13 +599,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_decode(
     })
 }
 
-/// Encode/count one bounded RRC envelope. body_kind: absent=0, UTF-8 text=1,
-/// complete CBOR=2 (PONG echo), HELLO client-version=3. Empty room/nick omit them.
-/// A null `out` counts only; otherwise output is untouched if capacity is too small.
-/// # Safety
-/// Every pointer is readable for its stated size (empty slices may be null);
-/// `meta` readable, `out_length` writable, and optional `out` writable for capacity.
-/// Output must not alias any input.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_encode(
     meta: *const RrcMeta,
@@ -660,7 +625,7 @@ pub unsafe extern "C" fn rs_handheld_rrc_encode(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: pointers/lengths checked above, non-overlap required by contract.
+
         let (meta, room, nick, body) = unsafe {
             (
                 &*meta,
@@ -703,9 +668,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_encode(
     })
 }
 
-/// Decode authenticated WELCOME fields. Limits retain explicit zero values.
-/// # Safety
-/// Input readable for length; output writable, non-aliasing.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_welcome(
     data: *const u8,
@@ -726,10 +688,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_welcome(
     })
 }
 
-/// Read a full JOINED/PARTED roster; validate all entries before exposing one.
-/// Null/absent bodies have count zero. `index >= count` returns capacity.
-/// # Safety
-/// Input readable; `out_count` writable; optional `out_member` writable for 16 bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_member(
     data: *const u8,
@@ -782,10 +740,6 @@ pub unsafe extern "C" fn rs_handheld_rrc_member(
     })
 }
 
-/// Extract `hub` from a validated RRC announce's CBOR app data; unknown fields
-/// are skipped within the same bounded parser. Missing name is an empty span.
-/// # Safety
-/// Input readable; output writable, non-aliasing.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rrc_announce_name(
     data: *const u8,

@@ -18,7 +18,7 @@ class NodeView {
 public:
     explicit NodeView(ServiceClient& client) : _client(client) {}
     const std::vector<DiscoveredNode>& nodes() const { return _nodes; }
-    // Revision of the fully copied list, which may lag the backend Status.
+
     uint32_t revision() const { return _revision; }
     int nodeCount() const { return _nodes.size(); }
     int nodesOnlineSince(unsigned long age) const;
@@ -36,8 +36,6 @@ private:
     uint32_t _revision = 0;
 };
 
-// Read-only UI view of the protocol. There is deliberately no loop, storage,
-// callback-registration, or synchronous send method on this interface.
 class ProtocolView {
 public:
     explicit ProtocolView(const Status& status) : _status(status) {}
@@ -61,8 +59,7 @@ class ServiceClient {
     Status _status;
 public:
     using Completion = std::function<void(const Result&)>;
-    // Text is a copied mailbox value valid only during the callback. Renderers
-    // copy names into their widget owner; no conversation-name map is retained.
+
     using TextCompletion = std::function<void(const Result&, const char*)>;
     explicit ServiceClient(ServiceMailbox& mailbox)
         : nodes(*this), protocol(_status), _mailbox(mailbox) {}
@@ -93,14 +90,12 @@ public:
     uint32_t requestRrcDetail(const rrc::Conversation&, const uint8_t key[16], uint32_t counter, RrcCompletion<rrc::MessageDetail>);
     uint32_t watchRrcHistory(const rrc::Conversation&, Completion = {});
     bool rrcHistory() const { return _rrcHistory; }
-    // Pending Send only. Completion is still consumed; navigation does not cancel.
+
     bool cancelSend(uint32_t requestId) { return _mailbox.cancelSend(requestId); }
     bool applySettings(Completion completion = {}, bool applyRadio = true);
-    // Abandon an unsubmitted UI edit without writing settings. If restoration
-    // cannot allocate, block further saves until the normal canonical refresh.
-    // An already accepted request/query retains its completion ownership.
+
     bool discardSettingsEdit();
-    // Last device-confirmed settings; the draft in `config` is compared against it.
+
     const UserConfig& committed() const { return _committed; }
     bool available() const { return _mailbox.accepting(); }
     bool settingsPending() const { return _settingsPending || _settingsQuery || _settingsRefresh; }
@@ -127,8 +122,7 @@ public:
     uint32_t lifecycleStarted = 0;
     std::function<void(const char*)> onNotice;
     std::function<void()> onConfigApplied;
-    // UI-owned foreground state must be durable before closing admission. The
-    // guard may request a save and decline this attempt, retaining the editor.
+
     std::function<bool()> beforeLifecycle;
     NodeView nodes;
     ProtocolView protocol;
@@ -151,7 +145,7 @@ private:
     ServiceMailbox& _mailbox;
     struct Callback { uint32_t id = 0; ValueCompletion callback; };
     std::array<Callback, ServiceMailbox::SlotCount> _callbacks;
-    char _scratch[ServiceMailbox::MaxPayload + 1] = {};
+    char _scratch[ServiceMailbox::LimitPayload + 1] = {};
     UserConfig _committed;
     bool _settingsPending = false, _settingsQuery = false;
     bool _configReady = false, _settingsRefresh = false;
@@ -173,5 +167,5 @@ private:
     String _scanJson;
 };
 
-} // namespace handheld
+}
 #endif

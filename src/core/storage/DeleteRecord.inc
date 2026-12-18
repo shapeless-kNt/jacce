@@ -1,6 +1,3 @@
-// A small immutable flash tombstone is authoritative over every JSON/audio/
-// prepared-envelope copy, including SD media absent when deletion was committed.
-// Retain authenticated MID metadata for deduplication; no message body or audio.
 namespace {
 constexpr size_t DeletedRecordBytes=80;
 uint32_t deletedU32(const uint8_t* bytes) {
@@ -35,14 +32,11 @@ void MessageTransactions::eraseRecord(const Request& request,Result& result) {
     if(!request.key.counter || !request.offset) {result.error=Error::InvalidRecord;return;}
     MessageDocument document;StoredRecordHeader header;
     result.error=load(request.key,document,header);if(result.error!=Error::None) return;
-    // Status/read revisions may advance while a confirmation is visible. This
-    // exact immutable record is still the intended message; a lower revision or
-    // foreign local identity can never be deleted through that stale binding.
+
     if(header.revision<request.offset || memcmp(header.incoming?header.destination:header.source,request.source,16)) {
         result.error=Error::Stale;return;
     }
-    // Header fields above are copied; reuse the document for the cutoff marker
-    // instead of holding two parser arenas during individual deletion.
+
     bool other=false;Cursor cursor;beginRecords(cursor,request.key.peer,&document);RecordKey key;
     while(nextRecord(cursor,key)) if(key.counter!=request.key.counter || key.incoming!=request.key.incoming) {other=true;break;}
     if(cursor.error!=Error::None) {result.error=cursor.error;return;}
@@ -57,8 +51,7 @@ void MessageTransactions::eraseRecord(const Request& request,Result& result) {
     if(result.error!=Error::None) return;
     result.flash.committed=true;result.outcome=Outcome::Committed;result.revision=header.revision;
     result.countDelta=-1;result.unreadDelta=header.incoming && !header.read?-1:0;result.conversationDelta=other?0:-1;
-    // Logical deletion is already durable. Cleanup failure cannot expose media
-    // again, including after restart or reinserting an old SD card.
+
     for(unsigned which=0;which<2;++which) {
         auto store=medium(which);if(!store.isReady()) continue;
         for(const char* suffix:{".tmp",".bak","",".audio.tmp",".audio.bak",".audio",".prop.tmp",".prop.bak",".prop"}) {

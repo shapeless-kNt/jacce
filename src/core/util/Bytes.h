@@ -8,9 +8,6 @@
 
 namespace rs {
 
-// First-party byte buffer covering the surface the app used from the retired
-// microReticulum RNS::Bytes (hash/id fields + hex round-trips). Storage-format
-// compatible: toHex emits lowercase, matching the persisted JSON schema.
 class Bytes {
 public:
     Bytes() = default;
@@ -31,7 +28,6 @@ public:
         return out;
     }
 
-    // Parses complete hex pairs; stops at the first non-hex character.
     void assignHex(const char* hex) {
         _data.clear();
         if (!hex) return;
@@ -61,4 +57,4 @@ private:
     std::vector<uint8_t> _data;
 };
 
-}  // namespace rs
+}

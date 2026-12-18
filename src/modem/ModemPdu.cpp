@@ -4,7 +4,7 @@
 
 #include "ModemGsm7.h"
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 namespace {
 
@@ -15,7 +15,6 @@ int hexVal(char c) {
     return -1;
 }
 
-// Howard Hinnant's days_from_civil (public domain algorithm): days since 1970-01-01.
 int64_t daysFromCivil(int y, unsigned m, unsigned d) {
     y -= m <= 2;
     const int era = (y >= 0 ? y : y - 399) / 400;
@@ -25,13 +24,11 @@ int64_t daysFromCivil(int y, unsigned m, unsigned d) {
     return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
 }
 
-// Semi-octet digit (TS 23.040 §9.1.2.3; 'a'..'c' for the rarely used C..E values). 0xF = filler.
 char semiOctet(unsigned nib) {
     static const char k[16] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#', 'a', 'b', 'c', 0};
     return k[nib & 0xF];
 }
 
-// BCD semi-octets: `digits` nibbles from `p` (low nibble first). Filler nibbles are skipped.
 void decodeBcd(const uint8_t* p, size_t digits, std::string& out) {
     for (size_t k = 0; k < digits; ++k) {
         const unsigned nib = (k & 1) ? (p[k / 2] >> 4) : (p[k / 2] & 0x0F);
@@ -39,14 +36,13 @@ void decodeBcd(const uint8_t* p, size_t digits, std::string& out) {
     }
 }
 
-bool bcdTwo(uint8_t b, int& v) {  // swapped-nibble BCD octet of the time stamp
+bool bcdTwo(uint8_t b, int& v) {
     const int lo = b & 0x0F, hi = b >> 4;
     if (lo > 9 || hi > 9) return false;
     v = lo * 10 + hi;
     return true;
 }
 
-// TS 23.040 §9.2.3.11: 7 octets, swapped BCD; the zone's sign is bit 3 of the 7th octet.
 SmsTimestamp decodeScts(const uint8_t* p) {
     SmsTimestamp t;
     int yy, mo, dd, hh, mi, ss;
@@ -57,7 +53,7 @@ SmsTimestamp decodeScts(const uint8_t* p) {
     if (tz_hi > 9) return t;
     const int tz = tz_lo * 10 + tz_hi;
     if (mo < 1 || mo > 12 || dd < 1 || dd > 31 || hh > 23 || mi > 59 || ss > 59 || tz > 79) return t;
-    // TS 23.040 gives two year digits and no century. Pivot as POSIX strptime %y does: 69..99 → 19xx.
+
     t.year = yy >= 69 ? 1900 + yy : 2000 + yy;
     t.month = mo;
     t.day = dd;
@@ -72,26 +68,25 @@ SmsTimestamp decodeScts(const uint8_t* p) {
     return t;
 }
 
-// TS 23.038 §4 (SMS data coding scheme).
 void decodeDcs(uint8_t dcs, SmsPdu& out) {
     out.alphabet = SmsAlphabet::Gsm7;
     out.msg_class = -1;
     out.compressed = false;
-    if ((dcs & 0x80) == 0) {  // 00xx xxxx general data coding, 01xx xxxx automatic deletion group
+    if ((dcs & 0x80) == 0) {
         out.compressed = (dcs & 0x20) != 0;
         switch ((dcs >> 2) & 3) {
             case 1: out.alphabet = SmsAlphabet::Data8; break;
             case 2: out.alphabet = SmsAlphabet::Ucs2; break;
-            default: out.alphabet = SmsAlphabet::Gsm7; break;  // 3 = reserved: treat as GSM 7-bit
+            default: out.alphabet = SmsAlphabet::Gsm7; break;
         }
         if (dcs & 0x10) out.msg_class = static_cast<int8_t>(dcs & 3);
-    } else if ((dcs & 0xF0) == 0xE0) {  // message waiting indication, store, UCS2
+    } else if ((dcs & 0xF0) == 0xE0) {
         out.alphabet = SmsAlphabet::Ucs2;
-    } else if ((dcs & 0xF0) == 0xF0) {  // data coding / message class
+    } else if ((dcs & 0xF0) == 0xF0) {
         out.alphabet = (dcs & 0x04) ? SmsAlphabet::Data8 : SmsAlphabet::Gsm7;
         out.msg_class = static_cast<int8_t>(dcs & 3);
     }
-    // 1000..1011 reserved and 1100/1101 MWI groups: GSM 7-bit (§4: reserved groups assume the default alphabet).
+
 }
 
 class Reader {
@@ -119,7 +114,7 @@ PduError decodeAddress(Reader& r, SmsPdu& out) {
     if (!r.need(octets)) return PduError::Truncated;
     out.address_toa = toa;
     out.address.clear();
-    if ((toa & 0x70) == 0x50) {  // type of number 101: alphanumeric, GSM 7-bit (§9.1.2.5)
+    if ((toa & 0x70) == 0x50) {
         out.address_alnum = true;
         const size_t septets = digits * 4u / 7u;
         uint8_t sep[20];
@@ -127,14 +122,14 @@ PduError decodeAddress(Reader& r, SmsPdu& out) {
         out.replaced += gsm7::decode(sep, septets, out.address);
     } else {
         out.address_alnum = false;
-        if ((toa & 0x70) == 0x10) out.address += '+';  // international
+        if ((toa & 0x70) == 0x10) out.address += '+';
         decodeBcd(r.here(), digits, out.address);
     }
     r.skip(octets);
     return PduError::None;
 }
 
-}  // namespace
+}
 
 const char* pduErrorName(PduError e) {
     switch (e) {
@@ -154,8 +149,8 @@ const char* pduErrorName(PduError e) {
 
 PduError decodePdu(std::string_view hex, int tpdu_len, SmsPdu& out) {
     if (hex.size() % 2 != 0 || hex.empty()) return PduError::BadHex;
-    if (hex.size() > 2 * kMaxPduBytes) return PduError::TooLong;
-    uint8_t buf[kMaxPduBytes];
+    if (hex.size() > 2 * kLimitPduBytes) return PduError::TooLong;
+    uint8_t buf[kLimitPduBytes];
     const size_t n = hex.size() / 2;
     for (size_t i = 0; i < n; ++i) {
         const int hi = hexVal(hex[2 * i]), lo = hexVal(hex[2 * i + 1]);
@@ -167,10 +162,9 @@ PduError decodePdu(std::string_view hex, int tpdu_len, SmsPdu& out) {
 
 PduError decodePduBytes(const uint8_t* bytes, size_t len, int tpdu_len, SmsPdu& out) {
     out = SmsPdu{};
-    if (len > kMaxPduBytes) return PduError::TooLong;
+    if (len > kLimitPduBytes) return PduError::TooLong;
     Reader r(bytes, len);
 
-    // RP SMSC address: length octet (counts TOA + digit octets), TOA, BCD digits.
     if (!r.need(1)) return PduError::Truncated;
     const uint8_t smsc_len = r.u8();
     if (smsc_len > 11) return PduError::BadSmscLength;
@@ -208,7 +202,7 @@ PduError decodePduBytes(const uint8_t* bytes, size_t len, int tpdu_len, SmsPdu& 
         out.scts = decodeScts(r.here());
         r.skip(7);
     } else {
-        // TP-VPF bits 4..3: 00 none, 10 relative (1 octet), 01 enhanced / 11 absolute (7 octets). §9.2.3.3
+
         const unsigned vpf = (out.first_octet >> 3) & 3;
         const size_t vp_len = vpf == 0 ? 0 : (vpf == 2 ? 1 : 7);
         if (!r.need(vp_len)) return PduError::Truncated;
@@ -242,15 +236,15 @@ PduError decodePduBytes(const uint8_t* bytes, size_t len, int tpdu_len, SmsPdu& 
             q += 2;
             if (iel > end - q) return PduError::BadUdh;
             const uint8_t* ie = ud + q;
-            if (iei == 0x00 && iel == 3 && !out.concat.present) {  // §9.2.3.24.1
+            if (iei == 0x00 && iel == 3 && !out.concat.present) {
                 if (ie[1] >= 1 && ie[2] >= 1 && ie[2] <= ie[1]) {
                     out.concat = SmsConcat{true, false, ie[0], ie[1], ie[2]};
                 }
-            } else if (iei == 0x08 && iel == 4 && !out.concat.present) {  // §9.2.3.24.8
+            } else if (iei == 0x08 && iel == 4 && !out.concat.present) {
                 if (ie[2] >= 1 && ie[3] >= 1 && ie[3] <= ie[2]) {
                     out.concat = SmsConcat{true, true, static_cast<uint16_t>((ie[0] << 8) | ie[1]), ie[2], ie[3]};
                 }
-            } else if (iei == 0x24 || iei == 0x25) {  // national language single/locking shift (§9.2.3.24.15/16)
+            } else if (iei == 0x24 || iei == 0x25) {
                 out.lang_shift = true;
             }
             q += iel;
@@ -272,11 +266,9 @@ PduError decodePduBytes(const uint8_t* bytes, size_t len, int tpdu_len, SmsPdu& 
     } else {
         out.data.assign(reinterpret_cast<const char*>(ud + hdr_octets), ud_octets - hdr_octets);
     }
-    r.skip(ud_octets);  // trailing bytes after the user data, if any, are ignored
+    r.skip(ud_octets);
     return PduError::None;
 }
-
-// ---- encoder ---------------------------------------------------------------------------------------------------
 
 namespace {
 
@@ -307,7 +299,7 @@ bool encodeNumber(std::string_view number, std::vector<uint8_t>& out) {
         else return false;
     }
     out.push_back(static_cast<uint8_t>(nibs.size()));
-    out.push_back(intl ? 0x91 : 0x81);  // manual §9.2.13 <toda>: 145 with '+', else 129
+    out.push_back(intl ? 0x91 : 0x81);
     for (size_t i = 0; i < nibs.size(); i += 2) {
         const uint8_t lo = nibs[i];
         const uint8_t hi = i + 1 < nibs.size() ? nibs[i + 1] : 0xF;
@@ -316,7 +308,7 @@ bool encodeNumber(std::string_view number, std::vector<uint8_t>& out) {
     return true;
 }
 
-}  // namespace
+}
 
 EncodeError encodeSubmit(std::string_view number, std::string_view text, const SubmitOptions& opt,
                          std::vector<SubmitPart>& out) {
@@ -329,7 +321,7 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
     bool gsm = true;
     for (size_t i = 0; i < text.size();) {
         Unit u{};
-        if (!utf8::next(text, i, u.cp) || u.cp == 0) return EncodeError::BadUtf8;  // NUL: the decoder rejects it too
+        if (!utf8::next(text, i, u.cp) || u.cp == 0) return EncodeError::BadUtf8;
         u.gsm_len = static_cast<uint8_t>(gsm7::fromUnicode(u.cp, u.gsm));
         if (u.gsm_len == 0) gsm = false;
         units.push_back(u);
@@ -339,9 +331,8 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
     size_t total = 0;
     for (const Unit& u : units) total += cost(u);
     const size_t single = gsm ? 160 : 70;
-    const size_t multi = gsm ? 153 : 67;  // 6-octet concatenation UDH (TS 23.040 §9.2.3.24.1)
+    const size_t multi = gsm ? 153 : 67;
 
-    // Split into [begin, end) ranges of units without splitting an escape or surrogate pair.
     std::vector<std::pair<size_t, size_t>> ranges;
     if (total <= single) {
         ranges.emplace_back(0, units.size());
@@ -362,14 +353,13 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
     const bool concat = ranges.size() > 1;
     for (size_t part = 0; part < ranges.size(); ++part) {
         std::vector<uint8_t> t;
-        // SMS-SUBMIT, TP-VPF relative, TP-UDHI for multipart. 0x11 is the manual's text-mode default <fo> 17
-        // (§9.2.12 example "...,17,0,0,167,...").
+
         t.push_back(static_cast<uint8_t>(0x11 | (concat ? 0x40 : 0x00)));
-        t.push_back(0x00);  // TP-MR (the modem assigns its own; reported in +CMGS: <mr>)
+        t.push_back(0x00);
         t.insert(t.end(), da.begin(), da.end());
-        t.push_back(0x00);                // TP-PID
-        t.push_back(gsm ? 0x00 : 0x08);   // TP-DCS: GSM 7-bit / UCS2 (TS 23.038 §4)
-        t.push_back(0xA7);                // TP-VP relative 167 = 24 h (§9.2.3.12.1), the manual's default <vp>
+        t.push_back(0x00);
+        t.push_back(gsm ? 0x00 : 0x08);
+        t.push_back(0xA7);
         const uint8_t udh[6] = {0x05, 0x00, 0x03, opt.concat_ref, static_cast<uint8_t>(ranges.size()),
                                 static_cast<uint8_t>(part + 1)};
         uint8_t ud[140] = {};
@@ -382,7 +372,7 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
             size_t start_septet = 0;
             if (concat) {
                 std::memcpy(ud, udh, sizeof udh);
-                start_septet = 7;  // 6 octets = 48 bits + 1 fill bit
+                start_septet = 7;
             }
             udl = start_septet + n;
             ud_octets = (udl * 7 + 7) / 8;
@@ -419,7 +409,7 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
 
         SubmitPart sp;
         sp.tpdu_len = static_cast<int>(t.size());
-        sp.hex = "00";  // no SMSC address: the modem uses the one stored on the SIM (AT+CSCA)
+        sp.hex = "00";
         for (uint8_t b : t) putHex(sp.hex, b);
         out.push_back(std::move(sp));
     }
@@ -439,4 +429,4 @@ uint64_t fnv1a64(const uint8_t* data, size_t len, uint64_t h) {
     return h;
 }
 
-}  // namespace bothy::modem
+}

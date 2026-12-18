@@ -8,7 +8,7 @@ struct Settings {
     bool enabled = false;
     bool contactsOnly = true;
     uint8_t volume = 70;
-    uint8_t maxMessages = 2; // Completed clips on internal storage; SD remains unrestricted.
+    uint8_t maxMessages = 2;
     Route route = Route::Auto;
 };
 enum class Phase : uint8_t { Unavailable, Off, Idle, Finding, Calling, Incoming, Connecting, Ready, Talking, Receiving, Ending, Ended };
@@ -23,11 +23,11 @@ struct Command {
     uint32_t stopEpoch = 0;
     Action action = Action::End;
     uint8_t volume = 70;
-    uint8_t peer[16]{}; // Start: ordinary LXMF delivery destination with a known public identity.
+    uint8_t peer[16]{};
 };
 struct Status {
     uint32_t generation = 0, elapsedMs = 0, rxDrops = 0, txDrops = 0;
-    uint32_t stackFree = 0, encodeUs = 0, decodeUs = 0; // last worker observations, retained after teardown
+    uint32_t stackFree = 0, encodeUs = 0, decodeUs = 0;
     uint8_t peer[16]{};
     Phase phase = Phase::Unavailable;
     Code reason = Code::Ok;
@@ -45,7 +45,7 @@ struct Encoded {
 };
 struct AudioStatus {
     uint32_t generation = 0, dropped = 0, peak = 0, stackFree = 0, encodeUs = 0, decodeUs = 0;
-    uint32_t frames = 0; // Memo native frames encoded/played; never wall-clock guesses.
+    uint32_t frames = 0;
     Code error = Code::Ok;
     bool ready = false, receiving = false, capturing = false, finished = false;
 };
@@ -53,11 +53,10 @@ class AudioPort {
 public:
     virtual ~AudioPort() = default;
     virtual uint32_t cancellationEpoch() const { return 0; }
-    virtual uint8_t capabilities() const = 0; // capture=1, playback=2; board facts, not available memory
+    virtual uint8_t capabilities() const = 0;
     virtual Code prepare(uint32_t generation, uint8_t profile, uint8_t volume) = 0;
     virtual Code prepareMemo(uint32_t, AudioUse, uint16_t, uint8_t, uint32_t) { return Code::AudioUnavailable; }
-    // Resume reconstructs the predictive decoder from the encoded prefix; no
-    // prefix PCM is played. A paused owner retains no worker/codec allocation.
+
     virtual Code prepareMemoPlayback(uint32_t generation, uint16_t frames, uint8_t volume,
                                     uint32_t epoch, uint16_t resumeFrame) {
         return resumeFrame ? Code::AudioUnavailable : prepareMemo(generation, AudioUse::MemoPlayback, frames, volume, epoch);

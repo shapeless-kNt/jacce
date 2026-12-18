@@ -23,66 +23,44 @@ class IdentityManager;
 class MessageStore;
 class AnnounceManager;
 
-// Device-side coordinator for the Rust protocol core. C++ owns hardware,
-// persistence adapters, scheduling, and UI integration; the FFI owns all
-// Reticulum and LXMF wire parsing and construction.
 class ProtocolRuntime : public ProtocolBackend, public RustPumpSink {
 public:
     ~ProtocolRuntime() override;
 
-    // Boot order: flash + identityMgr +
-    // messageStore must be begun first. profile = RS_HANDHELD_PROFILE_* for
-    // this board's artifact; nodeHeapCaps = heap_caps_malloc caps for the
-    // transport node (SPIRAM on tdeck/tpager SMALL, INTERNAL on cardputer
-    // MICRO). Alloc failure -> honest not-ready, never a crash. announceMgr is
-    // the contact bridge target for validated inbound announces.
     bool begin(FlashStore* flash, SDStore* sd, IdentityManager* idMgr, MessageStore* store,
                AnnounceManager* announceMgr, int32_t profile, uint32_t nodeHeapCaps);
     void end();
-    // Nonblocking message barrier. Lifecycle consumers keep pollReceive running
-    // and consume their initial-send results while storage settles. end()
-    // requires both incoming and outgoing ownership drained.
+
     void stopReceive();
     void pollReceive();
-    // BOTHY (docs/03 "The service task"): what needs the short pace of the service task. A message that waits for
-    // the network (a path, a proof, a retry timer) does not: the radio wakes the task, and timers are in seconds.
+
     bool stampBusy() const { return _enginesUp && _lxmf.stampBusy(); }
     bool incomingPending() const { return _enginesUp && _lxmf.incoming().pendingRows() != 0; }
     bool receiveDrained() const { return _lxmf.incoming().drained() && _lxmf.drained() && _rrc.drained() && _voice.drained() && _memos.drained(); }
 
-    // Retains the context and the caller-owned radio until both message owners
-    // and the already-started radio burst settle. No RX, scheduler or metadata
-    // retries run here. The caller still polls MessageStore and result consumers.
     void beginMaintenance(LoRaInterface& radio);
     void pollMaintenance();
     bool maintenanceDrained() const;
     bool maintenanceFailed() const;
 
     RustInterfacePump& pump() { return _pump; }
-    // Bothy (D8, D25): the Rust context, for the network policy (IFAC, stamps, ratchets). Use it only from the
-    // device-service task that owns the protocol, or before that task starts.
+
     rs_handheld_rns_t* context() { return _ctx; }
     bool lifecycleReady() const { return _identityLoaded && _nodeOpen; }
     bool transportStats(rs_handheld_transport_stats_t& out) const;
     static const char* versionString() { return rs_handheld_rns_version(); }
 
-    // The announce contact bridge target; created after begin() in the mains.
     void setAnnounceManager(AnnounceManager* m) { _announceMgr = m; }
-    // Seed the cached announce app_data at boot so a path response sent BEFORE our
-    // first announce still carries [name, stamp_cost, supported_functionality] —
-    // an empty-app_data path response would overwrite our entry on peers (display
-    // name lost) and revert Python LXMF to auto_compress=True (bz2 we must reject).
+
     void seedAnnounceAppData(const uint8_t* appData, size_t len);
     const uint8_t* localDestHash() const { return _destHash; }
     const RustInterfacePump::Counters& pumpCounters() const { return _pump.counters(); }
 
-    // ProtocolBackend
     const char* backendName() const override { return "rust"; }
 
     void loop() override;
     bool pollRadioBeforeBlockingWork() override;
-    // Shutdown / explicit persist: force the peer-ratchet table out (the ring is written
-    // synchronously at rotation, so it is never pending here).
+
     bool persistData() override;
 
     String identityHash() const override { return _identityHashStr; }
@@ -142,7 +120,6 @@ public:
 
     String publicKeyHex() const override { return _publicKeyHex; }
 
-    // Honesty driver: true once identity loaded + node open + engines wired.
     bool protocolReady() const override { return _enginesUp; }
 
     uint8_t activeResourceTransfers() const override {
@@ -153,7 +130,6 @@ public:
                           : (lifecycleReady() ? "transport-only" : "not started");
     }
 
-    // RustPumpSink
     void onAnnounceEvent(const rs_handheld_announce_event_t& ev, uint8_t ifaceId) override;
     void onPropagationAnnounce(const rs_handheld_announce_event_t&, uint8_t) override;
     void onVoiceAnnounce(const rs_handheld_announce_event_t&, uint8_t) override;
@@ -168,18 +144,17 @@ private:
     void seedDedup(MessageStore* store);
     bool startEngines(FlashStore* flash, SDStore* sd, MessageStore* store,
                       AnnounceManager* announceMgr);
-    // Construction persists wire ordering before exposing signed bytes. Sent here means built;
-    // admission is separate so a refused path response retains the exact packet and lifetime.
+
     AnnounceResult buildAnnouncePacket(const uint8_t* appData, size_t len, uint8_t context,
                                       uint8_t* raw, size_t capacity, size_t& rawLen);
     AnnounceResult emitAnnounce(const uint8_t* appData, size_t len);
     void pollPathResponses();
     void promotePathResponse(uint8_t ifaceId, uint64_t now);
     void pollPropagation();
-    // BOTHY (2026-12-09): propagation candidates survive a reboot (flash).
+
     void restorePropagationNodes();
     bool flushPropagationNodes(bool force);
-    // BOTHY (2026-12-10): so do the RRC hubs heard from announces.
+
     void restoreRrcHubs();
     bool flushRrcHubs(bool force);
 
@@ -191,22 +166,19 @@ private:
     bool _nodeOpen = false;
     bool _enginesUp = false;
     enum AnnounceTiming : uint8_t { NormalPending = 2 };
-    uint8_t _announceTiming = 0; // Uses the existing alignment gap after lifecycle flags.
+    uint8_t _announceTiming = 0;
     LoRaInterface* _maintenanceRadio = nullptr;
 
     uint8_t _identityHash[16] = {};
     uint8_t _destHash[16] = {};
     uint8_t _publicKey[64] = {};
-    String _identityHashStr = "unknown";  // xxxx:xxxx:xxxx (micro diag format)
+    String _identityHashStr = "unknown";
     String _identityHashHex;
     String _destHashHex = "unknown";
     String _destHashStr = "unknown";
     String _publicKeyHex;
     unsigned long _lastAnnounceMs = 0;
 
-    // One owner per physical interface prevents a blocked radio/socket from holding up
-    // another requester. Same-interface bursts share its forthcoming broadcast response.
-    // Duplicate-tag filtering stays in Rust; the five-second interval is pacing, not loss.
     static constexpr uint32_t PATH_REQUEST_GRACE_MS = 400;
     static constexpr uint32_t PATH_RESPONSE_INTERVAL_MS = 5000;
     static constexpr uint32_t PATH_RESPONSE_MAX_AGE_MS = 30000;
@@ -227,8 +199,7 @@ private:
         bool pending = false;
         bool hasLastSent = false;
         bool replay = false;
-        // A fresh request cannot be satisfied by already-seen replay bytes. Retain
-        // one coalesced followup, without a second packet buffer or renewable age.
+
         uint64_t followupBornMs = 0;
         uint8_t followupTag[16] = {};
         uint8_t followupTagLen = 0;
@@ -238,9 +209,7 @@ private:
                   "Review per-interface path-response retention budget");
     uint32_t _normalAnnouncePendingUntil = 0;
     size_t _normalAnnouncePendingLen = 0;
-    // Current name/capability bytes, seeded before ingress and refreshed after
-    // committed settings changes. Shared by new path responses and nonempty
-    // deferred normal announces; already admitted signed packets are immutable.
+
     static constexpr size_t APP_DATA_MAX = 256;
     uint8_t _lastAppData[APP_DATA_MAX] = {};
     size_t _lastAppDataLen = 0;

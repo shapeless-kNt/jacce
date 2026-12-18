@@ -70,4 +70,4 @@ inline void write(const char* backend, const char* op, const char* path,
 #endif
 }
 
-}  // namespace PerfTrace
+}

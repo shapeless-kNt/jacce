@@ -1,13 +1,7 @@
 #pragma once
 
-// =============================================================================
-// SX1262 Register Addresses, Opcodes, and Constants
-// Direct port from Ratputer (extracted from RNode_Firmware_CE)
-// =============================================================================
-
 #include <cmath>
 
-// --- Opcodes ---
 #define OP_RF_FREQ_6X               0x86
 #define OP_SLEEP_6X                 0x84
 #define OP_STANDBY_6X               0x80
@@ -39,14 +33,11 @@
 #define OP_GET_DEVICE_ERRORS_6X     0x17
 #define OP_CLEAR_DEVICE_ERRORS_6X   0x07
 
-// --- FIFO ---
 #define OP_FIFO_WRITE_6X            0x0E
 #define OP_FIFO_READ_6X             0x1E
 
-// --- Calibration ---
 #define MASK_CALIBRATE_ALL          0x7F
 
-// --- IRQ Masks ---
 #define IRQ_TX_DONE_MASK_6X             0x01
 #define IRQ_RX_DONE_MASK_6X             0x02
 #define IRQ_PREAMBLE_DET_MASK_6X        0x04
@@ -54,7 +45,6 @@
 #define IRQ_PAYLOAD_CRC_ERROR_MASK_6X   0x40
 #define IRQ_ALL_MASK_6X                 0b0100001111111111
 
-// --- Register Addresses ---
 #define REG_OCP_6X                  0x08E7
 #define REG_LNA_6X                  0x08AC
 #define REG_SYNC_WORD_MSB_6X        0x0740
@@ -64,7 +54,6 @@
 #define REG_IQ_POLARITY_6X          0x0736
 #define REG_TX_CLAMP_CONFIG_6X      0x08D8
 
-// --- Modes ---
 #define MODE_LONG_RANGE_MODE_6X     0x01
 #define MODE_STDBY_RC_6X            0x00
 #define MODE_STDBY_XOSC_6X          0x01
@@ -73,7 +62,6 @@
 #define MODE_IMPLICIT_HEADER        0x01
 #define MODE_EXPLICIT_HEADER        0x00
 
-// --- TCXO Voltage Settings ---
 #define MODE_TCXO_3_3V_6X           0x07
 #define MODE_TCXO_3_0V_6X           0x06
 #define MODE_TCXO_2_7V_6X           0x05
@@ -83,18 +71,14 @@
 #define MODE_TCXO_1_7V_6X           0x01
 #define MODE_TCXO_1_6V_6X           0x00
 
-// --- Sync Word ---
 #define SYNC_WORD_6X                0x1424
 
-// --- OCP ---
 #define OCP_TUNED                   0x38
 
-// --- Frequency Calculation ---
 #define XTAL_FREQ_6X    (double)32000000
 #define FREQ_DIV_6X     (double)pow(2.0, 25.0)
 #define FREQ_STEP_6X    (double)(XTAL_FREQ_6X / FREQ_DIV_6X)
 
-// --- LoRa PHY Constants ---
 #define PHY_HEADER_LORA_SYMBOLS     8
 #define PHY_CRC_LORA_BITS           16
 #define LORA_PREAMBLE_SYMBOLS_MIN   18

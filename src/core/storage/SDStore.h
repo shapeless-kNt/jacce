@@ -13,7 +13,7 @@ public:
     bool writeAtomic(const char* path, const uint8_t* data, size_t len);
     handheld::storage::Error writeAtomic(const char* path, const handheld::storage::AtomicSource& source);
     bool writeSimple(const char* path, const uint8_t* data, size_t len);
-    // WriteQueue-facing alias (cardputer donor name)
+
     bool writeDirect(const char* path, const uint8_t* data, size_t len) {
         return writeSimple(path, data, len);
     }

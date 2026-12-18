@@ -62,7 +62,7 @@ bool readConversationQuery(const ServiceMailbox& mailbox, uint8_t slot, Conversa
         return storage::validConversationSelector(query.selector);
     return query.selector.counter == 0 && query.selector.incoming == 0;
 }
-} // namespace
+}
 
 DeviceService::DeviceService(ProtocolBackend& backend, MessageStore& messages,
         UserConfig& config, IdentityManager& identities, FlashStore& flash, SDStore& sd)
@@ -84,15 +84,14 @@ bool DeviceService::begin(AnnounceManager* nodes) {
     _mailbox.setAccepting(false);
     _status.state = ServiceState::Starting;
     _backend.setMessageCallback([this](const LXMFManager::CommittedMessage&) { ++_status.incomingRevision; });
-    // Durable store and transient outgoing status have separate revisions.
+
     _backend.setStatusCallback(nullptr);
     refreshStatus();
     return true;
 }
 
 void DeviceService::bindOwner() {
-    // A refused transfer is terminal for this startup attempt. Mailbox recovery
-    // must not silently adopt storage later when the previous owner progresses.
+
     if (_owner) {
         configASSERT(_owner == xTaskGetCurrentTaskHandle());
         return;
@@ -118,7 +117,7 @@ void DeviceService::tick() {
     const auto start = millis();
     _pump.tick(_status.generation);
     const auto duration = millis() - start;
-    _status.serviceMaxMs = std::max(_status.serviceMaxMs, static_cast<uint32_t>(duration));
+    _status.serviceLimitMs = std::max(_status.serviceLimitMs, static_cast<uint32_t>(duration));
     if (millis() - _lastStatus >= 250) refreshStatus();
 }
 
@@ -131,8 +130,7 @@ bool DeviceService::readyForCommand() {
     if (!_storageOwnerBound || _backend.pollRadioBeforeBlockingWork()) return true;
     const auto* request = _mailbox.nextRequest();
     if (!request) return false;
-    // These commands only inspect owner memory or submit asynchronous audio
-    // work. Deferring them behind radio TX stalls every later FIFO history read.
+
     if (request->operation == Operation::VoiceCommand || request->operation == Operation::MemoCommand ||
         request->operation == Operation::PeerName || request->operation == Operation::Nodes ||
         request->operation == Operation::PropagationNodes || request->operation == Operation::PropagationSync ||
@@ -144,14 +142,13 @@ bool DeviceService::readyForCommand() {
         case Operation::HistoryPage: case Operation::ReadRecord: case Operation::HistoryStatus:
         case Operation::RrcHistoryPage: case Operation::RrcHistoryRecord: case Operation::RrcHistoryStatus:
         case Operation::RrcDraft: case Operation::RrcDetail: case Operation::RrcCommand: case Operation::RrcChannels: case Operation::RrcSavedRooms: case Operation::RrcInbox: case Operation::RrcRoom:
-            return true; // Typed worker submissions and result copies only.
-        default: return false; // Settings, contacts and callbacks may write inline.
+            return true;
+        default: return false;
     }
 }
 
 void DeviceService::poll() {
-    // Start the reserved request's admission clock even while an older normal
-    // command is retained. Claiming control does not grant teardown permission.
+
     const auto control = _mailbox.takeLifecycle();
     if (control != ServiceMailbox::NoSlot) {
         if (_mailbox.request(control).generation != _status.generation) {
@@ -160,17 +157,15 @@ void DeviceService::poll() {
                 _mailbox.setAccepting(true);
         } else execute(control);
     }
-    // Only the reserved explicit recovery result is ours after refusal. The
-    // setup owner retains every storage/engine/driver and outstanding credit.
+
     if (!_storageOwnerBound) return;
     const bool maintenanceIo=_backend.pollRadioBeforeBlockingWork();
-    // Deferred maintenance uses the storage worker. Immediate diagnostic builds
-    // may perform maintenance only when the radio owner permits blocking I/O.
+
     { PASS_PROFILE(StoreLifecycle);
     _messages.configureVoiceRetention(_config.settings().voice.maxMessages);
     _messages.enableSpaceReclaim(); }
     { PASS_PROFILE(StorePoll); _messages.poll(maintenanceIo); }
-    // Observe UI cancellation before the pump can start another queued frame.
+
     { PASS_PROFILE(Sends); pollSends(); }
     if (_status.state == ServiceState::Running) { _backend.configureVoice(_config.settings().voice);_backend.configurePropagation(_config.settings().propagation); }
     if (_status.state == ServiceState::Running && pollNetwork) pollNetwork();
@@ -230,8 +225,7 @@ void DeviceService::finishSettings(uint8_t slot) {
         if (networkCommitted) networkCommitted(_config.settings(), _networkChanges);
     }
     _networkChanges = network_settings::None;
-    // During maintenance the records may settle, but UI callbacks must not
-    // reopen onboarding or perform hardware actions after shutdown admission.
+
     Result result;
     result.settingsCommitted = true;
     result.outcome = _maintenance.accepting() ? Outcome::Ok : Outcome::Cancelled;
@@ -311,8 +305,7 @@ void DeviceService::refreshStatus() {
     PASS_PROFILE(Status);
     _lastStatus = millis();
     _status.heartbeat = _lastStatus;
-    // begin() publishes Starting before any binding attempt, when setup still
-    // owns these objects. A refused attempt may publish only that cached view.
+
     if (_owner && !_storageOwnerBound) {
         _mailbox.publishStatus(_status);
         return;
@@ -340,17 +333,13 @@ void DeviceService::refreshStatus() {
     _status.sd = _sd.isReady();
     _status.history = _messages.historyMode();
     _status.historyRolledOff = _messages.historyRolledOff();
-    // BOTHY (docs/03 "The service task", measured 2026-12-12): LittleFS.usedBytes() walks the whole filesystem,
-    // about 520 ms on this device, with this task not serving the radio and the other core stalled for the flash
-    // reads. ratspeak sampled it every 5 s (10% of this task's time). Here: when the message store has changed,
-    // at most every 30 s, and every 10 minutes otherwise.
+
     const uint32_t storageAge = _lastStatus - _lastStorageStatus;
     const bool storageChanged = _status.storeRevision != _storageSampleRevision;
     if ((!_lastStorageStatus || storageAge >= 600000 || (storageChanged && storageAge >= 30000)) &&
         _backend.pollRadioBeforeBlockingWork()) {
         storage::StorageLease lease;
-        // The storage worker may own a long scan. Preserve the last sample
-        // until it finishes; lease contention is not an empty filesystem.
+
         if (lease.held()) {
             _lastStorageStatus = _lastStatus ? _lastStatus : 1;
             _storageSampleRevision = _status.storeRevision;
@@ -423,8 +412,7 @@ void DeviceService::pollSends() {
             strlcpy(result.detail, "Sending cancelled", sizeof(result.detail));
         } else strlcpy(result.detail, "Message not saved", sizeof(result.detail));
         if (generation != _status.generation) result.outcome = Outcome::Stale;
-        // No callback/body survives acknowledgement, which may release the
-        // descriptor for another producer. The mailbox still owns this result.
+
         pending = {};
         if (state == outgoing::Poll::Ready) _backend.lxmfAcknowledge(ticket);
         _mailbox.publishCompletion(slot, result);
@@ -467,7 +455,7 @@ void DeviceService::complete(uint8_t slot, Outcome outcome, const char* detail) 
 
 void DeviceService::jsonResult(uint8_t slot, JsonDocument& doc, Result result) {
     const auto length = measureJson(doc);
-    if (doc.overflowed() || length > _mailbox.capacity(slot) || length > ServiceMailbox::MaxPayload) {
+    if (doc.overflowed() || length > _mailbox.capacity(slot) || length > ServiceMailbox::LimitPayload) {
         complete(slot, Outcome::Failed, "Response exceeds transfer budget"); return;
     }
     result.length = serializeJson(doc, _scratch, sizeof(_scratch));
@@ -486,8 +474,7 @@ void DeviceService::execute(uint8_t slot) {
     }
     if (lifecycleOperation(request.operation)) {
         if (_status.state == ServiceState::Failed && request.operation == Operation::Restart) {
-            // Explicit second restart after the visible failure warning. Never
-            // restart automatically on a failed flush, or resume a second owner.
+
             complete(slot, Outcome::Ok, "Forced restart after storage failure");
             return;
         }
@@ -610,7 +597,7 @@ void DeviceService::execute(uint8_t slot) {
     case Operation::ApplySettings: {
         if (_settingsSlot != ServiceMailbox::NoSlot || _config.settingsPending()) { complete(slot, Outcome::NotReady, "Settings recovery pending"); break; }
         if (request.revision != _status.configRevision) { complete(slot, Outcome::Stale, "Settings changed; try again"); break; }
-        // Decoding replaces every value; the transaction rebinds name metadata.
+
         UserConfig candidate;
         candidate.settings().sdStorageEnabled = _config.settings().sdStorageEnabled;
         if (!candidate.decode(_scratch, strlen(_scratch))) { complete(slot, Outcome::Invalid, "Invalid settings"); break; }
@@ -662,8 +649,7 @@ void DeviceService::execute(uint8_t slot) {
         if (!storage::decodeHex(request.peer, strnlen(request.peer, sizeof(request.peer)), peer, sizeof(peer))) {
             complete(slot, Outcome::Invalid); break;
         }
-        // The announce owner retains names for peers evicted from the live
-        // node list. Query it without rebuilding another UI summary/name cache.
+
         char canonical[33]; storage::encodeHex(peer, sizeof(peer), canonical);
         const auto name = _nodes ? _nodes->lookupName(canonical) : std::string();
         if (name.size() > _mailbox.capacity(slot) || !_mailbox.write(slot, name.data(), name.size())) {
@@ -689,8 +675,7 @@ void DeviceService::execute(uint8_t slot) {
         JsonDocument doc; auto rows = doc.to<JsonArray>();
         const size_t end = std::min(_nodeCopyCount, size_t(request.offset) + 8);
         for (size_t i = request.offset; _nodes && i < end; ++i) {
-            // A compacted/evicted entry must never resolve to another peer.
-            // Missing keys are omitted; new keys arrive on the next transfer.
+
             const auto& nodes = _nodes->nodes();
             auto found = std::find_if(nodes.begin(), nodes.end(), [&](const DiscoveredNode& node) {
                 return node.hash.size() == 16 && !memcmp(node.hash.data(), _nodeCopyKeys[i], 16);
@@ -701,8 +686,7 @@ void DeviceService::execute(uint8_t slot) {
             row["rssi"] = node.rssi; row["snr"] = node.snr; row["hops"] = node.hops;
             row["seen"] = node.lastSeen; row["saved"] = node.saved;
         }
-        // Publish every completed pass even under continuous traffic. If the
-        // live revision advanced, ServiceClient immediately schedules another.
+
         Result result; result.revision = _nodeCopyRevision; result.next = end;
         result.total = _nodeCopyCount; result.more = end < _nodeCopyCount;
         jsonResult(slot, doc, result); break;
@@ -796,7 +780,7 @@ void DeviceService::finishHistory(const storage::Result& stored) {
             row.flags = handheld::history::HistoryWindow::StatusProjection::Available;
         } else if (row.error == storage::Error::None) row.error = storage::Error::InvalidRecord;
         result.statusRevision = request.statusRevision;
-        // Retirement/transition during the read invalidates its sampled overlay.
+
         if (request.statusRevision != _backend.lxmfStatusRevision()) {
             result.outcome = Outcome::Stale; result.storageError = storage::Error::Stale;
         }
@@ -810,11 +794,10 @@ void DeviceService::finishHistory(const storage::Result& stored) {
                !_mailbox.write(slot, _scratch, stored.length)) {
         result.outcome = Outcome::Failed; result.storageError = storage::Error::Internal;
     } else result.length = stored.length;
-    // Copy while the storage credit is held, then release before mailbox
-    // publication. The UI owns only the independent bounded mailbox copy.
+
     const bool released = _messages.releaseResult(_queryTicket);
     configASSERT(released);
-    if (!released) return; // Keep the exact storage and mailbox owners on invariant failure.
+    if (!released) return;
     _queryTicket = {}; _querySlot = ServiceMailbox::NoSlot;
     _mailbox.complete(slot, result);
 }
@@ -874,9 +857,7 @@ void DeviceService::pollHistory() {
         _messages.requestRecord(key, request.operation == Operation::HistoryStatus ? 0 : request.offset,
             request.operation == Operation::HistoryStatus ? sizeof(storage::StoredRecordHeader) : 512);
     if (submitted.accepted()) { _queryTicket = submitted.ticket; return; }
-    // Busy means another bounded ticket owns the slot. Poll admission again
-    // after owner settlement; a one-second timer here delays ordinary reads
-    // even when that slot is released on the very next service tick.
+
     if (submitted.rejection == storage::Rejection::Busy) return;
     if (submitted.rejection == storage::Rejection::NoMemory) {
         _queryRetryAt = millis() + 1000; return;
@@ -899,5 +880,5 @@ void DeviceService::runLifecycle(uint8_t slot) {
     refreshStatus();
 }
 
-} // namespace handheld
+}
 #endif

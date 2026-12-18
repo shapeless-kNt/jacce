@@ -8,8 +8,6 @@
 #include <modules/LR11x0/LR1110.h>
 #include "hal/SharedSPIBus.h"
 
-// RadioLib's HAL owns individual SPI transactions, including CS assertion.
-// BUSY waits and airtime do not retain the shared LCD/SD bus mutex.
 class SharedRadioHal final : public ArduinoHal {
 public:
     explicit SharedRadioHal(SPIClass& spi) : ArduinoHal(spi, SPISettings(SPI_FREQUENCY, MSBFIRST, SPI_MODE0)) {}
@@ -26,16 +24,12 @@ private:
 class LR1110Chip final : public LR1110 {
 public:
     explicit LR1110Chip(Module* module) : LR1110(module) {}
-    // DIO5/6: standby 00, receive 10, low-power TX 11, high-power TX 01.
-    // RadioLib numbers these DIOs as bit 0/1 in the LR1110 command payload.
+
     int16_t configureM9Switch() { return setDioAsRfSwitch(0x03, 0x00, 0x01, 0x03, 0x02, 0, 0, 0); }
     int16_t readIrq(uint32_t* irq) { return readStatusFrame(nullptr, nullptr, irq); }
     int16_t readStatus(uint8_t* status) { return readStatusFrame(status, nullptr, nullptr); }
     int16_t readStatusFrame(uint8_t* first, uint8_t* second, uint32_t* irq) {
-        // This six-byte response includes both status bytes. Ordinary reads
-        // discard one status byte; doing that here shifts TX_DONE into TIMEOUT
-        // and loses RX_DONE. Match RadioLib's getIrqStatus framing while keeping
-        // its transport error result, and restore normal framing on every exit.
+
         auto& width = mod->spiConfig.widths[RADIOLIB_MODULE_SPI_WIDTH_STATUS];
         const auto saved = width;
         width = Module::BITS_0;
@@ -45,8 +39,6 @@ public:
     }
 };
 
-// Raw physical frames only. LoRaInterface remains the sole RNode-framing,
-// split-packet, queue, airtime policy and receipt owner.
 class LR1110Radio {
 public:
     explicit LR1110Radio(SPIClass* spi);

@@ -19,8 +19,7 @@ public:
     uint8_t* data() const { return _bytes; }
     size_t capacity() const { return _capacity; }
 private:
-    // The owner never waits on the worker. Retain the lease across export,
-    // atomic write/readback and import; release scratch before unlocking.
+
     handheld::storage::StorageLease _lease;
     handheld::storage::LegacyMessageBorrow _borrow;
     uint8_t* _bytes;
@@ -43,7 +42,7 @@ bool fromHex(const char* hex, size_t hexLen, uint8_t* out, size_t outLen) {
     }
     return true;
 }
-}  // namespace
+}
 
 bool RustKeyMap::begin(FlashStore* flash, rs_handheld_rns_t* ctx, int32_t profile,
                        uint64_t nowMs) try {
@@ -51,7 +50,7 @@ bool RustKeyMap::begin(FlashStore* flash, rs_handheld_rns_t* ctx, int32_t profil
     _ctx = ctx;
     const size_t cap = profile == RS_HANDHELD_PROFILE_MICRO ? MICRO_BLOB_MAX : SMALL_BLOB_MAX;
     static_assert(MICRO_BLOB_MAX <= handheld::storage::Budget::ReducedLegacyScratch &&
-                  handheld::propagation::RecipientStampCosts::BlobMax <= MICRO_BLOB_MAX);
+                  handheld::propagation::RecipientStampCosts::BlobLimit <= MICRO_BLOB_MAX);
     _sharedScratch = profile == RS_HANDHELD_PROFILE_MICRO && handheld::storage::legacyMessageArena().available();
     if (_sharedScratch) std::vector<uint8_t>().swap(_blob);
     else _blob.assign(cap, 0);
@@ -66,13 +65,12 @@ bool RustKeyMap::begin(FlashStore* flash, rs_handheld_rns_t* ctx, int32_t profil
     const bool hadBlob = _flash->exists(PATH_BLOB) || _flash->exists(PATH_BLOB_BACKUP);
     bool restored = restore(nowMs, scratch.data(), scratch.capacity());
     size_t costsLength = 0;
-    if (_flash->readFileFully(PATH_COSTS, scratch.data(), handheld::propagation::RecipientStampCosts::BlobMax, costsLength))
-        _costs.restore(scratch.data(), costsLength); // Invalid optional metadata stays unknown.
+    if (_flash->readFileFully(PATH_COSTS, scratch.data(), handheld::propagation::RecipientStampCosts::BlobLimit, costsLength))
+        _costs.restore(scratch.data(), costsLength);
     if (!restored && _flash->exists(PATH_LEGACY_JSON)) {
         return migrateJson(nowMs, scratch.data(), scratch.capacity());
     } else if (restored && _flash->exists(PATH_LEGACY_JSON)) {
-        // A valid Rust blob is authoritative; a leftover JSON is a completed or
-        // interrupted migration artifact and must not overwrite newer LRU state.
+
         _flash->remove(PATH_LEGACY_JSON);
     }
     return restored || !hadBlob;
@@ -120,10 +118,8 @@ bool RustKeyMap::migrateJson(uint64_t nowMs, uint8_t* bytes, size_t capacity) {
         }
     }
 
-    // Even an empty, syntactically-valid legacy object migrates to a valid empty
-    // blob. Delete JSON only after atomic write + readback + Rust validation.
     _dirty = true;
-    // begin() already owns the scratch/lease. Do not recursively borrow it.
+
     _lastSaveMs = nowMs;
     if (!persist(nowMs, bytes, capacity)) {
         Serial.println("[RUST-KEYS] legacy keymap migration persist failed; retained");
@@ -152,7 +148,7 @@ bool RustKeyMap::recall(const uint8_t destHash[16], uint8_t out[64]) {
         !found) {
         return false;
     }
-    _dirty = true;  // recall refreshes LRU recency inside Rust
+    _dirty = true;
     return true;
 }
 
@@ -177,29 +173,27 @@ bool RustKeyMap::flush(uint64_t nowMs, bool force) try {
     if (!_flash || !_ctx || (!force && nowMs - _lastBorrowAttemptMs < BUSY_RETRY_MS)) return false;
     _lastBorrowAttemptMs = nowMs;
     KeyMapScratch scratch(_sharedScratch, _blob.data(), _sharedScratch ? MICRO_BLOB_MAX : _blob.size());
-    if (!scratch.data()) return false; // Still dirty; retry admission at a bounded pace.
+    if (!scratch.data()) return false;
     bool ok = true;
     if (keysDue) {
-        _lastSaveMs = nowMs; // Failed I/O does not rewrite every owner poll.
+        _lastSaveMs = nowMs;
         ok = persist(nowMs, scratch.data(), scratch.capacity());
     }
     if (costsDue) {
-        _lastCostSaveMs = nowMs; // Failed optional writes do not hammer flash every poll.
+        _lastCostSaveMs = nowMs;
         ok = persistCosts(scratch.data(), scratch.capacity()) && ok;
     }
     return ok;
 } catch (const std::bad_alloc&) {
-    // Preserve dirty state and attempt pacing; scoped scratch/lease have
-    // already unwound. A filesystem allocation refusal is retryable.
+
     return false;
 }
 
 bool RustKeyMap::persistCosts(uint8_t* bytes, size_t capacity) {
-    if (!_flash || !bytes || capacity < handheld::propagation::RecipientStampCosts::BlobMax) return false;
-    const size_t length = _costs.encode(bytes, handheld::propagation::RecipientStampCosts::BlobMax);
+    if (!_flash || !bytes || capacity < handheld::propagation::RecipientStampCosts::BlobLimit) return false;
+    const size_t length = _costs.encode(bytes, handheld::propagation::RecipientStampCosts::BlobLimit);
     if (!length || !_flash->writeAtomic(PATH_COSTS, bytes, length)) return false;
-    // FlashStore's atomic writer verifies exact bytes before promotion. Do not
-    // reimport the live cache: doing so would discard current-boot monotonic ages.
+
     _costs.committed(); return true;
 }
 

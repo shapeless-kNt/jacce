@@ -1,4 +1,3 @@
-// Propagation candidates across a reboot (src/core/protocol/PropagationNodes.h, 2026-12-09).
 #include "check.h"
 #include "protocol/PropagationNodes.h"
 
@@ -24,11 +23,11 @@ void loseRoute(Nodes& nodes, uint8_t tag, uint64_t now) {
 }
 
 std::vector<uint8_t> saved(const Nodes& nodes) {
-    std::vector<uint8_t> blob(Nodes::BlobMax);
+    std::vector<uint8_t> blob(Nodes::BlobLimit);
     blob.resize(nodes.encode(blob.data(), blob.size()));
     return blob;
 }
-}  // namespace
+}
 
 TEST(stored_node_comes_back_without_a_route) {
     Nodes before; learnOn(before, 7, 1, Minute);
@@ -38,7 +37,7 @@ TEST(stored_node_comes_back_without_a_route) {
 
     Nodes after;
     CHECK(after.decode(blob.data(), blob.size()));
-    const auto* node = after.at(Nodes::PerFamily);  // same family bucket (not LoRa)
+    const auto* node = after.at(Nodes::PerFamily);
     CHECK(node != nullptr);
     CHECK_EQ(node->address[0], 7);
     CHECK_EQ(node->publicKey[0], 7);
@@ -46,7 +45,7 @@ TEST(stored_node_comes_back_without_a_route) {
     CHECK_EQ(node->transferBytes, uint64_t(256000));
     CHECK(!node->routed);
     CHECK(!Nodes::usable(*node, Minute));
-    CHECK(saved(after) == blob);  // the restored set writes back the same bytes
+    CHECK(saved(after) == blob);
 }
 
 TEST(restored_node_is_usable_again_after_a_fresh_announce) {
@@ -56,9 +55,8 @@ TEST(restored_node_is_usable_again_after_a_fresh_announce) {
     handheld::propagation::Settings settings; settings.enabled = true;
     after.configure(settings);
     CHECK(after.decode(blob.data(), blob.size()));
-    CHECK(after.select(Minute) == nullptr);  // stored, but no route yet
-    // The path response arrives over LoRa, with a timebase older than the stored one:
-    // the timebase is not stored, so it is accepted as on any fresh boot.
+    CHECK(after.select(Minute) == nullptr);
+
     learnOn(after, 7, 0, 2 * Minute, 400);
     const auto* chosen = after.select(2 * Minute);
     CHECK(chosen != nullptr);
@@ -70,7 +68,7 @@ TEST(auto_selection_probes_only_unrouted_candidates_round_robin) {
     Nodes nodes;
     learnOn(nodes, 1, 0, Minute); learnOn(nodes, 2, 1, Minute); learnOn(nodes, 3, 1, Minute);
     uint8_t cursor = 0;
-    CHECK(nodes.nextUnrouted(Minute, cursor) == nullptr);  // all routed
+    CHECK(nodes.nextUnrouted(Minute, cursor) == nullptr);
     loseRoute(nodes, 2, Minute); loseRoute(nodes, 3, Minute);
     const auto* first = nodes.nextUnrouted(Minute, cursor);
     const auto* second = nodes.nextUnrouted(Minute, cursor);
@@ -95,9 +93,9 @@ TEST(backoff_holds_the_probe) {
 TEST(revision_moves_on_new_facts_not_on_repeated_announces) {
     Nodes nodes; learnOn(nodes, 5, 1, Minute);
     const auto r1 = nodes.revision();
-    learnOn(nodes, 5, 1, 2 * Minute, 200);  // same facts, newer announce
+    learnOn(nodes, 5, 1, 2 * Minute, 200);
     CHECK_EQ(nodes.revision(), r1);
-    learnOn(nodes, 5, 0, 3 * Minute, 300);  // moved to LoRa
+    learnOn(nodes, 5, 0, 3 * Minute, 300);
     CHECK(nodes.revision() != r1);
 }
 
@@ -113,4 +111,4 @@ TEST(damaged_blob_is_refused) {
     CHECK(!after.decode(blob.data(), blob.size()));
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

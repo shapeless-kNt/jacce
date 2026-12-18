@@ -39,4 +39,4 @@ ResetResult performFactoryReset(FlashStore& flash, SDStore& sd, bool replaceInva
     return {ResetStep::Complete};
 }
 
-} // namespace handheld
+}

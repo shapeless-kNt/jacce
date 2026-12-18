@@ -1,3 +1,4 @@
+#include <esp_heap_caps.h>
 #include "UserConfig.h"
 #include "ConfigJsonWriter.h"
 #include "config/AnnounceInterval.h"
@@ -67,7 +68,7 @@ bool reserveConfigVector(std::vector<T>& values, size_t count) {
 }
 
 #if USERCONFIG_NVS_LEGACY_READ
-// Read-only compatibility for settings written by older firmware.
+
 using ConfigBytes = std::unique_ptr<char, decltype(&std::free)>;
 ConfigBytes loadFromNVS(bool& available, bool& present, size_t& length) {
     ConfigBytes bytes(nullptr, &std::free);
@@ -83,9 +84,7 @@ ConfigBytes loadFromNVS(bool& available, bool& present, size_t& length) {
     present = true;
     if (probe != ESP_OK) return bytes;
     available = true;
-    // The pinned Preferences::getString overload uses char buf[len] on the
-    // caller's stack. Bound the source before allocating, then parse these
-    // bytes directly without a second full-size Arduino String copy.
+
     if (!capacity || capacity > UserConfig::NvsStringLimit) return bytes;
     if (!handheld::config::Memory::admits(handheld::config::Memory::charge(capacity))) {
         available = false; return bytes;
@@ -107,19 +106,17 @@ ConfigBytes loadFromNVS(bool& available, bool& present, size_t& length) {
 
 bool UserConfig::tryAssign(const UserConfig& source) {
     if (this == &source) return true;
-    // Every valid stored record fits this aggregate source-byte allowance.
-    // Check counts/bytes before copying a mutable UI candidate's allocations.
+
     size_t charge = 0;
     if (!configCopyFits(source._settings, charge)) return false;
     const auto memoryFailure = [charge]() {
         Serial.printf("[CONFIG] Copy memory unavailable: free=%u largest=%u charge=%u\n",
-            unsigned(ESP.getFreeHeap()), unsigned(ESP.getMaxAllocHeap()), unsigned(charge));
+            unsigned(ESP.getFreeHeap()), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)), unsigned(charge));
         return false;
     };
     if (!handheld::config::Memory::admits(charge)) return memoryFailure();
     try {
-        // Compiler-generated scalar/member copying stays the single value map.
-        // Verify the SDK's nonthrowing String failures before swapping values.
+
         UserSettings prepared = source._settings;
         if (!sameConfigStrings(prepared, source._settings) || !handheld::config::Memory::admits(0)) return memoryFailure();
         std::swap(_settings, prepared);
@@ -135,8 +132,7 @@ void UserConfig::copyStateFrom(const UserConfig& source) noexcept {
 }
 
 void UserConfig::swap(UserConfig& other) noexcept {
-    // Whole-value moves empty their source first. Pinned WString moves and
-    // std::allocator vector moves allocate nothing and release old capacities.
+
     std::swap(_settings, other._settings);
     std::swap(_nameIdentity, other._nameIdentity);
     std::swap(_nameBound, other._nameBound); std::swap(_namePending, other._namePending);
@@ -146,8 +142,7 @@ void UserConfig::swap(UserConfig& other) noexcept {
 
 void UserConfig::sanitizeScalars(UserScalars& settings) {
     if (settings.radioRegion >= REGION_COUNT) settings.radioRegion = REGION_AMERICAS;
-    // Region selects a default; it must not override a supported manual tune,
-    // including after the developer controls are locked again.
+
     if (!loRaFrequencyBand(settings.loraFrequency)) {
         settings.loraFrequency = REGION_FREQ[constrain((int)settings.radioRegion, 0, REGION_COUNT - 1)];
     }
@@ -178,7 +173,7 @@ void UserConfig::sanitizeScalars(UserScalars& settings) {
     settings.touchSensitivity = constrain(settings.touchSensitivity, 1, 5);
     settings.audioVolume = constrain(settings.audioVolume, 0, 100);
     if (settings.timezoneIdx >= 21) settings.timezoneIdx = 6;
-    settings.autoIfaceMaxPeers = constrain(settings.autoIfaceMaxPeers, 1, 16);
+    settings.autoIfaceLimitPeers = constrain(settings.autoIfaceLimitPeers, 1, 16);
     settings.announceInterval = handheld::announce::normalizeMinutes(settings.announceInterval);
 }
 
@@ -217,9 +212,7 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
             if (err == DeserializationError::NoMemory) return memoryFailure();
             return false;
         }
-        // All supported persisted configurations contain the radio frequency.
-        // Valid JSON such as null, [] or {} is not a configuration: accepting it
-        // would silently replace the user's settings with defaults.
+
         if (!doc.is<JsonObject>() || !doc["lora_freq"].is<uint32_t>()) return false;
         UserSettings parsed;
         parsed.sdStorageEnabled = _settings.sdStorageEnabled;
@@ -244,7 +237,7 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
 
         parsed.radioRegion   = constrain((int)(doc["radio_region"] | 0), 0, REGION_COUNT - 1);
         parsed.loraFrequency = doc["lora_freq"] | (long)LORA_DEFAULT_FREQ;
-        // Clamp in the JSON reader's integer type before narrowing to stored fields.
+
         parsed.loraSF        = constrain(doc["lora_sf"] | (int)LORA_DEFAULT_SF, 5, 12);
         parsed.loraBW        = constrain(doc["lora_bw"] | (long)LORA_DEFAULT_BW, 7800L, 500000L);
         parsed.loraCR        = constrain(doc["lora_cr"] | (int)LORA_DEFAULT_CR, 5, 8);
@@ -252,7 +245,6 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         parsed.loraPreamble  = doc["lora_pre"]  | (long)LORA_DEFAULT_PREAMBLE;
         parsed.loraEnabled   = doc["lora_on"]   | true;
 
-        // WiFi mode — migrate from legacy wifi_enabled bool
         int mode = doc["wifi_mode"] | -1;
         if (mode >= 0) {
             parsed.wifiMode = (RatWiFiMode)constrain(mode, 0, 2);
@@ -266,7 +258,6 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         if (!assignConfigString(parsed.wifiAPPassword, doc["wifi_ap_pass"]     | WIFI_AP_PASSWORD)) return memoryFailure();
         parsed.wifiSTASelected = constrain((int)(doc["wifi_sta_selected"] | 0), 0, (int)WIFI_STA_MAX_NETWORKS - 1);
 
-        // Migrate legacy single-network config into the multi-network list.
         JsonArray staArr = doc["wifi_sta_networks"];
         if (staArr) {
             if (!reserveConfigVector(parsed.wifiSTANetworks, std::min(staArr.size(), WIFI_STA_MAX_NETWORKS)))
@@ -288,12 +279,10 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
             }
         }
 
-        // AutoInterface (LAN auto-discovery)
         parsed.autoIfaceEnabled  = doc["autoiface_en"]    | false;
         if (!assignConfigString(parsed.autoIfaceGroupId, doc["autoiface_group"] | "reticulum")) return memoryFailure();
-        parsed.autoIfaceMaxPeers = constrain(doc["autoiface_max"] | (int)BOARD_DEFAULT_AUTOIFACE_MAX_PEERS, 1, 16);
+        parsed.autoIfaceLimitPeers = constrain(doc["autoiface_max"] | (int)BOARD_DEFAULT_AUTOIFACE_MAX_PEERS, 1, 16);
 
-        // TCP outbound connections
         JsonArray tcpArr = doc["tcp_connections"];
         if (tcpArr) {
             if (!reserveConfigVector(parsed.tcpConnections, std::min(tcpArr.size(), size_t(MAX_TCP_CONNECTIONS))))
@@ -304,9 +293,7 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
                 const int port = obj["port"] | TCP_DEFAULT_PORT;
                 if (port < 1 || port > 65535) continue;
                 const char* host = obj["host"] | "";
-                // Older LVGL presets copied 15 of the hub's 16 characters.
-                // Repair only that exact persisted preset; retain enable state,
-                // other ports and custom endpoints. Normal saving persists it.
+
                 if (persisted && port == TCP_DEFAULT_PORT && std::strcmp(host, "rns.ratspeak.or") == 0)
                     host = RATSPEAK_HUB_HOST;
                 if (!assignConfigString(ep.host, host)) return memoryFailure();
@@ -318,9 +305,9 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
 
         parsed.screenDimTimeout = constrain(doc["screen_dim"] | 30, 5, 3600);
         parsed.screenOffTimeout = constrain(doc["screen_off"] | 60, 10, 7200);
-        // Brightness: stored as 1-100%. Migrate old 0-255 values.
+
         int rawBri = doc["brightness"] | BOARD_DEFAULT_BRIGHTNESS;
-        if (rawBri > 100) rawBri = std::min(rawBri, 255) * 100 / 255;  // Migrate from PWM to percentage
+        if (rawBri > 100) rawBri = std::min(rawBri, 255) * 100 / 255;
         parsed.brightness = constrain(rawBri, 1, 100);
         parsed.denseFontMode    = doc["dense_font"] | false;
         parsed.themeLight       = doc["theme_light"] | false;
@@ -331,7 +318,6 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         parsed.touchSensitivity = constrain(doc["touch_sens"] | 3, 1, 5);
         parsed.bleEnabled       = false;
 
-        // battery settings
         parsed.batteryDisplay = constrain(doc["batt_display"] | (int)BATTERY_DISPLAY_BAR, (int)BATTERY_DISPLAY_PERCENT, (int)BATTERY_DISPLAY_BAR);
         parsed.batteryModel = constrain(doc["batt_model"] | (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LINEAR);
         parsed.chargeThresholdV = doc["charge_thresh_v"] | BATTERY_CHARGE_THRESHOLD_DEFAULT;
@@ -359,8 +345,6 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         parsed.announceInterval = handheld::announce::normalizeMinutes(doc["announce_int"] | 30);
         parsed.devMode     = doc["dev_mode"]     | false;
 
-        // Absent fields migrate to OFF/AUTO/AUTO. Invalid new policy values
-        // refuse the whole candidate instead of silently changing delivery mode.
         if ((!doc["prop_on"].isNull() && !doc["prop_on"].is<bool>()) ||
             (!doc["prop_select"].isNull() && !doc["prop_select"].is<uint8_t>()) ||
             (!doc["prop_delivery"].isNull() && !doc["prop_delivery"].is<uint8_t>()) ||
@@ -371,9 +355,9 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         const int voiceRoute=doc["voice_route"] | 0;
         if(voiceVolume<0 || voiceVolume>100 || voiceRoute<0 || voiceRoute>2) return false;
         if(!doc["voice_max_messages"].isNull() && !doc["voice_max_messages"].is<uint8_t>()) return false;
-        const unsigned voiceMax=doc["voice_max_messages"] | 2u;
-        if(voiceMax<1 || voiceMax>50) return false;
-        parsed.voice.maxMessages=uint8_t(voiceMax);
+        const unsigned voiceLimit=doc["voice_max_messages"] | 2u;
+        if(voiceLimit<1 || voiceLimit>50) return false;
+        parsed.voice.maxMessages=uint8_t(voiceLimit);
         parsed.voice.volume=static_cast<uint8_t>(voiceVolume);
         parsed.voice.route=static_cast<handheld::voice::Route>(voiceRoute);
         parsed.propagation.enabled = doc["prop_on"] | false;
@@ -385,8 +369,7 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
 
         sanitizeSettings(parsed);
         if (!handheld::config::Memory::admits(0)) return memoryFailure();
-        // Swapping whole values also releases old String capacities. Arduino's
-        // move assignment can otherwise reuse a much larger destination buffer.
+
         std::swap(_settings, parsed);
         if (persisted) {
             _nameBound = nameBound; _namePending = namePending;
@@ -430,7 +413,7 @@ void UserConfig::writeJson(handheld::config::JsonWriter& writer, bool persisted,
 
     writer.member("autoiface_en", scalars.autoIfaceEnabled);
     writer.member("autoiface_group", _settings.autoIfaceGroupId);
-    writer.member("autoiface_max", scalars.autoIfaceMaxPeers);
+    writer.member("autoiface_max", scalars.autoIfaceLimitPeers);
 
     writer.array("tcp_connections");
     for (auto& ep : _settings.tcpConnections) {
@@ -455,7 +438,6 @@ void UserConfig::writeJson(handheld::config::JsonWriter& writer, bool persisted,
     writer.member("touch_sens", scalars.touchSensitivity);
     writer.member("ble_enabled", false);
 
-    // battery settings
     writer.member("batt_display", scalars.batteryDisplay);
     writer.member("batt_model", scalars.batteryModel);
     writer.member("charge_thresh_v", scalars.chargeThresholdV);
@@ -521,7 +503,7 @@ String UserConfig::serializeToJson(bool persisted, size_t limit, bool* unavailab
     const auto memoryFailure = [unavailable]() {
         if (unavailable) *unavailable = true;
         Serial.printf("[CONFIG] Encode memory unavailable: free=%u largest=%u\n",
-            unsigned(ESP.getFreeHeap()), unsigned(ESP.getMaxAllocHeap()));
+            unsigned(ESP.getFreeHeap()), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
         return String();
     };
     size_t length = 0;
@@ -537,9 +519,6 @@ String UserConfig::serializeToJson(bool persisted, size_t limit, bool* unavailab
     return json;
 }
 
-// The caller sanitizes and measures first. This synchronous source borrows
-// those fixed values through write and readback; neither emission mutates
-// settings or retains a complete encoded record.
 class UserConfig::JsonSource final : public handheld::storage::AtomicSource {
 public:
     JsonSource(const UserConfig& config, const UserScalars& scalars, size_t length)
@@ -603,7 +582,7 @@ bool UserConfig::saveRequired(FlashStore& flash) {
 
 UserConfig::SaveResult UserConfig::saveMemoryFailure(const char* phase, size_t length) {
     Serial.printf("[CONFIG] %s memory unavailable: free=%u largest=%u bytes=%u\n",
-        phase, unsigned(ESP.getFreeHeap()), unsigned(ESP.getMaxAllocHeap()), unsigned(length));
+        phase, unsigned(ESP.getFreeHeap()), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)), unsigned(length));
     return SaveResult::NoMemory;
 }
 
@@ -623,7 +602,7 @@ bool UserConfig::save(FlashStore& flash) {
 }
 
 bool UserConfig::load(SDStore& sd, FlashStore& flash) {
-    // Legacy settings must never override a committed flash value.
+
     if (load(flash)) return true;
     if (!flash.isReady() || _recoveryRequired) return false;
     String backup;
@@ -631,8 +610,7 @@ bool UserConfig::load(SDStore& sd, FlashStore& flash) {
         const bool primary = sd.exists(SD_PATH_USER_CONFIG);
         const char* path = primary ? SD_PATH_USER_CONFIG : SD_PATH_USER_CONFIG ".bak";
         if (primary || sd.exists(path)) {
-            // The lower SD tier follows the same strict provenance rule. Its
-            // File proxy retains the existing per-call shared-SPI protection.
+
             File file = sd.openFile(path);
             if (!file) { _source = Source::Unavailable; _recoveryRequired = true; return false; }
             const size_t size = file.size();
@@ -661,8 +639,7 @@ bool UserConfig::load(SDStore& sd, FlashStore& flash) {
             Serial.println("[CONFIG] Imported legacy SD settings");
             return true;
         }
-        // The SD record was valid; canonical write/admission failure must not
-        // masquerade as fresh absence and permit defaults during recovery.
+
         _source = Source::Unavailable;
         _recoveryRequired = true;
         return false;

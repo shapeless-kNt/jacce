@@ -11,9 +11,6 @@ namespace disk = storage::rrc;
 namespace model = handheld::rrc;
 constexpr size_t Capacity = disk::SavedPageCapacity;
 
-// One on-demand room detail shares the normal metadata read credit. Live
-// observations are overlaid only for this exact active hub; persisted policy
-// and remembered-key presence remain available while disconnected.
 template<class Backend>
 bool roomDetail(Backend& backend,const model::Conversation& binding,
                 const storage::Result& result,const uint8_t* bytes,model::RoomView& row) {
@@ -58,8 +55,6 @@ inline bool privateRows(const storage::Result& result,const uint8_t* bytes,model
     return true;
 }
 
-// The query and result live in the existing worker credit. Only the visible
-// page is projected; saved room names/keys are never hydrated into a new cache.
 template<class Backend>
 bool prepare(Backend& backend, const uint8_t hub[16], bool merged, size_t offset,
              disk::Record& record, uint32_t& cursor) {

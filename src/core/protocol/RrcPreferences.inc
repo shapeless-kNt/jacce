@@ -1,5 +1,3 @@
-// Included by RustRrcEngine.cpp. Application metadata uses the same ordered
-// MessageStore credits as transcript IO; no metadata task or private queue.
 void RustRrcEngine::loadPreferences(PreferenceStep step, const disk::Context& scope) {
     _preferences.step = step; _preferences.write = false;
     _preferences.room = UINT8_MAX;
@@ -9,6 +7,7 @@ void RustRrcEngine::preferenceDone(Code result) {
     if (_preferences.step == PreferenceStep::ReadRoot && result != Code::Ok) {
         _preferences.ready = true; _preferences.corrupt = true;
     }
+    _status.preferencesReady = _preferences.ready && !_preferences.corrupt;
     if (_preferences.revision) {
         _status.preferenceRevision = _preferences.revision;
         _status.preferenceResult = result;
@@ -90,16 +89,14 @@ RustRrcEngine::Code RustRrcEngine::preferenceCommand(const Command& command, con
         if (nonzero(command.participant) || !normalized(reinterpret_cast<const uint8_t*>(command.room),
             strnlen(command.room,65),name,sizeof name) || !name[0] || strcmp(name,command.room) ||
             !context(command.hub,name,nullptr,scope) || (command.action==Action::Mute && command.flags>2)) return Code::Invalid;
-        // A pending JOIN owns the shared room-preference replacement. Keep
-        // policy/forget writes separate until its confirmation or failure.
+
         if (_joinRoom<RoomCapacity) return Code::Busy;
         if (command.action==Action::ForgetRoom) {
             memcpy(_preferences.participant,scope.conversation,16);
             memset(scope.conversation,0,16);loadPreferences(PreferenceStep::ReadForgetRoom,scope);
         } else {
             loadPreferences(command.action==Action::Mute?PreferenceStep::ReadMute:PreferenceStep::ReadForgetKey,scope);
-            // Retain the request name/policy in the existing record until its
-            // read completes. No room slot or network session is required.
+
             uint8_t payload[RoomPreferenceHeader];
             const auto size=roomPreference(payload,name,command.action==Action::Mute?command.flags:0,nullptr,0);
             Record::make(_preferences.record,scope,disk::Kind::Preferences,payload,size);
@@ -121,9 +118,7 @@ RustRrcEngine::Code RustRrcEngine::preferenceCommand(const Command& command, con
         uint8_t payload[DraftCapacity + 8]{}; memcpy(payload, "HRD1", 4);
         store::prepared::write32(payload + 4, command.revision);
         if (length) memcpy(payload + 8, body, length);
-        // Persist uncertainty before the UI can submit a message. A crash in the
-        // gap may conservatively warn about an unsent draft, but never silently
-        // offers a possibly transmitted body as a fresh send after restart.
+
         Record::make(_preferences.record, scope, disk::Kind::Draft, payload, 8 + length,
             command.flags&2 ? disk::Status::Unconfirmed : disk::Status::Received);
         if (command.flags & 1) { _preferences.record.flags(1); _preferences.record.revision(command.counter); _preferences.record.seal(); }
@@ -181,7 +176,7 @@ void RustRrcEngine::pollPreferences() {
         } else if (step == PreferenceStep::ReadUnread) {
             if (_preferences.room < RoomCapacity) {
                 auto& room = _rooms[_preferences.room];
-                if (room.view.revision != _preferences.roomRevision) return; // retry a superseded count
+                if (room.view.revision != _preferences.roomRevision) return;
                 room.view.unread = uint32_t(std::max(int32_t(0), result.unreadDelta)); room.view.unreadKnown = true;
             }
             preferenceDone(Code::Ok);
@@ -221,8 +216,7 @@ void RustRrcEngine::pollPreferences() {
             const auto* payload=_preferences.record.payload();
             if(result.length && (!validRoomPreference(payload,_preferences.record.payloadLength()) ||
                 strcmp(reinterpret_cast<const char*>(payload+7),_rooms[_joinRoom].view.name))) {preferenceDone(Code::Storage);return;}
-            // Supplying a replacement key after restart must not reset an
-            // existing notification policy to the fresh live-room default.
+
             if(result.length) _joinPreference[4]=payload[4];
             Record::make(_preferences.record,originalContext,disk::Kind::Preferences,_joinPreference,_joinPreferenceLength);
             _preferences.step=PreferenceStep::WriteRoom;_preferences.write=true;

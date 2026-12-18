@@ -13,8 +13,7 @@ void WriteQueue::assertOwner() const {
 }
 
 WriteQueue::~WriteQueue() {
-    // Shutdown is explicit and cooperative. Never kill another task or spin
-    // here while its File/slot ownership may still be live.
+
     configASSERT(stopped() && _outstanding == 0);
     if (_queue) vQueueDelete(static_cast<QueueHandle_t>(_queue));
 }
@@ -29,8 +28,7 @@ bool WriteQueue::begin(Executor& executor, Execution execution) {
     _workerStackFree.store(UINT32_MAX, std::memory_order_relaxed);
     _stopRequested = false;
     if (execution == Execution::Deferred) {
-        // Independent sentinel credit: shutdown does not wait for the owner to
-        // release completed slots, even when all request slots are occupied.
+
         _queue = xQueueCreate(Budget::SlotCount + 1, sizeof(uint8_t));
         if (!_queue) return false;
         _workerStopped.store(false, std::memory_order_release);
@@ -79,7 +77,7 @@ WriteQueue::Submission WriteQueue::submit(const Request& request, const PayloadP
     if (resultCapacity > Budget::LargePayload) return reject(Rejection::TooLarge);
     if (request.operation == Operation::CreateIncoming || request.operation == Operation::CreateOutgoing) {
         if (!Budget::validBody(request.titleLength, request.contentLength) ||
-            request.audio.length > Budget::MaxMessageBody - request.titleLength - request.contentLength)
+            request.audio.length > Budget::LimitMessageBody - request.titleLength - request.contentLength)
             return reject(Rejection::TooLarge);
         if (length != size_t(request.titleLength) + request.contentLength + request.audio.length)
             return reject(Rejection::Invalid);
@@ -111,7 +109,7 @@ WriteQueue::Submission WriteQueue::submit(const Request& request, const PayloadP
             destination += parts[i].length;
         }
     }
-    ++_outstanding; // reserve before worker publication/preemption
+    ++_outstanding;
     slot.state.store(State::Queued, std::memory_order_release);
     if (_execution == Execution::Deferred) {
         if (xQueueSend(static_cast<QueueHandle_t>(_queue), &index, 0) != pdTRUE) {
@@ -141,8 +139,7 @@ void WriteQueue::executeSlot(uint8_t index) {
         try {
             _executor->execute(slot.request, payload(index), _lengths[index], capacity(index), result);
         } catch (const std::bad_alloc&) {
-            // A cleanup/mirror allocation failure cannot erase an already
-            // committed transaction or its owner-visible deltas.
+
             result.error = Error::Allocation;
         } catch (...) {
             result.error = Error::Internal;
@@ -162,8 +159,7 @@ void WriteQueue::taskFunc(void* argument) {
     for (;;) {
         const uint32_t stackFree = uxTaskGetStackHighWaterMark(nullptr);
         self->_workerStackFree.store(stackFree, std::memory_order_release);
-        // BOTHY (2026-12-10): a stack overflow in this task reset the device. Say so before it happens: one line
-        // each time the least free stack ever seen drops, once less than half is free.
+
         {
             static uint32_t least = UINT32_MAX;
             if (stackFree < least) {
@@ -176,7 +172,7 @@ void WriteQueue::taskFunc(void* argument) {
         if (index == StopSlot) {
             self->_task = nullptr;
             self->_workerStopped.store(true, std::memory_order_release);
-            vTaskDelete(nullptr); // this task only; no access to self afterward
+            vTaskDelete(nullptr);
             return;
         }
         self->executeSlot(index);
@@ -225,9 +221,7 @@ WriteQueue::Ticket WriteQueue::nextReady(uint64_t afterSequence) const {
     Ticket first;
     for (uint8_t index = 0; index < Budget::SlotCount; ++index) {
         const auto& slot = _slots[index];
-        // Select the oldest outstanding ticket before checking readiness. A
-        // concurrent worker can complete an earlier slot after we scanned it;
-        // scanning only Ready slots could expose a later completion first.
+
         const State state = slot.state.load(std::memory_order_acquire);
         if (state != State::Free && state != State::Retired && slot.sequence > afterSequence &&
             (!first.valid() || slot.sequence < first.sequence)) first = {slot.sequence, index};
@@ -244,7 +238,7 @@ void WriteQueue::requestStop() {
     if (_execution == Execution::Deferred && _queue && !stopped()) {
         uint8_t stop = StopSlot;
         const bool sent = xQueueSend(static_cast<QueueHandle_t>(_queue), &stop, 0) == pdTRUE;
-        configASSERT(sent); // queue reserves an independent sentinel credit
+        configASSERT(sent);
     }
 }
 bool WriteQueue::finishStop() {

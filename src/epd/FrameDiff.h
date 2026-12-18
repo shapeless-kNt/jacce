@@ -1,8 +1,3 @@
-// FrameDiff — bounding box of the pixels that differ between two ink masks, inside one area.
-//
-// Standard C++ only (no LVGL, no Arduino): the firmware's EpdPanel and the simulator's EpdPanelSim share it. LVGL
-// runs in direct mode and only redraws what changed (src/ui/EpdFlush.h), so the diff only looks at that area; rows
-// are compared with memcmp first, which skips the unchanged ones without a per-pixel loop.
 #pragma once
 
 #include <cstdint>
@@ -10,9 +5,8 @@
 
 #include "EpdRefreshPolicy.h"
 
-namespace bothy::epd {
+namespace jacce::epd {
 
-// `a` and `b` are w-wide masks, one byte per pixel. `within` must lie inside the frame.
 inline Rect diffWithin(const uint8_t* a, const uint8_t* b, int w, const Rect& within) {
     Rect d;
     if (within.empty()) return d;
@@ -29,4 +23,4 @@ inline Rect diffWithin(const uint8_t* a, const uint8_t* b, int w, const Rect& wi
     return d;
 }
 
-}  // namespace bothy::epd
+}

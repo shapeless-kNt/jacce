@@ -1,9 +1,3 @@
-// Fakes for the telephony core: UART, clock, board, SD store, SIM store, event sink — and Rig, a scripted modem.
-//
-// Rig answers each command line the core writes with a canned response. The defaults are the examples of the
-// A76XX AT Command Manual V1.09 (section noted per entry) or, where the manual has none, what Meck/LilyGO see on
-// this board; tests override entries or install a hook. Responses are fed after write() returns (never from inside
-// it), as the firmware's UART task would.
 #pragma once
 
 #include <functional>
@@ -17,9 +11,8 @@
 
 namespace fake {
 
-using namespace bothy::modem;
+using namespace jacce::modem;
 
-// "\r\nOK\r\n"-framed lines.
 inline std::string L(const std::string& line) { return "\r\n" + line + "\r\n"; }
 
 struct Trace {
@@ -39,12 +32,12 @@ struct Clock : ModemClock {
 struct Uart : ModemTransport {
     Trace* tr = nullptr;
     Clock* clk = nullptr;
-    std::vector<std::string> cmds;  // lines split on CR; "...^Z" = PDU sent after the prompt; "<ESC>" = cancel
+    std::vector<std::string> cmds;
     std::string partial;
     bool dtr = false;
     bool in_write = false;
-    int mux_entered = 0;     // enterMux() calls (D24)
-    bool mux_ok = true;      // what enterMux() returns
+    int mux_entered = 0;
+    bool mux_ok = true;
     bool enterMux() override {
         ++mux_entered;
         return mux_ok;
@@ -105,7 +98,7 @@ struct SmsDb : SmsStore {
         if (tr) tr->ev.push_back(ok ? "STORE" : "STORE FAILED");
         if (!ok) return false;
         for (const StoredSms& e : stored)
-            if (e.dedup_key == s.dedup_key) return true;  // as the contract asks: dedup, still durable
+            if (e.dedup_key == s.dedup_key) return true;
         stored.push_back(s);
         return true;
     }
@@ -157,9 +150,9 @@ struct Rig {
     std::unique_ptr<Modem> m;
     std::map<std::string, std::string> resp;
     std::function<std::optional<std::string>(const std::string&)> hook;
-    bool powered = true;       // answers at all
-    bool needs_pwrkey = false; // answers only after a PWRKEY pulse
-    bool echo = false;         // echo every command line (as before ATE0)
+    bool powered = true;
+    bool needs_pwrkey = false;
+    bool echo = false;
     size_t served = 0;
 
     explicit Rig(SimDb* shared_sim = nullptr, ModemConfig c = ModemConfig{}) : cfg(c) {
@@ -174,25 +167,25 @@ struct Rig {
             {"AT", L("OK")},
             {"ATE0", L("OK")},
             {"AT+CMEE=1", L("OK")},
-            {"AT+CGMM", L("A7600E") + L("OK")},                                // §2.2.17 example
-            {"AT+CPIN?", L("+CPIN: READY") + L("OK")},                         // §6.2.2 example
-            {"AT+CICCID", L("+ICCID: 89860318760238610932") + L("OK")},        // §6.2.1 example
-            {"AT+CIMI", L("460010222028133") + L("OK")},                       // §6.2.5 example
-            {"AT+CMGF?", L("+CMGF: 0") + L("OK")},                             // §9.2.3 example
-            {"AT+CNMI?", L("+CNMI: 2,1,0,0,0") + L("OK")},                     // §9.2.9 example
-            {"AT+CLIP?", L("+CLIP: 1,1") + L("OK")},                           // §7.2.10 example
-            {"AT+CTZU?", L("+CTZU: 0") + L("OK")},                             // §4.2.12 example (factory 0)
-            {"AT+CSCB?", L("+CSCB: 1,\"\",\"\"") + L("OK")},                   // §9.2.5 example
-            {"AT+CPMS?", L("+CPMS: \"SM\", 0, 50,\"SM\", 0, 50,\"SM\", 0, 50") + L("OK")},  // §9.2.2 shape
-            {"AT+CLVL=?", L("+CLVL: (0-5)") + L("OK")},                        // assumed (not in V1.09)
-            {"AT+CREG?", L("+CREG: 0,1") + L("OK")},                           // §4.2.1 example
-            {"AT+CEREG?", L("+CEREG: 0,1") + L("OK")},                         // §5.2.2 example
-            {"AT+COPS?", L("+COPS: 0,2,\"46001\",7") + L("OK")},               // §4.2.2 example
-            {"AT+CSQ", L("+CSQ: 31,99") + L("OK")},                            // §3.2.2 example
-            {"AT+CCLK?", L("+CCLK: \"26/11/25,10:00:00+04\"") + L("OK")},      // §3.2.10 format
+            {"AT+CGMM", L("A7600E") + L("OK")},
+            {"AT+CPIN?", L("+CPIN: READY") + L("OK")},
+            {"AT+CICCID", L("+ICCID: 89860318760238610932") + L("OK")},
+            {"AT+CIMI", L("460010222028133") + L("OK")},
+            {"AT+CMGF?", L("+CMGF: 0") + L("OK")},
+            {"AT+CNMI?", L("+CNMI: 2,1,0,0,0") + L("OK")},
+            {"AT+CLIP?", L("+CLIP: 1,1") + L("OK")},
+            {"AT+CTZU?", L("+CTZU: 0") + L("OK")},
+            {"AT+CSCB?", L("+CSCB: 1,\"\",\"\"") + L("OK")},
+            {"AT+CPMS?", L("+CPMS: \"SM\", 0, 50,\"SM\", 0, 50,\"SM\", 0, 50") + L("OK")},
+            {"AT+CLVL=?", L("+CLVL: (0-5)") + L("OK")},
+            {"AT+CREG?", L("+CREG: 0,1") + L("OK")},
+            {"AT+CEREG?", L("+CEREG: 0,1") + L("OK")},
+            {"AT+COPS?", L("+COPS: 0,2,\"46001\",7") + L("OK")},
+            {"AT+CSQ", L("+CSQ: 31,99") + L("OK")},
+            {"AT+CCLK?", L("+CCLK: \"26/11/25,10:00:00+04\"") + L("OK")},
             {"AT+CMGL=4", L("OK")},
-            {"AT+CLCC", L("OK")},                                              // §7.2.6: no calls → just OK
-            {"AT+CPOF", L("OK")},                                              // §3.2.5 example
+            {"AT+CLCC", L("OK")},
+            {"AT+CPOF", L("OK")},
         };
         m = std::make_unique<Modem>(ModemDeps{uart, clock, board, sms, *sim, events, nullptr}, cfg);
     }
@@ -207,11 +200,10 @@ struct Rig {
         if (needs_pwrkey && board.pulses == 0) return "";
         auto it = resp.find(cmd);
         if (it != resp.end()) return it->second;
-        if (cmd.size() >= 2 && cmd.compare(cmd.size() - 2, 2, "^Z") == 0) return "";  // PDU: set per test
+        if (cmd.size() >= 2 && cmd.compare(cmd.size() - 2, 2, "^Z") == 0) return "";
         return L("OK");
     }
 
-    // Answer every command written since the last call (and those the answers trigger).
     void serve() {
         while (served < uart.cmds.size()) {
             const std::string cmd = uart.cmds[served++];
@@ -240,7 +232,6 @@ struct Rig {
         return std::vector<std::string>(uart.cmds.begin() + static_cast<long>(mark), uart.cmds.end());
     }
 
-    // Owner rules that must hold in every transcript (docs/16 D14, D15; AGENTS.md NV writes).
     bool forbiddenSeen(std::string* which = nullptr) const {
         for (const std::string& c : uart.cmds) {
             const bool bad = c.rfind("AT+CNMP", 0) == 0 || c.rfind("AT+CPIN=", 0) == 0 || c.rfind("AT+CLCK", 0) == 0 ||
@@ -256,4 +247,4 @@ struct Rig {
     }
 };
 
-}  // namespace fake
+}

@@ -5,11 +5,11 @@
 #include <cstdlib>
 #include <vector>
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 namespace {
 Entropy* g_entropy = nullptr;
-constexpr uint8_t kPersonalization[] = {'b', 'o', 't', 'h', 'y', '-', 'd', 'r', 'b', 'g', '-', 'v', '1'};
-}  // namespace
+constexpr uint8_t kPersonalization[] = {'j', 'a', 'c', 'c', 'e', '-', 'd', 'r', 'b', 'g', '-', 'v', '1'};
+}
 
 Entropy::Entropy(TrueEntropySource& src, const Config& cfg)
     : src_(src),
@@ -30,21 +30,20 @@ Entropy::Status Entropy::collect(uint8_t* out, size_t len) {
 }
 
 Entropy::Status Entropy::seed(const uint8_t* personalization, size_t pers_len) {
+    std::lock_guard<std::recursive_mutex> g(mtx_);
     if (health_failed_) return Status::HealthFailure;
     if (!src_.open()) return Status::SourceUnavailable;
-    // Seed = samples_per_seed bytes (>= security_bits of claimed entropy); nonce = half that again (§8.6.7).
-    // Both are conditioned by HMAC_DRBG's own derivation (instantiate hashes the whole seed material).
+
     const size_t seed_len = samples_per_seed_;
     const size_t nonce_len = (samples_per_seed_ + 1) / 2;
     std::vector<uint8_t> buf(cfg_.startup_samples + seed_len + nonce_len);
-    Status st = collect(buf.data(), buf.size());  // start-up samples are tested and then discarded
+    Status st = collect(buf.data(), buf.size());
     src_.close();
     if (st != Status::Ok) {
         drbg_.clear();
         return st;
     }
-    // The DRBG's instantiate copies at most 256 bytes of entropy || nonce: compress the raw material first so a
-    // low claimed H (many samples) is never truncated. SHA-256 over all of it, once per 32-byte block of output.
+
     uint8_t seed_material[64];
     uint8_t ctr = 0;
     for (size_t off = 0; off < sizeof seed_material; off += Sha256::kDigest, ++ctr) {
@@ -61,6 +60,7 @@ Entropy::Status Entropy::seed(const uint8_t* personalization, size_t pers_len) {
 }
 
 Entropy::Status Entropy::reseed() {
+    std::lock_guard<std::recursive_mutex> g(mtx_);
     if (health_failed_) return Status::HealthFailure;
     if (!drbg_.instantiated()) return Status::NotSeeded;
     if (!src_.open()) return Status::SourceUnavailable;
@@ -80,6 +80,7 @@ Entropy::Status Entropy::reseed() {
 }
 
 Entropy::Status Entropy::fill(uint8_t* out, size_t len) {
+    std::lock_guard<std::recursive_mutex> g(mtx_);
     if (health_failed_) return Status::HealthFailure;
     if (!drbg_.instantiated()) return Status::NotSeeded;
     size_t done = 0;
@@ -91,7 +92,7 @@ Entropy::Status Entropy::fill(uint8_t* out, size_t len) {
                 return st;
             }
         }
-        const size_t chunk = len - done < HmacDrbg::kMaxRequest ? len - done : HmacDrbg::kMaxRequest;
+        const size_t chunk = len - done < HmacDrbg::kLimitRequest ? len - done : HmacDrbg::kLimitRequest;
         if (drbg_.generate(out + done, chunk) != HmacDrbg::Status::Ok) {
             secureZero(out, len);
             return Status::DrbgError;
@@ -112,4 +113,4 @@ void fillOrAbort(uint8_t* out, size_t len) {
     std::abort();
 }
 
-}  // namespace bothy::entropy
+}

@@ -6,8 +6,7 @@
 #include <cstring>
 
 namespace handheld::ui {
-// No selected body cache. Actions retain the immutable selector and read the
-// complete content through one bounded storage response only when requested.
+
 struct MessageMenu {
     enum class State:uint8_t {Closed,Menu,Confirm,Copying,Deleting};
     enum class Action:uint8_t {Read,Copy,Retry,Delete,Back,Confirm,Cancel,None};
@@ -56,7 +55,7 @@ struct MessageMenu {
             !memcmp(key.peer,header.incoming?header.source:header.destination,16) &&
             !memcmp(local,header.incoming?header.destination:header.source,16);
     }
-    // A full copy or no change. Never use a shortened preview as the source.
+
     bool copy(const storage::StoredRecordHeader& header,const uint8_t* bytes,size_t length,char* out,size_t capacity) const {
         const size_t total=size_t(header.titleLength)+header.contentLength;
         const size_t separator=header.titleLength && header.contentLength?1:0;

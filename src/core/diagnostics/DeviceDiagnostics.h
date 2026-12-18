@@ -8,8 +8,7 @@
 #include "runtime/RuntimeMetrics.h"
 
 namespace handheld {
-// Called only by the protocol owner. Board-specific rails, GPIO and UI remain
-// in the board composition; diagnostic packets use the ordinary LoRa queue.
+
 class DeviceDiagnostics {
 public:
     DeviceDiagnostics(BoardRadio& radio, LoRaInterface& lora, ProtocolBackend& backend,
@@ -27,7 +26,7 @@ public:
     void (*traceTcp)(const char*, uint16_t) = nullptr;
 #endif
     void poll();
-    // Settlement only: never reads serial bytes or admits another command.
+
     void pollResults();
     bool resultsDrained() const { return !diagnosticSend.valid() && (!remoteUi || remoteUi->drained()); }
     void pollSamples();
@@ -51,7 +50,7 @@ private:
     diagnostics::SerialCommand commands;
     diagnostics::RemoteUiReplyDelivery remoteUiDelivery;
     diagnostics::SampleWindow rssiWindow, irqWindow;
-    int rssiMin = 0, rssiMax = -200, rssiSamples = 0;
+    int rssiMin = 0, rssiLimit = -200, rssiSamples = 0;
     rs::Bytes diagnosticLiteLinkId;
     outgoing::Ticket diagnosticSend;
     static constexpr size_t RNODE_DIAG_SINGLE_MTU = 254;
@@ -80,4 +79,4 @@ private:
     void handleSerialLineCommand(const char* line);
     void printSerialHelp();
 };
-} // namespace handheld
+}

@@ -1,7 +1,6 @@
 #pragma once
 #include <cstdint>
 
-// Append only: these values are persisted. Relay acceptance is not delivery.
 enum class LXMFStatus : uint8_t {
     DRAFT = 0, QUEUED, SENDING, SENT, DELIVERED, FAILED, UNCONFIRMED,
     PROP_QUEUED, PROP_SENDING, PROPAGATED, PROP_UNAVAILABLE, PROP_UNCONFIRMED,
@@ -10,7 +9,7 @@ enum class LXMFStatus : uint8_t {
 };
 
 namespace handheld::messaging {
-// Frozen when a message is created. Settings changes cannot reinterpret it.
+
 enum class DeliveryPolicy : uint8_t { DirectOnly = 0, Auto = 1, Always = 2 };
 constexpr uint8_t LastStatus = uint8_t(LXMFStatus::PROP_INVALID);
 constexpr bool pendingStatus(uint8_t value) { return value == 1 || value == 2 || value == 7 || value == 8; }
@@ -21,7 +20,7 @@ constexpr bool validDelivery(uint8_t status, DeliveryPolicy policy, bool incomin
     if (status > LastStatus || policy > DeliveryPolicy::Always) return false;
     if (incoming) return policy == DeliveryPolicy::DirectOnly && status <= 6;
     if (relayStatus(status)) return policy != DeliveryPolicy::DirectOnly;
-    // Failure/cancellation and recipient proof remain permissible in ALWAYS.
+
     return policy != DeliveryPolicy::Always || status == 4 || status == 5 || (status >= 12 && status <= 15);
 }
 }

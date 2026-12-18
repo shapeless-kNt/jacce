@@ -1,14 +1,13 @@
+#include "I18n.h"
 #include "Text.h"
 
 #include <cstdio>
 #include <ctime>
 
-namespace bothy::text {
+namespace jacce::text {
 
 namespace {
 
-// Decode one UTF-8 sequence at s[i]. Returns the code point and advances i; returns -1 (and advances by one byte)
-// for invalid input: bad lead byte, truncated sequence, overlong form, surrogate, or > U+10FFFF.
 int32_t next(const std::string& s, size_t& i) {
     const auto b = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
     const unsigned char c = b(i);
@@ -68,7 +67,6 @@ bool isBidiOrInvisible(int32_t cp) {
            (cp >= 0x2066 && cp <= 0x2069) || (cp >= 0x200B && cp <= 0x200D) || cp == 0x2060 || cp == 0xFEFF;
 }
 
-// GSM 03.38 default alphabet: the non-ASCII members of the basic table.
 bool gsmBasicNonAscii(int32_t cp) {
     switch (cp) {
         case 0xA3: case 0xA5: case 0xE8: case 0xE9: case 0xF9: case 0xEC: case 0xF2: case 0xC7: case 0xD8:
@@ -82,7 +80,6 @@ bool gsmBasicNonAscii(int32_t cp) {
     }
 }
 
-// Septets for one code point in GSM 7-bit (1 basic, 2 extension table), 0 if not representable.
 int gsmSeptets(int32_t cp) {
     switch (cp) {
         case '^': case '{': case '}': case '\\': case '[': case '~': case ']': case '|': case 0x20AC: case 0x0C:
@@ -96,17 +93,7 @@ int gsmSeptets(int32_t cp) {
     return gsmBasicNonAscii(cp) ? 1 : 0;
 }
 
-const char* foldLatin1(int32_t cp) {
-    static const char* const k[64] = {
-        "A", "A", "A", "A", "A", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I",   // C0–CF
-        "D", "N", "O", "O", "O", "O", "O", "x", "O", "U", "U", "U", "U", "Y", "Th", "ss",   // D0–DF
-        "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",   // E0–EF
-        "d", "n", "o", "o", "o", "o", "o", "/", "o", "u", "u", "u", "u", "y", "th", "y",   // F0–FF
-    };
-    return (cp >= 0xC0 && cp <= 0xFF) ? k[cp - 0xC0] : nullptr;
 }
-
-}  // namespace
 
 std::string sanitizeUntrusted(const std::string& in, size_t max_bytes) {
     std::string out;
@@ -116,7 +103,7 @@ std::string sanitizeUntrusted(const std::string& in, size_t max_bytes) {
         int32_t cp = next(in, i);
         if (cp < 0) cp = '?';
         if (cp == '\r') {
-            if (i < in.size() && in[i] == '\n') continue;  // CRLF → the LF below
+            if (i < in.size() && in[i] == '\n') continue;
             cp = '\n';
         }
         if (cp == '\t') cp = ' ';
@@ -138,8 +125,11 @@ std::string foldForFont(const std::string& in) {
         const int32_t cp = next(in, i);
         if (cp >= 0x20 && cp < 0x7F) out += char(cp);
         else if (cp == '\n') out += '\n';
-        else if (cp >= 0xF000 && cp <= 0xF8FF) put(out, cp);  // LVGL symbols (FontAwesome private use area)
-        else if (const char* f = foldLatin1(cp)) out += f;
+        else if (cp >= 0xF000 && cp <= 0xF8FF) put(out, cp);
+        else if ((cp >= 0xA0 && cp <= 0xFF) || cp == 0x20AC ||
+                 cp == 0x2013 || cp == 0x2014 || cp == 0x2018 || cp == 0x2019 ||
+                 cp == 0x201C || cp == 0x201D || cp == 0x2022 || cp == 0x2026)
+            put(out, cp);
         else {
             switch (cp) {
                 case 0xA0: out += ' '; break;
@@ -148,7 +138,7 @@ std::string foldForFont(const std::string& in) {
                 case 0x2013: case 0x2014: out += '-'; break;
                 case 0x2026: out += "..."; break;
                 case 0x2022: out += '*'; break;
-                case 0xB7: out += '-'; break;  // middle dot, used as a separator in UI strings
+                case 0xB7: out += '-'; break;
                 case 0x20AC: out += "EUR"; break;
                 case 0xA3: out += "GBP"; break;
                 case 0xB0: out += 'o'; break;
@@ -171,8 +161,7 @@ SmsLength smsLength(const std::string& utf8) {
         septets += s;
         utf16 += cp > 0xFFFF ? 2 : 1;
     }
-    // Simplification: a real encoder never splits an extension escape or a surrogate pair across segments, which
-    // can cost one extra unit per segment boundary. Good enough for a counter shown while typing.
+
     const int single = r.gsm7 ? 160 : 70;
     const int multi = r.gsm7 ? 153 : 67;
     r.units = r.gsm7 ? septets : utf16;
@@ -207,22 +196,20 @@ std::string shortTime(int64_t t, int64_t now) {
             return buf;
         }
         if (now - t < 6 * 86400 && now >= t) {
-            std::strftime(buf, sizeof buf, "%a", &tm);
-            return buf;
+            return i18n::weekday(tm.tm_wday,true);
         }
     }
-    std::strftime(buf, sizeof buf, "%d %b", &tm);
-    return buf;
+    return i18n::date(tm,false);
 }
 
 std::string ago(int64_t t, int64_t now) {
     if (t <= 0 || now <= 0) return "--";
     const int64_t d = now - t;
     char buf[16];
-    if (d < 60) return "now";
+    if (d < 60) return TR("now");
     if (d < 3600) std::snprintf(buf, sizeof buf, "%d min", int(d / 60));
     else if (d < 86400) std::snprintf(buf, sizeof buf, "%d h", int(d / 3600));
-    else std::snprintf(buf, sizeof buf, "%d d", int(d / 86400));
+    else std::snprintf(buf, sizeof buf, TR("%d d"), int(d / 86400));
     return buf;
 }
 
@@ -238,4 +225,4 @@ std::string shortHash(const std::string& hex, size_t n) {
     return hex.substr(0, n) + ".." + hex.substr(hex.size() - n);
 }
 
-}  // namespace bothy::text
+}

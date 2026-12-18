@@ -1,14 +1,6 @@
-//! Checked propagation metadata and client primitives at the C boundary.
-
 use super::*;
 use lxmf_lite_core::stamp::{cost_to_fp, generation_cost_fp};
 
-/// Build a bounded Link `/get` request. operation 0=list, 1=fetch, 2=purge.
-/// Fetch includes no haves; purge must be authorized by durable local storage.
-///
-/// # Safety
-/// `transient_id` reads 32 bytes (null only for list); `out` writes `capacity`
-/// bytes; `length` is writable. Regions are disjoint. No output on refusal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_get_request(
     timestamp: f64,
@@ -28,7 +20,7 @@ pub unsafe extern "C" fn rs_handheld_lxmf_get_request(
             return RsHandheldStatus::ErrInvalidArg;
         }
         use lxmf_lite_core::propagation::{GetRequest, build_get_request};
-        // SAFETY: checked readable transient ID for the non-list operations.
+
         let request = match operation {
             0 => GetRequest::List,
             1 => GetRequest::Fetch {
@@ -39,7 +31,7 @@ pub unsafe extern "C" fn rs_handheld_lxmf_get_request(
                 durable_transient_id: unsafe { &*transient_id },
             },
         };
-        // SAFETY: checked writable caller buffer.
+
         let output = unsafe { core::slice::from_raw_parts_mut(out, capacity) };
         match build_get_request(timestamp, request, output) {
             Ok(n) => {
@@ -54,12 +46,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_get_request(
     })
 }
 
-/// Match the complete RESPONSE envelope and return a borrowed encoded-value span.
-///
-/// # Safety
-/// `data` reads `length` bytes, `request_id` reads 16; outputs write usize values.
-/// All regions are non-null and disjoint. Input must remain live/unchanged while
-/// its returned span is used. Malformed/oversized input changes no output.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_response_view(
     data: *const u8,
@@ -77,13 +63,13 @@ pub unsafe extern "C" fn rs_handheld_lxmf_response_view(
         {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: caller's checked readable bounded input and request ID.
+
         let input = unsafe { core::slice::from_raw_parts(data, length) };
         let Ok(value) = lxmf_lite_core::propagation::response_data(input, unsafe { &*request_id })
         else {
             return RsHandheldStatus::ErrInvalidArg;
         };
-        // SAFETY: caller's checked writable output values.
+
         unsafe {
             *offset = value.as_ptr() as usize - data as usize;
             *value_length = value.len();
@@ -98,23 +84,15 @@ pub struct RsHandheldPropagationNode {
     pub timebase: i64,
     pub transfer_limit_kb: u64,
     pub sync_limit_kb: u64,
-    /// Costs in 8.8 fixed point (256 per unit). `stamp_cost_fp` is the cost an outbound
-    /// propagation stamp must meet, clamped to `0..=100` (LXMRouter.py:494-519@1.3.0);
-    /// flexibility and peering cost are display values, clamped to `0..=100`.
+
     pub stamp_cost_fp: u16,
     pub stamp_flex_fp: u16,
     pub peering_cost_fp: u16,
     pub enabled: u8,
-    /// UTF-8, at most 16 scalar values, with NUL termination; untrusted controls removed.
+
     pub name: [u8; 64],
 }
 
-/// Decode metadata from an already authenticated propagation announce. No
-/// caller output is published on failure. Names are bounded UI values only.
-///
-/// # Safety
-/// `data` is readable for `length` bytes and `out` is writable and aligned;
-/// neither pointer may be null and their regions must not overlap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_propagation_node(
     data: *const u8,
@@ -125,7 +103,7 @@ pub unsafe extern "C" fn rs_handheld_lxmf_propagation_node(
         if data.is_null() || out.is_null() || length > RS_HANDHELD_ANNOUNCE_MAX_APP_DATA {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: caller's bounded readable bytes, checked pointers.
+
         let data = unsafe { core::slice::from_raw_parts(data, length) };
         let Some(node) = lxmf_lite_core::propagation::parse_node_announce(data) else {
             return RsHandheldStatus::ErrInvalidArg;
@@ -156,7 +134,7 @@ pub unsafe extern "C" fn rs_handheld_lxmf_propagation_node(
                 offset += n;
             }
         }
-        // SAFETY: caller's writable aligned output, published only on success.
+
         unsafe {
             *out = result;
         }
@@ -164,14 +142,6 @@ pub unsafe extern "C" fn rs_handheld_lxmf_propagation_node(
     })
 }
 
-/// Return known recipient cost metadata. `known=0` for absent/malformed data;
-/// `known=1,cost_fp=0` for an explicit nil cost. `cost_fp` is 8.8 fixed point; a cost upstream
-/// refuses to generate a stamp for (negative, NaN, above 100) is `u16::MAX`, which no stamp
-/// meets (LXMF.py:183-196@1.3.0, RNS/Stamps.py:254-261@1.6.0). Never infer a free PN from this.
-///
-/// # Safety
-/// Non-null `data` is readable for `length` bytes; `known` and `cost` are writable
-/// bytes and all regions are non-overlapping. `data` may be null only for length 0.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_lxmf_delivery_cost(
     data: *const u8,
@@ -190,11 +160,11 @@ pub unsafe extern "C" fn rs_handheld_lxmf_delivery_cost(
         let data = if length == 0 {
             &[]
         } else {
-            // SAFETY: caller's readable bytes, checked pointers.
+
             unsafe { core::slice::from_raw_parts(data, length) }
         };
         let value = lxmf_lite_core::propagation::delivery_stamp_cost(data);
-        // SAFETY: caller's writable output bytes.
+
         unsafe {
             *known = u8::from(value.is_some());
             *cost_fp = value

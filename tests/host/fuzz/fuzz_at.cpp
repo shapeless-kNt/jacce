@@ -1,6 +1,3 @@
-// libFuzzer target: AT line reader + every response/URC grammar.
-// The input is pushed through ModemLineReader in chunks (chunk sizes from the input itself, prompt mode toggled),
-// and every resulting line goes through every parser.
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -9,13 +6,13 @@
 #include "ModemLineReader.h"
 #include "ModemText.h"
 
-using namespace bothy::modem;
+using namespace jacce::modem;
 
 namespace {
 
 struct AllParsers : ModemLineReader::Sink {
     void onLine(std::string_view l) override {
-        if (l.empty() || l.size() > ModemLineReader::kMaxLine) __builtin_trap();
+        if (l.empty() || l.size() > ModemLineReader::kLimitLine) __builtin_trap();
         int32_t code, a, b;
         at::classifyFinal(l, true, code);
         at::Clip clip;
@@ -55,12 +52,12 @@ struct AllParsers : ModemLineReader::Sink {
         at::parseCscb(l, cscb);
         at::isBareInfo(l);
         at::isHexString(l);
-        // Anything that passes number validation must be safe on an ATD line.
+
         std::string n;
         if (validateDialNumber(l, n)) {
             for (char c : n)
                 if (!((c >= '0' && c <= '9') || c == '+' || c == '*' || c == '#')) __builtin_trap();
-            if (n.size() > kMaxDialLength) __builtin_trap();
+            if (n.size() > kLimitDialLength) __builtin_trap();
         }
         const std::string s = sanitizeForDisplay(l, 256);
         for (unsigned char c : s)
@@ -69,7 +66,7 @@ struct AllParsers : ModemLineReader::Sink {
     void onPrompt() override {}
 };
 
-}  // namespace
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     ModemLineReader reader;

@@ -1,5 +1,3 @@
-// Included by DeviceService.cpp inside handheld. RRC shares the existing
-// mailbox payload arena, serialized reader, storage worker and query ticket.
 namespace {
 bool rrcPreferenceAction(rrc::Action action) {
     return action == rrc::Action::SaveHub || action == rrc::Action::ForgetHub || action == rrc::Action::Nickname ||
@@ -15,7 +13,7 @@ void DeviceService::pollRrcCommands() {
     for (uint8_t slot = 0; slot < ServiceMailbox::NormalSlots; ++slot) {
         if (!(_rrcCommands & (uint16_t(1) << slot))) continue;
         rrc::Command command; const auto& request = _mailbox.request(slot);
-        if (!_mailbox.read(slot, &command, sizeof command)) continue; // Keep ownership on invariant failure.
+        if (!_mailbox.read(slot, &command, sizeof command)) continue;
         rrc::Code code;
         if (rrcPreferenceAction(command.action)) {
             if (status.preferenceRevision != request.id) continue;
@@ -53,19 +51,19 @@ void DeviceService::executeRrc(uint8_t slot) {
         const auto length = _mailbox.length(slot);
         if (length < sizeof command || length > sizeof command + rrc::PacketCapacity) { complete(slot, Outcome::Invalid); return; }
         memcpy(&command, _scratch, sizeof command);
-        command.revision = request.id; // Unique for this mailbox lifetime, independent of draft edits/read counter.
+        command.revision = request.id;
         const bool valid = !command.room[64] && command.action <= rrc::Action::ForgetKey && command.flags <= (command.action==rrc::Action::Draft?3:command.action==rrc::Action::Mute?2:1);
         const auto code = valid ? _backend.rrcCommand(command,
             reinterpret_cast<const uint8_t*>(_scratch) + sizeof command, length - sizeof command) : rrc::Code::Invalid;
         volatile char* clear = _scratch; for (size_t n = 0; n < length; ++n) clear[n] = 0;
         if (code == rrc::Code::Ok && (rrcPreferenceAction(command.action) || rrcMessageAction(command.action))) {
             _rrcCommands |= uint16_t(1) << slot;
-            pollRrcCommands(); return; // Result owns durable completion, not merely queue admission.
+            pollRrcCommands(); return;
         }
         result.outcome = code == rrc::Code::Ok ? Outcome::Ok : code == rrc::Code::Stale ? Outcome::Stale : Outcome::Failed;
         result.next = uint32_t(code); result.revision = command.revision;
         strlcpy(result.detail, rrc::codeName(code), sizeof result.detail);
-        _mailbox.complete(slot, result); return; // admission, never a delivery receipt
+        _mailbox.complete(slot, result); return;
     }
     if (request.operation == Operation::RrcContext) {
         storage::rrc::Context context;

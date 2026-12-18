@@ -19,8 +19,6 @@ struct RemoteUiRequest {
     bool ctrl = false;
 };
 
-// Deliberately narrower than the legacy radio diagnostics grammar. USB UI
-// requests are printable ASCII tokens; malformed suffixes never become input.
 inline bool parseRemoteUi(const char* line, RemoteUiRequest& request) {
     request = {};
     if (!line || *line++ != 'U' || *line++ != ' ') return false;
@@ -79,8 +77,6 @@ inline bool parseRemoteUi(const char* line, RemoteUiRequest& request) {
     return *line == '\0';
 }
 
-// No dynamic allocation, including escaping. A failed append leaves a valid
-// prefix so callers can reserve a fixed tail before adding variable records.
 class RemoteUiJson {
 public:
     RemoteUiJson(char* data, size_t capacity) : _data(data), _capacity(capacity) {
@@ -98,8 +94,7 @@ public:
         std::snprintf(digits, sizeof(digits), "%ld", static_cast<long>(value));
         return append(digits);
     }
-    // Bounds UTF-8 bytes without cutting a multi-byte character. JSON controls
-    // and quotes are escaped; valid UTF-8 is retained for UI names and symbols.
+
     bool string(const char* text, size_t limit = 96) {
         if (!text) text = "";
         size_t bytes = 0;
@@ -126,9 +121,6 @@ private:
     size_t _length = 0;
 };
 
-// One producer (Service), one consumer (UI). The result buffer is written only
-// while Executing and read only while Ready. Admission closes permanently for
-// this boot during maintenance. Pending work is settled without UI execution.
 class RemoteUiBridge {
 public:
     static constexpr size_t Capacity = 2048;
@@ -180,9 +172,6 @@ private:
     size_t _length = 0;
 };
 
-// Service-owner reply settlement. Native HWCDC's disconnected write fallback
-// can discard bytes while reporting success, so connection and whole-frame
-// queue capacity are prerequisites, not a reason to retry an input action.
 class RemoteUiReplyDelivery {
 public:
     static constexpr size_t TxCapacity = RemoteUiBridge::Capacity + 1024;
@@ -211,8 +200,7 @@ public:
 
         const size_t written = write(data, length);
         if (!written) return Result::Waiting;
-        // A partial frame is ambiguous. Never append a suffix amid other logs,
-        // repeat the frame, or repeat its input; the host must inspect again.
+
         bridge.consumed();
         _waiting = false;
         return written == length ? Result::Sent : Result::Dropped;
@@ -222,4 +210,4 @@ private:
     bool _waiting = false;
 };
 
-} // namespace handheld::diagnostics
+}

@@ -9,12 +9,6 @@
 
 namespace handheld::storage {
 
-// Boot-only, under the filesystem lease and before queue admission. Listings
-// reopen directories for each bounded batch of lexical successors, keeping
-// memory independent of history. Legacy names retain their numeric counter:
-// mirrored donor bytes then resolve to the same key, and .read_ctr keeps its
-// original ordering meaning. An item that cannot be proven or copied stays
-// where it is for a later boot; only an unlistable message root stops a medium.
 class MessageMigration {
     struct Medium {
         FlashStore* flash = nullptr;
@@ -51,7 +45,7 @@ class MessageMigration {
         uint32_t counter = 0;
         bool incoming = false, canonical = false, backup = false;
     };
-    // Retry: may succeed on a later boot (I/O, memory). Skipped: these bytes never will.
+
     enum class Item : uint8_t { Routed, Skipped, Retry };
     static constexpr size_t Batch = 8;
     using Names = char[Batch][40];
@@ -91,9 +85,7 @@ class MessageMigration {
             !decimal(name,length-7,out.counter) || !out.counter) return false;
         out.incoming=name[length-6]=='i'; out.canonical=length==20; return true;
     }
-    // One pass keeps the next Batch names after `after`, in order. Names come
-    // from readdir: the SDK's File per entry costs a stat and an open, each a
-    // linear FAT directory scan, for every entry visited.
+
     size_t next(Medium store, const char* directory, const char* after, Names& out, bool dirs) {
         File dir=store.open(directory); size_t count=0;
         if (!dir || !dir.isDirectory()) { if (store.exists(directory)) _scanFailed = true; return 0; }
@@ -133,8 +125,7 @@ class MessageMigration {
         if (header(store,path,document,record)!=Error::None) return false;
         revision=record.revision;
         if (timestamp) *timestamp=record.timestamp;
-        // Unknown schema remains byte-verified only. Do not collapse unknown
-        // numeric values through serializer rounding while comparing revisions.
+
         for (JsonPairConst member : document.document().as<JsonObjectConst>()) {
             const char* key=member.key().c_str();bool known=false;
             for (const char* allowed : {"src","dst","ts","title","content","incoming","read","status","store_revision","rcv","msgid"})
@@ -148,12 +139,7 @@ class MessageMigration {
         document.document().remove("read");
         JsonSource source(document); length=source.length(); return source.error()==Error::None;
     }
-    // Copies may differ in the three mutable storage fields, even at one revision:
-    // legacy rsCardputer rewrote status on each medium separately. Compare
-    // every other known field, including exact timestamp values,
-    // with one parser arena and 512 bytes of fixed slice scratch. This slower fallback is
-    // only used when ordinary byte comparison differs; no second body/document
-    // or probabilistic hash is used to authorize source removal.
+
     static bool sameContent(Medium sourceStore,const char* sourcePath,Medium targetStore,const char* targetPath) {
         MessageDocument document; uint32_t sourceRevision=0,targetRevision=0;size_t sourceLength=0,targetLength=0;
         double sourceTime=0,targetTime=0;
@@ -176,8 +162,7 @@ class MessageMigration {
     }
     bool otherCopy(unsigned which,const char* peer,const char* canonical,const char* source) {
         auto other=medium(1-which); if (!other.ready()) return true;
-        // Compare the logical key's primary AND backup even when this source
-        // itself is a backup; never accidentally probe .bak.bak as its primary.
+
         char primary[32];const size_t length=strnlen(canonical,sizeof(primary));
         if (length>=sizeof(primary)) return false;
         memcpy(primary,canonical,length+1);
@@ -189,9 +174,7 @@ class MessageMigration {
         }
         return true;
     }
-    // Never overwrite a surviving target or its rollback copy: a different
-    // record there is another message. A copy verified before a cut may since
-    // have gained read or status state; it still proves the source redundant.
+
     static Item move(Medium store, const char* source, const char* target) {
         if (!strcmp(source,target)) return Item::Routed;
         bool copied=false;
@@ -213,8 +196,7 @@ class MessageMigration {
         }
         return store.remove(source) ? Item::Routed : Item::Retry;
     }
-    // Valid copies raise value. An unparsable copy never lowers a cutoff: it is
-    // reported through corrupt and left in place. False: an existing copy could not be read.
+
     static bool marker(Medium store, const char* directory, const char* name, bool json,
                        uint32_t& value, bool& found, bool* backupBest = nullptr, bool* corrupt = nullptr) {
         value=0; found=false;
@@ -258,12 +240,11 @@ class MessageMigration {
     }
     static bool mergeMarker(Medium store,const char* directory,const char* name,bool json,uint32_t value) {
         uint32_t current=0; bool found=false,backupBest=false,corrupt=false;
-        // An unreadable marker may hold a higher cutoff; never overwrite it.
+
         if (!marker(store,directory,name,json,current,found,&backupBest,&corrupt) || corrupt) return false;
         if (found && current>=value) return true;
         char path[128]; if (!join(directory,name,path)) return false;
-        // Preserve the newest backup before the ordinary atomic writer can
-        // rotate an older primary over it, just as semantic transactions do.
+
         char backup[128]; snprintf(backup,sizeof(backup),"%s.bak",path);
         if (backupBest) {
             if (store.exists(path) && !store.remove(path)) return false;
@@ -284,7 +265,7 @@ class MessageMigration {
         }
         return false;
     }
-    // InvalidRecord is a property of the bytes; any other error may clear by a later boot.
+
     static Error header(Medium store,const char* path,MessageDocument& document,StoredRecordHeader& out) {
         File file=store.open(path); out={};
         if (!file) return Error::Read;
@@ -295,7 +276,7 @@ class MessageMigration {
     void notImported(const char* path, const char* reason) {
         if (++_skipped<=16) Serial.printf("[MSGSTORE] Legacy item not imported (%s): %s\n", reason, path);
     }
-    // A counter that is or may later be imported is never issued to a new message.
+
     Item retry(const char* path, uint32_t counter) { notImported(path,"retry"); _floor=std::max(_floor,counter); return Item::Retry; }
     Item route(unsigned which,const char* shortPeer,const char* directory,const char* name,
                uint32_t readThrough,bool haveRead,uint32_t deleteThrough,bool haveDelete) {
@@ -334,12 +315,10 @@ class MessageMigration {
         uint32_t readThrough=0,deleteThrough=0; bool haveRead=false,haveDelete=false,badDelete=false;
         const bool readable=marker(store,directory,".read_ctr",false,readThrough,haveRead) &&
             marker(store,directory,".deleted",true,deleteThrough,haveDelete,nullptr,&badDelete);
-        // Without a readable deletion cutoff, importing could resurrect deleted
-        // history. Held items still bound the counter for a later import.
+
         const bool held=!readable || badDelete;
         if (held) notImported(directory,readable ? "marker" : "retry");
-        // Markers reach each routed record's conversation before it moves, and
-        // retire once nothing left here can be routed by a later boot.
+
         bool seen=false,routed=false,retrying=false; char after[40]={}; Names names;
         for (size_t count;(count=next(store,directory,after,names,false));) {
             memcpy(after,names[count-1],sizeof(after));
@@ -355,7 +334,7 @@ class MessageMigration {
         if (held) return;
         if (routed ? !retrying : !seen) { removeMarker(store,directory,".read_ctr"); removeMarker(store,directory,".deleted"); }
         else if (haveDelete && !retrying) notImported(directory,"deletion");
-        store.rmdir(directory); // Empty remnants are harmless.
+        store.rmdir(directory);
     }
     void filenames(unsigned which,const char* peer) {
         auto store=medium(which); char directory[128]; snprintf(directory,sizeof(directory),"%s/%s",root(which),peer);
@@ -367,9 +346,7 @@ class MessageMigration {
                 if (!messageLike(name) || !join(directory,name,source)) continue;
                 if (!filename(name,parsed)) { notImported(source,"name"); continue; }
                 if (parsed.canonical) continue;
-                // Earlier donor migration renumbered files. Without a proven old
-                // mapping, assigning this late import past a deletion cutoff would
-                // resurrect history. Keep the source for explicit recovery instead.
+
                 if (deleted(peer)) { notImported(source,"peer"); continue; }
                 MessageDocument document; StoredRecordHeader record;
                 const auto error=header(store,source,document,record);
@@ -396,8 +373,7 @@ class MessageMigration {
 public:
     MessageMigration(FlashStore* flash,SDStore* sd,bool external) : _flash(flash),_sd(sd),_external(external) {}
     bool run() {
-        // Finish all directory routing before filename/read migration, so a
-        // failed source removal cannot race a later rewrite of its target.
+
         for (unsigned phase=0;phase<2;++phase) for (unsigned which=0;which<2;++which) {
             auto store=medium(which); if (!store.ready()) continue;
             char after[40]={}; Names peers;
@@ -415,8 +391,7 @@ public:
         if (_skipped>16) Serial.printf("[MSGSTORE] %u legacy items not imported\n",_skipped);
         return true;
     }
-    // Recovery scans see only routed names, so the counter must clear every
-    // imported or retried one even when this boot stops before that scan.
+
     void persistFloor() const {
         if (!_floor) return;
         const uint32_t next=_floor==UINT32_MAX ? UINT32_MAX : _floor+1;
@@ -425,7 +400,7 @@ public:
         if (preferences.getUInt("msgctr",0)<next) preferences.putUInt("msgctr",next);
         preferences.end();
     }
-    // Best effort: a marker that cannot be applied stays for a later boot.
+
     void foldReadMarkers(MessageTransactions& executor) {
         if (!LEGACY_READ_CTR_MIGRATION) return;
         char after[33]={},peer[33]; Error scanError=Error::None;
@@ -440,9 +415,7 @@ public:
             }
             if (!readable || !any) continue;
             if (cutoff) {
-                // Reuse the semantic highest-revision, backup recovery and
-                // optional-mirror writer, but only over existing copies: a
-                // card-only history must not be copied into internal flash.
+
                 Request request; request.operation=Operation::MarkRead; request.key.counter=cutoff; request.existingOnly=true;
                 if (!decodeHex(peer,32,request.key.peer,16)) continue;
                 Result result; executor.execute(request,nullptr,0,0,result);
@@ -458,4 +431,4 @@ public:
 
 };
 
-} // namespace handheld::storage
+}

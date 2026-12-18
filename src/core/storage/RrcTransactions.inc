@@ -1,25 +1,16 @@
-// Included once by MessageTransactions.cpp, inside handheld::storage. These
-// operations share its worker, filesystem lease and queue credits. RRC has a
-// separate counter, so corruption/exhaustion cannot consume LXMF counter space.
-// Flash is authoritative, as for the propagation journal. This version does not
-// restore from removable SD, so an old card cannot resurrect cleared records.
 namespace {
 constexpr size_t RrcPath = 192;
 constexpr size_t RrcQuota = WriteQueue::CompactProfile ? 256 * 1024 : 1024 * 1024;
-// BOTHY (D41, 2026-12-10): 100 records a room on every profile (ratspeak keeps 300 on the large one). Each record
-// is a file in one LittleFS directory, where finding a name reads the directory from its start: with 300 files a
-// stored line cost about 20 s of the storage worker on the T-Deck Max and a room took over a minute to show.
-constexpr size_t RrcHistoryLimit = 100;
-static_assert(rrc::Maximum <= 512, "MessageTransactions::SmallFile holds one RRC record");
 
-// The record walks never block, so the idle task starved and the task watchdog fired (45 times in five minutes,
-// 2026-12-10). One tick every 100 ms lets it run, as in MessageTransactions::nextRecord.
+constexpr size_t RrcHistoryLimit = 100;
+static_assert(rrc::SizeLimit <= 512, "MessageTransactions::SmallFile holds one RRC record");
+
 void rrcPause() {
     static uint32_t last = 0;
     const uint32_t now = millis();
     if (now - last >= 100) { vTaskDelay(1); last = millis(); }
 }
-// One name of a FlashStore::listNames result at `at` ('d' or 'f', the name, NUL); "." and ".." are skipped.
+
 bool rrcNextName(const std::vector<char>& names, size_t& at, bool& directory, const char*& name) {
     while (at < names.size()) {
         directory = names[at] == 'd'; name = names.data() + at + 1;
@@ -53,8 +44,7 @@ bool rrcEnumerate(Medium& medium, const rrc::Context& context, const char* entry
                   uint8_t key[16], char (&path)[RrcPath]) {
     if (!rrcMessageName(entry, key)) return false;
     rrcPath(context, rrc::Kind::Message, key, path);
-    // A sole backup is a recoverable record; a pair contributes exactly one
-    // selector. Its physical bytes are still both charged to the quota.
+
     return strlen(rrcBasename(entry)) == 37 || !medium.exists(path);
 }
 template<class Medium>
@@ -65,14 +55,13 @@ bool rrcRemove(Medium& medium, const char* path) {
 }
 template<class Medium>
 Error rrcInspect(Medium& medium, const char* path, rrc::Record& record, bool& present) {
-    // BOTHY: one lookup instead of four (exists, then open, each with its own fstat), and none at all for a name
-    // the directory listing does not hold. Same answers as before.
+
     size_t length = 0;
-    const int state = medium.readSmall(path, record.bytes, rrc::Maximum, length);
+    const int state = medium.readSmall(path, record.bytes, rrc::SizeLimit, length);
     present = state != 0;
     if (!present) return Error::None;
     if (state < 0) return Error::Read;
-    if (length < rrc::Header || length > rrc::Maximum) return Error::InvalidRecord;
+    if (length < rrc::Header || length > rrc::SizeLimit) return Error::InvalidRecord;
     return record.valid(length) ? Error::None : Error::InvalidRecord;
 }
 template<class Medium>
@@ -86,15 +75,13 @@ Error rrcLoad(Medium& medium, const char* path, const rrc::Context& context,
     const bool backupValid = backup && second == Error::None && older.matches(context) && older.kind() == kind;
     present = primary || backup;
     if (!present) return Error::None;
-    // A corrupt committed deletion marker must never fall back to an older
-    // cutoff and make previously cleared history visible again.
+
     if (kind == rrc::Kind::Tombstone && primary && !primaryValid) return Error::InvalidRecord;
     if (!primaryValid && !backupValid) return first != Error::None ? first : second != Error::None ? second : Error::InvalidRecord;
     if (backupValid && (!primaryValid || older.revision() > record.revision())) {
         record = older;
         if (repair) {
-            // Preserve the sole valid copy before atomicStream can rotate a
-            // primary over it. A failed promotion leaves the backup readable.
+
             if (primary && !medium.remove(path)) return Error::Rename;
             if (!medium.rename(backupPath, path)) return Error::Rename;
         }
@@ -112,15 +99,9 @@ bool rrcEnsure(Medium& medium, const rrc::Context& context) {
     return medium.ensureDir(path);
 }
 
-// Fixed-depth walk: local identity / hub / conversation. No filename vector,
-// recursive directory allocation, protocol callback or foreign identity scan.
 template<class Medium, class Visit>
 Error rrcWalk(Medium& medium, const uint8_t local[16], Visit&& visit) {
-    // BOTHY (2026-12-10): the three levels come from directory listings. openNextFile looked every name up again
-    // (twice: open and fstat), which on LittleFS reads the directory from its start each time.
-    // The worker's stack is 8 KiB and the visitors put records on it (a stack overflow in WriteQ reset the device,
-    // 2026-12-10): the path buffers of this walk are static. One worker runs these, under the storage lease, and
-    // no visitor walks again.
+
     static char root[RrcPath], hubPath[RrcPath], parent[RrcPath], path[RrcPath];
     char id[33]; encodeHex(local, 16, id); snprintf(root, sizeof root, "/rrc/%s", id);
     std::vector<char> hubs, rooms, files;
@@ -149,13 +130,12 @@ Error rrcWalk(Medium& medium, const uint8_t local[16], Visit&& visit) {
                 const auto at = strlen(path);
                 if (strlen(name) >= sizeof path - at - 1) return Error::InvalidRecord;
                 snprintf(path + at, sizeof path - at, "/%s", name);
-                // The size comes with the read that the visitor's rrcLoad is about to ask for (Medium::readSmall
-                // keeps the last file). Only a file too long to be a record needs its own lookup.
+
                 size_t size = 0;
-                const int state = medium.readSmall(path, nullptr, rrc::Maximum, size);
+                const int state = medium.readSmall(path, nullptr, rrc::SizeLimit, size);
                 if (state < 0) return Error::Read;
-                if (state == 0) continue;  // gone since the listing: cannot happen under the storage lease
-                if (size > rrc::Maximum) { File file = medium.open(path); if (!file) return Error::Read; size = file.size(); }
+                if (state == 0) continue;
+                if (size > rrc::SizeLimit) { File file = medium.open(path); if (!file) return Error::Read; size = file.size(); }
                 const auto error = visit(context, path, size);
                 if (error != Error::None) return error;
                 rrcPause();
@@ -165,10 +145,6 @@ Error rrcWalk(Medium& medium, const uint8_t local[16], Visit&& visit) {
     return Error::None;
 }
 
-// BOTHY (2026-12-10): the message records of one room (file key, counter, revision, status, flags), exact for one
-// FlashStore::generation(). A page read loaded every record of the room, and so did each "record with counter N"
-// read that followed it, one per visible line: nine walks to show eight lines. Now the first of them builds this
-// and the others only read the files they return.
 struct RrcIndex {
     bool valid = false;
     uint32_t generation = 0;
@@ -185,7 +161,7 @@ Error rrcIndexRoom(Medium& medium, const rrc::Context& context,
     if (index.valid && medium.flash && index.generation == medium.flash->generation() &&
         !memcmp(&index.context, &context, sizeof context)) return Error::None;
     index.valid = false; index.rows.clear();
-    // Static for the same reason as in rrcWalk: 0.9 KiB that the worker's stack does not have to spare.
+
     static char parent[RrcPath], name[RrcPath]; static rrc::Record record;
     rrcDirectory(context, parent);
     std::vector<char> names;
@@ -211,9 +187,7 @@ Error rrcIndexRoom(Medium& medium, const rrc::Context& context,
     }
     return Error::None;
 }
-// The index stays exact across a change this transaction made itself: `before` is the generation taken just
-// before the change, `apply` edits the rows. Any change nobody reported here leaves the generation behind and the
-// index is rebuilt on its next use.
+
 template<class Medium, class Apply>
 void rrcIndexFollow(Medium& medium, const rrc::Context& context, uint32_t before, Apply&& apply) {
     auto& index = rrcIndex;
@@ -230,7 +204,7 @@ void rrcIndexPut(std::vector<rrc::Selector>& rows, const uint8_t file[16], const
 void rrcIndexErase(std::vector<rrc::Selector>& rows, const uint8_t file[16]) {
     for (size_t n = 0; n < rows.size(); ++n) if (!memcmp(rows[n].file, file, 16)) { rows.erase(rows.begin() + n); return; }
 }
-// Removes one message record and keeps the index of `context`'s room right when the file was in that room.
+
 template<class Medium>
 bool rrcRemoveIndexed(Medium& medium, const rrc::Context& context, const char* canonical) {
     const uint32_t before = medium.flash ? medium.flash->generation() : 0;
@@ -263,7 +237,7 @@ bool MessageTransactions::reserveRrcCounter(uint32_t& counter, uint32_t minimum)
 
 void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
                                         size_t length, size_t capacity, Result& result) {
-    if (!bytes || capacity < Budget::SmallPayload || length < rrc::Header || length > rrc::Maximum) {
+    if (!bytes || capacity < Budget::SmallPayload || length < rrc::Header || length > rrc::SizeLimit) {
         result.error = Error::InvalidRecord; return;
     }
     rrc::Record input; memcpy(input.bytes, bytes, length);
@@ -322,8 +296,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
                 memcpy(rows[at].participant,descriptor.payload()+4,16);yield();
             }
         }
-        // Count only the displayed conversations. This is still bounded worker
-        // IO; no transcript buffers or filenames survive the query.
+
         for(size_t n=0;n<used;++n) {
             auto scope=context;memcpy(scope.conversation,rows[n].key,16);uint32_t through=0;
             for(auto markerKind:{rrc::Kind::Tombstone,rrc::Kind::ReadMarker}) {
@@ -352,10 +325,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
     }
 
     if (request.operation == Operation::RrcSavedRooms) {
-        // HQS1 + page capacity + exclusion count + zero reserved bytes + keys.
-        // The caller excludes live rooms already projected by the protocol
-        // owner. The durable HRI1 index alone decides whether a room is saved;
-        // abandoned/forgotten room preferences cannot resurrect a bookmark.
+
         const auto* query = input.payload();
         if (kind != rrc::Kind::Preferences || input.payloadLength() < 8 ||
             memcmp(query,"HQS1",4) || query[4] > rrc::SavedPageCapacity || query[5] > 8 ||
@@ -401,7 +371,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         if (result.error != Error::None) return;
         constexpr size_t Count = Budget::SmallPayload / sizeof(rrc::Selector);
         rrc::Selector rows[Count]{}; size_t used = 0, eligible = 0;
-        // BOTHY: from the room's index (rrcIndexRoom), which this page builds once for the record reads after it.
+
         const std::vector<rrc::Selector>* all = nullptr;
         result.error = rrcIndexRoom(flash, context, all);
         if (result.error != Error::None) return;
@@ -412,7 +382,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
             if (request.key.counter && (before ? entry.counter >= request.key.counter :
                 entry.counter <= request.key.counter)) continue;
             ++eligible; const rrc::Selector row = entry;
-            // Retain the nearest bounded page on the requested side.
+
             size_t at = 0; while (at < used && (before ? rows[at].counter > row.counter :
                 rows[at].counter < row.counter)) ++at;
             if (at < used && rows[at].counter == row.counter) { result.error = Error::InvalidRecord; return; }
@@ -432,7 +402,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         if (request.operation == Operation::RrcRead && kind == rrc::Kind::Message && !request.hasMessageId) {
             if (!request.key.counter) { result.error = Error::InvalidRecord; return; }
             if (request.key.counter > deleted) {
-                // BOTHY: the room's index names the file; only that one is read.
+
                 const std::vector<rrc::Selector>* all = nullptr;
                 result.error = rrcIndexRoom(flash, context, all);
                 if (result.error != Error::None) return;
@@ -480,7 +450,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         uint32_t through = request.key.counter;
         uint32_t highest = std::max(previous, deleted);
         if (!clearing) {
-            // BOTHY: marking a room read happens after every line shown; the index has the counters.
+
             const std::vector<rrc::Selector>* all = nullptr;
             result.error = rrcIndexRoom(flash, context, all);
             if (result.error != Error::None) return;
@@ -511,11 +481,10 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         const MemorySource source(record.bytes, record.length());
         const uint32_t generation = flash.flash ? flash.flash->generation() : 0;
         result.error = flash.write(path, source); if (result.error != Error::None) return;
-        // A read marker is not a message record: the index stands. A clear drops it (nothing follows it below).
+
         if (!clearing) rrcIndexFollow(flash, context, generation, [](std::vector<rrc::Selector>&) {});
         if (clearing) {
-            // The marker already hides these records, including after a reset
-            // during cleanup. Never touch preferences or drafts.
+
             char parent[RrcPath]; rrcDirectory(context, parent); File directory = flash.open(parent);
             unsigned visited = 0;
             while (File file = directory.openNextFile()) {
@@ -523,8 +492,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
                 uint8_t key[16]; char name[RrcPath];
                 if (file.isDirectory() || !rrcEnumerate(flash, context, file.name(), key, name)) continue;
                 file.close();
-                // No append can interleave this executor operation. Explicit
-                // clear also removes unreadable records in this exact room.
+
                 if (!rrcRemove(flash, name)) result.more = true;
             }
         }
@@ -544,13 +512,12 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
     rrc::Record previous; bool present = false;
     result.error = rrcLoad(flash, path, context, kind, previous, present, true);
     if (result.error != Error::None) return;
-    if (append && present) { finish(previous, true); return; } // exact local file identity is immutable
+    if (append && present) { finish(previous, true); return; }
     if ((request.offset && (!present || request.offset != previous.revision())) ||
         (present && previous.revision() == UINT32_MAX)) { result.error = Error::Stale; return; }
     const size_t previousBytes = present ? previous.length() : 0;
     const auto previousRevision=present?previous.revision():0;
-    // Draft bit 0 is an admission-only conditional replacement flag. The
-    // worker checked the exact persisted revision above; never store the flag.
+
     if (kind == rrc::Kind::Draft) input.flags(0);
     bool writeObservation=false,createBoundary=false;
     uint32_t observationRevision=0,boundaryCounter=0;
@@ -573,8 +540,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
             if(exists && (!rrc::boundary(previous) || memcmp(previous.payload()+4,request.destination,16))) {
                 result.error=Error::InvalidRecord;return;
             }
-            // A failed marker write can leave the boundary committed. Reuse it
-            // on retry, unless an explicit clear has already hidden that row.
+
             createBoundary=!exists || previous.counter()<=deleted;
             if(!createBoundary) boundaryCounter=previous.counter();
         }
@@ -592,24 +558,20 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         }
         createPrivate=!exists;
     }
-    // Quota and retention are worker work. No directory IO reaches the protocol
-    // or UI owner. A new private conversation reserves its 100-byte descriptor
-    // as well as the message/draft before either write; both use this one job.
+
     uint32_t highest = 0;
     auto usage = [&](size_t& total, size_t& roomCount, char (&oldest)[RrcPath], bool roomOnly) {
         total = roomCount = 0; uint32_t oldestCounter = UINT32_MAX; oldest[0] = 0;
         return rrcWalk(flash, context.local, [&](const rrc::Context& c, const char* name, size_t size) {
             if (size > RrcQuota || total > RrcQuota * 2 - size) return Error::InvalidRecord;
             total += size; uint8_t fileKey[16]; char canonical[RrcPath];
-            // The prior revision/length have already been saved. Reuse that
-            // record for the scan rather than nesting another 512-byte body.
+
             auto& record=previous; bool exists=false;
             const auto* basename=rrcBasename(name);
             const bool tombstoneFile=!strcmp(basename,"5.rrc") || !strcmp(basename,"5.rrc.bak");
             const bool readMarkerFile=!strcmp(basename,"4.rrc") || !strcmp(basename,"4.rrc.bak");
             if(tombstoneFile || readMarkerFile) {
-                // Cleared or fully trimmed histories can retain only cursors.
-                // NVS recovery must stay above those counters in every room.
+
                 const auto markerKind=tombstoneFile?rrc::Kind::Tombstone:rrc::Kind::ReadMarker;
                 rrcPath(c,markerKind,nullptr,canonical);
                 const auto error=rrcLoad(flash,canonical,c,markerKind,record,exists);
@@ -622,8 +584,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
             }
             const bool observationFile=!strcmp(rrcBasename(name),"6.rrc") || !strcmp(rrcBasename(name),"6.rrc.bak");
             if (observationFile || !strcmp(rrcBasename(name),"2.rrc") || !strcmp(rrcBasename(name),"2.rrc.bak")) {
-                // Include private inbox cursors when recovering after NVS loss.
-                // A recovered descriptor must not reuse another inbox position.
+
                 const auto metadataKind=observationFile?rrc::Kind::Observation:rrc::Kind::Preferences;
                 rrcPath(c,metadataKind,nullptr,canonical);
                 const auto error=rrcLoad(flash,canonical,c,metadataKind,record,exists);
@@ -652,12 +613,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
     const size_t newBytes=(observe?0:input.length()-std::min(input.length(),previousBytes))+
         (createPrivate?rrc::Header+20:0)+(createBoundary?rrc::Header+20:0)+
         (writeObservation?rrc::Header+20-observationBytes:0);
-    // Prepare the entire compound write before its first durable mutation.
-    // Pending/uncertain sends and drafts are never eviction candidates. Even a
-    // failure after the descriptor, boundary or marker leaves quotas satisfied.
-    // BOTHY (D41): a room filled under the earlier limit of 300 is far over this one, and the loop below removes
-    // one record for every two walks, sixteen at most. Take the excess off in one pass, oldest first, with the
-    // same exemptions (this record, the boundary, pending and unconfirmed sends).
+
     if (append && count + newRows > RrcHistoryLimit + 1) {
         const std::vector<rrc::Selector>* all = nullptr;
         result.error = rrcIndexRoom(flash, context, all); if (result.error != Error::None) return;

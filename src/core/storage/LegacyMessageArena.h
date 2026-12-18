@@ -1,5 +1,6 @@
 #pragma once
 
+#include <esp_heap_caps.h>
 #include "StorageContract.h"
 #include "AlignedStorageMemory.h"
 #include <Arduino.h>
@@ -8,26 +9,21 @@
 
 namespace handheld::storage {
 
-// Cardputer reserves this block during setup, before the worker and networking
-// start. Normal/legacy documents and key persistence share it under the storage
-// lease. Display pixels stay independent so slow I/O never prevents drawing.
 class LegacyMessageArena {
 public:
     bool reserve() {
         if (_memory) return true;
-        if (!Budget::canReserveLegacy(ESP.getFreeHeap(), ESP.getMaxAllocHeap())) return false;
+        if (!Budget::canReserveLegacy(ESP.getFreeHeap(), heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL))) return false;
         void* memory = allocateAlignedStorage(Budget::LegacyScratch);
         if (!memory) return false;
         if (ESP.getFreeHeap() < Budget::CardHeapFloor ||
-            ESP.getMaxAllocHeap() < Budget::CardLargestBlockFloor) {
+            heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < Budget::CardLargestBlockFloor) {
             freeAlignedStorage(memory); return false;
         }
         _memory = memory; _capacity = Budget::LegacyScratch;
         return true;
     }
-    // Boot summaries parse every retained record copy before networking. If no
-    // copy exceeded the normal capacity, keep only the reduced block and return
-    // the remainder whole; a later legacy-size parse is a retryable refusal.
+
     bool reduce() {
         if (!_memory || _borrowed.test_and_set(std::memory_order_acquire)) return false;
         void* reduced = !legacyNeeded() && _capacity > Budget::ReducedLegacyScratch
@@ -41,12 +37,11 @@ public:
     }
     bool available() const { return _memory != nullptr; }
     size_t capacity() const { return _capacity; }
-    // Set when a borrowed document needed more than the normal capacity.
+
     void noteLegacy() { _legacyNeeded.store(true, std::memory_order_relaxed); }
     bool legacyNeeded() const { return _legacyNeeded.load(std::memory_order_relaxed); }
     void* borrow() {
-        // Callers hold StorageLease before borrowing. Refuse nested/reentrant
-        // use instead of overwriting live bytes or waiting for ourselves.
+
         if (!_memory || _borrowed.test_and_set(std::memory_order_acquire)) return nullptr;
         return _memory;
     }
@@ -64,8 +59,6 @@ inline LegacyMessageArena& legacyMessageArena() {
     return arena;
 }
 
-// For synchronous non-document users. Declare after StorageLease so the
-// scratch is returned before unlocking, including on exceptions/early returns.
 class LegacyMessageBorrow {
 public:
     explicit LegacyMessageBorrow(bool acquire = true)
@@ -78,4 +71,4 @@ private:
     void* _memory;
 };
 
-} // namespace handheld::storage
+}

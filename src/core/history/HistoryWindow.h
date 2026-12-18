@@ -7,12 +7,6 @@
 
 namespace handheld::history {
 
-// One owner-thread presentation and reader policy for Canvas and ServiceClient.
-// Adapters copy terminal bytes while the provider credit is held. result()
-// consumes that stable owner copy; released() retires the opaque adapter token
-// only after the actual provider credit has been released. result() may run
-// before or after that provider release. No borrowed bytes survive result(),
-// and no further request is possible before released().
 class HistoryWindow {
 public:
     static constexpr size_t PageSize = 48, VisibleSpans = 8;
@@ -25,8 +19,7 @@ public:
 
     struct Query {
         uint32_t nonce = 0;
-        // Status queries/results use the backend sample in Result.revision;
-        // Record queries/results retain the persisted record's revision.
+
         uint32_t statusRevision = 0;
         uint8_t peer[16] = {};
         storage::HistoryEntry cursor;
@@ -51,9 +44,7 @@ public:
         storage::Error statusError = storage::Error::None;
         uint8_t flags = 0;
         storage::Error readError = storage::Error::None;
-        // Uses the former padding byte; no history arena growth. Low six bits
-        // hold rounded seconds, high bits the audio presentation class. Playback
-        // re-reads the exact record and verifies its full media descriptor.
+
         uint8_t audio = 0;
         bool hasAudio() const { return audio != 0; }
         bool nativeAudio() const { return (audio & 0xc0) == 0x40; }
@@ -67,15 +58,13 @@ public:
     static_assert(sizeof(Span) == 32, "History span metadata budget changed");
 
     void open(const uint8_t peer[16], uint32_t identityGeneration);
-    // Direct-chat reentry may reuse the existing newest bank. Other contexts
-    // use open(), which always invalidates retained presentation.
+
     void resume(const uint8_t peer[16], uint32_t identityGeneration);
     void close();
     bool older();
     bool newer();
     bool newest();
-    // A durable memo promotion can precede its asynchronous history read. Keep
-    // only its key/duration until the normal published row replaces this hint.
+
     void queuedAudio(uint32_t counter,uint16_t bytes);
     uint8_t queuedAudioSeconds() const;
     bool moveSelection(int direction);
@@ -97,27 +86,20 @@ public:
     void observeStatusRevision(uint32_t revision);
     void observeHistoryRevision(uint32_t revision);
     bool freshnessAvailable() const { return control().observedHistoryRevision != UINT32_MAX; }
-    // Ready includes explicit unavailable/error projections. This prevents a
-    // changing backend or failed read from holding a body publication forever.
+
     bool statusReady() const { return control().statusReady; }
     bool statusRefreshDelayed() const { return visible() && livePage().info.statusRefresh.delayed(); }
     uint32_t statusRevision() const { return control().statusPublication; }
 
-    // LVGL may point labels at published text. A publication holds the old bank
-    // until those labels have been rebound/detached. Both adapters also wait
-    // for statusReady() before acknowledging a same-view publication: the old
-    // bank preserves known delivery facts if the first fresh projection fails.
-    // Abandoned/hidden views may acknowledge after detaching their labels, and
-    // still retire their exact owned query ticket.
     void acknowledgePublication(uint32_t revision);
     uint32_t revision() const { return control().publication; }
     const uint8_t* peer() const { return control().peer; }
     uint32_t identityGeneration() const { return control().identity; }
     size_t focusedSpan() const { return control().focus; }
-    // VisibleSpans means the composer. UI focus is part of the control budget.
+
     void focusSpan(size_t index) {
         control().focus = index < spanCount() ? index : VisibleSpans;
-        control().selectEdge = 0; // Explicit dismissal also cancels a pending page selection.
+        control().selectEdge = 0;
     }
     Mode mode() const { return control().mode; }
     State state() const { return control().state; }
@@ -125,8 +107,7 @@ public:
     storage::Error storageError() const { return control().storageError; }
     bool visible() const;
     bool newBelow() const { return control().newBelow; }
-    // Renderers report the actual viewport, not just the selector-page edge.
-    // Reading above the bottom preserves the anchored tuple on new arrivals.
+
     void setViewportAtNewest(bool atBottom);
     bool followsNewest() const { return control().followNewest; }
     void setScrollOffset(uint32_t offset) { control().scrollOffset = offset; }
@@ -138,7 +119,7 @@ public:
     const Span* span(size_t index) const;
     const char* text(size_t index) const;
     uint32_t total() const;
-    // Status overlays never restart or invalidate body reading.
+
     bool status(storage::HistoryEntry key, uint8_t desired, uint8_t durable,
                 bool pending, storage::Error error, bool suppressed);
     bool statusUnavailable(storage::HistoryEntry key, storage::Error error);
@@ -161,8 +142,7 @@ private:
         uint8_t active = 0, buildIndex = 0, spanCount = 0;
         uint8_t focus = VisibleSpans;
         uint16_t usedText = 0;
-        // Owner-thread flags share bytes so the queued key/duration fit the
-        // existing 128-byte control bank; these are not cross-thread atomics.
+
         bool awaiting:1, copied:1, publish:1, publicationHeld:1;
         bool newBelow:1, followNewest:1, previousSlice:1;
         bool statusDirty:1, statusFailed:1, statusReady:1;
@@ -226,4 +206,4 @@ private:
 
 static_assert(sizeof(HistoryWindow) == 5120, "History owns exactly its adopted 4096 text +1024 row bytes");
 
-} // namespace handheld::history
+}

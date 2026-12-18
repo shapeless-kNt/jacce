@@ -29,9 +29,7 @@ bool HistoryWindow::changeView() {
 void HistoryWindow::open(const uint8_t peer[16], uint32_t identity) {
     if (!peer || !identity || !changeView()) return;
     auto& c = control();
-    // An explicit open changes the full consumer context (including message
-    // family/hub, which is intentionally outside this bounded window). Keep
-    // borrowed text alive, but never publish a bank from a previous context.
+
     _pages[c.active].value.info.identity = 0;
     memcpy(c.peer, peer, 16); c.identity = identity;
     c.mode = Mode::Chat; c.state = State::Loading; c.intent = Intent::Newest;
@@ -111,9 +109,7 @@ void HistoryWindow::setViewportAtNewest(bool atBottom) {
     if (c.followNewest == follow) return;
     c.followNewest = follow;
     if (follow) c.newBelow = false;
-    // A refresh may already be reading a replacement page when the user
-    // scrolls. Retire its exact credit, then rebuild using the new anchor
-    // policy; that in-flight result must not move the user's visible tuple.
+
     if (c.phase == Phase::Page || c.phase == Phase::Preview || c.intent == Intent::Refresh) {
         if (!changeView()) return;
         c.intent = Intent::Refresh; c.state = State::Loading;
@@ -162,7 +158,7 @@ bool HistoryWindow::moveSelection(int direction) {
     auto& c=control();
     if(c.mode!=Mode::Chat || !visible() || !spanCount() || loading()) return false;
     if(c.focus>=spanCount()) {
-        // From the composer the first arrow always selects the latest message.
+
         if(canNewer()) {if(!newest()) return false;c.selectEdge=-1;}
         else c.focus=spanCount()-1;
     } else if(direction<0) {
@@ -196,8 +192,7 @@ void HistoryWindow::refresh() {
     _pages[control().active].value.info.sourceRevision = UINT32_MAX;
     auto& c = control();
     if (c.mode == Mode::Closed || c.state == State::Exhausted) return;
-    // Coalesce refreshes behind a bounded in-progress publication. Unrelated
-    // arrivals/status changes cannot repeatedly restart its body requests.
+
     if (!loading() && !changeView()) return;
     if (c.intent == Intent::None) c.intent = Intent::Refresh;
     if (c.state != State::Retrying) c.state = State::Loading;
@@ -218,10 +213,7 @@ void HistoryWindow::observeHistoryRevision(uint32_t revision) {
     auto& c = control();
     if (c.observedHistoryRevision == revision) return;
     c.observedHistoryRevision = revision;
-    // This signal covers every peer. Refresh the anchored range; only an
-    // actual increase in this peer's page total warrants a new-below indicator.
-    // At saturation automatic freshness is unavailable; explicit refresh/open
-    // remains bounded and usable instead of treating equal MAX as current.
+
     if (revision != UINT32_MAX) refresh();
 }
 HistoryWindow::Kind HistoryWindow::pendingKind() const {
@@ -425,9 +417,7 @@ bool HistoryWindow::pageResult(const storage::Result& result, const uint8_t* byt
     if (length % sizeof(storage::HistoryEntry) || count > PageSize || result.total < count ||
         memcmp(result.key.peer, c.peer, 16) || (!count && (result.key.counter || result.more))) return false;
     if (!count && result.total) {
-        // Trim/deletion can empty an exclusive range while other records remain.
-        // Re-anchor once at newest; never index a zero-count selector array or
-        // skip the old boundary by manufacturing an opposite exclusive cursor.
+
         if (!info.bound.counter) return false;
         info.bound = {}; info.direction = storage::HistoryDirection::Before;
         c.restoreKey = {}; c.phase = Phase::Page;
@@ -472,7 +462,7 @@ bool HistoryWindow::recordResult(const storage::Result& result, const uint8_t* b
     const auto offset = c.phase == Phase::Full ? c.fullOffset : 0;
     const uint64_t total = uint64_t(header.titleLength) + header.contentLength;
     const size_t payload = length - sizeof(header);
-    if (total > storage::Budget::MaxStoredFile || header.status > handheld::messaging::LastStatus ||
+    if (total > storage::Budget::LimitStoredFile || header.status > handheld::messaging::LastStatus ||
         !std::isfinite(header.timestamp) || header.counter != key.counter || header.incoming != key.incoming ||
         memcmp(header.incoming ? header.source : header.destination, c.peer, 16) ||
         memcmp(result.key.peer, c.peer, 16) || !equal({result.key.counter, result.key.incoming}, key) ||
@@ -497,8 +487,7 @@ bool HistoryWindow::recordResult(const storage::Result& result, const uint8_t* b
     if (c.phase == Phase::Full && c.previousSlice) {
         if (c.readEnd < offset || c.readEnd > offset + payload) return false;
         end = c.readEnd - offset;
-        // Backward navigation overlaps up to three bytes to recover a codepoint
-        // boundary; it never needs an unbounded stack of previous slice offsets.
+
         while (offset && start < end && start < 3 && handheld::display::continuation(raw[start])) ++start;
     }
     row.sourceOffset = offset + start;
@@ -564,9 +553,7 @@ bool HistoryWindow::statusUnavailable(storage::HistoryEntry key, storage::Error 
         auto& row = _frames[control().active].spans[i];
         if (row.incoming() || row.counter != key.counter) continue;
         const auto oldStatus = row.status, oldDurable = row.durableStatus, oldFlags = row.flags;
-        // Before the new publication is acknowledged, the previous bank still
-        // holds its exact status observations. Preserve those if a fresh query
-        // fails instead of regressing a known pending/delivered observation.
+
         const auto& previous = _pages[control().active ^ 1].value.info;
         if (!(row.flags & Span::StatusFresh) && control().publicationHeld && previous.identity == control().identity &&
             !memcmp(previous.peer, control().peer, 16)) {
@@ -591,4 +578,4 @@ bool HistoryWindow::statusUnavailable(storage::HistoryEntry key, storage::Error 
     return changed;
 }
 
-} // namespace handheld::history
+}

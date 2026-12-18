@@ -58,8 +58,7 @@ fn foreign_next_hop_cannot_surface_local_or_poison_final_hop_copy() {
                 destination_hash: destination,
                 context,
             };
-            // Routing fixtures still need a structurally valid handshake shape;
-            // authentication belongs to the endpoint owner after local dispatch.
+
             let payload: &[u8] = if packet_type == PacketType::LinkRequest {
                 &[0x42; 64]
             } else if context == PacketContext::Lrproof {

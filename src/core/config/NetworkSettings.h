@@ -3,8 +3,7 @@
 
 namespace handheld::network_settings {
 enum Change : uint8_t { None = 0, Tcp = 1, AccessPoint = 2 };
-// Compare the candidate before committing, without copying its String/vector
-// storage. Only a completed transaction may publish these owner notifications.
+
 inline uint8_t changes(const UserSettings& before, const UserSettings& after) {
     uint8_t changed = None;
     if (before.wifiAPSSID != after.wifiAPSSID || before.wifiAPPassword != after.wifiAPPassword)
@@ -20,4 +19,4 @@ inline uint8_t changes(const UserSettings& before, const UserSettings& after) {
     }
     return changed;
 }
-} // namespace handheld::network_settings
+}

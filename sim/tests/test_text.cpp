@@ -1,11 +1,10 @@
-// Host tests for bothy::text (src/ui/Text.*). Plain asserts, no framework: `ctest` or run the binary.
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
 #include "Text.h"
 
-using namespace bothy::text;
+using namespace jacce::text;
 
 #define CHECK(cond)                                                                       \
     do {                                                                                  \
@@ -19,36 +18,36 @@ static void sanitizeStripsControls() {
     CHECK(sanitizeUntrusted("a\x01" "b\x7f" "c") == "abc");
     CHECK(sanitizeUntrusted("line1\r\nline2\rline3") == "line1\nline2\nline3");
     CHECK(sanitizeUntrusted("tab\there") == "tab here");
-    CHECK(sanitizeUntrusted("\xc2\x85x") == "x");  // U+0085 (C1 NEL)
-    CHECK(sanitizeUntrusted("\x1b[31mred") == "[31mred");  // ESC removed, so no terminal escape survives
+    CHECK(sanitizeUntrusted("\xc2\x85x") == "x");
+    CHECK(sanitizeUntrusted("\x1b[31mred") == "[31mred");
 }
 
 static void sanitizeStripsBidiAndInvisible() {
-    // U+202E RIGHT-TO-LEFT OVERRIDE, U+2066 LRI, U+200B ZWSP, U+FEFF BOM
+
     CHECK(sanitizeUntrusted("pay\xe2\x80\xae" "gnp.exe") == "paygnp.exe");
     CHECK(sanitizeUntrusted("\xe2\x81\xa6x\xe2\x80\x8by\xef\xbb\xbf") == "xy");
 }
 
 static void sanitizeHandlesBadUtf8() {
     CHECK(sanitizeUntrusted("a\xff" "b") == "a?b");
-    CHECK(sanitizeUntrusted("\xc0\xaf") == "??");           // overlong '/'
-    CHECK(sanitizeUntrusted("\xed\xa0\x80") == "???");      // surrogate
-    CHECK(sanitizeUntrusted("\xe2\x82") == "??");           // truncated
-    CHECK(sanitizeUntrusted("citt\xc3\xa0") == "citt\xc3\xa0");  // valid accents are kept
+    CHECK(sanitizeUntrusted("\xc0\xaf") == "??");
+    CHECK(sanitizeUntrusted("\xed\xa0\x80") == "???");
+    CHECK(sanitizeUntrusted("\xe2\x82") == "??");
+    CHECK(sanitizeUntrusted("citt\xc3\xa0") == "citt\xc3\xa0");
 }
 
 static void sanitizeLimitsLength() {
     CHECK(sanitizeUntrusted(std::string(10000, 'x'), 100).size() == 100);
-    // Never cuts a multi-byte character in half.
+
     CHECK(sanitizeUntrusted("ab\xc3\xa0", 3) == "ab");
 }
 
 static void foldKeepsTextReadable() {
-    CHECK(foldForFont("citt\xc3\xa0 perch\xc3\xa9") == "citta perche");
-    CHECK(foldForFont("\xe2\x80\x9cquote\xe2\x80\x9d \xe2\x80\x94 wait\xe2\x80\xa6") == "\"quote\" - wait...");
-    CHECK(foldForFont("5\xe2\x82\xac") == "5EUR");
-    CHECK(foldForFont("\xf0\x9f\x98\x80!") == "?!");  // emoji: no glyph
-    CHECK(foldForFont("\xef\x80\x8c") == "\xef\x80\x8c");  // LVGL symbol (U+F00C) passes through
+    CHECK(foldForFont("citt\xc3\xa0 perch\xc3\xa9") == "citt\xc3\xa0 perch\xc3\xa9");
+    CHECK(foldForFont("\xe2\x80\x9cquote\xe2\x80\x9d \xe2\x80\x94 wait\xe2\x80\xa6") == "\xe2\x80\x9cquote\xe2\x80\x9d \xe2\x80\x94 wait\xe2\x80\xa6");
+    CHECK(foldForFont("5\xe2\x82\xac") == "5\xe2\x82\xac");
+    CHECK(foldForFont("\xf0\x9f\x98\x80!") == "?!");
+    CHECK(foldForFont("\xef\x80\x8c") == "\xef\x80\x8c");
 }
 
 static void smsLengthGsm7() {
@@ -58,18 +57,18 @@ static void smsLengthGsm7() {
     CHECK(l.gsm7 && l.segments == 1 && l.left == 0);
     l = smsLength(std::string(161, 'a'));
     CHECK(l.segments == 2 && l.per_segment == 153 && l.left == 2 * 153 - 161);
-    l = smsLength("{}");  // extension table: two septets each
+    l = smsLength("{}");
     CHECK(l.gsm7 && l.units == 4);
-    l = smsLength("perch\xc3\xa9 citt\xc3\xa0 \xe2\x82\xac");  // é and à are basic, € is extension
+    l = smsLength("perch\xc3\xa9 citt\xc3\xa0 \xe2\x82\xac");
     CHECK(l.gsm7 && l.units == 6 + 1 + 5 + 1 + 2);
 }
 
 static void smsLengthUcs2() {
-    auto l = smsLength("\xc3\xa2");  // â is not in GSM 7
+    auto l = smsLength("\xc3\xa2");
     CHECK(!l.gsm7 && l.units == 1 && l.per_segment == 70);
-    l = smsLength("`");  // backtick has no GSM 7 code
+    l = smsLength("`");
     CHECK(!l.gsm7);
-    l = smsLength("\xf0\x9f\x98\x80");  // emoji = surrogate pair
+    l = smsLength("\xf0\x9f\x98\x80");
     CHECK(!l.gsm7 && l.units == 2);
     std::string s;
     for (int i = 0; i < 71; ++i) s += "\xc3\xa2";

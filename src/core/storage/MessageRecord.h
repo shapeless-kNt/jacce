@@ -1,5 +1,6 @@
 #pragma once
 
+#include <esp_heap_caps.h>
 #include "AtomicStream.h"
 #include "Hex.h"
 #include "StorageJson.h"
@@ -73,8 +74,7 @@ inline bool recordAudio(JsonDocument& document, const AudioMetadata& media) {
     if (!media.state) { document.remove("audio"); return true; }
     auto value = document["audio"].to<JsonArray>();
     if(media.state==3) {
-        // Older firmware still reads this message as unavailable audio. The
-        // local-only extension keeps the original descriptor for MID dedup.
+
         value.add(2);value.add(0);value.add(0);value.add(0);
         auto removed=document["audio_removed"].to<JsonArray>();
         removed.add(media.mode);removed.add(media.length);removed.add(media.checksum);
@@ -84,18 +84,12 @@ inline bool recordAudio(JsonDocument& document, const AudioMetadata& media) {
     return !document.overflowed();
 }
 
-// The pinned JsonDeserializer resolves keys/nesting before invoking its filter.
-// This allow-all filter only arms capture of the root timestamp's numeric bytes;
-// it does not parse JSON or decide which values the SDK accepts. The SDK's own
-// numeric buffer holds at most 63 characters, so no accepted token is truncated.
 struct TimestampToken {
     char bytes[64] = {};
     uint8_t length = 0;
     bool seen = false, active = false, started = false, numeric = false, complete = false, invalid = false;
     bool jsonNumber() const {
-        // Syntax only: the SDK remains responsible for numeric conversion.
-        // Its permissive reader also accepts '+' prefixes and leading zeros,
-        // which must not be emitted as a raw standard JSON number.
+
         size_t position = 0;
         auto digit = [&](size_t at) { return at < length && bytes[at] >= '0' && bytes[at] <= '9'; };
         if (position < length && bytes[position] == '-') ++position;
@@ -152,8 +146,7 @@ public:
         if (_position == _length) {
             _length = _file.read(_bytes, sizeof(_bytes)); _position = 0;
             if (!_length) {
-                // A zero read before a known end is a transient I/O failure,
-                // not malformed JSON. Positive short reads may continue.
+
                 _failed |= _file.position() < _file.size();
                 if (_token) _token->observe(-1);
                 return -1;
@@ -183,9 +176,6 @@ private:
     bool _failed = false;
 };
 
-// One bounded document at a time. Reserved storage supplies both the normal
-// logical JSON cap and exceptional legacy retry, without a second heap arena.
-// Boards without a reservation retain the owned allocation path.
 class MessageDocument {
 public:
     MessageDocument() : _normal(0) { normal(); }
@@ -218,11 +208,11 @@ public:
         }
         if (_memory) {
             _arena.emplace(_memory, Budget::JsonAllocator); _document.emplace(&*_arena);
-        } else _document.emplace(&_normal); // zero-budget allocator reports failure
+        } else _document.emplace(&_normal);
     }
     Error parse(File& file) {
         normal();
-        if (!file || !file.size() || file.size() > Budget::MaxStoredFile) return Error::InvalidRecord;
+        if (!file || !file.size() || file.size() > Budget::LimitStoredFile) return Error::InvalidRecord;
         BufferedFileReader reader(file, &_timestamp);
         const auto error = _memory ? deserializeJson(*_document, reader, TimestampFilter{&_timestamp})
                                    : DeserializationError(DeserializationError::NoMemory);
@@ -232,21 +222,19 @@ public:
         }
         if (reader.failed()) return Error::Read;
         if (error != DeserializationError::NoMemory) return Error::InvalidRecord;
-        // Keep exclusive ownership while rebuilding the allocator with the
-        // larger legacy capacity. No live document/source may alias this reset.
+
         _document.reset(); _arena.reset();
         size_t capacity = Budget::LegacyScratch;
         if (_borrowed) {
-            legacyMessageArena().noteLegacy(); // Boot census: keep the full reserve.
+            legacyMessageArena().noteLegacy();
             capacity = legacyMessageArena().capacity();
         } else {
             freeAlignedStorage(_memory); _memory = nullptr;
-            // A reserved block denied to this document is still owned by its
-            // caller; never allocate around or wait on that contention.
+
             if (legacyMessageArena().available()) {
                 _document.emplace(&_normal); return Error::Allocation;
             }
-            if (!Budget::canReserveLegacy(ESP.getFreeHeap(), ESP.getMaxAllocHeap())) {
+            if (!Budget::canReserveLegacy(ESP.getFreeHeap(), heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL))) {
                 _document.emplace(&_normal); return Error::Allocation;
             }
             _memory = allocateAlignedStorage(Budget::LegacyScratch);
@@ -258,10 +246,7 @@ public:
         if (!file.seek(0)) return Error::Read;
         reader.reset(); _timestamp = {};
         const auto retry = deserializeJson(*_document, reader, TimestampFilter{&_timestamp});
-        // The exceptional arena was successfully reserved. Exhausting this
-        // fixed schema envelope is a preserved recovery error, not transient
-        // heap backpressure that could retry forever. A reduced reserve is not
-        // that envelope: restart restores the legacy capacity for the record.
+
         if (retry == DeserializationError::NoMemory && capacity < Budget::LegacyScratch && !reader.failed())
             return Error::Allocation;
         const bool ended = !retry && reader.ended();
@@ -277,12 +262,6 @@ private:
     TimestampToken _timestamp;
 };
 
-// ArduinoJson's default floating formatter keeps nine significant digits,
-// which rounds contemporary epoch timestamps to seconds. Only this known
-// numeric field needs a precise token; the ordinary JSON traversal, strings
-// and schema stay with ArduinoJson. New values are formatted once; loaded
-// values retain their original token so unrelated mutations cannot change the
-// SDK-decoded timestamp (and an outgoing retry's LXMF message ID).
 class PreciseTimestamp {
 public:
     explicit PreciseTimestamp(JsonVariant document, const TimestampToken* retained = nullptr) : _value(document["ts"]) {
@@ -298,24 +277,19 @@ public:
                 return;
             }
         }
-        // JSON integer -0 loses its sign in the SDK. Preserve the floating
-        // representation, including intentional edits between the two zeros.
+
         char token[32]; const int length = _original == 0 && std::signbit(_original)
             ? std::snprintf(token, sizeof(token), "-0.0")
             : std::snprintf(token, sizeof(token), "%.17g", _original);
         if (length <= 0 || size_t(length) >= sizeof(token)) { _error = Error::InvalidRecord; return; }
-        // %g supplies the numeric grammar. Refuse locale-specific decimal
-        // separators (or any other non-JSON token) before mutating the node.
+
         for (int i = 0; i < length; ++i) {
             const char byte = token[i];
             if ((byte < '0' || byte > '9') && byte != '-' && byte != '+' && byte != '.' && byte != 'e' && byte != 'E') {
                 _error = Error::InvalidRecord; return;
             }
         }
-        // This is the numeric reader used by the pinned JsonDeserializer.
-        // It has ordinary ULP rounding and does not support every subnormal;
-        // reject destructive overflow/underflow without excluding normal
-        // timestamps merely because its decimal conversion is not bit-exact.
+
         const double readable = ArduinoJson::detail::parseNumber<double>(token);
         if (!std::isfinite(readable) || (_original != 0 && readable == 0)) {
             _error = Error::InvalidRecord; return;
@@ -328,8 +302,7 @@ public:
     bool restore() {
         if (!_changed) return true;
         _changed = false;
-        // Reuse the numeric slot released by raw-token substitution. No body
-        // copy is retained; callers verify this even when token allocation fails.
+
         return _value.set(_original) && sameValue(_value.as<double>(), _original);
     }
     PreciseTimestamp(const PreciseTimestamp&) = delete;
@@ -350,8 +323,7 @@ public:
         measure();
     }
     explicit JsonSource(MessageDocument& document) : _document(document.document()), _retained(&document.timestampToken()) {
-        // Direct marker writers also use this source, without commit()'s
-        // schema check. Never persist a partial/null marker after refusal.
+
         if (!document.available() || document.document().overflowed()) {
             _error = Error::Allocation; return;
         }
@@ -361,8 +333,7 @@ public:
     size_t length() const override { return _length; }
     bool emit(ByteSink& sink) const override {
         if (_error != Error::None) return false;
-        // Scope substitution to each pass. A migration comparison may reuse
-        // its parser document before this source descriptor leaves scope.
+
         PreciseTimestamp timestamp(_document, _retained);
         const bool emitted = timestamp.error() == Error::None && writeStoredJson(_document, sink, _length);
         return timestamp.restore() && emitted;
@@ -400,4 +371,4 @@ inline bool createRecord(JsonDocument& document, const Request& request, const u
     return !document.overflowed();
 }
 
-} // namespace handheld::storage
+}

@@ -16,8 +16,7 @@ public:
     struct PayloadPart { const void* data; size_t length; };
     struct Executor {
         virtual ~Executor() = default;
-        // Storage-only hook; never invoke application/protocol/UI callbacks or
-        // retain these borrowed arguments. Request/result bytes belong to a slot.
+
         virtual void execute(const Request&, uint8_t*, size_t length,
                              size_t capacity, Result&) = 0;
     };
@@ -26,21 +25,19 @@ public:
     WriteQueue(const WriteQueue&) = delete;
     WriteQueue& operator=(const WriteQueue&) = delete;
     bool begin(Executor&, Execution);
-    // Explicit setup-to-service handoff. The previous producer must be
-    // quiescent; no admitted request/result may survive the owner transfer.
+
     bool adoptOwner();
     Submission submit(const Request&, const PayloadPart* parts = nullptr,
                       size_t partCount = 0, size_t resultCapacity = 0);
     bool peekResult(Ticket, Result&, Request* request = nullptr) const;
     bool readPayload(Ticket, void*, size_t length, size_t offset = 0) const;
     bool releaseResult(Ticket);
-    bool cancel(Ticket); // queued only; retain credit until worker publishes Cancelled
+    bool cancel(Ticket);
     Ticket nextReady(uint64_t afterSequence = 0) const;
     void requestStop();
-    bool finishStop(); // nonblocking: worker exited and owner consumed every result
+    bool finishStop();
     bool stopped() const { return _workerStopped.load(std::memory_order_acquire); }
-    // Worker samples its own live handle. Never query a task which may already
-    // have self-deleted; stopped/immediate/not-yet-sampled are unavailable.
+
     bool workerStackHighWater(uint32_t& bytes) const {
         const auto sampled = _workerStackFree.load(std::memory_order_acquire);
         if (stopped() || sampled == UINT32_MAX) return false;

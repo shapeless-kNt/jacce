@@ -31,8 +31,7 @@ template<size_t N> void ConversationWindow<N>::resume(uint32_t identity, Order o
     auto& c = _control.value;
     c.identity = identity; c.order = order; c.open = true;
     c.navigationPending = false;
-    // The live bank already belongs to this identity/order. Re-entering an
-    // unchanged list needs no filesystem read; hidden mutations are revisioned.
+
     bool stale = info.sourceRevision != c.observedRevision || c.updated || !freshnessAvailable();
     for (size_t i = 0; i < count(); ++i) stale |= bool(row(i)->flags & Row::Unavailable);
     c.state = stale ? State::Loading : State::Ready;
@@ -105,7 +104,7 @@ template<size_t N> bool ConversationWindow<N>::last() { return canNext() && navi
 template<size_t N> void ConversationWindow<N>::refresh() {
     auto& c = _control.value;
     if (!c.open || c.state == State::Exhausted) return;
-    // A stream of unrelated mutations must not restart a partially read page.
+
     if (c.intent != Intent::None) return;
     if (!loading() && !changeView()) return;
     c.intent = Intent::Refresh;
@@ -116,8 +115,7 @@ template<size_t N> void ConversationWindow<N>::observeRevision(uint32_t revision
     if (c.observedRevision == revision) return;
     c.observedRevision = revision;
     if (revision == UINT32_MAX) return;
-    // A queued page samples this revision when it starts. Only a scan already
-    // underway needs a follow-up; never restart its accepted storage credit.
+
     if ((c.phase == Phase::Page || c.phase == Phase::Detail) &&
         candidate().info.value.sourceRevision == revision) return;
     refresh();
@@ -151,8 +149,7 @@ template<size_t N> void ConversationWindow<N>::beginIntent() {
         info.hasCursor = true;
         info.page = intent == Intent::Previous ? (info.page > 1 ? info.page - 1 : 1) : info.page + 1;
     }
-    // An automatic body refresh must not restart a continuing status outage.
-    // Navigation, identity/order changes and a closed view start a new grace.
+
     info.statusRefresh = intent == Intent::Refresh && visible() ? live().info.value.statusRefresh : StatusRefresh{};
     info.count = 0; info.sourceRevision = c.observedRevision;
     c.index = 0; c.publish = false; c.phase = Phase::Page;
@@ -210,8 +207,7 @@ template<size_t N> void ConversationWindow<N>::rejected(uint32_t nonce, storage:
     if (!c.awaiting || c.copied || c.owner.valid() || nonce != c.nonce) return;
     c.awaiting = false;
     if (c.pendingView != c.view) { c.phase = Phase::Idle; return; }
-    // No ticket was accepted. Keep this exact page/detail/status position and
-    // try on the next owner tick rather than imposing an I/O failure backoff.
+
     if (reason == storage::Rejection::Busy) return;
     if (c.phase == Phase::Status) {
         unavailableStatus(storage::Error::Unavailable); ++c.index; c.statusFailed = true; return;
@@ -275,8 +271,7 @@ template<size_t N> bool ConversationWindow<N>::pageResult(const storage::Result&
             (info.hasCursor && (info.direction == Direction::Before ?
                 !storage::conversationLess(current.cursor, info.bound, info.order) :
                 !storage::conversationLess(info.bound, current.cursor, info.order)))) return false;
-        // In Recent order the same peer could otherwise appear twice with
-        // different timestamps. Directory rows always represent distinct peers.
+
         for (size_t j = 0; j < i; ++j) if (samePeer(selector(j).cursor.peer, current.cursor.peer)) return false;
         std::memcpy(candidate().rows[i].bytes, &current, sizeof(current));
         previous = current;
@@ -285,8 +280,7 @@ template<size_t N> bool ConversationWindow<N>::pageResult(const storage::Result&
     info.moreBefore = entries && (info.direction == Direction::Before ? result.more : info.hasCursor);
     info.moreAfter = entries && (info.direction == Direction::After ? result.more : info.hasCursor);
     if (entries && info.direction == Direction::Before && !info.hasCursor) {
-        // Storage returns the last N selectors in one bounded scan. Keep the
-        // final partial page, matching repeated Next on an unchanged directory.
+
         const size_t tail = (result.total - 1) % N + 1;
         if (tail > entries) return false;
         for (size_t i = 0; tail < entries && i < tail; ++i)
@@ -394,4 +388,4 @@ template class ConversationWindow<2>;
 template class ConversationWindow<16>;
 template class ConversationWindow<64>;
 
-} // namespace handheld::history
+}

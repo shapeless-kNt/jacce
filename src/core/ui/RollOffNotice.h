@@ -4,7 +4,6 @@
 #include "config/Config.h"
 #include "ui/StorageHistoryText.h"
 
-// The roll-off notice shows once per device; it counts as seen once dismissed.
 namespace handheld::ui::storage_history {
 inline bool rollOffSeen() {
     Preferences marker;

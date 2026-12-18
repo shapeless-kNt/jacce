@@ -4,7 +4,7 @@
 
 #include "ModemGsm7.h"
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 bool validateDialNumber(std::string_view in, std::string& out) {
     std::string n;
@@ -14,7 +14,7 @@ bool validateDialNumber(std::string_view in, std::string& out) {
         const bool ok = (c >= '0' && c <= '9') || c == '*' || c == '#' || (c == '+' && n.empty());
         if (!ok) return false;
         n += c;
-        if (n.size() > kMaxDialLength) return false;
+        if (n.size() > kLimitDialLength) return false;
     }
     if (n.empty() || n == "+") return false;
     out = std::move(n);
@@ -36,7 +36,7 @@ bool isBidiOrInvisible(int32_t cp) {
            (cp >= 0x2066 && cp <= 0x2069) || (cp >= 0x200B && cp <= 0x200D) || cp == 0x2060 || cp == 0xFEFF;
 }
 
-}  // namespace
+}
 
 std::string sanitizeForDisplay(std::string_view in, size_t max_bytes) {
     std::string out;
@@ -46,7 +46,7 @@ std::string sanitizeForDisplay(std::string_view in, size_t max_bytes) {
         int32_t cp;
         if (!utf8::next(in, i, cp)) cp = '?';
         if (cp == '\r') {
-            if (i < in.size() && in[i] == '\n') continue;  // CRLF → the LF that follows
+            if (i < in.size() && in[i] == '\n') continue;
             cp = '\n';
         }
         if (cp == '\t') cp = ' ';
@@ -59,8 +59,6 @@ std::string sanitizeForDisplay(std::string_view in, size_t max_bytes) {
     }
     return out;
 }
-
-// ---- SHA-256, FIPS 180-4 §6.2 ------------------------------------------------------------------------------------
 
 namespace {
 
@@ -102,7 +100,7 @@ void block(uint32_t h[8], const uint8_t* p) {
     h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e, h[5] += f, h[6] += g, h[7] += k;
 }
 
-}  // namespace
+}
 
 void sha256(const uint8_t* data, size_t len, uint8_t out[32]) {
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -125,4 +123,4 @@ void sha256(const uint8_t* data, size_t len, uint8_t out[32]) {
     }
 }
 
-}  // namespace bothy::modem
+}

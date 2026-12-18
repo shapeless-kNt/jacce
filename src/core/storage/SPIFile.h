@@ -4,9 +4,6 @@
 #include <FSImpl.h>
 #include "hal/SharedSPIBus.h"
 
-// A directory/file can outlive SDStore::openDir(). Protect each later driver
-// operation too, without keeping the SPI bus locked while a caller parses JSON
-// or walks an entire directory. Descendants retain the same locking contract.
 class SPIFileImpl final : public fs::FileImpl {
 public:
     explicit SPIFileImpl(File file) : _file(std::move(file)) {}

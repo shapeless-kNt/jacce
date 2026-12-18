@@ -7,8 +7,7 @@
 #include <cstring>
 
 namespace handheld::ui::rrc_input {
-// Pure, allocation-free input helpers. They use the trusted Rust codec without
-// accessing a live session, identity secret, filesystem, or network owner.
+
 inline bool address(const char* text, size_t length, uint8_t out[16]) {
     if (!text || !out) return false;
     auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
@@ -54,8 +53,7 @@ inline Preview preview(const handheld::rrc::Status& status, const handheld::rrc:
         (!privateNotice && action != Action::Advanced && !roomLength)) return result;
     rs_handheld_rrc_meta_t meta{};
     meta.kind = action == Action::Join ? 10 : privateNotice ? 21 : emote ? 22 : 20;
-    // Current epoch milliseconds occupy the same CBOR width. Counting the
-    // maximum keeps this limit safe before clock synchronization as well.
+
     meta.timestamp_ms = UINT64_MAX;
     if (privateNotice) { meta.has_destination = 1; std::memcpy(meta.destination, binding.participant, 16); }
     const size_t nickLength = strnlen(status.nickname, sizeof status.nickname);

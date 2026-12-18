@@ -16,9 +16,6 @@ struct MaintenanceResult {
     const char* detail = "Maintenance not ready";
 };
 
-// Called only for the controller's one-shot Perform action. These synchronous
-// final flushes/actions begin after all worker and callback owners settle.
-// Hardware restart/power-off remains the caller's explicit result action.
 MaintenanceResult performMaintenance(MaintenanceBarrier& barrier, const Request& request,
     ProtocolBackend& backend, UserConfig& config, IdentityManager& identities,
     FlashStore& flash, SDStore& sd, AnnounceManager* nodes);

@@ -1,4 +1,3 @@
-// Direct port from Ratputer — node discovery and contact persistence
 #include "AnnounceManager.h"
 #include "runtime/TaskOwner.h"
 #include "config/Config.h"
@@ -21,10 +20,8 @@ namespace {
 static_assert(std::is_nothrow_move_constructible<DiscoveredNode>::value &&
               std::is_nothrow_move_assignable<DiscoveredNode>::value,
               "Peer publication must not allocate after persistence or eviction");
-constexpr size_t ContactFileLimit = 32768; // Existing FlashStore/SDStore read limit.
+constexpr size_t ContactFileLimit = 32768;
 
-// One bounded read buffer, shared by all scalar parses in a pass. ArduinoJson
-// decodes strings/escapes; only the surrounding name-map punctuation is walked.
 class BufferedInput {
 public:
     explicit BufferedInput(File& file) : _file(file), _length(file.size()) {}
@@ -102,8 +99,6 @@ struct ContactInput {
     ~ContactInput() { file.close(); }
 };
 
-// The source is rewound for the existing atomic write and readback comparison.
-// No complete input String or second JSON serialization is retained.
 class ContactSource final : public handheld::storage::AtomicSource {
 public:
     explicit ContactSource(File& file) : _file(file), _length(file.size()) {}
@@ -181,9 +176,8 @@ private:
     const std::map<std::string, std::string, std::less<>>& _names;
     size_t _length = 0;
 };
-} // namespace
+}
 
-// Skip one MsgPack value at data[pos], return new pos (or len on error)
 static size_t mpSkipValue(const uint8_t* data, size_t len, size_t pos) {
     if (pos >= len) return len;
     uint8_t b = data[pos];
@@ -215,8 +209,6 @@ static size_t mpSkipValue(const uint8_t* data, size_t len, size_t pos) {
     return len;
 }
 
-// Two-pass: prefer str elements (display name), fall back to bin (NomadNet compat).
-// The result views the caller's announce bytes; nothing is copied.
 static std::string_view extractMsgPackName(const uint8_t* data, size_t len) {
     if (len < 2) return {};
     uint8_t b = data[0];
@@ -226,7 +218,6 @@ static std::string_view extractMsgPackName(const uint8_t* data, size_t len) {
     else if (b == 0xDC && len >= 3) { arrLen = ((size_t)data[1] << 8) | data[2]; pos = 3; }
     else return {};
 
-    // Pass 1: scan for first non-empty STR element
     size_t savedPos = pos;
     for (size_t i = 0; i < arrLen && pos < len; i++) {
         b = data[pos];
@@ -239,7 +230,6 @@ static std::string_view extractMsgPackName(const uint8_t* data, size_t len) {
         pos += slen;
     }
 
-    // Pass 2: scan for first non-empty BIN element (fallback)
     pos = savedPos;
     for (size_t i = 0; i < arrLen && pos < len; i++) {
         b = data[pos];
@@ -253,9 +243,6 @@ static std::string_view extractMsgPackName(const uint8_t* data, size_t len) {
     return {};
 }
 
-// Character filter — safe displayable characters including UTF-8 multibyte
-// (lvgl renders missing glyphs as fallback boxes — cosmetic, accepted).
-// Up to 32 bytes plus one final multibyte sequence; the view borrows `clean`.
 constexpr size_t NameBytes = 36;
 static std::string_view sanitizeName(std::string_view raw, char (&clean)[NameBytes], size_t maxLen = 32) {
     size_t used = 0;
@@ -267,13 +254,13 @@ static std::string_view sanitizeName(std::string_view raw, char (&clean)[NameByt
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
             (c >= '0' && c <= '9') ||
             c == ' ' || c == '-' || c == '_' || c == '.' || c == '\'' || c == '/') width = 1;
-        // UTF-8 multibyte: pass through valid sequences (emoji/accents)
+
         else if ((c & 0xE0) == 0xC0 && i + 1 < sz && (p[i+1] & 0xC0) == 0x80) width = 2;
         else if ((c & 0xF0) == 0xE0 && i + 2 < sz &&
                  (p[i+1] & 0xC0) == 0x80 && (p[i+2] & 0xC0) == 0x80) width = 3;
         else if ((c & 0xF8) == 0xF0 && i + 3 < sz &&
                  (p[i+1] & 0xC0) == 0x80 && (p[i+2] & 0xC0) == 0x80 && (p[i+3] & 0xC0) == 0x80) width = 4;
-        // Strip control chars, invalid bytes
+
         if (!width) { i++; continue; }
         memcpy(clean + used, p + i, width); used += width; i += width;
     }
@@ -288,7 +275,6 @@ static std::string sanitizeName(std::string_view raw) {
     return std::string(sanitizeName(raw, clean));
 }
 
-// received_announce parity: MsgPack name, else bare UTF-8 app data (Rust raw announces).
 static std::string_view announcedName(const uint8_t* appData, size_t appLen, char (&clean)[NameBytes]) {
     if (!appData || !appLen) return {};
     std::string_view raw = extractMsgPackName(appData, appLen);
@@ -320,7 +306,7 @@ static void hexOf(const uint8_t bytes[16], char (&out)[33]) {
 }
 
 AnnounceManager::AnnounceManager(const char* aspectFilter) {
-    (void)aspectFilter;  // aspect filtering moved into the FFI announce bridge
+    (void)aspectFilter;
     _nodes.reserve(MAX_NODES);
 }
 
@@ -344,8 +330,7 @@ bool AnnounceManager::cacheName(std::string_view hash, std::string_view name) {
             found->second.swap(prepared);
             return true;
         }
-        // Stage before evicting so allocation refusal cannot destroy the old
-        // cached name. Insertion leaves existing map iterators valid.
+
         auto victim = _nameCache.end();
         if (_nameCache.size() >= MAX_NAME_CACHE) {
             victim = std::find_if(_nameCache.begin(), _nameCache.end(), [&](const auto& entry) {
@@ -372,9 +357,7 @@ int AnnounceManager::findNodeIndex(const uint8_t* hash, size_t length) const {
 }
 
 int AnnounceManager::findNodeIndexHex(const std::string& hash) const {
-    // Preserve Bytes::assignHex's complete-pair parsing, including uppercase,
-    // a trailing odd nibble and stopping at the first non-hex pair. Live
-    // destination hashes are exactly 16 bytes; no temporary vector is needed.
+
     const auto nibble = [](char c) -> int {
         if (c >= '0' && c <= '9') return c - '0';
         if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -408,22 +391,20 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
     if (existing >= 0) {
         auto& node = _nodes[size_t(existing)];
         if (node.lastSeen && now >= node.lastSeen && now - node.lastSeen < ANNOUNCE_MIN_INTERVAL_MS) return;
-        // Liveness and RF data never depend on allocating another display name.
+
         node.lastSeen = now; node.hops = hops;
         if (rssi) node.rssi = rssi;
         if (snr) node.snr = snr;
     }
-    // Background display/cache growth must leave the same reserve as Settings.
-    // The protocol already owns the authenticated announce independently.
+
     if (!handheld::config::Memory::admits(0)) return;
-    // Name and hex keys are staged on the stack. Refreshing a known peer with
-    // unchanged metadata allocates nothing, so retained blocks never migrate.
+
     char clean[NameBytes], destHex[33], idHex[33];
     const std::string_view name = announcedName(appData, appLen, clean);
     hexOf(destHash, destHex); hexOf(identityHash, idHex);
     const std::string_view destination(destHex, 32), identity(idHex, 32);
     try {
-        // Optional names persist from loop(), coalescing bursts into one write.
+
         const auto rememberName = [&] {
             if (name.empty()) return;
             const auto found = _nameCache.find(destination);
@@ -438,16 +419,15 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
             const bool rename = !name.empty() && (unnamed || !node.saved || !HAS_CONTACT_RENAME) && node.name != name;
             const bool rebind = node.identityHex != identity;
             if (!rename && !rebind) return;
-            // Name and identity remain one prepared metadata publication.
+
             std::string nextName(rename ? name : std::string_view()), nextIdentity(rebind ? identity : std::string_view());
             if (!handheld::config::Memory::admits(0)) return;
             if (rename) node.name.swap(nextName);
             if (rebind) node.identityHex.swap(nextIdentity);
-            if (rename && node.saved) _contactsDirty = true; // Contact records hold only hash and name.
+            if (rename && node.saved) _contactsDirty = true;
             return;
         }
 
-        // Prepare the entire replacement before evicting any live peer.
         DiscoveredNode node;
         node.hash = rs::Bytes(destHash, 16);
         if (!name.empty()) node.name.assign(name.data(), name.size());
@@ -475,11 +455,11 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
                 _nodes.pop_back();
             }
         }
-        // Constructor reserves the bounded table. A move adds no heap allocation.
+
         _nodes.push_back(std::move(node));
         Serial.printf("[ANNOUNCE-RUST] new peer %s name=\"%s\" hops=%u\n", destHex, _nodes.back().name.c_str(), unsigned(hops));
     } catch (const std::bad_alloc&) {
-        // A later announce may refresh metadata; existing peers remain usable.
+
     }
 }
 
@@ -496,15 +476,12 @@ void AnnounceManager::loop() {
         _lastContactSave = now;
         saveContacts();
     }
-    // Optional names save here, at most once per interval; a burst of learned
-    // names becomes one write. Pre-advance the stamp so a low-heap deferral
-    // retries at cadence, not every pass.
+
     if (_nameCacheWrites.dirty() && now - _lastNameCacheSave >= CONTACT_SAVE_INTERVAL_MS) {
         _lastNameCacheSave = now;
         saveNameCache();
     }
 }
-
 
 int AnnounceManager::nodesOnlineSince(unsigned long maxAgeMs) const {
     handheld::assertDeviceOwner();
@@ -526,8 +503,7 @@ const DiscoveredNode* AnnounceManager::findNodeByHex(const std::string& hexHash)
     handheld::assertDeviceOwner();
     const int index = findNodeIndexHex(hexHash);
     if (index >= 0) return &_nodes[size_t(index)];
-    // Legacy conversation prefixes are compared against lowercase hex. Keep
-    // this case-sensitive fallback without generating a String for every node.
+
     static constexpr char digits[] = "0123456789abcdef";
     for (const auto& node : _nodes) {
         if (hexHash.size() >= node.hash.size() * 2) continue;
@@ -587,7 +563,7 @@ bool AnnounceManager::saveNode(const std::string& hexHash) {
             auto& node = _nodes[size_t(index)];
             if (!saveContact(node)) return false;
             node.saved = true;
-            // Always persist contact name to name cache
+
             if (!node.name.empty()) {
                 if (cacheName(hexHash, node.name)) _nameCacheWrites.changed();
             }
@@ -640,7 +616,6 @@ void AnnounceManager::clearAll() {
     Serial.println("[ANNOUNCE] Cleared all nodes and name cache");
 }
 
-
 bool AnnounceManager::commitContact(const std::string& hexHash, const String& json) {
     handheld::storage::StorageLease lease;
     if (!lease.held()) return false;
@@ -648,12 +623,12 @@ bool AnnounceManager::commitContact(const std::string& hexHash, const String& js
     closeContactMirrorDirectory();
     if (!_flash || !_flash->ensureDir(PATH_CONTACTS) ||
         !_flash->writeString((String(PATH_CONTACTS) + "/" + filename.c_str()).c_str(), json)) return false;
-    // An incomplete sweep starts afresh after canonical directory mutation.
+
     _contactMirrorRetry = _contactMirrorWaiting = false;
     try {
         if (!mirrorContact(filename.c_str())) _contactMirrorsPending = true;
     } catch (const std::bad_alloc&) {
-        // Canonical persistence already succeeded; optional mirroring retries.
+
         _contactMirrorsPending = true;
     }
     return true;
@@ -679,22 +654,20 @@ void AnnounceManager::closeContactMirrorDirectory() {
 void AnnounceManager::flushContactMirrors() {
     if (!_contactMirrorsPending) return;
     handheld::storage::StorageLease lease;
-    if (!lease.held()) return; // Owner never waits behind an active writer.
+    if (!lease.held()) return;
     if (!_flash || !_sd || !_sd->isReady()) { closeContactMirrorDirectory(); return; }
     const unsigned long now = millis();
     if (_contactMirrorWaiting && now - _lastContactMirrorAttempt < CONTACT_SAVE_INTERVAL_MS) return;
     _contactMirrorWaiting = false;
     if (!_contactMirrorDirectory) {
         FSLock lock;
-        // Same pinned LittleFS VFS boundary used by ResetDirectory: Arduino's
-        // openNextFile allocates a path and can conceal failure as EOF.
+
         _contactMirrorDirectory = ::opendir("/littlefs" PATH_CONTACTS);
         if (!_contactMirrorDirectory) {
             _contactMirrorWaiting = true; _lastContactMirrorAttempt = now; return;
         }
     }
-    // Exactly one readdir per poll, including duplicates/invalid names. The
-    // next name is copied before the next SDK call; no SD handle is retained.
+
     char filename[26] = {};
     bool ended = false, failed = false;
     {
@@ -728,7 +701,7 @@ bool AnnounceManager::saveContact(const DiscoveredNode& node) {
         doc["hash"] = node.hash.toHex(); doc["name"] = node.name;
         String json;
         if (doc.overflowed() || serializeJson(doc, json) != measureJson(doc)) return false;
-        doc.clear(); // Release the JSON pool before the bounded mirror parser.
+        doc.clear();
         return commitContact(node.hash.toHex(), json);
     } catch (const std::bad_alloc&) { return false; }
 }
@@ -736,8 +709,7 @@ bool AnnounceManager::saveContact(const DiscoveredNode& node) {
 bool AnnounceManager::removeContact(const std::string& hexHash) {
     try {
         handheld::assertDeviceOwner();
-        // Keep a durable deletion marker so an old/removable SD backup cannot
-        // resurrect a contact. Saving this contact again replaces the marker.
+
         JsonDocument doc;
         doc["hash"] = hexHash; doc["deleted"] = true;
         String json;
@@ -800,8 +772,7 @@ void AnnounceManager::loadContacts() {
             entry.close();
             if (!contactFilename(name)) continue;
             const String path = String(root) + "/" + name;
-            // A primary processes its own rollback candidate exactly once.
-            // Canonical presence vetoes stale SD data even if its JSON is bad.
+
             if (backup && store.exists(path.c_str())) continue;
             if (!canonical && _flash &&
                 (_flash->exists((String(PATH_CONTACTS) + "/" + name).c_str()) ||
@@ -832,8 +803,7 @@ void AnnounceManager::loadContacts() {
     };
     if (_flash) loadFrom(*_flash, PATH_CONTACTS, true);
     if (_sd && _sd->isReady()) loadFrom(*_sd, SD_PATH_CONTACTS, false);
-    // Startup traversal is synchronous; optional mirrors progress one entry at
-    // a time in loop(), rather than a second full scan before boot can finish.
+
 }
 
 bool AnnounceManager::saveContacts() {
@@ -846,12 +816,11 @@ bool AnnounceManager::saveContacts() {
 
 bool AnnounceManager::flushPending() {
     handheld::assertDeviceOwner();
-    // Final maintenance flush must not retain a directory across media teardown.
+
     closeContactMirrorDirectory();
     _contactMirrorRetry = _contactMirrorWaiting = false;
     const bool contacts = !_contactsDirty || saveContacts();
-    // A cache restored only partially is display-only for this boot. Preserve
-    // its durable source without making optional names block maintenance.
+
     const bool names = _nameCachePersistenceBlocked || !_nameCacheWrites.dirty() || saveNameCache();
     closeContactMirrorDirectory();
     return contacts && names;
@@ -859,10 +828,10 @@ bool AnnounceManager::flushPending() {
 
 std::string AnnounceManager::lookupName(const std::string& hexHash) const {
     handheld::assertDeviceOwner();
-    // Check live nodes first
+
     const DiscoveredNode* node = findNodeByHex(hexHash);
     if (node && !node->name.empty()) return node->name;
-    // Fall back to cached names
+
     auto it = _nameCache.find(hexHash);
     if (it != _nameCache.end()) return it->second;
     return "";
@@ -913,9 +882,7 @@ void AnnounceManager::loadNameCache() {
             if (!file) file = _sd->openFile(SD_PATH_CONFIG_DIR "/names.json.bak");
             if (!file && present) { _nameCachePersistenceBlocked = true; return; }
         }
-        // Validate the entire map before applying anything. A second linear pass
-        // decodes only one key/value at a time; there is no full-file String/DOM or
-        // unbounded temporary map. Duplicate keys retain JSON's last-value policy.
+
         if (!file) return;
         if (!readNames(file, [](const char*, JsonString) {})) {
             _nameCachePersistenceBlocked = true; file.close(); return;
@@ -925,11 +892,10 @@ void AnnounceManager::loadNameCache() {
             if (admitted) admitted = cacheName(hash, sanitizeName(std::string_view(value.c_str(), value.size())));
         });
         file.close();
-        // A partial cache remains useful for display, but cannot replace its full
-        // durable source. A subsequent successful reload or explicit clear resets it.
+
         _nameCachePersistenceBlocked = !complete || !admitted;
         if (_nameCachePersistenceBlocked) return;
-        _nameCacheWrites.changed(); // Repair an older SD mirror from canonical flash.
+        _nameCacheWrites.changed();
         Serial.printf("[ANNOUNCE] Name cache loaded (%d entries)\n", (int)_nameCache.size());
     } catch (const std::bad_alloc&) { _nameCachePersistenceBlocked = true; }
 }

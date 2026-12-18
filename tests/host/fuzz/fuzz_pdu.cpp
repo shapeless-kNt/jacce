@@ -1,8 +1,3 @@
-// libFuzzer target: SMS PDU decoder (hex and raw), plus an encoder round-trip property.
-// First input byte selects the mode; the rest is the payload.
-//   0: payload is the hex text the modem prints after +CMGR/+CMGL (tpdu_len unknown)
-//   1: payload is raw PDU bytes, tpdu_len taken from the payload's own length
-//   2: payload is UTF-8 text: encode SMS-SUBMIT, decode every part, the joined text must equal the input
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -12,7 +7,7 @@
 #include "ModemGsm7.h"
 #include "ModemPdu.h"
 
-using namespace bothy::modem;
+using namespace jacce::modem;
 
 namespace {
 
@@ -20,11 +15,11 @@ void checkUtf8(const std::string& s) {
     size_t i = 0;
     while (i < s.size()) {
         int32_t cp;
-        if (!utf8::next(s, i, cp) || cp == 0) __builtin_trap();  // decoder output must be well-formed, no NUL
+        if (!utf8::next(s, i, cp) || cp == 0) __builtin_trap();
     }
 }
 
-}  // namespace
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     if (size < 1) return 0;
@@ -59,7 +54,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             if (parts.size() > 1 && (!pdu.concat.present || pdu.concat.seq != i + 1)) __builtin_trap();
             joined += pdu.text;
         }
-        if (joined != text) __builtin_trap();  // lossless for every representable input
+        if (joined != text) __builtin_trap();
     }
     return 0;
 }

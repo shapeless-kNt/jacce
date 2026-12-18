@@ -6,17 +6,14 @@
 #include "runtime/ResourceBudget.h"
 
 namespace handheld::propagation {
-// Metadata enters only after signed announce freshness and KeyMap continuity.
-// Public destination metadata is shared across local identities, like KeyMap.
-// Restored policy requires trusted wall time; current-boot policy uses monotonic
-// age. Unknown/expired is never silently interpreted as free delivery.
+
 class RecipientStampCosts {
 public:
-    static constexpr size_t Capacity = 32, Row = 26, BlobMax = 8 + Capacity * Row + 4;
+    static constexpr size_t Capacity = 32, Row = 26, BlobLimit = 8 + Capacity * Row + 4;
     static constexpr uint64_t LifetimeSecs = 45ULL * 24 * 60 * 60;
     bool dirty() const { return _dirty; }
     void committed() { _dirty = false; }
-    // cost is 8.8 fixed point (256 per unit).
+
     void learn(const uint8_t destination[16], bool known, uint16_t cost, uint64_t wall, uint64_t mono) {
         Entry* slot = nullptr;
         for (auto& entry : _entries)
@@ -48,7 +45,7 @@ public:
         return false;
     }
     size_t encode(uint8_t* output, size_t capacity) const {
-        if (!output || capacity < BlobMax) return 0;
+        if (!output || capacity < BlobLimit) return 0;
         std::memset(output, 0, 8); std::memcpy(output, "RSC2", 4);
         size_t length = 8;
         for (const auto& entry : _entries) {
@@ -63,12 +60,12 @@ public:
         return length + 4;
     }
     bool restore(const uint8_t* bytes, size_t length) {
-        if (!bytes || length < 12 || length > BlobMax || std::memcmp(bytes, "RSC2", 4) ||
+        if (!bytes || length < 12 || length > BlobLimit || std::memcmp(bytes, "RSC2", 4) ||
             bytes[4] > Capacity || bytes[5] || bytes[6] || bytes[7] || length != 12 + size_t(bytes[4]) * Row) return false;
         uint32_t sum = 0;
         for (unsigned i = 0; i < 4; ++i) sum |= uint32_t(bytes[length - 4 + i]) << (8 * i);
         if (checksum(bytes, length - 4) != sum) return false;
-        // Validate duplicate keys before publishing any row, without a second table.
+
         for (size_t i = 0; i < bytes[4]; ++i)
             for (size_t j = 0; j < i; ++j)
                 if (!std::memcmp(bytes + 8 + i * Row, bytes + 8 + j * Row, 16)) return false;
@@ -82,7 +79,7 @@ public:
         _dirty = false; return true;
     }
 private:
-    // Storage corruption detection only; authentication belongs to announces.
+
     static uint32_t checksum(const uint8_t* bytes, size_t length) {
         uint32_t hash = 2166136261u;
         while (length--) { hash ^= *bytes++; hash *= 16777619u; }

@@ -8,8 +8,6 @@
 
 namespace handheld {
 
-// Setup owns the temporary until all allocating discovery work has succeeded.
-// Call before the first protocol poll; no partially loaded bridge is published.
 inline bool prepareDiscovery(ProtocolRuntime& runtime, SDStore& sd, FlashStore& flash,
                              const String& name, AnnounceManager*& output) noexcept {
     if (output) return false;
@@ -19,7 +17,7 @@ inline bool prepareDiscovery(ProtocolRuntime& runtime, SDStore& sd, FlashStore& 
         candidate->setLocalDestHash(rs::Bytes(runtime.localDestHash(), 16));
         candidate->loadContacts();
         candidate->loadNameCache();
-        // The first path response uses the same name/capabilities as an announce.
+
         const auto seed = encodeAnnounceName(name, rs::Bytes(runtime.localDestHash(), 16).toHex().c_str());
         runtime.seedAnnounceAppData(seed.data(), seed.size());
         runtime.setAnnounceManager(candidate.get());
@@ -30,4 +28,4 @@ inline bool prepareDiscovery(ProtocolRuntime& runtime, SDStore& sd, FlashStore& 
     }
 }
 
-} // namespace handheld
+}

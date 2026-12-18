@@ -1,7 +1,3 @@
-// Tiny header-only test harness for the host tests (no framework, no downloads).
-//   TEST(name) { CHECK(cond); CHECK_EQ(a, b); }
-//   int main() { return bothy_test::runAll(); }
-// A failed CHECK reports file:line and the expression, marks the test failed and goes on with the next CHECK.
 #pragma once
 
 #include <cstdio>
@@ -9,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace bothy_test {
+namespace jacce_test {
 
 struct Case {
     const char* name;
@@ -75,26 +71,26 @@ inline int runAll() {
     return failed_tests == 0 ? 0 : 1;
 }
 
-}  // namespace bothy_test
+}
 
 #define TEST(name)                                                         \
     static void name();                                                    \
-    static const bothy_test::Registrar name##_registrar(#name, &name);     \
+    static const jacce_test::Registrar name##_registrar(#name, &name);     \
     static void name()
 
 #define CHECK(cond)                                                        \
     do {                                                                   \
-        ++bothy_test::checks();                                            \
-        if (!(cond)) bothy_test::fail(__FILE__, __LINE__, #cond);          \
+        ++jacce_test::checks();                                            \
+        if (!(cond)) jacce_test::fail(__FILE__, __LINE__, #cond);          \
     } while (0)
 
 #define CHECK_EQ(a, b)                                                                                    \
     do {                                                                                                  \
-        ++bothy_test::checks();                                                                           \
-        const auto va_ = (a); /* copies: (a) may reference a temporary */                               \
+        ++jacce_test::checks();                                                                           \
+        const auto va_ = (a);                                 \
         const auto vb_ = (b);                                                                             \
         if (!(va_ == vb_))                                                                                \
-            bothy_test::fail(__FILE__, __LINE__,                                                          \
-                             std::string(#a " == " #b "  (") + bothy_test::show(va_) + " vs " +           \
-                                 bothy_test::show(vb_) + ")");                                            \
+            jacce_test::fail(__FILE__, __LINE__,                                                          \
+                             std::string(#a " == " #b "  (") + jacce_test::show(va_) + " vs " +           \
+                                 jacce_test::show(vb_) + ")");                                            \
     } while (0)

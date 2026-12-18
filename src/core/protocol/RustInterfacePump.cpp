@@ -1,10 +1,8 @@
-
 #include "runtime/PassProfile.h"
 #include "protocol/RustInterfacePump.h"
 #include "transport/LoRaInterface.h"
 #include "config/BoardConfig.h"
-// Bothy: a board with HAS_WIFI false (T-Deck Max, docs/13-security.md section 8) builds no Auto/Wi-Fi interface.
-// HAS_TCP_CLIENT keeps the TCP client for the LTE data link (D24): it runs over lwIP sockets on the PPP netif.
+
 #ifndef HAS_WIFI
 #define HAS_WIFI true
 #endif
@@ -23,7 +21,7 @@
 namespace {
 static_assert(handheld::TxLease::TokenBytes == RS_HANDHELD_TX_LIFETIME_BYTES,
               "Keep the driver token in sync with the Rust ABI");
-// "Live" = a TX now would actually reach someone (mirrors hasUsableAnnounceTransport).
+
 #if HAS_WIFI
 inline bool autoLive(RnsAutoInterface* a) { return a && a->isOnline() && a->peerCount() > 0; }
 inline bool wifiApLive(WiFiInterface* w) {
@@ -33,7 +31,7 @@ inline bool wifiApLive(WiFiInterface* w) {
 inline bool autoLive(RnsAutoInterface*) { return false; }
 inline bool wifiApLive(WiFiInterface*) { return false; }
 #endif
-}  // namespace
+}
 
 void RustInterfacePump::begin(rs_handheld_rns_t* ctx, RustClock* clock) {
     if (_changingReceiptHook || _stopping || _draining || !_drainEpoch) return;
@@ -52,7 +50,7 @@ void RustInterfacePump::attachLoRa(LoRaInterface* lora) {
     const auto* clock = _clock;
     const auto generation = _generations[LORA_IFACE_ID];
     auto* previous = _lora;
-    _lora = nullptr; // A terminal callback may stop us recursively.
+    _lora = nullptr;
     if (previous) {
         previous->setRawSink(nullptr);
         previous->setTxValidator(nullptr, nullptr);
@@ -69,8 +67,7 @@ void RustInterfacePump::attachLoRa(LoRaInterface* lora) {
     _driverGenerations[LORA_IFACE_ID] = lora ? lora->generation() : 0;
     if (_lora) {
         lora->setReceiptHook(this, receiptHook);
-        // A replacement driver can return its previous owner's receipts too.
-        // If one stopped us, clear any hook installed by that setter's return.
+
         if (_lora != lora || _ctx != context || _clock != clock) {
             lora->setRawSink(nullptr);
             lora->setTxValidator(nullptr, nullptr);
@@ -99,7 +96,7 @@ int RustInterfacePump::attachTcp(TCPClientInterface* tcp) {
     uint8_t id = TCP_IFACE_BASE + (uint8_t)_tcpCount;
     invalidateInterface(id);
     _tcp[_tcpCount++] = tcp;
-    tcp->setInterfaceId(id);  // Bothy (D8): IFAC hooks are per interface id
+    tcp->setInterfaceId(id);
     _driverGenerations[id] = tcp->generation();
     tcp->setRawSink([this, id](const uint8_t* data, size_t len) {
         ingest(data, len, id);
@@ -165,12 +162,10 @@ int RustInterfacePump::lastLoraRssi() const { return _lora ? _lora->lastRxRssi()
 float RustInterfacePump::lastLoraSnr() const { return _lora ? _lora->lastRxSnr() : 0; }
 
 void RustInterfacePump::stop() {
-    // Prevent callbacks from admitting more work while old queued receipts are
-    // returned to their owner. That owner and its hook still exist here.
+
     if (_stopping) return;
     _stopping = true;
-    // Retire recursive requesters while the Rust context still exists. Driver
-    // callbacks below may reenter stop after _ctx has been detached.
+
     if (_ctx) for (uint8_t id = 0; id <= WIFI_AP_IFACE_ID; ++id)
         rs_handheld_rns_interface_replaced(_ctx, id);
     if (_drainEpoch) _drainEpoch = _drainEpoch == UINT32_MAX ? 0 : _drainEpoch + 1;
@@ -193,16 +188,13 @@ void RustInterfacePump::stop() {
     _sink = nullptr;
     _ctx = nullptr;
     _clock = nullptr;
-    // An interrupted attachment/hook transition may still be returning the
-    // detached driver's remaining queued receipts. Its outer frame clears the
-    // callback only after those notifications finish.
+
     if (!changing) {
         _receiptHook = nullptr;
         _receiptContext = nullptr;
     }
     _changingReceiptHook = changing;
-    // A synchronous send callback may stop the owner while its driver still
-    // reads this copy. Retire ownership without overwriting the offered bytes.
+
     _pending.targets = 0;
     _pending.length = 0;
     for (uint8_t id = 0; id <= WIFI_AP_IFACE_ID; ++id) invalidateInterface(id);
@@ -234,13 +226,11 @@ void RustInterfacePump::loop() {
     const auto* context = _ctx;
     const auto* clock = _clock;
     const auto generation = _generations[LORA_IFACE_ID];
-    // LoRa RX/TX driver pass (raw sink feeds ingest inline). TCP clients are
-    // looped by the mains' shared WiFi/TCP section; their sinks land here too.
+
     { PASS_PROFILE(PumpLora); if (_lora) _lora->loop(); }
     if (!_ctx || !_clock || _ctx != context || _clock != clock ||
         _generations[LORA_IFACE_ID] != generation) return;
-    // Table expiry + due announce-rebroadcast dispatch, then drain anything the
-    // node queued (rebroadcasts, path responses).
+
     { PASS_PROFILE(PumpFacts); if (!syncInterfaceFacts()) return; }
     if (const uint32_t nowMs = millis(); _tickDue || nowMs - _lastTickMs >= kTickMs) {
         PASS_PROFILE(PumpTick);
@@ -252,12 +242,6 @@ void RustInterfacePump::loop() {
     { PASS_PROFILE(PumpDrain); drainOutbound(); }
 }
 
-// BOTHY (2026-12-08): Bothy's core defaults to RNS 1.6.1's stamp_prs (protocol/src/netpolicy.rs
-// bothy_default_stamp_policy), so request_path only queues a stamp job and "nothing else steps it"
-// (ratspeak_protocol.h, path_request_stamp_step). ratspeak's runtime never called the step, so no
-// path request ever left the device and messages to peers without a known path failed. PR value
-// 15.8 bits is ~57k SHA-256 on average; a bounded budget per pump pass keeps LoRa serviced, and
-// the 15 s job timeout (Transport.py PR_STAMP_TIMEOUT) still applies inside the core.
 void RustInterfacePump::stepPathRequestStamps() {
     constexpr uint32_t kAttemptsPerPass = 1024;
     int32_t state = RS_HANDHELD_PR_STAMP_IDLE;
@@ -281,7 +265,7 @@ void RustInterfacePump::stepPathRequestStamps() {
 void RustInterfacePump::ingest(const uint8_t* data, size_t len, uint8_t ifaceId) {
     if (!_ctx || !_clock || !data || len == 0) return;
     if (!syncInterfaceFacts()) { ++_counters.rxErrors; return; }
-    _tickDue = true;  // BOTHY: whatever this frame makes due is dispatched on the next pass
+    _tickDue = true;
     _counters.rxFrames++;
     int32_t action = RS_HANDHELD_INGEST_DROPPED;
     rs_handheld_status_t st = rs_handheld_rns_packet_ingest_with_mode(
@@ -301,13 +285,13 @@ void RustInterfacePump::ingest(const uint8_t* data, size_t len, uint8_t ifaceId)
         case RS_HANDHELD_INGEST_LOCAL_FRAME:
             _counters.rxAccepted++;
             _counters.rxLocal++;
-            // Endpoint delivery (LXMF data/proof, link handshake, resource) -> engines.
+
             if (_sink) _sink->onLocalFrame(_local, ifaceId);
             break;
         case RS_HANDHELD_INGEST_PATH_REQUEST_SELF: {
             _counters.rxAccepted++;
             _counters.rxPathReqSelf++;
-            // A peer's cached path to us expired; re-announce our dest (throttled in ProtocolRuntime).
+
             size_t tagLen; uint32_t endpoint = 0;
             if (rs_handheld_rns_take_own_path_request(_ctx, _pathRequestTag, &tagLen, &endpoint) ==
                     RS_HANDHELD_OK &&
@@ -322,13 +306,11 @@ void RustInterfacePump::ingest(const uint8_t* data, size_t len, uint8_t ifaceId)
         case RS_HANDHELD_INGEST_SCHEDULED_ANNOUNCE:
             _counters.rxAccepted++;
             _counters.rxAnnounces++;
-            // Contact learning + KeyMap continuity is the C++ AnnounceManager's job:
-            // OK from ingest means "signature + binding valid", not "safe to learn".
+
             if (_sink) _sink->onAnnounceEvent(_event, ifaceId);
             break;
         case RS_HANDHELD_INGEST_ANNOUNCE_OTHER:
-            // Valid announce for another aspect (lxst.telephony, NomadNet, …):
-            // path learned, but NOT surfaced as a contact. _event is not filled.
+
             _counters.rxAccepted++;
             _counters.rxAnnounces++;
             break;
@@ -348,8 +330,7 @@ void RustInterfacePump::ingest(const uint8_t* data, size_t len, uint8_t ifaceId)
             if (_sink) _sink->onRrcAnnounce(_event, ifaceId);
             break;
         case RS_HANDHELD_INGEST_ANNOUNCE_IGNORED:
-            // Signature/binding may be valid, but freshness rejected it. Never surface the stale
-            // event to KeyMap/contact/peer-ratchet policy and never count it as accepted.
+
             _counters.rxAnnounceIgnored++;
             _counters.rxDropped++;
             break;
@@ -357,13 +338,13 @@ void RustInterfacePump::ingest(const uint8_t* data, size_t len, uint8_t ifaceId)
             _counters.rxAccepted++;
             break;
     }
-    // Ingest may queue rebroadcasts/path responses — flush them promptly.
+
     drainOutbound();
 }
 
 void RustInterfacePump::invalidateInterface(uint8_t id) {
     if (id > WIFI_AP_IFACE_ID) return;
-    // Zero is an exhausted generation; never wrap and authorize ancient work.
+
     if (_generations[id]) _generations[id] = _generations[id] == UINT32_MAX ? 0 : _generations[id] + 1;
     const auto previousTargets = _pending.targets;
     _pending.targets &= ~(1u << id);
@@ -415,9 +396,7 @@ bool RustInterfacePump::syncInterfaceFacts() {
         if (rs_handheld_rns_update_interface(_ctx, id, generation, interfaceMode(id),
                 interfaceBitrate(id), generation && (live & (1u << id)) ? 1 : 0) != RS_HANDHELD_OK)
             return false;
-        // LoRa split assembly, TCP, Auto and AP receive/egress paths all enforce
-        // the same 500-byte clear-packet budget. No handheld IFAC is configured.
-        // Publish only against this exact live owner generation.
+
         if (generation && rs_handheld_rns_update_interface_capacity(_ctx, id, generation, 500)
                 != RS_HANDHELD_OK)
             return false;
@@ -525,8 +504,7 @@ handheld::TxOffer RustInterfacePump::offerReceipt(const uint8_t* data, size_t le
         receiptHook(this, lease.receipt(), handheld::TxReceiptEvent::Started);
         return TxOffer::Started;
     }
-    // A failed socket write may retire its connection. Capacity alone retains
-    // ownership with the producer; a lost session terminates this receipt.
+
     if (!leaseLive(lease)) {
         ++_counters.txDropped;
         receiptHook(this, lease.receipt(), handheld::TxReceiptEvent::Dropped);
@@ -603,8 +581,7 @@ void RustInterfacePump::drainOutbound() {
         bool queued = false;
         if (!_pending.targets || heldServiced) {
             const bool transfer = !_pending.targets;
-            // Observe every driver incarnation before binding any new queue row.
-            // Initial attachment records its driver generation before RX hooks.
+
             const uint8_t live = liveTargets();
             for (uint8_t id = 0; id <= WIFI_AP_IFACE_ID; ++id) {
                 const auto generation = syncGeneration(id);
@@ -635,7 +612,7 @@ void RustInterfacePump::drainOutbound() {
             if (!alive()) return;
             if (!completed) {
                 completed = sendLeased(frame->data, frame->length, lease);
-                if (!alive()) return; // callback may have freed the old context
+                if (!alive()) return;
                 if (!completed) completed = !leaseLive(lease);
                 if (!alive()) return;
             }
@@ -643,13 +620,12 @@ void RustInterfacePump::drainOutbound() {
                 frame->targets &= ~bit;
                 if (queued) rs_handheld_rns_outbound_ack(context, identity, bit);
             } else {
-                blocked |= bit; // preserve per-interface FIFO while others advance
+                blocked |= bit;
             }
         }
         if (!queued) heldServiced = _pending.targets != 0;
     }
 }
-
 
 bool RustInterfacePump::admitsVoice(uint8_t iface, size_t bytes, uint32_t interval, uint8_t hops) const {
     if (!interfaceOnline(iface)) return false;

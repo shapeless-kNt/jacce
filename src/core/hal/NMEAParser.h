@@ -1,47 +1,37 @@
 #pragma once
 
-// =============================================================================
-// NMEAParser — Zero-dependency NMEA 0183 sentence parser
-// Parses $GNRMC/$GPRMC (time, date, position) and $GNGGA/$GPGGA (satellites,
-// altitude, HDOP). Character-by-character state machine with XOR checksum
-// validation. No heap allocation.
-// =============================================================================
-
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
 
 struct NMEAData {
-    // Time (from RMC)
+
     uint8_t hour = 0, minute = 0, second = 0;
     uint16_t year = 0;
     uint8_t month = 0, day = 0;
     bool timeValid = false;
-    bool timeFromFix = false;  // Active status in this RMC, independent of location tracking.
+    bool timeFromFix = false;
 
-    // Position (from RMC + GGA)
-    double latitude = 0.0;     // decimal degrees, negative = south
-    double longitude = 0.0;    // decimal degrees, negative = west
-    double altitude = 0.0;     // meters above MSL (from GGA)
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double altitude = 0.0;
     bool locationValid = false;
 
-    // Satellites / fix (from GGA)
     uint8_t satellites = 0;
     double hdop = 99.9;
-    uint8_t fixQuality = 0;    // 0=none, 1=GPS, 2=DGPS, 6=estimated
+    uint8_t fixQuality = 0;
 
-    // Updated flags — set per-parse, cleared by caller
     bool timeUpdated = false;
     bool locationUpdated = false;
 };
 
 class NMEAParser {
 public:
-    // Feed one character at a time. Returns true when a valid sentence was parsed.
+
     bool encode(char c) {
         if (c == '$') {
-            // Start of new sentence
+
             _pos = 0;
             _checksum = 0;
             _checksumming = true;
@@ -50,13 +40,13 @@ public:
         }
 
         if (_pos >= SENTENCE_MAX - 1) {
-            // Overflow — discard
+
             _pos = 0;
             return false;
         }
 
         if (c == '*') {
-            // End of data, next 2 chars are checksum hex
+
             _sentence[_pos] = '\0';
             _checksumming = false;
             _checksumIdx = 0;
@@ -65,11 +55,11 @@ public:
         }
 
         if (!_checksumming && _checksumIdx < 2) {
-            // Collecting checksum hex digits
+
             _receivedChecksum = (_receivedChecksum << 4) | hexVal(c);
             _checksumIdx++;
             if (_checksumIdx == 2) {
-                // Validate checksum
+
                 if (_receivedChecksum == _checksum) {
                     return parseSentence();
                 }
@@ -93,14 +83,12 @@ public:
     const NMEAData& data() const { return _data; }
     NMEAData& data() { return _data; }
 
-    // When false, position fields (lat/lon/alt/sats/hdop) are not parsed
     void setParseLocation(bool enable) { _parseLocation = enable; }
     bool parseLocation() const { return _parseLocation; }
 
     uint32_t sentencesParsed() const { return _sentencesParsed; }
     uint32_t charsProcessed() const { return _charsProcessed; }
 
-    // Call encode() and also track total chars for diagnostics
     bool feed(char c) {
         _charsProcessed++;
         return encode(c);
@@ -119,7 +107,7 @@ private:
     bool _complete = false;
 
     NMEAData _data;
-    bool _parseLocation = false;   // Off by default — user must opt in
+    bool _parseLocation = false;
     uint32_t _sentencesParsed = 0;
     uint32_t _charsProcessed = 0;
 
@@ -130,7 +118,6 @@ private:
         return 0;
     }
 
-    // Split _sentence by commas into field pointers. Returns field count.
     int splitFields(char* fields[], int maxFields) {
         int count = 0;
         char* p = _sentence;
@@ -150,11 +137,10 @@ private:
         int n = splitFields(fields, MAX_FIELDS);
         if (n < 1) return false;
 
-        // Identify sentence type (skip talker ID prefix: GP, GN, GL, GA, GB)
         const char* type = fields[0];
         const char* suffix = type;
         if (strlen(type) >= 5) {
-            suffix = type + 2;  // Skip "GN", "GP", etc.
+            suffix = type + 2;
         }
 
         bool parsed = false;
@@ -168,12 +154,8 @@ private:
         return parsed;
     }
 
-    // $xxRMC — Recommended Minimum
-    // fields: type,time,status,lat,N/S,lon,E/W,speed,course,date,magvar,E/W,mode
     bool parseRMC(char* fields[], int n) {
-        // A complete RMC may provide approximate battery-backed RTC time even
-        // with status V. Only this sentence's active status establishes a fix;
-        // satellite counts from an earlier GGA cannot validate its time.
+
         _data.timeValid = false;
         _data.timeUpdated = false;
         _data.timeFromFix = false;
@@ -199,28 +181,24 @@ private:
             _data.timeFromFix = _data.timeValid && fields[2][0] == 'A';
         }
 
-        // Location requires active fix (status='A')
         if (fields[2][0] != 'A') {
             _data.locationValid = false;
             _data.locationUpdated = true;
             return true;
         }
 
-        // Position — only parse if location tracking is enabled
         if (_parseLocation) {
-            // Publish a complete position or invalidate the previous one. A
-            // time-only RMC must never refresh stale or partial coordinates.
+
             _data.locationValid = false;
             _data.locationUpdated = true;
             if (!fields[3][0] || !fields[4][0] || !fields[5][0] || !fields[6][0])
                 return true;
-            // Latitude: DDMM.MMMM,N/S
+
             if (strlen(fields[3]) > 0 && strlen(fields[4]) > 0) {
                 _data.latitude = parseCoord(fields[3]);
                 if (fields[4][0] == 'S') _data.latitude = -_data.latitude;
             }
 
-            // Longitude: DDDMM.MMMM,E/W
             if (strlen(fields[5]) > 0 && strlen(fields[6]) > 0) {
                 _data.longitude = parseCoord(fields[5]);
                 if (fields[6][0] == 'W') _data.longitude = -_data.longitude;
@@ -232,14 +210,11 @@ private:
         return true;
     }
 
-    // $xxGGA — Global Positioning System Fix Data
-    // fields: type,time,lat,N/S,lon,E/W,quality,sats,hdop,alt,M,geoid,M,age,station
     bool parseGGA(char* fields[], int n) {
-        // Always parse fix quality and satellites (needed for time validation)
+
         _data.fixQuality = atoi(fields[6]);
         _data.satellites = atoi(fields[7]);
 
-        // Only parse position fields if location tracking is enabled
         if (_parseLocation) {
             if (strlen(fields[8]) > 0) {
                 _data.hdop = atof(fields[8]);
@@ -252,7 +227,6 @@ private:
         return true;
     }
 
-    // Parse NMEA coordinate: DDDMM.MMMM → decimal degrees
     static double parseCoord(const char* s) {
         double raw = atof(s);
         int degrees = (int)(raw / 100.0);

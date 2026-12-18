@@ -5,7 +5,7 @@
 #include <bootloader_random.h>
 #include <esp_random.h>
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 
 bool EspEntropySource::open() {
     if (open_) return true;
@@ -14,7 +14,6 @@ bool EspEntropySource::open() {
     return true;
 }
 
-// esp_fill_random() busy-waits so that enough noise is mixed in between reads (esp_random.h).
 void EspEntropySource::read(uint8_t* out, size_t len) { esp_fill_random(out, len); }
 
 void EspEntropySource::close() {
@@ -23,6 +22,6 @@ void EspEntropySource::close() {
     open_ = false;
 }
 
-}  // namespace bothy::entropy
+}
 
 #endif

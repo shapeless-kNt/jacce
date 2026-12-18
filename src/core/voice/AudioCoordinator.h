@@ -2,8 +2,7 @@
 #include <atomic>
 
 namespace handheld::voice {
-// UI notification owner and audio worker transfer hardware ownership explicitly.
-// Only UI runs suspend/restore; only worker runs voice DMA/codec operations.
+
 class AudioCoordinator {
 public:
     enum State : unsigned { Notify, Requested, Yielding, Available, Voice, Returning, Restoring };
@@ -25,10 +24,9 @@ public:
     }
     bool notifications() const { return _state.load()==Notify; }
     bool held() const { return !notifications(); }
-    // T-Deck center-button GPIO is unsafe during microphone ownership, but
-    // speaker-only clips must retain their physical Pause control.
+
     bool blocksPointerClick() const { return (_state.load() & Capture)!=0; }
-    // Called from AudioNotify::loop on its UI owner, including while quiescing.
+
     template<class Suspend, class Restore> bool poll(Suspend suspend, Restore restore) {
         unsigned expected=_state.load();
         if ((expected & Mask)==Requested && _state.compare_exchange_strong(expected,Yielding | (expected & Capture))) {

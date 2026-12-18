@@ -1,4 +1,3 @@
-
 #include "protocol/RustLxmfEngine.h"
 #include "protocol/RustClock.h"
 #include "protocol/RustEntropy.h"
@@ -13,19 +12,16 @@
 #include <algorithm>
 
 namespace {
-// The stored prepared-envelope header keeps a whole-unit recipient cost, rounded up.
+
 constexpr uint8_t wholeCost(uint16_t costFp) { return uint8_t((costFp + 255u) / 256u); }
 constexpr unsigned long DISCOVERY_RETRY_MS = 10000;
-constexpr unsigned long TX_RETRY_MS = 1000; // Backpressure must not spin ECIES at the 100 Hz owner cadence.
-constexpr int DISCOVERY_MAX_ATTEMPTS = 7;   // immediate + six 10s retries ~= 60s
-// Proof-wait before requeue. Shorter than the donor's 60s (closer to upstream LXMF's 10s
-// DELIVERY_RETRY_WAIT), sized for the worst-case LoRa link RTT (~5-8s) with margin. Plus a
-// per-pending random jitter so messages lost together (a burst) don't retry in lockstep and
-// re-collide on the half-duplex link. Both are local timing (wire-neutral).
+constexpr unsigned long TX_RETRY_MS = 1000;
+constexpr int DISCOVERY_MAX_ATTEMPTS = 7;
+
 constexpr unsigned long PROOF_TIMEOUT_MS = 20000;
 constexpr unsigned long PROOF_JITTER_MAX_MS = 8000;
 constexpr unsigned long LATE_PROOF_GRACE_MS = 120000;
-constexpr unsigned long LINK_WAIT_TIMEOUT_MS = 60000;  // six discovery retry intervals
+constexpr unsigned long LINK_WAIT_TIMEOUT_MS = 60000;
 
 unsigned long proofJitterMs() {
     uint32_t r = 0;
@@ -51,14 +47,14 @@ void secureZero(uint8_t* data, size_t len) {
 bool sendableBody(size_t titleLength, size_t contentLength, const handheld::storage::AudioMetadata& audio = {}) {
     size_t packed = 0;
     if (!handheld::storage::Budget::validBody(titleLength, contentLength) || audio.state > 1 ||
-        audio.length > handheld::storage::Budget::MaxMessageBody - titleLength - contentLength) return false;
+        audio.length > handheld::storage::Budget::LimitMessageBody - titleLength - contentLength) return false;
     const auto status = audio.state == 1 ?
         rs_handheld_lxmf_audio_packed_size(titleLength, contentLength, audio.mode, audio.length, &packed) :
         rs_handheld_lxmf_packed_size(titleLength, contentLength, &packed);
     return status == RS_HANDHELD_OK &&
         packed <= RS_HANDHELD_RESOURCE_DATA_MAX;
 }
-}  // namespace
+}
 
 using handheld::outgoing::Poll;
 using handheld::outgoing::Rejection;
@@ -153,7 +149,7 @@ RustLxmfEngine::Submission RustLxmfEngine::submitAudio(const uint8_t dest[16], c
 }
 
 void RustLxmfEngine::storedMessage() {
-    if(!_accepting) return; // Next boot resumes the already durable outbox.
+    if(!_accepting) return;
     if(_recovering) _recoverAgain=true;
     else {_recoveryCursor={};_recovering=true;}
 }
@@ -173,9 +169,7 @@ handheld::storage::Submission RustLxmfEngine::requestRetry(const handheld::stora
         previous={value.generation,i};
     }
     const auto submission=_d.store->requestRetry(key,_d.ourDestHash,revision);
-    // This owner is serialized with proof handling. Busy admissions leave the
-    // old receipt intact; a successful reservation prevents its late callbacks
-    // from overwriting the new retry. Storage still checks the durable revision.
+
     if(submission.accepted() && previous.valid()) retire(previous);
     return submission;
 }
@@ -296,8 +290,7 @@ bool RustLxmfEngine::beginRecordDelete(const handheld::storage::RecordKey& recor
     memcpy(_deletingPeer,record.peer,16);
     for(uint8_t i=0;i<RowCount;++i) {
         auto& value=_rows[i];if(value.phase==Phase::Free) continue;
-        // A pre-deletion recovery query may contain this record without having
-        // a bound row yet. Retire that query and restart discovery after commit.
+
         if(value.storageOperation==Operation::ReadPending && value.storageSequence) {
             cancel({value.generation,i});_recoveryCursor={};_recoverAgain=true;continue;
         }
@@ -315,8 +308,7 @@ void RustLxmfEngine::finishRecordDelete(const handheld::storage::RecordKey& reco
         if(result.outcome==Outcome::Committed && result.key.counter==record.counter && result.key.incoming==record.incoming && !memcmp(result.key.peer,record.peer,16)) {
             value.flags|=Deleted;value.error=Error::None;
         } else {
-            // Failed deletion keeps the record and restores ordinary recovery;
-            // cancellation must not strand an unrelated or surviving outbox row.
+
             value.desired=value.durable;value.proofCount=0;
         }
         ++_statusRevision;
@@ -358,8 +350,7 @@ void RustLxmfEngine::stopAdmissions() {
     for (uint8_t i = 0; i < RowCount; ++i) {
         auto& value = _rows[i];
         if (value.phase == Phase::Free) continue;
-        // A saved interrupted attempt remains restartable by the existing
-        // QUEUED/SENDING recovery policy; a verified proof remains terminal.
+
         if (value.desired == LXMFStatus::SENT) setStatus({value.generation, i}, LXMFStatus::QUEUED);
         cancel({value.generation, i});
     }
@@ -482,8 +473,7 @@ void RustLxmfEngine::settleStorage(Ticket ticket) {
             value->phase = value->flags & RelayRequired ? Phase::Relay : Phase::Ready;
             value->nextAttempt = _d.clock->nowMs() + TX_RETRY_MS;
         } else if (foreignIdentity) {
-            // A record replaced/restored from another identity is preserved.
-            // It cannot be transmitted or rewritten as this active author.
+
             releaseBody(ticket); value->error = Error::InvalidRecord;
             value->flags |= Suppressed | BlockedRecord; value->phase = Phase::Settled;
             value->receiptMask = 0; value->proofCount = 0; value->desired = value->durable;
@@ -571,9 +561,7 @@ void RustLxmfEngine::offerPrepared(Ticket ticket) {
     if (!value || _body.slot != ticket.slot || _body.generation != ticket.generation) return;
     bool accepted = false;
     const uint8_t attempt = value->proofCount;
-    // The hash and count are installed before a synchronous interface may
-    // deliver a proof or Started callback. Rejection rolls this provisional
-    // attempt back; accepted radio queue ownership consumes it once.
+
     ++value->proofCount;
     value->phase = Phase::AwaitProof;
     for (uint8_t i = 0; i < 7; ++i) {
@@ -653,8 +641,7 @@ void RustLxmfEngine::onLinkSetupFailure(const uint8_t peer[16], const rs_handhel
         if ((value.phase != Phase::Ready && value.phase != Phase::Reading) ||
             !(value.flags & (PreferLink | ViaLink)) || value.flags & Suppressed ||
             value.desired == LXMFStatus::DELIVERED || memcmp(value.peer, peer, 16)) continue;
-        // The Link manager owns the failed handshake. Its waiting messages
-        // reuse the same route-recovery operation as a failed packet receipt.
+
         value.route = failedRoute; value.flags |= Rediscover;
         value.discoveryCount = 0; value.nextAttempt = 0;
     }
@@ -679,12 +666,7 @@ void RustLxmfEngine::attempt(Ticket ticket) {
         const auto& old = value->route;
         const bool same = route.kind == old.kind && route.interface_id == old.interface_id &&
             route.header_type == old.header_type && route.hops == old.hops && !memcmp(route.next_hop, old.next_hop, 16);
-        // A remembered public key does not make a failed radio route usable.
-        // Keep this bounded discovery operation alive if its response is lost;
-        // otherwise the two remaining packet attempts become unroutable
-        // HEADER_1 broadcasts. Only the first request retires the failed path.
-        // Any path learned after that retirement is new, even if its fields
-        // happen to match the old route.
+
         if (route.kind == RS_HANDHELD_ROUTE_BROADCAST || (!value->discoveryCount && same)) {
             if (value->discoveryCount >= DISCOVERY_MAX_ATTEMPTS) {
                 finishRouteFailure(ticket); return;
@@ -692,7 +674,7 @@ void RustLxmfEngine::attempt(Ticket ticket) {
             uint8_t tag[16]; RustEntropy::fill(tag, sizeof(tag));
             if (!value->discoveryCount) rs_handheld_rns_drop_path(_d.ctx, value->peer);
             const auto pr = rs_handheld_rns_request_path(_d.ctx, value->peer, tag, old.interface_id, now);
-            if (pr != RS_HANDHELD_OK && pr != RS_HANDHELD_PENDING)  // BOTHY diag: metadata only
+            if (pr != RS_HANDHELD_OK && pr != RS_HANDHELD_PENDING)
                 Serial.printf("[RUST-LXMF] path request refused: %d\n", int(pr));
             ++value->discoveryCount; value->nextAttempt = now + DISCOVERY_RETRY_MS;
             releaseBody(ticket); value->phase = Phase::Ready; return;
@@ -723,7 +705,7 @@ void RustLxmfEngine::attempt(Ticket ticket) {
     if (_relay.ticket == ticket && _relay.direct && !knownCost) {
         releaseBody(ticket); value->phase = Phase::Settled; setStatus(ticket, LXMFStatus::STAMP_UNKNOWN); return;
     }
-    if (knownCost && recipientCost > RustStampWork::MaxCostFp) {
+    if (knownCost && recipientCost > RustStampWork::LimitCostFp) {
         releaseBody(ticket); value->phase = Phase::Settled; setStatus(ticket, LXMFStatus::STAMP_COST_HIGH); return;
     }
     if (knownCost && recipientCost) {
@@ -766,9 +748,7 @@ void RustLxmfEngine::attempt(Ticket ticket) {
         value->nextAttempt = now + TX_RETRY_MS;
         return;
     }
-    // Resource assembly and outgoing encoding share one synchronous workspace.
-    // Keep the existing outgoing capacity even though assembly needs 16 extra
-    // bytes. The FFI's temporary signing scratch is a separate heap allocation.
+
     auto& packed = _d.resources->_codec;
     uint8_t destination[16]; size_t length = 0;
     const auto built = buildBody(value->publicKey, value->timestamp,
@@ -844,9 +824,7 @@ void RustLxmfEngine::onProofFrame(const rs_handheld_local_frame_t& frame) {
         const auto& value = _rows[i];
         if (value.phase == Phase::Free || value.flags & (Deleted | DeletePending) ||
             value.desired == LXMFStatus::DELIVERED ||
-            // The original grace clock remains authoritative after polling or
-            // cancellation changes the phase to Settled. A retained consumer
-            // result must never reopen an expired network proof window.
+
             ((value.flags & ProofGrace) && now - value.receiptSince > LATE_PROOF_GRACE_MS)) continue;
         if (validatesReceipt(value, frame)) { setStatus({value.generation, i}, LXMFStatus::DELIVERED); return; }
     }
@@ -947,12 +925,9 @@ void RustLxmfEngine::loop() {
         } else if (relayAllowed()) _relay.work.poll(_d.clock->nowMs());
     }
     for (uint8_t i = 0; i < RowCount; ++i) settleStorage({_rows[i].generation, i});
-    // One bounded attempt/read/status admission per selected row. A rotating
-    // cursor gives backpressured and failed work the same finite loop budget.
+
     for (uint8_t processed = 0; processed < 3; ++processed) {
-        // Settlement above only consumes completed results. New requests may
-        // run inline in the fallback executor; only those need an idle modem.
-        // The normal worker keeps healthy interfaces moving during LoRa TX.
+
         if (_d.pump && !_d.pump->pollRadioBeforeBlockingWork() && !_d.store->deferredIO()) break;
         const uint8_t index = _cursor; _cursor = (_cursor + 1) % RowCount;
         advance({_rows[index].generation, index});
@@ -965,7 +940,7 @@ void RustLxmfEngine::loop() {
             if (auto* value = row(ticket)) { value->phase = Phase::Query; value->flags = Acknowledged | Recovered; }
         }
     }
-    // Callbacks see durable owner state after all workspace use has ended.
+
     for (uint8_t i = 0; i < RowCount; ++i) {
         auto& value = _rows[i];
         if (!(value.flags & Notify) || value.phase == Phase::Free || _body.slot != UINT8_MAX) continue;
@@ -975,19 +950,18 @@ void RustLxmfEngine::loop() {
     _polling = false;
 }
 
-
 bool RustLxmfEngine::buildPacketProof(const uint8_t packetHash[32], uint8_t raw[128], size_t& rawLen) {
     uint8_t proof[RS_HANDHELD_PROOF_MAX];
     size_t proofLen = 0;
     if (rs_handheld_rns_proof_build(_d.ctx, packetHash, 1, proof, sizeof(proof), &proofLen) !=
         RS_HANDHELD_OK) return false;
-    // The trusted packet builder creates the SINGLE proof destination framing.
+
     return rs_handheld_rns_packet_build(0, RustWire::PT_PROOF, RustWire::DT_SINGLE, RustWire::CTX_NONE,
         nullptr, packetHash, proof, proofLen, raw, 128, &rawLen) == RS_HANDHELD_OK && rawLen;
 }
 
 void RustLxmfEngine::onDataFrame(const rs_handheld_local_frame_t& f, uint8_t ifaceId) {
-    if (f.context != RustWire::CTX_NONE) return;  // link/resource contexts routed elsewhere
+    if (f.context != RustWire::CTX_NONE) return;
     uint8_t src[16];
     uint8_t keyHint = RS_HANDHELD_LXMF_BASE_KEY_HINT;
     if (rs_handheld_rns_lxmf_peek_source_hint(_d.ctx, f.payload, f.payload_len, src, &keyHint) !=
@@ -997,7 +971,7 @@ void RustLxmfEngine::onDataFrame(const rs_handheld_local_frame_t& f, uint8_t ifa
     uint8_t pub[64];
     bool havePub = _d.keymap && _d.keymap->recall(src, pub);
     if (!havePub) {
-        // Try the path table's announced key; else request a path and drop (sender retries).
+
         int32_t hp = 0, hn = 0;
         uint8_t hops = 0, nh[16] = {};
         if (rs_handheld_rns_path_info(_d.ctx, src, _d.clock->nowMs(), &hp, &hops, nh, &hn, pub) ==
@@ -1064,7 +1038,7 @@ RustIncomingDelivery::ReceiveResult RustLxmfEngine::onDirectPayload(
         parsed.title_offset > len || parsed.title_len > len - parsed.title_offset ||
         parsed.content_offset > len || parsed.content_len > len - parsed.content_offset ||
         media.audio.offset > len || media.audio.length > len - media.audio.offset ||
-        media.audio.length > handheld::storage::Budget::MaxMessageBody ||
+        media.audio.length > handheld::storage::Budget::LimitMessageBody ||
         media.audio.state > 2 || media.audio.mode > UINT8_MAX ||
         !handheld::storage::Budget::validBody(parsed.title_len, parsed.content_len))
         return {Code::Rejected, {}, Error::Invalid};
@@ -1093,8 +1067,7 @@ void RustLxmfEngine::requestUnknownSource(const uint8_t source[16]) {
             if (!slot) slot = &request;
         }
     }
-    // Under a >16-source burst, suppress new requests until an existing throttle
-    // slot expires rather than permit an attacker to evict and immediately retry.
+
     if (!slot) return;
     slot->used = true;
     memcpy(slot->source, source, 16);
@@ -1104,8 +1077,6 @@ void RustLxmfEngine::requestUnknownSource(const uint8_t source[16]) {
     rs_handheld_rns_request_path(_d.ctx, source, tag, 0, now);
 }
 
-// Propagation uses the existing row, storage executor, codec scratch and Link /
-// Resource pools. Only hashes, public keys and one incremental stamp are retained.
 void RustLxmfEngine::resetRelay() {
     if (_d.propagation) _d.propagation->release(_relay.nodeOwner);
     _relay.nodeOwner = 0;
@@ -1142,11 +1113,11 @@ bool RustLxmfEngine::beginRelay(Ticket ticket) {
     if (_relay.ticket == ticket && _relay.direct) {
         _relay.direct = false; _relay.stage = RelayWork::Stage::Select;
         _relay.born = _d.clock->nowMs(); _relay.requestAt = 0;
-        _relay.work.reset(); // Completed recipient nonce is retained with its MID.
+        _relay.work.reset();
     }
     value->flags |= RelayRequired;
     value->flags &= ~Rediscover;
-    value->receiptMask = 0; // Invalidate queued direct attempts before committing fallback.
+    value->receiptMask = 0;
     value->phase = Phase::Relay; value->nextAttempt = 0; value->linkSince = 0;
     if (value->proofCount) {
         value->flags |= ProofGrace; value->receiptSince = _d.clock->nowMs();
@@ -1165,7 +1136,7 @@ void RustLxmfEngine::finishRelay(Ticket ticket, LXMFStatus status, bool networkF
     value->phase = value->proofCount && (value->flags & ProofGrace) &&
         now - value->receiptSince <= LATE_PROOF_GRACE_MS ? Phase::Grace : Phase::Settled;
     releaseBody(ticket);
-    // Set terminal state before cancellation can synchronously report an outcome.
+
     setStatus(ticket, status);
     if (_d.resources) _d.resources->cancelSend(ticket);
     resetRelay();
@@ -1197,7 +1168,7 @@ void RustLxmfEngine::advanceRelay(Ticket ticket) {
         const auto& selected = _d.propagation->settings();
         const auto* manual = selected.selection == handheld::propagation::Selection::Manual && selected.hasManual
             ? _d.propagation->find(selected.manual) : nullptr;
-        if (!node && manual && manual->costFp > RustStampWork::MaxCostFp) {
+        if (!node && manual && manual->costFp > RustStampWork::LimitCostFp) {
             finishRelay(ticket, LXMFStatus::STAMP_COST_HIGH); return;
         }
         uint16_t cost = 0;
@@ -1217,7 +1188,7 @@ void RustLxmfEngine::advanceRelay(Ticket ticket) {
             }
             return;
         }
-        if (cost > RustStampWork::MaxCostFp) { finishRelay(ticket, LXMFStatus::STAMP_COST_HIGH); return; }
+        if (cost > RustStampWork::LimitCostFp) { finishRelay(ticket, LXMFStatus::STAMP_COST_HIGH); return; }
         memcpy(_relay.node, node->address, 16); memcpy(_relay.nodeKey, node->publicKey, 64);
         _relay.nodeCost = node->costFp; _relay.recipientCost = cost;
         _relay.stage = Stage::Load;
@@ -1260,10 +1231,9 @@ void RustLxmfEngine::advanceRelay(Ticket ticket) {
     }
     if (_relay.stage == Stage::Link) {
         const auto* node = _d.propagation->find(_relay.node);
-        // One bounded PN stamp job per attempt. An authenticated policy rise
-        // cannot repeatedly restart CPU work while a packet waits for a Link.
+
         if (node && node->costFp > _relay.nodeCost) {
-            finishRelay(ticket, node->costFp > RustStampWork::MaxCostFp ? LXMFStatus::STAMP_COST_HIGH : LXMFStatus::STAMP_FAILED);
+            finishRelay(ticket, node->costFp > RustStampWork::LimitCostFp ? LXMFStatus::STAMP_COST_HIGH : LXMFStatus::STAMP_FAILED);
             return;
         }
         rs_handheld_route_t route{};
@@ -1276,11 +1246,10 @@ void RustLxmfEngine::advanceRelay(Ticket ticket) {
             if (now >= _relay.requestAt) { requestPath(_relay.node); _relay.requestAt = now + DISCOVERY_RETRY_MS; }
             return;
         }
-        _relay.born = now; // Local contention cannot age a future path-discovery window.
-        // ensureLink owns the admitted-handshake deadline. Local pool or driver
-        // refusal has no peer-failure deadline and consumes no stamp retry.
+        _relay.born = now;
+
         const bool active = _d.links->ensureLink(_relay.node, _relay.nodeKey, route);
-        if (_relay.ticket != ticket) return; // Failed setup may synchronously retire us.
+        if (_relay.ticket != ticket) return;
         if (!active && _d.links->linkEstablishing(_relay.node)) {
             if (!_relay.linkSince) _relay.linkSince = now + 1;
             else if (now >= _relay.linkSince && now - _relay.linkSince > LINK_WAIT_TIMEOUT_MS +
@@ -1370,7 +1339,7 @@ bool RustLxmfEngine::settleRelayStorage(Ticket ticket) {
     uint8_t header[prepared::Header], transient[32]; size_t length = 0;
     if (live && valid && result.length) {
         auto& entry = _d.resources->_codec;
-        valid = result.length >= prepared::Header + 112 && result.length <= prepared::Max;
+        valid = result.length >= prepared::Header + 112 && result.length <= prepared::Limit;
         if (valid) {
             length = result.length - prepared::Header;
             valid = _d.store->readPayload(held, header, sizeof header) &&

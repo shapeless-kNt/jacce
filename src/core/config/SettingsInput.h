@@ -4,8 +4,7 @@
 #include <string_view>
 
 namespace handheld::settings {
-// Accept one complete decimal integer, without truncating a prefix or wrapping
-// before range validation. Failure leaves the caller's output unchanged.
+
 inline bool parseInteger(std::string_view text, int32_t minimum, int32_t maximum, int32_t& output) {
     if (text.empty() || minimum > maximum) return false;
     const bool negative = text.front() == '-';
@@ -25,4 +24,4 @@ inline bool parseInteger(std::string_view text, int32_t minimum, int32_t maximum
     output = int32_t(value);
     return true;
 }
-} // namespace handheld::settings
+}

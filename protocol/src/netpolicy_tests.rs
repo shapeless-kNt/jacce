@@ -1,5 +1,3 @@
-//! Tests for the Bothy network-policy ABI (stamps, IFAC, ratchet enforcement).
-
 use super::*;
 use crate::tests::{loaded_ctx, open_transport_into, take_test_outbound};
 use rns_lite_core::identity::AnnounceView;
@@ -41,7 +39,6 @@ fn set_policy(ctx: *mut RsHandheldRns, p: &RsHandheldStampPolicy) {
     );
 }
 
-/// Search a destination stamp to completion with `budget` attempts per call.
 fn search(ctx: *mut RsHandheldRns, budget: u32) -> RsHandheldDestStamp {
     let mut job = RsHandheldDestStamp::default();
     assert_eq!(
@@ -57,7 +54,6 @@ fn search(ctx: *mut RsHandheldRns, budget: u32) -> RsHandheldDestStamp {
     }
 }
 
-/// Unratcheted announce payload of the loaded identity.
 fn announce(ctx: *mut RsHandheldRns) -> Vec<u8> {
     let (mut out, mut len, mut dest) = ([0u8; 600], 0usize, [0u8; 16]);
     let st = unsafe {
@@ -88,7 +84,7 @@ fn dest_hash(ctx: *mut RsHandheldRns) -> [u8; 16] {
 }
 
 #[test]
-fn bothy_default_stamp_policy_is_rns_161_and_validated() {
+fn jacce_default_stamp_policy_is_rns_161_and_validated() {
     let ctx = loaded_ctx();
     let p = policy(ctx);
     assert_eq!(
@@ -121,7 +117,7 @@ fn bothy_default_stamp_policy_is_rns_161_and_validated() {
         unsafe { rs_handheld_rns_set_stamp_policy(ctx, &bad) },
         RsHandheldStatus::ErrInvalidArg
     );
-    // Zero costs select the upstream defaults; the node gets the policy at open and on set.
+
     let enforcing = RsHandheldStampPolicy {
         stamps_enabled: 1,
         stamps_enforced: 1,
@@ -144,16 +140,15 @@ fn bothy_default_stamp_policy_is_rns_161_and_validated() {
 #[test]
 fn destination_stamp_job_is_resumable_loadable_and_stamps_announces() {
     let ctx = loaded_ctx();
-    // Unstamped until a stamp is held, even with stamp_destinations on.
+
     let plain = announce(ctx);
     let mut p = policy(ctx);
-    p.destination_value_fp = 8 * 256; // cheap target for the test
+    p.destination_value_fp = 8 * 256;
     set_policy(ctx, &p);
     let job = search(ctx, 64);
     assert_eq!(job.state, 1);
     assert!(job.value_fp >= 8 * 256);
 
-    // Persist mid-search, resume from the copy: same stamp after the same candidates.
     let mut half = RsHandheldDestStamp::default();
     assert_eq!(
         unsafe { rs_handheld_rns_dest_stamp_begin(ctx, &mut half) },
@@ -162,7 +157,7 @@ fn destination_stamp_job_is_resumable_loadable_and_stamps_announces() {
     let first = (job.next_counter / 2).max(1) as u32;
     let st = unsafe { rs_handheld_rns_dest_stamp_step(ctx, &mut half, first) };
     assert!(st == RsHandheldStatus::Pending || st == RsHandheldStatus::Ok);
-    let mut resumed = half; // written to flash and read back after a reboot
+    let mut resumed = half;
     while unsafe { rs_handheld_rns_dest_stamp_step(ctx, &mut resumed, 7) }
         == RsHandheldStatus::Pending
     {}
@@ -184,7 +179,6 @@ fn destination_stamp_job_is_resumable_loadable_and_stamps_announces() {
     );
     assert_eq!((held, held_value), (job.stamp, job.value_fp));
 
-    // The announce now carries the 18-byte extension and validates at the target value.
     let stamped = announce(ctx);
     assert_eq!(stamped.len(), plain.len() + 18);
     assert_eq!(stamped[stamped.len() - 18], 0xC1);
@@ -196,13 +190,10 @@ fn destination_stamp_job_is_resumable_loadable_and_stamps_announces() {
     assert!(check.validated);
     assert_eq!(check.app_data(view.signed_app_data), &APP);
 
-    // stamp_destinations off: unstamped again.
     p.stamp_destinations = 0;
     set_policy(ctx, &p);
     assert_eq!(announce(ctx).len(), plain.len());
 
-    // A stamp below the target is refused; an identity change clears the held stamp and
-    // invalidates the job.
     assert_eq!(
         unsafe { rs_handheld_rns_dest_stamp_load(ctx, &[0u8; 14], core::ptr::null_mut()) },
         RsHandheldStatus::ErrCrypto
@@ -231,7 +222,7 @@ fn destination_stamp_job_is_resumable_loadable_and_stamps_announces() {
 #[test]
 fn path_request_stamp_step_sends_a_stamped_request_or_times_out() {
     if ACTIVE_PROFILE == RS_HANDHELD_PROFILE_MICRO {
-        return; // the micro profile keeps no path-request stamp queue
+        return;
     }
     let ctx = loaded_ctx();
     let mut state = -1;
@@ -288,7 +279,6 @@ fn path_request_stamp_step_sends_a_stamped_request_or_times_out() {
     let material = rns_lite_core::pr_stamper::pr_stamp_material(&dest, &tag);
     assert!(rns_lite_core::stamps::stamp_valid_fp(&view.payload[50..], 4045, &material).unwrap());
 
-    // A job the host does not finish within 15 s is dropped (Transport.py PR_STAMP_TIMEOUT).
     assert_eq!(
         unsafe { rs_handheld_rns_request_path(ctx, &[0x12; 16], &[0x23; 16], 0, 50_000) },
         RsHandheldStatus::Pending
@@ -335,7 +325,7 @@ fn ifac_configure_mask_unmask_matches_lite_and_fails_closed() {
         RsHandheldStatus::Ok
     );
     let raw = &raw_buf[..raw_len];
-    let (name, pass) = ("bothy-net", "Kq3vT9mZ2xW7pL4sN8rB5cY1");
+    let (name, pass) = ("jacce-net", "Kq3vT9mZ2xW7pL4sN8rB5cY1");
     let configure = |iface: u8, name: &str, pass: &str, size: u8| unsafe {
         rs_handheld_rns_ifac_configure(
             ctx,
@@ -393,7 +383,7 @@ fn ifac_configure_mask_unmask_matches_lite_and_fails_closed() {
     let (mut masked, mut mlen) = ([0u8; 600], 0usize);
     assert_eq!(mask(0, raw, &mut masked, &mut mlen), RsHandheldStatus::Ok);
     assert_eq!(mlen, raw.len() + 8);
-    // Byte-exact with rns-lite-core (which tools/interop checks against Python).
+
     let key = rns_lite_core::ifac::derive_ifac_key(Some(name), Some(pass)).unwrap();
     let mut lite = rns_lite_core::packet_buffer::WireBuffer::default();
     rns_lite_core::ifac::ifac_sign_into(raw, &key, 8, &mut lite).unwrap();
@@ -406,7 +396,7 @@ fn ifac_configure_mask_unmask_matches_lite_and_fails_closed() {
         RsHandheldStatus::Ok
     );
     assert_eq!(&plain[..plen], raw);
-    // Wrong key, IFAC frame on an IFAC-less interface, clear frame on an IFAC interface: dropped.
+
     assert_eq!(
         unmask(2, &frame, &mut plain, &mut plen),
         RsHandheldStatus::ErrCrypto
@@ -419,12 +409,12 @@ fn ifac_configure_mask_unmask_matches_lite_and_fails_closed() {
         unmask(0, raw, &mut plain, &mut plen),
         RsHandheldStatus::ErrCrypto
     );
-    // IFAC off: both directions pass clear frames through unchanged.
+
     assert_eq!(mask(1, raw, &mut masked, &mut mlen), RsHandheldStatus::Ok);
     assert_eq!(&masked[..mlen], raw);
     assert_eq!(unmask(1, raw, &mut plain, &mut plen), RsHandheldStatus::Ok);
     assert_eq!(&plain[..plen], raw);
-    // Capacity, bad ids and sizes, bad UTF-8, disable.
+
     let mut small = 0usize;
     assert_eq!(
         unsafe {
@@ -515,7 +505,7 @@ fn ratchet_enforcement_rejects_base_key_messages_only() {
         (st, hint)
     };
     let relay = |data: &[u8]| {
-        // A propagation-node entry is dest(16) || the same ECIES token.
+
         let mut buf = my_dest.to_vec();
         buf.extend_from_slice(data);
         let (mut n, mut tid) = (0usize, [0u8; 32]);
@@ -563,7 +553,6 @@ fn ratchet_enforcement_rejects_base_key_messages_only() {
         "refused plaintext must not stay in the caller buffer"
     );
 
-    // Once the sender knows our announced ratchet, its messages pass enforcement.
     let mut changed = 0;
     assert_eq!(
         unsafe {
@@ -704,7 +693,7 @@ fn enforced_stamps_drop_unstamped_path_requests_for_the_own_destination() {
         10,
         "unstamped request must not surface under enforcement"
     );
-    // A valid stamp over own_dest || tag still surfaces.
+
     let tag = [0x32; 16];
     let material = rns_lite_core::pr_stamper::pr_stamp_material(&own, &tag);
     let mut search =

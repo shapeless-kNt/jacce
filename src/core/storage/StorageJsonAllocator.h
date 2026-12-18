@@ -9,9 +9,6 @@
 
 namespace handheld::storage {
 
-// Accounts every requested byte, including its aligned size header. Growing a
-// block reserves the old and new blocks together, so realloc cannot hide a
-// temporary second allocation. Failure leaves the original block untouched.
 class JsonAllocator : public ArduinoJson::Allocator {
 public:
     explicit JsonAllocator(size_t limit,
@@ -43,8 +40,7 @@ public:
         if (!pointer) return allocate(size);
         if (!size) { deallocate(pointer); return nullptr; }
         auto* header = static_cast<Header*>(pointer) - 1;
-        // Keeping a shrinking block avoids a hidden temporary allocation. The
-        // original charge remains until release, even when fewer bytes are used.
+
         if (size <= header->bytes) return pointer;
         void* replacement = allocate(size);
         if (!replacement) return nullptr;
@@ -67,4 +63,4 @@ private:
     size_t _attempts = 0;
 };
 
-} // namespace handheld::storage
+}

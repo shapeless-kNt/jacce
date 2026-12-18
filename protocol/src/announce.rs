@@ -1,33 +1,20 @@
-//! Signed announce creation and validation.
-
 use super::*;
 
-/// Max `app_data` an announce can carry, sized to the real single-packet wire bound (`MDU - fixed`)
-/// in `rns-lite-core`, NOT an arbitrary cap — so ingest accepts any network-valid announce (a long
-/// LXMF display name realistically exceeds a few hundred bytes). rsDeck's own announces are tiny.
 pub const RS_HANDHELD_ANNOUNCE_MAX_APP_DATA: usize = MAX_ANNOUNCE_APP_DATA;
 
-/// Max `ratchet_export` output: ring blob + identity signature. Size C-side buffers with this.
 pub const RS_HANDHELD_RATCHET_RING_BLOB_MAX: usize = RATCHET_RING_BLOB_MAX + SIGNATURE_LENGTH;
-/// Max `peer_ratchets_export` output.
+
 pub const RS_HANDHELD_PEER_RATCHETS_BLOB_MAX: usize = PEER_RATCHETS_BLOB_MAX;
-/// Max signed announce-order state output.
+
 pub const RS_HANDHELD_ANNOUNCE_STATE_BLOB_MAX: usize =
     ANNOUNCE_WIRE_STATE_BLOB_LEN + SIGNATURE_LENGTH;
-// The C header hardcodes these; a silent drift would undersize caller buffers.
+
 const _: () = assert!(RS_HANDHELD_RATCHET_RING_BLOB_MAX == 2690);
 const _: () = assert!(RS_HANDHELD_PEER_RATCHETS_BLOB_MAX == 1826);
 const _: () = assert!(RS_HANDHELD_ANNOUNCE_STATE_BLOB_MAX == 71);
 
-// ABI pin: the C header's `#define RS_HANDHELD_ANNOUNCE_MAX_APP_DATA` and the inline `app_data`
-// field of `rs_handheld_announce_event_t` MUST equal this. If MTU/field sizes ever change this,
-// the build breaks here and forces the header to be updated in lockstep.
 const _: () = assert!(RS_HANDHELD_ANNOUNCE_MAX_APP_DATA == 333);
 
-/// A validated inbound announce, for the C++ `AnnounceManager`. Plain `#[repr(C)]` data —
-/// `app_data` is an inline fixed buffer (`app_data_len` valid bytes; rest zero) so the whole
-/// event crosses the ABI as one caller-owned struct. `has_ratchet` is 0/1; when 0, `ratchet`
-/// is zeroed.
 #[repr(C)]
 pub struct RsHandheldAnnounceEvent {
     pub destination_hash: [u8; DESTINATION_LENGTH],
@@ -39,29 +26,6 @@ pub struct RsHandheldAnnounceEvent {
     pub app_data: [u8; RS_HANDHELD_ANNOUNCE_MAX_APP_DATA],
 }
 
-/// Build a signed `lxmf.delivery` `announce_data` payload for the active identity.
-///
-/// The announce `random_hash` is composed here as `rng_seed(5) || announce_order_be(5)`.
-/// `announce_order` must come from a successfully persisted+committed announce-state candidate
-/// whenever `ratchet` is non-null. This side has no RNG/clock, so the caller supplies both.
-/// `ratchet` (32 bytes) is optional: null means no ratchet. `app_data` may be null
-/// iff `app_data_len == 0`. The payload is written into `out` (capacity `out_cap`) and `*out_len`
-/// set to its byte length; `out_dest_hash` (16) receives the announce destination (the packet's
-/// destination_hash). The caller builds the packet header and MUST set its context_flag iff
-/// `ratchet` is non-null.
-///
-/// Bothy (D8): when the stamp policy has `stamp_destinations` on and a destination stamp is
-/// held (`rs_handheld_rns_dest_stamp_load`), the 18-byte stamp extension is appended to
-/// `app_data` before signing; it counts against `RS_HANDHELD_ANNOUNCE_MAX_APP_DATA`.
-///
-/// Returns `ErrNotReady` if no identity is loaded, `ErrCapacity` if `out` is too small or
-/// `app_data_len` exceeds `RS_HANDHELD_ANNOUNCE_MAX_APP_DATA`, `ErrInvalidArg` on null/contract
-/// violations.
-///
-/// # Safety
-/// `ctx` live; `rng_seed` 5 readable bytes; `ratchet` null or 32 readable bytes; `app_data`
-/// `app_data_len` readable bytes (or null iff len 0); `out` `out_cap` writable bytes; `out_len`
-/// a writable `usize`; `out_dest_hash` 16 writable bytes. `out` must NOT overlap any input buffer.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_announce(
@@ -77,8 +41,7 @@ pub unsafe extern "C" fn rs_handheld_rns_announce(
     out_dest_hash: *mut [u8; DESTINATION_LENGTH],
 ) -> RsHandheldStatus {
     guard(|| {
-        // Validate the pointer/argument contract BEFORE the stateful identity check, so a
-        // malformed call surfaces ErrInvalidArg regardless of whether an identity is loaded.
+
         if ctx.is_null()
             || rng_seed.is_null()
             || out.is_null()
@@ -93,20 +56,18 @@ pub unsafe extern "C" fn rs_handheld_rns_announce(
         if app_data_len > RS_HANDHELD_ANNOUNCE_MAX_APP_DATA {
             return RsHandheldStatus::ErrCapacity;
         }
-        // SAFETY: `ctx` is non-null and valid per the contract.
+
         let id = match &unsafe { &*ctx }.identity {
             Some(id) => id,
             None => return RsHandheldStatus::ErrNotReady,
         };
-        // SAFETY: pointers are non-null and correctly sized per the contract.
+
         let ratchet_ref = if ratchet.is_null() {
             None
         } else {
             Some(unsafe { &*ratchet })
         };
-        // A ratcheted announce may only claim the exact wire value whose state
-        // was durably committed. Unratcheted fallback remains available when
-        // persistence is broken, as required by handheld availability policy.
+
         if let Some(ratchet) = ratchet_ref {
             let c = unsafe { &*ctx };
             if c.announce_wire.last_value() != Some(announce_order)
@@ -123,9 +84,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce(
         };
         let out_slice = unsafe { core::slice::from_raw_parts_mut(out, out_cap) };
 
-        // Bothy (D8): under `stamp_destinations`, append the held destination stamp extension
-        // (Destination.py `_announce`). Without a held stamp the announce stays unstamped:
-        // RNS 1.6.1 accepts it, an enforcing (1.6.2) node drops it, so run the dest-stamp job.
         let c = unsafe { &*ctx };
         let ext = match rns_lite_core::identity::announce_stamping(
             &c.stamp_policy,
@@ -145,7 +103,7 @@ pub unsafe extern "C" fn rs_handheld_rns_announce(
             out_slice,
         ) {
             Ok(n) => {
-                // SAFETY: out_len / out_dest_hash non-null and writable per the contract.
+
                 unsafe {
                     *out_len = n;
                     *out_dest_hash = id.lxmf_delivery_hash();
@@ -160,11 +118,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce(
     })
 }
 
-/// Parse + validate an announce `payload` against `dest`/`context_flag` (+ optional first-seen
-/// `known` key) and fill `ev`. Shared by `rs_handheld_rns_announce_ingest` and the packet-ingress path.
-/// `stamp_cost_fp` is the announce stamp cost to check (`None`: stamps are not checked); the event
-/// carries the app_data upstream remembers, with the stamp extension removed only when it validated
-/// (Identity.py:838-866@1.6.0).
 pub(super) fn fill_announce_event(
     payload: &[u8],
     dest: &[u8; DESTINATION_LENGTH],
@@ -178,8 +131,7 @@ pub(super) fn fill_announce_event(
         Err(AnnounceError::AppDataTooLong) => return RsHandheldStatus::ErrCapacity,
         Err(_) => return RsHandheldStatus::ErrInvalidArg,
     };
-    // Scratch holds signed_data; sized from rns-lite-core so it can never drift from what
-    // verify_signature writes (dest||pub||name_hash||random_hash||[ratchet]||app_data).
+
     let mut scratch = [0u8; SIGNED_DATA_MAX];
     let identity_hash = match view.validate(dest, known, &mut scratch) {
         Ok(h) => h,
@@ -214,27 +166,6 @@ pub(super) fn fill_announce_event(
     RsHandheldStatus::Ok
 }
 
-/// Parse + validate an inbound `announce_data` payload against `dest_hash` (from the packet
-/// header), filling `out_event` for the C++ `AnnounceManager`. `context_flag` (0/1) MUST match
-/// the packet's flag — it tells the parser whether a ratchet is present.
-///
-/// Validation here is signature + destination-hash binding, plus (if `known_public_key` is
-/// non-null) the first-seen public-key continuity / hash-collision defense — `ErrCrypto` if the
-/// announced key differs from `known_public_key` for this destination. It does NOT do the stateful
-/// policy checks Python's `validate_announce` also performs: announce-acceptance POLICY is the C++
-/// `AnnounceManager`'s responsibility (rsDeck keeps the contact/name cache and the KEY MAP
-/// C++-owned). NOTE: no blackhole/ignore list is implemented on either side today — Python's
-/// blackholed-identity filtering has no firmware equivalent (recorded in the coverage posture).
-/// `RS_HANDHELD_OK` therefore means "signature + binding valid", not "safe to learn
-/// unconditionally".
-///
-/// Returns `ErrCrypto` if signature/binding/key-continuity is invalid, `ErrCapacity` if the
-/// announce's `app_data` exceeds `RS_HANDHELD_ANNOUNCE_MAX_APP_DATA`, `ErrInvalidArg` on null or
-/// malformed (too-short) input.
-///
-/// # Safety
-/// `data` points to `data_len` readable bytes; `dest_hash` 16 readable bytes; `known_public_key`
-/// null or 64 readable bytes; `out_event` a writable, properly-aligned `RsHandheldAnnounceEvent`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_announce_ingest(
     data: *const u8,
@@ -248,7 +179,7 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_ingest(
         if data.is_null() || dest_hash.is_null() || out_event.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: non-null and correctly sized per the contract.
+
         let data = unsafe { core::slice::from_raw_parts(data, data_len) };
         let dest = unsafe { &*dest_hash };
         let known = if known_public_key.is_null() {
@@ -265,25 +196,11 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_ingest(
     })
 }
 
-// ---- Announce ratchets: durable own ring, wire ordering, and accepted-peer memory ----------
-//
-// Upstream posture: always enable, never enforce. The host owns clocks, entropy, and storage.
-// Secret-ring and announce-order candidates are prepared without mutating live state, signed,
-// persisted by C++, then committed through an exact-candidate digest. Inbound packet validation
-// never writes the peer table; C++ calls peer_ratchet_remember only after freshness + KeyMap accept.
-
 pub(super) const RATCHET_PREP_UNCHANGED: i32 = 0;
 pub(super) const RATCHET_PREP_PERSIST_METADATA: i32 = 1;
 pub(super) const RATCHET_PREP_ROTATED: i32 = 2;
 pub(super) const RATCHET_PREP_FULL_RING_PROTECTED: i32 = 3;
 
-/// Prepare a signed ring candidate directly in caller storage. Live keys remain unchanged.
-/// `out_action` is one of `RS_HANDHELD_RATCHET_PREP_*`; only actions 1/2 produce bytes that must
-/// be durably stored and passed to `ratchet_commit`. `out_current_pub` is the candidate current
-/// key and MUST NOT be advertised for action 2 until commit succeeds.
-///
-/// # Safety
-/// All pointers are live and sized as declared; `out` has `out_cap` writable bytes.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_ratchet_prepare(
@@ -373,11 +290,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_prepare(
     })
 }
 
-/// Commit the exact signed candidate most recently returned by `ratchet_prepare`.
-/// Call only after the host's durable write succeeds.
-///
-/// # Safety
-/// `ctx` is live; `data` names `data_len` readable bytes; `out_current_pub` is 32 writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ratchet_commit(
     ctx: *mut RsHandheldRns,
@@ -419,10 +331,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_commit(
     })
 }
 
-/// Current own ratchet public key without rotating. `ErrNotReady` if the ring never rotated.
-///
-/// # Safety
-/// `ctx` live; `out_pub` 32 writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ratchet_current(
     ctx: *const RsHandheldRns,
@@ -432,7 +340,7 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_current(
         if ctx.is_null() || out_pub.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: pointers valid per the contract.
+
         match unsafe { &*ctx }.ratchet_ring.current_public_key() {
             Some(p) => {
                 unsafe { *out_pub = p };
@@ -443,14 +351,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_current(
     })
 }
 
-/// Export the own ratchet ring as `blob || identity_signature(64)` for host persistence.
-/// Losing this blob across reboots means ratcheted inbound sent against pre-reboot announces
-/// cannot be decrypted — persist it whenever a rotation happened. `ErrNotReady` without an
-/// identity; `ErrCapacity` if `out_cap` is too small (size with
-/// `RS_HANDHELD_RATCHET_RING_BLOB_MAX`).
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `out` `out_cap` writable bytes; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ratchet_export(
     ctx: *const RsHandheldRns,
@@ -462,7 +362,7 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_export(
         if ctx.is_null() || out.is_null() || out_len.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: `ctx` valid per the contract.
+
         let c = unsafe { &*ctx };
         let id = match &c.identity {
             Some(id) => id,
@@ -490,12 +390,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_export(
     })
 }
 
-/// Restore the own ratchet ring from a blob written by `rs_handheld_rns_ratchet_export`.
-/// The identity signature is re-derived and compared (Ed25519 is deterministic), so a
-/// tampered/foreign blob is rejected with `ErrCrypto` and the current ring is left untouched.
-///
-/// # Safety
-/// `ctx` live with a loaded identity; `data` `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ratchet_seed(
     ctx: *mut RsHandheldRns,
@@ -506,7 +400,7 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_seed(
         if ctx.is_null() || data.is_null() || data_len < SIGNATURE_LENGTH {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: pointers valid per the contract.
+
         let c = unsafe { &mut *ctx };
         let id = match &c.identity {
             Some(id) => id,
@@ -525,10 +419,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ratchet_seed(
     })
 }
 
-/// Export the signed 40-bit announce-order state directly into caller storage.
-///
-/// # Safety
-/// `ctx` is live; `out` names `out_cap` writable bytes; `out_len` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_announce_state_export(
     ctx: *const RsHandheldRns,
@@ -560,10 +450,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_state_export(
     })
 }
 
-/// Restore identity-signed announce-order state. Rejection leaves live state unchanged.
-///
-/// # Safety
-/// `ctx` is live and `data` names `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_announce_state_seed(
     ctx: *mut RsHandheldRns,
@@ -594,11 +480,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_state_seed(
     })
 }
 
-/// Prepare the next signed announce-order state. `wall_secs == 0` selects the durable logical
-/// fallback. `out_ready == 0` means real wall time did not advance; no bytes were produced.
-///
-/// # Safety
-/// `ctx` is live; `out` names `out_cap` writable bytes; all output pointers are writable.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn rs_handheld_rns_announce_state_prepare(
@@ -661,10 +542,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_state_prepare(
     })
 }
 
-/// Commit the exact announce-order candidate after its durable write succeeds.
-///
-/// # Safety
-/// `ctx` is live; `data` names `data_len` readable bytes; `out_wire_value` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_announce_state_commit(
     ctx: *mut RsHandheldRns,
@@ -707,11 +584,6 @@ pub unsafe extern "C" fn rs_handheld_rns_announce_state_commit(
     })
 }
 
-/// Export the peer-ratchet table for host persistence (plain blob — public keys only).
-/// `ErrCapacity` if `out_cap` is too small (size with `RS_HANDHELD_PEER_RATCHETS_BLOB_MAX`).
-///
-/// # Safety
-/// `ctx` live; `out` `out_cap` writable bytes; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_export(
     ctx: *const RsHandheldRns,
@@ -736,10 +608,6 @@ pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_export(
     })
 }
 
-/// Restore the peer-ratchet table from a blob written by `rs_handheld_rns_peer_ratchets_export`.
-///
-/// # Safety
-/// `ctx` live; `data` `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_seed(
     ctx: *mut RsHandheldRns,
@@ -750,7 +618,7 @@ pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_seed(
         if ctx.is_null() || data.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: pointers valid per the contract.
+
         let data = unsafe { core::slice::from_raw_parts(data, data_len) };
         if unsafe { &mut *ctx }
             .peer_ratchets
@@ -763,11 +631,6 @@ pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_seed(
     })
 }
 
-/// Restore a peer table and conservatively anchor every unknown/cross-boot age. `out_changed`
-/// tells the host to persist the resulting v2 metadata immediately.
-///
-/// # Safety
-/// `ctx` is live; `data` names `data_len` readable bytes; `out_changed` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_seed_at(
     ctx: *mut RsHandheldRns,
@@ -793,11 +656,6 @@ pub unsafe extern "C" fn rs_handheld_rns_peer_ratchets_seed_at(
     })
 }
 
-/// Commit a peer's announced public ratchet only after the C++ freshness and KeyMap gates accept
-/// the announce. Re-observing the same key is a no-op and cannot refresh expiry.
-///
-/// # Safety
-/// `ctx` is live; both fixed-size input pointers are readable; `out_changed` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_peer_ratchet_remember(
     ctx: *mut RsHandheldRns,

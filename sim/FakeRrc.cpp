@@ -1,16 +1,8 @@
-// FakeRrc — FakeBackend's scripted RRC hub (D31), so the RRC app can be built and checked on the desktop.
-//
-// Deterministic, like the rest of FakeBackend. Two hubs are "heard": "Base camp RRC" (TCP) and "Valley relay"
-// (LoRa, 2 hops). Connecting walks the session phases the core reports (Finding → Connecting → Identifying →
-// Greeting → Online); the directory lists three rooms; joining takes a moment and loads a few stored lines. A line
-// sent with "fail" in it fails; every other line is confirmed by the hub, and in "hut" a bot answers.
-// Events: rrc (an incoming line in a joined room, the open one first), rrc_drop (connection lost, then back),
-// rrc_connect (connect to Base camp, as if tapped: D32 never connects at boot).
 #include "FakeBackend.h"
 
 #include <cstdio>
 
-using namespace bothy::model;
+using namespace jacce::model;
 
 namespace {
 
@@ -33,7 +25,7 @@ constexpr const char* kChatter[] = {
     "Stove fixed, tea in ten minutes",
 };
 
-}  // namespace
+}
 
 RrcRoom* FakeBackend::rrcRoom(const std::string& name) {
     for (auto& r : m_->rrc.rooms)
@@ -44,7 +36,7 @@ RrcRoom* FakeBackend::rrcRoom(const std::string& name) {
 void FakeBackend::rrcLoad() {
     Rrc& r = m_->rrc;
     r = Rrc{};
-    r.nickname = "Bothy";
+    r.nickname = "jacceOS";
     RrcHub a;
     a.address = kBaseCamp;
     a.name = "Base camp RRC";
@@ -59,7 +51,7 @@ void FakeBackend::rrcLoad() {
     b.hops = 2;
     b.heard = true;
     r.hubs = {a, b};
-    // D32: no session at boot; the user connects from the Rooms app.
+
 }
 
 void FakeBackend::rrcPhase(RrcPhase p, const char* notice) {
@@ -120,7 +112,7 @@ void FakeBackend::rrcConnect(const std::string& hub) {
         }
     std::printf("[rrc] %u ms: connect %s\n", unsigned(now_ms_), hub.c_str());
     rrcPhase(RrcPhase::Finding, "");
-    if (hub != kBaseCamp) {  // only Base camp answers; the rest stay unreachable and retry
+    if (hub != kBaseCamp) {
         after(4000, [this, gen] {
             if (gen == rrc_gen_) rrcPhase(RrcPhase::Recovering, "Hub unavailable; reconnecting");
         });
@@ -131,7 +123,7 @@ void FakeBackend::rrcConnect(const std::string& hub) {
     after(1700, [this, gen] { if (gen == rrc_gen_) rrcPhase(RrcPhase::Greeting, nullptr); });
     after(2200, [this, gen] {
         if (gen != rrc_gen_) return;
-        // Rooms joined in an earlier session come back as saved, then rejoin.
+
         if (rrc_lines_.empty()) {
             RrcLine l;
             l.nick = "dave / 3fa01c22e9b1";
@@ -159,10 +151,11 @@ void FakeBackend::rrcSaveHub(const std::string& hub, bool saved) {
 }
 
 void FakeBackend::rrcNickname(const std::string& nick) {
-    if (nick.empty() || nick.size() > 32) {
+    if (!jacce::ui::usbconfig::name(nick)) {
         m_->rrc.notice = "Check the entered value";
     } else {
-        m_->rrc.nickname = nick;
+        m_->settings.rrc_name=nick;
+        m_->rrc.nickname = m_->settings.nameFor(nick);
     }
     emit(Change::Rrc);
 }
@@ -226,7 +219,7 @@ void FakeBackend::rrcOpenRoom(const std::string& room) {
     m_->rrc.open_room = room;
     rrcShowRoom();
     emit(Change::RrcLines);
-    emit(Change::Rrc);  // unread of that room went to 0
+    emit(Change::Rrc);
 }
 
 void FakeBackend::rrcClearHistory(const std::string& room) {

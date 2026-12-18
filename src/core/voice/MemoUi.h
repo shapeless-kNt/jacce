@@ -4,8 +4,7 @@
 #include <cstring>
 
 namespace handheld::memo {
-// UI-only state. The controller owns audio/storage; callbacks carry a serial
-// so a completion from a previous view cannot change the current controls.
+
 class Ui {
 public:
     enum class Choice : uint8_t { None, Record, Stop, Play, Send, More, Back, Replace, Discard, Cancel, ConfirmReplace, ConfirmDiscard, Retry, StopPlayback, RetryDelivery };
@@ -15,7 +14,7 @@ public:
     void toggleMessage(const uint8_t peer[16],uint32_t counter,bool incoming);
     void retryMessage(const uint8_t peer[16],uint32_t counter,bool incoming);
     bool inlinePlayback() const {return _inline;}
-    // One durable send completion, consumed only by its still-open chat.
+
     bool takeSent(const uint8_t peer[16],uint32_t* counter=nullptr,uint16_t* length=nullptr) {
         if(!_sent || std::memcmp(peer,_status.peer,16)) return false;
         if(counter) *counter=_sentCounter;
@@ -54,8 +53,7 @@ private:
     void* _context=nullptr;
     Submit _submit=nullptr;
     Status _status;
-    // Keep the accepted owner while a replacement Open is awaiting admission.
-    // A rejected panel reopen must not orphan the conversation's temporary clip.
+
     Status _owner;
     Command _nextOpen;
     uint32_t _serial=0,_anchor=0,_deleteRevision=0,_elapsed=0;

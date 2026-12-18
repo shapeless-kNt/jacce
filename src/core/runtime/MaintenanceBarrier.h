@@ -5,8 +5,6 @@
 
 namespace handheld {
 
-// Owner-thread policy only. Adapters retain every actual command, storage
-// ticket and driver. A reporting deadline never authorizes destroying them.
 class MaintenanceBarrier {
 public:
     static constexpr uint32_t DeadlineMs = 120000;
@@ -21,18 +19,14 @@ public:
     struct Snapshot {
         bool normalPending = false;
         bool applicationPending = false;
-        // Includes an already-started radio burst as well as helper retirement.
+
         bool helpersPending = true;
-        // Successful MessageStore::finishStop: exited worker AND all credits
-        // consumed, never merely the worker's stopped flag.
+
         bool storageStopped = false;
         storage::Error error = storage::Error::None;
-        bool unrecoverable = false; // Explicit owner declaration, never inferred from a storage error.
+        bool unrecoverable = false;
     };
 
-    // The timestamp is captured at admission, before waiting for the owner.
-    // Successful admission itself requires the adapter to close producers.
-    // The adapter owns monotonically allocated IDs. This controller never resets.
     bool begin(Token token, uint32_t admittedAt) {
         if (_phase != Phase::Running || !token.id || !token.generation) return false;
         _token = token;
@@ -56,8 +50,7 @@ public:
             _failedPending = _pending;
             actions |= ReportFailure;
         }
-        // Safe settlement continues after terminal failure. No future snapshot
-        // may revive the failed operation or grant its destructive action.
+
         if (snapshot.normalPending) return actions;
         if (!_helpersStarted) {
             _helpersStarted = true;
@@ -70,7 +63,7 @@ public:
             return actions | StopStorage;
         }
         if (snapshot.storageStopped && _phase != Phase::Failed) {
-            // Claim before returning: callback reentry cannot perform twice.
+
             _phase = Phase::Performing;
             actions |= Perform;
         }
@@ -111,4 +104,4 @@ private:
 
 static_assert(sizeof(MaintenanceBarrier) <= 128, "Maintenance policy exceeds its fixed budget");
 
-} // namespace handheld
+}

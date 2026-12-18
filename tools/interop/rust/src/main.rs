@@ -1,29 +1,3 @@
-//! Bothy roadmap step A9 ("interop, host"): the Rust side of the Python <-> Rust interop harness.
-//!
-//! Licensed under the Reticulum License (see ../../../LICENSE). This is a test harness, not a
-//! dataset: it exercises the ratspeak-derived core Bothy ships against Python RNS/LXMF.
-//!
-//! `tools/interop/interop.py` drives this binary in two stages and exchanges JSON files:
-//!
-//! * `stage1 <py1.json> <out.json>`: verify what Python produced first (identities, announces,
-//!   IFAC frames, path requests, LXMF announce app_data) and emit what Bothy produces (announces,
-//!   LXMF messages to the Python identity, IFAC frames, path requests).
-//! * `stage2 <py2.json> <out.json>`: verify LXMF messages Python encrypted to Bothy, and Python's
-//!   voice memos (LXMF FIELD_AUDIO, Codec2 700C).
-//!
-//! Voice memos (AUD rows, owner decision D21) use Bothy's Codec2 700C C ABI
-//! (`src/audio/Codec2Voice.cpp` on upstream Codec2, LGPL-2.1), linked by `build.rs`; no LXST code.
-//!
-//! Everything goes through the `rs_handheld_*` C ABI the firmware links
-//! (`protocol/include/ratspeak_protocol.h`), including the D8 network-policy functions (stamp
-//! policy, destination / path-request stamp jobs, IFAC, ratchet enforcement). Rows whose `layer`
-//! is `lite` call rns-lite-core / lxmf-lite-core directly because the C ABI has no entry point
-//! for that feature (LXMF fields, raw IFAC key derivation).
-//!
-//! Each check becomes one result row: `{id, dir, layer, check, status, detail}` where status is
-//! PASS / FAIL / XFAIL (known gap, expected to fail) / XPASS (a known gap no longer reproduces)
-//! / INFO. The Python orchestrator prints the table and sets the exit code.
-
 use std::alloc::{Layout, alloc_zeroed, dealloc};
 use std::fs;
 use std::mem::MaybeUninit;
@@ -35,23 +9,18 @@ use rns_lite_core::ifac::derive_ifac_key;
 use rns_lite_core::wire::PacketView;
 use serde_json::{Value, json};
 
-// ---- Fixed inputs (deterministic vectors; never use fixed entropy on a device) ---------------
-
-/// Wall clock for every Rust-side ratchet / announce-order decision: 2026-11-25T00:00:00Z.
 const WALL_SECS: u64 = 1_795_564_800;
 const UPTIME_MS: u64 = 60_000;
 const RATCHET_ENTROPY: [u8; 32] = [0x5A; 32];
 const RNG_SEED: [u8; 5] = [0xB0, 0x7B, 0x1A, 0x09, 0x01];
 const EPHEMERAL: [u8; 32] = [0x33; 32];
 const IV: [u8; 16] = [0x44; 16];
-/// Interface id 0 = the LoRa interface, as in the firmware pump.
-const IFACE: u8 = 0;
-/// LXMF timestamp of every Bothy-built message (float seconds, like Python's time.time()).
-const LXMF_TS: f64 = 1_795_564_800.25;
-/// Attempts per stamp step call: what one service-loop slice would test on the host.
-const STEP: u32 = 1 << 20;
 
-// ---- Small helpers ----------------------------------------------------------------------------
+const IFACE: u8 = 0;
+
+const LXMF_TS: f64 = 1_795_564_800.25;
+
+const STEP: u32 = 1 << 20;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -82,15 +51,12 @@ impl Results {
             "id": id, "dir": dir, "layer": layer, "check": check, "status": status, "detail": detail
         }));
     }
-    /// PASS when `ok`, FAIL otherwise.
+
     fn expect(&mut self, id: &str, dir: &str, layer: &str, check: &str, ok: bool, detail: String) {
         self.push(id, dir, layer, check, if ok { "PASS" } else { "FAIL" }, detail);
     }
 }
 
-/// One `rs_handheld_rns_t` context with Bothy's identity, optionally with an open transport node
-/// in a caller-owned buffer, opened the way `ProtocolRuntime.cpp:288-291` does (endpoint posture,
-/// transport id = identity hash).
 struct Ctx {
     ptr: *mut RsHandheldRns,
     node: Option<(*mut u8, Layout)>,
@@ -140,7 +106,7 @@ impl Ctx {
                 rs_handheld_rns_open_transport(self.ptr, RS_HANDHELD_PROFILE_SMALL, &tid, 0, buf, size),
                 RsHandheldStatus::Ok
             );
-            // LoRa interface 0, generation 1, full mode, ~SF8/BW125 bitrate, outbound.
+
             assert_eq!(
                 rs_handheld_rns_update_interface(self.ptr, IFACE, 1, RS_HANDHELD_IFACE_MODE_FULL, 3125, 1),
                 RsHandheldStatus::Ok
@@ -150,7 +116,6 @@ impl Ctx {
         self
     }
 
-    /// Rotate (prepare + "persist" + commit) the own ratchet ring, as RustRatchetStore does.
     fn rotate_ratchet(&self) -> [u8; 32] {
         let mut blob = vec![0u8; RS_HANDHELD_RATCHET_RING_BLOB_MAX];
         let (mut len, mut action, mut public) = (0usize, -1i32, [0u8; 32]);
@@ -172,7 +137,6 @@ impl Ctx {
         public
     }
 
-    /// Prepare + commit the signed 40-bit announce-order state; returns the committed wire value.
     fn commit_announce_order(&self) -> u64 {
         let mut blob = [0u8; RS_HANDHELD_ANNOUNCE_STATE_BLOB_MAX];
         let (mut len, mut value, mut ready) = (0usize, 0u64, 0i32);
@@ -193,7 +157,6 @@ impl Ctx {
         value
     }
 
-    /// Build an announce frame exactly like `ProtocolRuntime::buildAnnouncePacket`.
     fn announce_frame(&self, ratchet: Option<&[u8; 32]>, app: &[u8]) -> Vec<u8> {
         let order = self.commit_announce_order();
         let (mut out, mut len, mut dest) = ([0u8; 600], 0usize, [0u8; 16]);
@@ -257,10 +220,6 @@ impl Drop for Ctx {
     }
 }
 
-// ---- Voice memos: Bothy's Codec2 700C C ABI (src/audio/Codec2Voice.cpp, linked by build.rs) ----
-
-// The firmware gets these from src/audio (the protocol crate's own voice.rs needs `lxst`, which is off).
-// Statuses are returned as i32 and compared with `RsHandheldStatus::... as i32`.
 unsafe extern "C" {
     fn rs_handheld_voice_codec_size() -> usize;
     fn rs_handheld_voice_codec_align() -> usize;
@@ -280,16 +239,14 @@ unsafe extern "C" {
         capacity: usize,
     ) -> i32;
     fn rs_handheld_voice_codec_clear(storage: *mut u8);
-    /// tests/audio/speech_signal.c: deterministic synthetic speech-like PCM (8 kHz, mono).
-    fn bothy_speech_signal(out: *mut i16, samples: usize, seed: u32);
+
+    fn jacce_speech_signal(out: *mut i16, samples: usize, seed: u32);
 }
 
-/// The memo profile VoiceWorker initialises (VoiceWorker.cpp MemoProfile): Codec2 700C, 320 samples -> 4 bytes.
 const MEMO_PROFILE: u32 = 0x10;
 const FRAME_SAMPLES: usize = 320;
 const FRAME_BYTES: usize = 4;
 
-/// One codec storage block, allocated with the queried size and alignment as VoiceWorker does.
 struct Codec {
     ptr: *mut u8,
     layout: Layout,
@@ -358,21 +315,17 @@ fn rms(pcm: &[i16]) -> f64 {
 }
 
 fn zeroed<T>() -> Box<T> {
-    // SAFETY: only used for the plain-old-data #[repr(C)] ABI structs (integers, byte arrays, f64).
+
     unsafe { Box::new(MaybeUninit::<T>::zeroed().assume_init()) }
 }
 
-/// Bothy's LXMF announce app_data, byte-for-byte what `src/core/util/AnnounceData.cpp:9-22`
-/// emits: fixarray(3) [bin8 name, nil stamp cost, empty fixarray of SF_* flags].
-fn bothy_app_data(name: &str) -> Vec<u8> {
+fn jacce_app_data(name: &str) -> Vec<u8> {
     let mut v = vec![0x93, 0xC4, name.len() as u8];
     v.extend_from_slice(name.as_bytes());
     v.extend_from_slice(&[0xC0, 0x90]);
     v
 }
 
-/// Frame a payload exactly like the firmware: HEADER_1 broadcast, hops 0, through
-/// `rs_handheld_rns_packet_build_flagged`.
 fn frame(packet_type: i32, context: u8, context_flag: bool, dest: &[u8; 16], payload: &[u8]) -> Vec<u8> {
     let mut out = [0u8; 600];
     let mut len = 0usize;
@@ -390,8 +343,6 @@ fn status_name(st: RsHandheldStatus) -> String {
     format!("{st:?}")
 }
 
-/// Run the destination-stamp job through the C ABI the way the firmware would: begin, step in
-/// bounded slices, persist the job struct half way and resume from the copy, then load the stamp.
 fn destination_stamp(r: &mut Results, ctx: &Ctx) {
     let mut job = RsHandheldDestStamp::default();
     assert_eq!(unsafe { rs_handheld_rns_dest_stamp_begin(ctx.ptr, &mut job) }, RsHandheldStatus::Ok);
@@ -402,7 +353,7 @@ fn destination_stamp(r: &mut Results, ctx: &Ctx) {
         match unsafe { rs_handheld_rns_dest_stamp_step(ctx.ptr, &mut job, STEP) } {
             RsHandheldStatus::Pending => {
                 if calls == 8 && !persisted {
-                    // "Reboot": the caller stores the 48-byte job verbatim and resumes from it.
+
                     let bytes: [u8; 48] = unsafe { std::mem::transmute(job) };
                     job = unsafe { std::mem::transmute::<[u8; 48], RsHandheldDestStamp>(bytes) };
                     persisted = true;
@@ -423,15 +374,12 @@ fn destination_stamp(r: &mut Results, ctx: &Ctx) {
             job.next_counter, job.next_counter as f64 / secs / 1e6));
 }
 
-// ---- Stage 1 ----------------------------------------------------------------------------------
-
 fn stage1(input: &Value) -> Value {
     let mut r = Results(Vec::new());
-    let bothy_prv: [u8; 64] = unhex_n(&hs(input, "bothy_private_key"));
+    let jacce_prv: [u8; 64] = unhex_n(&hs(input, "jacce_private_key"));
     let py_pub: [u8; 64] = unhex_n(&hs(input, "python_public_key"));
     let py_dest: [u8; 16] = unhex_n(&hs(input, "python_lxmf_dest"));
 
-    // -- ID-1: identity hash / lxmf.delivery destination hash from the same private keys --------
     for v in input["identities"].as_array().unwrap() {
         let prv: [u8; 64] = unhex_n(&hs(v, "private_key"));
         let (mut idh, mut public) = ([0u8; 16], [0u8; 64]);
@@ -451,14 +399,12 @@ fn stage1(input: &Value) -> Value {
         );
     }
 
-    // -- Bothy's default network policy -------------------------------------------------------------
-    let p = Ctx::new(&bothy_prv).policy();
-    r.expect("POL-0", "Rust", "C ABI", "Bothy default stamp policy = RNS 1.6.1 defaults (check, stamp own announces and PRs, no enforcement)",
+    let p = Ctx::new(&jacce_prv).policy();
+    r.expect("POL-0", "Rust", "C ABI", "Jacce default stamp policy = RNS 1.6.1 defaults (check, stamp own announces and PRs, no enforcement)",
         (p.stamps_enabled, p.stamps_enforced, p.stamp_destinations, p.stamp_prs) == (1, 0, 1, 1),
         format!("enabled/enforced/destinations/prs = {}/{}/{}/{}; costs fp {}/{}/{}/{}", p.stamps_enabled, p.stamps_enforced,
             p.stamp_destinations, p.stamp_prs, p.destination_cost_fp, p.destination_value_fp, p.pr_cost_fp, p.pr_value_fp));
 
-    // -- ANN-*: Python announces validated by Rust -----------------------------------------------
     let mut py_ratchet: Option<[u8; 32]> = None;
     for a in input["announces"].as_array().unwrap() {
         let raw = unhex(&hs(a, "raw"));
@@ -499,14 +445,13 @@ fn stage1(input: &Value) -> Value {
             py_ratchet = Some(ev.ratchet);
         }
 
-        // Same frame through the full packet ingest path, default policy and enforcing policy.
-        let node = Ctx::new(&bothy_prv).open_node();
+        let node = Ctx::new(&jacce_prv).open_node();
         let (st2, action) = node.ingest(&raw, 1_000);
         let has_path = node.has_path(&dest, 1_500);
         r.expect(&id, "Py->Rust", "C ABI", &format!("{label}: packet_ingest learns the announce and a path"),
             st2 == RsHandheldStatus::Ok && action == 2 && has_path == 1,
             format!("status={} action={action} (2=LearnedAnnounce) has_path={has_path}", status_name(st2)));
-        let node = Ctx::new(&bothy_prv).open_node();
+        let node = Ctx::new(&jacce_prv).open_node();
         let mut p = node.policy();
         p.stamps_enforced = 1;
         node.set_policy(&p);
@@ -514,12 +459,11 @@ fn stage1(input: &Value) -> Value {
         let has_path = node.has_path(&dest, 1_500);
         let stamped = a["stamped"].as_bool().unwrap();
         r.expect("ANN-10", "Py->Rust", "C ABI",
-            &format!("{label}: Bothy with stamps_enforced {}", if stamped { "learns it" } else { "drops it" }),
+            &format!("{label}: Jacce with stamps_enforced {}", if stamped { "learns it" } else { "drops it" }),
             st3 == RsHandheldStatus::Ok && (has_path == 1) == stamped,
             format!("status={} action={action} has_path={has_path}", status_name(st3)));
     }
 
-    // -- LXMF announce app_data: Rust reads the LXMF delivery stamp cost Python announces ---------
     for c in input["delivery_costs"].as_array().unwrap() {
         let data = unhex(&hs(c, "app_data"));
         let (mut known, mut cost) = (0u8, 0u16);
@@ -531,7 +475,6 @@ fn stage1(input: &Value) -> Value {
             format!("known={known} cost_fp={cost} (expected known={} cost_fp={})", c["known"], c["cost_fp"]));
     }
 
-    // -- IFAC: Python-masked frames through the C ABI ---------------------------------------------
     for f in input["ifac"].as_array().unwrap() {
         let label = hs(f, "label");
         let name = f["network_name"].as_str();
@@ -542,7 +485,7 @@ fn stage1(input: &Value) -> Value {
             hex(&key) == hs(f, "key"), format!("rust={}… python={}…", &hex(&key)[..16], &hs(f, "key")[..16]));
         let masked = unhex(&hs(f, "masked"));
         let plain = unhex(&hs(f, "plain"));
-        let ctx = Ctx::new(&bothy_prv).open_node();
+        let ctx = Ctx::new(&jacce_prv).open_node();
         let mut off_size = 99u8;
         unsafe { rs_handheld_rns_ifac_size(ctx.ptr, IFACE, &mut off_size) };
         let st_cfg = ctx.ifac_configure(IFACE, name, pass, size);
@@ -563,12 +506,11 @@ fn stage1(input: &Value) -> Value {
         }
     }
 
-    // -- PR: Python path requests for Bothy's destination, default and enforcing policy ----------
     for p in input["path_requests"].as_array().unwrap() {
         let raw = unhex(&hs(p, "raw"));
         let stamped = p["stamped"].as_bool().unwrap();
         for enforced in [false, true] {
-            let node = Ctx::new(&bothy_prv).open_node();
+            let node = Ctx::new(&jacce_prv).open_node();
             if enforced {
                 let mut pol = node.policy();
                 pol.stamps_enforced = 1;
@@ -581,49 +523,46 @@ fn stage1(input: &Value) -> Value {
                 && hex(&tag[..tag_len]) == hs(p, "tag");
             if enforced {
                 r.expect("PR-5", "Py->Rust", "C ABI",
-                    &format!("{}: Bothy with stamps_enforced {}", hs(p, "label"), if stamped { "answers it" } else { "drops it" }),
+                    &format!("{}: Jacce with stamps_enforced {}", hs(p, "label"), if stamped { "answers it" } else { "drops it" }),
                     seen == stamped, format!("status={} action={action}", status_name(st)));
             } else {
-                r.expect("PR-3", "Py->Rust", "C ABI", &format!("{}: Bothy recognises a path request for its own destination", hs(p, "label")),
+                r.expect("PR-3", "Py->Rust", "C ABI", &format!("{}: Jacce recognises a path request for its own destination", hs(p, "label")),
                     seen, format!("status={} action={action} (10=PATH_REQUEST_SELF)", status_name(st)));
             }
         }
     }
 
-    // ---- What Bothy emits ------------------------------------------------------------------------
     let mut emit = serde_json::Map::new();
-    let me = Ctx::new(&bothy_prv);
+    let me = Ctx::new(&jacce_prv);
     let my_dest = me.dest_hash();
-    let lite_id = LocalIdentity::from_private_key(&bothy_prv);
-    emit.insert("bothy_identity_hash".into(), json!(hex(&me.identity_hash())));
-    emit.insert("bothy_lxmf_dest".into(), json!(hex(&my_dest)));
-    emit.insert("bothy_public_key".into(), json!(hex(lite_id.public_key())));
-    let app = bothy_app_data("Bothy A9");
-    emit.insert("bothy_app_data".into(), json!(hex(&app)));
+    let lite_id = LocalIdentity::from_private_key(&jacce_prv);
+    emit.insert("jacce_identity_hash".into(), json!(hex(&me.identity_hash())));
+    emit.insert("jacce_lxmf_dest".into(), json!(hex(&my_dest)));
+    emit.insert("jacce_public_key".into(), json!(hex(lite_id.public_key())));
+    let app = jacce_app_data("Jacce A9");
+    emit.insert("jacce_app_data".into(), json!(hex(&app)));
 
     let mut announces = Vec::new();
     {
-        // Before any destination stamp is held: the documented unstamped fallback.
-        let early = Ctx::new(&bothy_prv);
-        announces.push(json!({"label": "Bothy announce before a stamp is held (C ABI)", "id": "ANN-9", "layer": "C ABI",
+
+        let early = Ctx::new(&jacce_prv);
+        announces.push(json!({"label": "Jacce announce before a stamp is held (C ABI)", "id": "ANN-9", "layer": "C ABI",
             "raw": hex(&early.announce_frame(None, &app)), "ratchet": null, "stamped": false}));
 
-        // Default policy + destination stamp job + load, then plain and ratcheted announces.
-        let ctx = Ctx::new(&bothy_prv);
+        let ctx = Ctx::new(&jacce_prv);
         destination_stamp(&mut r, &ctx);
-        announces.push(json!({"label": "Bothy stamped announce, no ratchet (C ABI)", "id": "ANN-4", "layer": "C ABI",
+        announces.push(json!({"label": "Jacce stamped announce, no ratchet (C ABI)", "id": "ANN-4", "layer": "C ABI",
             "raw": hex(&ctx.announce_frame(None, &app)), "ratchet": null, "stamped": true}));
         let ratchet = ctx.rotate_ratchet();
-        emit.insert("bothy_ratchet".into(), json!(hex(&ratchet)));
-        announces.push(json!({"label": "Bothy stamped announce with ratchet (C ABI)", "id": "ANN-5", "layer": "C ABI",
+        emit.insert("jacce_ratchet".into(), json!(hex(&ratchet)));
+        announces.push(json!({"label": "Jacce stamped announce with ratchet (C ABI)", "id": "ANN-5", "layer": "C ABI",
             "raw": hex(&ctx.announce_frame(Some(&ratchet), &app)), "ratchet": hex(&ratchet), "stamped": true}));
     }
     emit.insert("announces".into(), Value::Array(announces));
 
-    // -- LXMF Bothy -> Python (C ABI): base key first, then after remembering Python's ratchet ---
     let mut messages = Vec::new();
     {
-        let ctx = Ctx::new(&bothy_prv);
+        let ctx = Ctx::new(&jacce_prv);
         let mut build = |ctx: &Ctx, label: &str, id: &str, title: &str, content: &str, expect_ratchet: bool| {
             let (mut out, mut len, mut dest, mut mid) = ([0u8; 600], 0usize, [0u8; 16], [0u8; 32]);
             let st = unsafe {
@@ -637,25 +576,24 @@ fn stage1(input: &Value) -> Value {
                 "message_id": hex(&mid), "title": title, "content": content, "timestamp": LXMF_TS,
                 "source_hash": hex(&my_dest), "fields": {}, "expect_ratchet": expect_ratchet}));
         };
-        build(&ctx, "Bothy -> Python, base key (no ratchet known)", "LXMF-4", "A9 base", "Hello from Bothy, base key", false);
+        build(&ctx, "Jacce -> Python, base key (no ratchet known)", "LXMF-4", "A9 base", "Hello from Jacce, base key", false);
         if let Some(rt) = py_ratchet {
             let mut changed = 0i32;
             let st = unsafe { rs_handheld_rns_peer_ratchet_remember(ctx.ptr, &py_dest, &rt, WALL_SECS, UPTIME_MS, &mut changed) };
             assert_eq!(st, RsHandheldStatus::Ok);
-            build(&ctx, "Bothy -> Python, to Python's announced ratchet", "LXMF-5", "A9 ratchet", "Hello from Bothy, ratchet", true);
+            build(&ctx, "Jacce -> Python, to Python's announced ratchet", "LXMF-5", "A9 ratchet", "Hello from Jacce, ratchet", true);
 
-            // Fields: lxmf-lite-core can sign fields, the C ABI lxmf_build cannot (no fields argument).
             let reply_to = [0xABu8; 32];
             let mut reply_field = vec![0xC4, 32];
             reply_field.extend_from_slice(&reply_to);
-            let renderer = [0x02u8]; // RENDERER_MARKDOWN as a positive fixint
+            let renderer = [0x02u8];
             let fields: [(u8, &[u8]); 2] = [(0x0F, &renderer), (0x30, &reply_field)];
             let (mut out, mut dest, mut mid) = ([0u8; 600], [0u8; 16], [0u8; 32]);
             let n = lxmf_lite_core::lxmf::build_opportunistic_ratchet_with_fields(
                 &lite_id, &py_pub, Some(&rt), LXMF_TS, b"A9 fields", b"**markdown** with reply_to",
                 &fields, &EPHEMERAL, &IV, &mut out, &mut dest, &mut mid,
             ).expect("fields build");
-            messages.push(json!({"label": "Bothy -> Python with fields (lxmf-lite-core API)", "id": "LXMF-6", "layer": "lite",
+            messages.push(json!({"label": "Jacce -> Python with fields (lxmf-lite-core API)", "id": "LXMF-6", "layer": "lite",
                 "raw": hex(&frame(0, 0, false, &dest, &out[..n])), "message_id": hex(&mid), "title": "A9 fields",
                 "content": "**markdown** with reply_to", "timestamp": LXMF_TS, "source_hash": hex(&my_dest),
                 "fields": {"15": "02", "48": hex(&reply_to)}, "expect_ratchet": true}));
@@ -665,31 +603,28 @@ fn stage1(input: &Value) -> Value {
     }
     emit.insert("messages".into(), Value::Array(messages));
 
-    // -- Voice memo Bothy -> Python (D21): Codec2 700C frames from Bothy's codec, LXMF FIELD_AUDIO via the C ABI --
-    // Upstream's decoder draws unvoiced phases from one process-wide generator (codec2_rand, sine.c:652-656): this is the
-    // first decode in the process, so its PCM can be compared with a fresh upstream c2dec run.
     let work = std::path::PathBuf::from(hs(input, "work_dir"));
     let mut audio = Vec::new();
     {
-        let frames = 375; // 15 s: the recorder limit (memo.rs RS_HANDHELD_MEMO_RECORD_BYTES = 1500 bytes)
+        let frames = 375;
         let mut pcm = vec![0i16; frames * FRAME_SAMPLES];
-        unsafe { bothy_speech_signal(pcm.as_mut_ptr(), pcm.len(), 0xB07B_0A09) };
+        unsafe { jacce_speech_signal(pcm.as_mut_ptr(), pcm.len(), 0xB07B_0A09) };
         let bits = Codec::new().encode(&pcm).expect("encode");
         let mut info = RsHandheldMemoInfo::default();
         let st_inspect = unsafe { rs_handheld_memo_inspect(RS_HANDHELD_MEMO_MODE, bits.len(), &mut info) };
         r.expect("AUD-1", "Rust", "C ABI",
-            "Bothy encodes 15 s of speech-like PCM with Codec2 700C (codec_encode_frame); memo_inspect agrees",
+            "Jacce encodes 15 s of speech-like PCM with Codec2 700C (codec_encode_frame); memo_inspect agrees",
             bits.len() == 1500 && st_inspect == RsHandheldStatus::Ok && info.frames == 375 && info.duration_ms == 15_000
                 && info.frame_bytes == 4 && info.frame_samples == 320 && info.sample_rate == 8000,
             format!("{} bytes; memo_inspect -> {} frames={} duration_ms={} profile=0x{:02x}", bits.len(),
                 status_name(st_inspect), info.frames, info.duration_ms, info.codec_profile));
         let decoded = Codec::new().decode(&bits).expect("decode");
-        let (pcm_in, pcm_dec) = (work.join("aud-bothy-in.raw"), work.join("aud-bothy-dec.raw"));
+        let (pcm_in, pcm_dec) = (work.join("aud-jacce-in.raw"), work.join("aud-jacce-dec.raw"));
         fs::write(&pcm_in, pcm_bytes(&pcm)).expect("write pcm");
         fs::write(&pcm_dec, pcm_bytes(&decoded)).expect("write pcm");
 
-        let ctx = Ctx::new(&bothy_prv);
-        let (title, content) = ("A9 voice", "Voice memo from Bothy");
+        let ctx = Ctx::new(&jacce_prv);
+        let (title, content) = ("A9 voice", "Voice memo from Jacce");
         let mut size = 0usize;
         assert_eq!(unsafe { rs_handheld_lxmf_audio_packed_size(title.len(), content.len(), RS_HANDHELD_MEMO_MODE,
             bits.len(), &mut size) }, RsHandheldStatus::Ok);
@@ -702,19 +637,18 @@ fn stage1(input: &Value) -> Value {
         assert_eq!(st, RsHandheldStatus::Ok, "lxmf_build_audio");
         assert_eq!(dest, py_dest);
         out.truncate(len);
-        audio.push(json!({"id": "AUD-2", "label": "Bothy voice memo (rs_handheld_rns_lxmf_build_audio, 15 s 700C)",
+        audio.push(json!({"id": "AUD-2", "label": "Jacce voice memo (rs_handheld_rns_lxmf_build_audio, 15 s 700C)",
             "layer": "C ABI", "raw": hex(&out), "message_id": hex(&mid), "source_hash": hex(&my_dest), "title": title,
             "content": content, "timestamp": LXMF_TS, "mode": RS_HANDHELD_MEMO_MODE, "audio": hex(&bits),
             "pcm_in": pcm_in.to_str().unwrap(), "pcm_dec": pcm_dec.to_str().unwrap()}));
     }
     emit.insert("audio".into(), Value::Array(audio));
 
-    // -- IFAC frames masked by the C ABI ----------------------------------------------------------
     let mut ifac = Vec::new();
     let plain = unhex(&hs(&emit["announces"][1], "raw"));
     for f in input["ifac"].as_array().unwrap() {
         let size = f["size"].as_u64().unwrap() as u8;
-        let ctx = Ctx::new(&bothy_prv);
+        let ctx = Ctx::new(&jacce_prv);
         assert_eq!(ctx.ifac_configure(IFACE, f["network_name"].as_str(), f["passphrase"].as_str(), size), RsHandheldStatus::Ok);
         let (st, masked) = ctx.ifac(true, IFACE, &plain);
         assert_eq!(st, RsHandheldStatus::Ok, "ifac_mask");
@@ -724,11 +658,10 @@ fn stage1(input: &Value) -> Value {
     }
     emit.insert("ifac".into(), Value::Array(ifac));
 
-    // -- Path requests from Bothy (C ABI) ---------------------------------------------------------
     let mut prs = Vec::new();
     {
-        // Default policy: request_path -> Pending, stamper stepped until the stamped request is queued.
-        let node = Ctx::new(&bothy_prv).open_node();
+
+        let node = Ctx::new(&jacce_prv).open_node();
         let tag = [0x7Au8; 16];
         let st = unsafe { rs_handheld_rns_request_path(node.ptr, &py_dest, &tag, IFACE, 5_000) };
         let t0 = Instant::now();
@@ -746,18 +679,17 @@ fn stage1(input: &Value) -> Value {
             st == RsHandheldStatus::Pending && st_step == RsHandheldStatus::Ok && state == RS_HANDHELD_PR_STAMP_SENT && !raw.is_empty(),
             format!("request_path={} last step={} state={state} after {calls} steps of 1024 ({secs:.3} s) len={}",
                 status_name(st), status_name(st_step), raw.len()));
-        prs.push(json!({"label": "Bothy path request, default policy (C ABI)", "id": "PR-1", "layer": "C ABI",
+        prs.push(json!({"label": "Jacce path request, default policy (C ABI)", "id": "PR-1", "layer": "C ABI",
             "raw": hex(&raw), "tag": hex(&tag), "transport_id": hex(&node.identity_hash()), "stamped": true}));
 
-        // stamp_prs off: the immediate unstamped request (the pre-D8 behaviour).
-        let node = Ctx::new(&bothy_prv).open_node();
+        let node = Ctx::new(&jacce_prv).open_node();
         let mut pol = node.policy();
         pol.stamp_prs = 0;
         node.set_policy(&pol);
         let tag2 = [0x7Bu8; 16];
         let st = unsafe { rs_handheld_rns_request_path(node.ptr, &py_dest, &tag2, IFACE, 5_000) };
         assert_eq!(st, RsHandheldStatus::Ok);
-        prs.push(json!({"label": "Bothy path request with stamp_prs = 0 (C ABI)", "id": "PR-2", "layer": "C ABI",
+        prs.push(json!({"label": "Jacce path request with stamp_prs = 0 (C ABI)", "id": "PR-2", "layer": "C ABI",
             "raw": hex(&node.take_outbound()), "tag": hex(&tag2), "transport_id": hex(&node.identity_hash()), "stamped": false}));
     }
     emit.insert("path_requests".into(), Value::Array(prs));
@@ -765,20 +697,16 @@ fn stage1(input: &Value) -> Value {
     json!({"results": r.0, "emit": Value::Object(emit)})
 }
 
-// ---- Stage 2 ----------------------------------------------------------------------------------
-
 fn stage2(input: &Value) -> Value {
     let mut r = Results(Vec::new());
-    let bothy_prv: [u8; 64] = unhex_n(&hs(input, "bothy_private_key"));
+    let jacce_prv: [u8; 64] = unhex_n(&hs(input, "jacce_private_key"));
     let py_pub: [u8; 64] = unhex_n(&hs(input, "python_public_key"));
 
-    // Same deterministic ring as the stage-1 ratcheted announce (stands in for ratchet_seed after
-    // a reboot); a second context keeps only the base identity key; a third enforces ratchets.
-    let ratcheted = Ctx::new(&bothy_prv);
+    let ratcheted = Ctx::new(&jacce_prv);
     let ratchet = ratcheted.rotate_ratchet();
-    assert_eq!(hex(&ratchet), hs(input, "bothy_ratchet"), "ratchet ring must be reproducible");
-    let base_only = Ctx::new(&bothy_prv);
-    let enforcing = Ctx::new(&bothy_prv);
+    assert_eq!(hex(&ratchet), hs(input, "jacce_ratchet"), "ratchet ring must be reproducible");
+    let base_only = Ctx::new(&jacce_prv);
+    let enforcing = Ctx::new(&jacce_prv);
     assert_eq!(enforcing.rotate_ratchet(), ratchet);
     assert_eq!(unsafe { rs_handheld_rns_set_enforce_ratchets(enforcing.ptr, 1) }, RsHandheldStatus::Ok);
 
@@ -825,7 +753,7 @@ fn stage2(input: &Value) -> Value {
         let (st_base, _) = parse(&base_only, payload);
         let (st_enf, _) = parse(&enforcing, payload);
         if expect_ratchet {
-            r.expect(&id, "Py->Rust", "C ABI", &format!("{label}: Python encrypted to Bothy's announced ratchet"),
+            r.expect(&id, "Py->Rust", "C ABI", &format!("{label}: Python encrypted to Jacce's announced ratchet"),
                 used_ratchet && st_base == RsHandheldStatus::ErrCrypto,
                 format!("key hint={hint} (0xff=base key); base-key-only context -> {}", status_name(st_base)));
             r.expect("RAT-1", "Py->Rust", "C ABI", &format!("{label}: accepted with enforce_ratchets = 1"),
@@ -840,8 +768,6 @@ fn stage2(input: &Value) -> Value {
         }
     }
 
-    // -- Voice memos Python -> Bothy (D21): parse_media_view, memo_inspect, Bothy's Codec2 decoder ------------------
-    // First decode in this process (see stage 1), so the PCM is comparable with upstream c2dec run on its own.
     for m in input["audio_messages"].as_array().unwrap() {
         let raw = unhex(&hs(m, "raw"));
         let (id, label) = (hs(m, "id"), hs(m, "label"));
@@ -881,7 +807,7 @@ fn stage2(input: &Value) -> Value {
         let decoded = Codec::new().decode(&audio).unwrap_or_default();
         let reference = pcm_from_bytes(&fs::read(hs(m, "pcm_ref")).unwrap_or_default());
         r.expect(&id, "Py->Rust", "codec",
-            &format!("{label}: memo_inspect OK; Bothy's Codec2 decoder output == upstream c2dec (bit-exact), not silent"),
+            &format!("{label}: memo_inspect OK; Jacce's Codec2 decoder output == upstream c2dec (bit-exact), not silent"),
             st_inspect == RsHandheldStatus::Ok && info.frames as usize == frames && decoded.len() == frames * FRAME_SAMPLES
                 && decoded == reference && rms(&decoded) > 300.0,
             format!("memo_inspect -> {} frames={} duration_ms={}; decoded {} samples, RMS {:.0}; c2dec {} samples, equal: {}",
@@ -894,7 +820,7 @@ fn stage2(input: &Value) -> Value {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 4 {
-        eprintln!("usage: bothy-interop stage1|stage2 <in.json> <out.json>");
+        eprintln!("usage: jacce-interop stage1|stage2 <in.json> <out.json>");
         std::process::exit(2);
     }
     let input: Value = serde_json::from_str(&fs::read_to_string(&args[2]).expect("read input")).expect("parse input");

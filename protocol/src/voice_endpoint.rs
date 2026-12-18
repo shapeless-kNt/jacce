@@ -1,12 +1,8 @@
-//! Device admission for the standard identity-derived LXST telephone endpoint.
 use super::*;
 use rns_lite_core::identity::destination_hash_from_name;
 
 pub(super) const VOICE_DESTINATION_NAME: &str = "lxst.telephony";
 
-/// Derive the standard telephone destination from a public identity.
-/// # Safety
-/// Both pointers are non-null, valid for their array sizes and disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_destination(
     public_key: *const [u8; 64],
@@ -22,11 +18,6 @@ pub unsafe extern "C" fn rs_handheld_voice_destination(
     })
 }
 
-/// Register/unregister telephone admission without modifying delivery ownership.
-/// The caller must stop its voice Links before disabling. Defaults to disabled;
-/// identity replacement also disables it, requiring explicit reconfiguration.
-/// # Safety
-/// `ctx` is live and exclusively owned; `enabled` is zero or one.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_enable(
     ctx: *mut RsHandheldRns,
@@ -57,10 +48,6 @@ pub unsafe extern "C" fn rs_handheld_voice_enable(
     })
 }
 
-/// Build a standard telephone announce packet (empty app data, no ratchet), as
-/// in the trusted full Rust TelephonyEndpoint. `response` selects PATH_RESPONSE.
-/// # Safety
-/// Context and inputs are valid, output has `capacity` bytes, all are disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_announce(
     ctx: *const RsHandheldRns,
@@ -117,10 +104,6 @@ pub unsafe extern "C" fn rs_handheld_voice_announce(
     })
 }
 
-/// Consume a self path request, retaining which local endpoint it addresses:
-/// endpoint 0 = delivery; 1 = telephone. Invoke immediately after ingest action 10.
-/// # Safety
-/// All pointers are valid for the declared sizes and mutually disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_take_own_path_request(
     ctx: *mut RsHandheldRns,
@@ -144,9 +127,6 @@ pub unsafe extern "C" fn rs_handheld_rns_take_own_path_request(
     })
 }
 
-/// Canonical LXMF destination for the verified telephone peer's public identity.
-/// # Safety
-/// Pointers are valid for their array sizes, non-null, and mutually disjoint.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_voice_peer_destination(
     public_key: *const [u8; 64],

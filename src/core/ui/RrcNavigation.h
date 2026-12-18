@@ -5,8 +5,6 @@
 
 namespace handheld::ui {
 
-// Presentation state only. Navigating never calls the protocol owner. Both
-// native renderers dispatch the same explicitly selected actions separately.
 class RrcNavigation {
 public:
     enum class Page : uint8_t { Hubs, Channels, ActiveHub, Hub, Room, People, Person, Directory,
@@ -54,8 +52,7 @@ public:
     void pageOffset(size_t offset) { _offset = offset; _selected = 0; _after=false; changed(); }
     void pageCursor(uint32_t cursor,bool after) { _offset=cursor;_selected=0;_after=after;changed(); }
     void direct(bool value) { if (_direct != value) { _direct = value; changed(); } }
-    // Identity changes clear every browse target. A reconnect only updates the
-    // active state; it cannot move the user out of a browser or open a dialog.
+
     void observe(const rrc::Status& status, uint32_t identityGeneration) {
         if (_identity != identityGeneration) {
             const auto previous = _revision;
@@ -98,7 +95,7 @@ public:
     }
     bool chooseRoom(const uint8_t hub[16], const char* room) {
         if (!hub || !room || !*room || strnlen(room, 65) > 64 || !push(Page::Room)) return false;
-        // The target can be the saved-list binding itself. Copy before clearing.
+
         uint8_t target[16];std::memcpy(target,hub,16);
         _conversation = {}; std::memcpy(_conversation.hub, target, 16); copy(_conversation.room, room);
         _conversationSession = _session; return true;
@@ -124,8 +121,7 @@ public:
         rrc::Conversation value; std::memcpy(value.hub, _conversation.hub, 16);
         std::memcpy(value.participant, _person, 16); return value;
     }
-    // The returned value is an intent, not an execution. Confirmations name the
-    // selected target, while active hub actions always bind the observed hub.
+
     rrc::Command command(rrc::Action action, bool selectedHub = false) const {
         rrc::Command value; value.action = action; value.generation = _session;
         std::memcpy(value.hub, selectedHub ? _selectedHub : _activeHub, 16);

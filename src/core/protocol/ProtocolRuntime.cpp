@@ -1,4 +1,3 @@
-
 #include "runtime/PassProfile.h"
 #include "protocol/ProtocolRuntime.h"
 #include "runtime/TaskOwner.h"
@@ -29,7 +28,6 @@ String toHex(const uint8_t* data, size_t len) {
     return out;
 }
 
-// Micro diag format: first 12 hex chars as xxxx:xxxx:xxxx.
 String toColonHash(const String& hex) {
     if (hex.length() < 12) return hex;
     return hex.substring(0, 4) + ":" + hex.substring(4, 8) + ":" + hex.substring(8, 12);
@@ -56,7 +54,7 @@ void secureZero(uint8_t* buf, size_t len) {
     while (len--) *p++ = 0;
 }
 
-}  // namespace
+}
 
 ProtocolRuntime::~ProtocolRuntime() {
     handheld::assertDeviceOwner(); end(); }
@@ -85,8 +83,6 @@ bool ProtocolRuntime::begin(FlashStore* flash, SDStore* sd, IdentityManager* idM
         return false;
     }
 
-    // Dedup boot-seed (G9 contract): replay the boot-cached recent message ids
-    // BEFORE the pump starts, so post-reboot retries dedup correctly.
     seedDedup(store);
 
     _profile = profile;
@@ -98,8 +94,7 @@ bool ProtocolRuntime::begin(FlashStore* flash, SDStore* sd, IdentityManager* idM
     _pump.begin(_ctx, &_clock);
     _pump.setSink(this);
     if (!startEngines(flash, sd, store, announceMgr)) return false;
-    // The outgoing owner recovers persisted records through bounded metadata
-    // queries; it never materializes a second startup collection of bodies.
+
     Serial.printf("[RUST] backend up: identity=%s dest=%s node=%u bytes (%s) engines=%s\n",
                   _identityHashStr.c_str(), _destHashStr.c_str(),
                   (unsigned)_nodeBufLen,
@@ -114,11 +109,9 @@ bool ProtocolRuntime::startEngines(FlashStore* flash, SDStore* sd, MessageStore*
     _announceMgr = announceMgr;
     RustKeyMap::cleanupLegacyFiles(flash, sd);
     if (!_keymap.begin(flash, _ctx, _profile, _clock.nowMs())) return false;
-    // Ratchet state must be restored BEFORE the first announce: the ring blob is
-    // identity-signed, so this runs after the identity load, and announcing a ratchet
-    // whose private key we no longer hold would strand peer traffic.
+
     _ratchets.begin(flash, _ctx, _identityHash, RustClock::synchronizedEpochSecs(), _clock.nowMs());
-    // Seed the KeyMap with our own identity so self-continuity holds.
+
     _keymap.learn(_destHash, _publicKey, _clock.nowMs());
 
     RustLinkManager::Deps ld;
@@ -140,7 +133,7 @@ bool ProtocolRuntime::startEngines(FlashStore* flash, SDStore* sd, MessageStore*
     rd.pump = &_pump;
     rd.lxmf = &_lxmf;
     _resources.begin(rd);
-    // The outgoing owner interprets proof by delivery purpose (recipient or relay).
+
     _resources.setOutcomeCallback([this](handheld::outgoing::Ticket ticket, handheld::outgoing::ResourceOutcome delivered) {
         _lxmf.onResourceOutcome(ticket, delivered);
     });
@@ -162,8 +155,7 @@ bool ProtocolRuntime::startEngines(FlashStore* flash, SDStore* sd, MessageStore*
     restorePropagationNodes();
     _rrc.begin({_ctx, &_clock, &_pump, &_links, store, _identityHash});
     restoreRrcHubs();
-    // Keep qualified telephony internals, but no live-call hardware owner or
-    // admission in the memo release. One worker belongs exclusively to memos.
+
     _voice.begin({_ctx,&_clock,&_pump,&_links,&_keymap,nullptr,this,
         [](void* context,const uint8_t peer[16]) {
             const auto* runtime=static_cast<ProtocolRuntime*>(context);
@@ -187,8 +179,7 @@ bool ProtocolRuntime::loadOrCreateIdentity(IdentityManager* idMgr) {
     uint8_t key[64];
     bool haveKey = idMgr->readActiveIdentityKey(key);
     if (!haveKey) {
-        // Flash slot/path loss falls back to the NVS mirror before any new
-        // identity is generated. Rust validates the key before it is adopted.
+
         uint8_t restoredHash[16];
         if (idMgr->readNvsIdentityKey(key) &&
             rs_handheld_rns_validate_identity(key, restoredHash, nullptr) == RS_HANDHELD_OK) {
@@ -205,9 +196,7 @@ bool ProtocolRuntime::loadOrCreateIdentity(IdentityManager* idMgr) {
             Serial.println("[RUST] Existing identity data is unreadable; refusing automatic replacement");
             return false;
         }
-        // Fresh rust-env boot with no identity anywhere: create one from TRNG
-        // entropy and persist it through the shared slot layout (micro-env
-        // boots import the same key from PATH_IDENTITY).
+
         uint8_t entropy[64];
         RustEntropy::fill(entropy, sizeof(entropy));
         uint8_t identityHash[16];
@@ -265,7 +254,7 @@ bool ProtocolRuntime::openTransport(int32_t profile, uint32_t nodeHeapCaps) {
     size_t size = rs_handheld_rns_transport_size(profile);
     size_t align = rs_handheld_rns_transport_align(profile);
     if (size == 0 || align == 0) {
-        // Wrong-artifact tripwire: this .a was not compiled for `profile`.
+
         Serial.printf("[RUST] artifact/profile mismatch (profile=%ld)\n", (long)profile);
         return false;
     }
@@ -274,9 +263,6 @@ bool ProtocolRuntime::openTransport(int32_t profile, uint32_t nodeHeapCaps) {
         return false;
     }
 
-    // LiteNode requires `align`-byte alignment; heap_caps_malloc only guarantees
-    // 4 bytes (PSRAM returned a 4-aligned ptr → open_transport rejected it), so
-    // request aligned memory explicitly (freed with heap_caps_free per IDF).
     _nodeBuf = (uint8_t*)heap_caps_aligned_alloc(align, size, nodeHeapCaps);
     if (!_nodeBuf) {
         Serial.printf("[RUST] node alloc failed (%u bytes, align=%u, caps=0x%08lx)\n",
@@ -291,8 +277,6 @@ bool ProtocolRuntime::openTransport(int32_t profile, uint32_t nodeHeapCaps) {
     }
     _nodeBufLen = size;
 
-    // Endpoint posture: transport_enabled=0 (no relay). transport_id = our
-    // identity hash — stable, unique per device.
     rs_handheld_status_t st = rs_handheld_rns_open_transport(
         _ctx, profile, _identityHash, 0, _nodeBuf, _nodeBufLen);
     if (st != RS_HANDHELD_OK) {
@@ -360,16 +344,14 @@ void ProtocolRuntime::end() {
     handheld::assertDeviceOwner();
     configASSERT(!_maintenanceRadio || maintenanceDrained());
     stopReceive();
-    // Teardown: the ctx is still live and the pump is stopped, so nothing can dirty the table
-    // between here and shutdown. Without this, up to PEER_SAVE_INTERVAL_MS of learning is lost.
+
     if (_ctx) {
         _keymap.flush(_clock.nowMs(), true);
         _ratchets.flushPeers(_ctx, millis(), true);
         flushPropagationNodes(true);
         flushRrcHubs(true);
     }
-    // Teardown order (header contract): pump quiesce (no late sink RX/TX into a
-    // freed node) -> resource closes + link zeroize -> shutdown(ctx) -> free(buf).
+
     _pump.stop();
     pollReceive();
     configASSERT(receiveDrained());
@@ -439,8 +421,7 @@ void ProtocolRuntime::loop() {
         { PASS_PROFILE(Memos); _memos.poll(_clock.nowMs()); }
         { PASS_PROFILE(Resources); _resources.loop(); }
     }
-    // TX is asynchronous. Do not hold the owner in flash while the modem
-    // finishes into standby and a remote peer immediately returns a proof.
+
     if (!pollRadioBeforeBlockingWork()) return;
     { PASS_PROFILE(Ratchets); _ratchets.flushPeers(_ctx, millis(), false); }
     { PASS_PROFILE(Keymap); _keymap.loop(_clock.nowMs()); }
@@ -470,7 +451,7 @@ size_t ProtocolRuntime::pathCount() const {
     uint32_t count = 0;
     if (rs_handheld_rns_path_count(_ctx, const_cast<RustClock&>(_clock).nowMs(), &count) ==
         RS_HANDHELD_OK) {
-        return (size_t)count;  // live (unexpired) paths
+        return (size_t)count;
     }
     return 0;
 }
@@ -490,16 +471,14 @@ uint32_t ProtocolRuntime::announceFilterCount() const {
 void ProtocolRuntime::onAnnounceEvent(const rs_handheld_announce_event_t& ev, uint8_t ifaceId) {
     handheld::assertDeviceOwner();
     if (_maintenanceRadio) return;
-    // Transport freshness was accepted before this event. KeyMap continuity must then accept
-    // before the peer-ratchet table is allowed to change.
+
     if (!RustAnnouncePolicy::accept(_ctx, _keymap, _ratchets, ev, RustClock::synchronizedEpochSecs(),
                                     _clock.nowMs())) {
         Serial.println("[RUST] announce key-change rejected (continuity defense)");
         return;
     }
     if (_announceMgr) {
-        // Hop count from the freshly-learned path; RSSI/SNR from the LoRa driver when the
-        // announce arrived over LoRa (micro received_announce parity).
+
         uint8_t hops = 1;
         int32_t hp = 0, hn = 0;
         uint8_t nh[16];
@@ -568,8 +547,7 @@ void ProtocolRuntime::onPropagationAnnounce(const rs_handheld_announce_event_t& 
 
 void ProtocolRuntime::onVoiceAnnounce(const rs_handheld_announce_event_t& event, uint8_t) {
     if (!_enginesUp) return;
-    // The path table owns this aspect and its key. Durable KnownDestinations
-    // remains an LXMF delivery table; voice must not create phantom contacts.
+
     (void)event;
 }
 
@@ -580,11 +558,11 @@ void ProtocolRuntime::onRrcAnnounce(const rs_handheld_announce_event_t& event, u
 
 void ProtocolRuntime::restorePropagationNodes() {
     if (!_propagationFlash) return;
-    std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[handheld::propagation::Nodes::BlobMax]);
+    std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[handheld::propagation::Nodes::BlobLimit]);
     size_t length = 0;
     if (!blob || !_propagationFlash->exists(PATH_PROPAGATION_NODES) ||
         !_propagationFlash->readFileFully(PATH_PROPAGATION_NODES, blob.get(),
-                                          handheld::propagation::Nodes::BlobMax, length)) return;
+                                          handheld::propagation::Nodes::BlobLimit, length)) return;
     if (!_propagationNodes.decode(blob.get(), length)) {
         Serial.println("[prop] stored propagation nodes unreadable; starting empty");
         return;
@@ -598,14 +576,13 @@ void ProtocolRuntime::restorePropagationNodes() {
 bool ProtocolRuntime::flushPropagationNodes(bool force) {
     if (!_propagationFlash || _propagationNodes.revision() == _propagationSaved) return true;
     const auto now = _clock.nowMs();
-    // Announces refresh the same facts for hours; a change is written at most
-    // once a minute, and a failed write waits as long.
+
     if (!force && now < _propagationSaveAt) return false;
     _propagationSaveAt = now + 60000;
-    std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[handheld::propagation::Nodes::BlobMax]);
+    std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[handheld::propagation::Nodes::BlobLimit]);
     if (!blob) return false;
     const uint32_t revision = _propagationNodes.revision();
-    const size_t length = _propagationNodes.encode(blob.get(), handheld::propagation::Nodes::BlobMax);
+    const size_t length = _propagationNodes.encode(blob.get(), handheld::propagation::Nodes::BlobLimit);
     if (!length || !_propagationFlash->writeAtomic(PATH_PROPAGATION_NODES, blob.get(), length)) {
         Serial.println("[prop] saving propagation nodes failed");
         return false;
@@ -614,11 +591,9 @@ bool ProtocolRuntime::flushPropagationNodes(bool force) {
     return true;
 }
 
-// BOTHY (2026-12-10): RRC hubs heard from announces survive a reboot, in the
-// same flash store and with the same write pacing as the propagation nodes.
 void ProtocolRuntime::restoreRrcHubs() {
     if (!_propagationFlash) return;
-    const size_t max = handheld::rrc::HubStore::blobMax(handheld::rrc::HubCapacity);
+    const size_t max = handheld::rrc::HubStore::blobLimit(handheld::rrc::HubCapacity);
     std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[max]);
     size_t length = 0;
     if (!blob || !_propagationFlash->exists(PATH_RRC_HUBS) ||
@@ -636,7 +611,7 @@ bool ProtocolRuntime::flushRrcHubs(bool force) {
     const auto now = _clock.nowMs();
     if (!force && now < _rrcHubsSaveAt) return false;
     _rrcHubsSaveAt = now + 60000;
-    const size_t max = handheld::rrc::HubStore::blobMax(handheld::rrc::HubCapacity);
+    const size_t max = handheld::rrc::HubStore::blobLimit(handheld::rrc::HubCapacity);
     std::unique_ptr<uint8_t[]> blob(new (std::nothrow) uint8_t[max]);
     if (!blob) return false;
     const uint32_t revision = _rrc.hubsRevision();
@@ -654,7 +629,7 @@ void ProtocolRuntime::pollPropagation() {
     if (now < _nextPropagationPoll) return;
     _nextPropagationPoll = now + 1000;
     const auto refresh = [&](const uint8_t address[16]) {
-        uint8_t key[16]; std::memcpy(key, address, 16); // routeChanged may move the source row.
+        uint8_t key[16]; std::memcpy(key, address, 16);
         rs_handheld_route_t route{};
         if (rs_handheld_rns_route(_ctx, key, now, &route) != RS_HANDHELD_OK) route = {};
         const auto generation = _pump.interfaceOnline(route.interface_id) ? _pump.interfaceGeneration(route.interface_id) : 0;
@@ -676,8 +651,7 @@ void ProtocolRuntime::onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t i
             _links.onLocalFrame(f, ifaceId);
             break;
         case RustWire::PT_PROOF:
-            // LRPROOF (handshake) and RESOURCE_PRF (resource delivery proof, Packet.py:196)
-            // ride PROOF packets addressed to the link; bare proofs are LXMF delivery receipts.
+
             if (f.context == RustWire::CTX_LRPROOF || f.context == RustWire::CTX_RESOURCE_PRF ||
                 f.context == RustWire::CTX_LINKPROOF)
                 _links.onLocalFrame(f, ifaceId);
@@ -685,8 +659,7 @@ void ProtocolRuntime::onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t i
                 _lxmf.onProofFrame(f);
             break;
         case RustWire::PT_DATA:
-            // Opportunistic LXMF is addressed to OUR delivery dest with context None; any other
-            // local DATA frame targets a registered link_id (link data / LRRTT / keepalive / resource).
+
             if (f.context == RustWire::CTX_NONE && memcmp(f.destination_hash, _destHash, 16) == 0) {
                 _lxmf.onDataFrame(f, ifaceId);
             } else {
@@ -709,8 +682,7 @@ void ProtocolRuntime::seedAnnounceAppData(const uint8_t* appData, size_t len) {
     if (!appData || len == 0 || len > APP_DATA_MAX) return;
     memcpy(_lastAppData, appData, len);
     _lastAppDataLen = len;
-    // Nonempty deferred announces borrow this same buffer. A committed name
-    // change replaces both bytes and length; an explicitly empty retry stays empty.
+
     if ((_announceTiming & NormalPending) && _normalAnnouncePendingLen)
         _normalAnnouncePendingLen = len;
 }
@@ -718,11 +690,11 @@ void ProtocolRuntime::seedAnnounceAppData(const uint8_t* appData, size_t len) {
 ProtocolBackend::AnnounceResult ProtocolRuntime::announce(const uint8_t* appData, size_t len) {
     handheld::assertDeviceOwner();
     if (_maintenanceRadio) return AnnounceResult::Failed;
-    // A newer caller request supersedes any same-second retry retained for the previous call.
+
     _announceTiming &= ~NormalPending;
     _normalAnnouncePendingUntil = 0;
     _normalAnnouncePendingLen = 0;
-    // Cache the display-name app_data so a later path response can reuse it (fix map §4).
+
     if (appData && len > 0 && len <= APP_DATA_MAX) {
         memcpy(_lastAppData, appData, len);
         _lastAppDataLen = len;
@@ -749,9 +721,7 @@ ProtocolRuntime::AnnounceResult ProtocolRuntime::buildAnnouncePacket(
         Serial.println("[RUST] announce: backend not ready");
         return AnnounceResult::Failed;
     }
-    // Persist the independent 40-bit wire ordering value and any key rotation before building
-    // the signed announce. Wall time/uptime only govern rotation; they are never conflated with
-    // the on-wire logical counter. Same/backward wall time is coalesced and retried next second.
+
     uint64_t wireValue = 0;
     uint8_t ratchet[32] = {};
     const RustRatchetStore::AnnounceMode mode = _ratchets.prepareAnnounce(
@@ -776,7 +746,7 @@ ProtocolRuntime::AnnounceResult ProtocolRuntime::buildAnnouncePacket(
         Serial.printf("[RUST] announce build failed (%d)\n", (int)st);
         return AnnounceResult::Failed;
     }
-    // Frame as a HEADER_1 broadcast ANNOUNCE (SINGLE dest). The caller owns admission.
+
     rawLen = 0;
     st = rs_handheld_rns_packet_build_flagged(
         0, RustWire::PT_ANNOUNCE, RustWire::DT_SINGLE, context, haveRatchet ? 1 : 0, nullptr,
@@ -830,9 +800,7 @@ void ProtocolRuntime::onEndpointPathRequest(uint8_t ifaceId, const uint8_t tag[1
     }
     promotePathResponse(ifaceId, now);
     if (response.pending) {
-        // A fresh forthcoming broadcast serves this physical interface's burst.
-        // A cached replay may already have been seen: retain a fresh followup too.
-        // Rust's bounded tag cache can evict, so its duplicate gate is not a substitute.
+
         if ((response.replay || response.endpoint != endpoint) && !response.followupTagLen &&
             (response.endpoint != endpoint || response.tagLen != tagLen || memcmp(response.tag, tag, tagLen))) {
             memcpy(response.followupTag, tag, tagLen);
@@ -840,12 +808,10 @@ void ProtocolRuntime::onEndpointPathRequest(uint8_t ifaceId, const uint8_t tag[1
             response.followupEndpoint = uint8_t(endpoint);
             response.followupBornMs = now;
         }
-        // Never replace the first tag, bytes, generation or either original deadline.
+
         return;
     }
 
-    // Keep exact-tag replay ahead of fresh signing, with the original packet lifetime.
-    // A new request may authorize a new output generation; existing pending work cannot.
     const PathResponse* cached = nullptr;
     for (const auto& candidate : _pathResponses) {
         if (candidate.rawLen && candidate.endpoint == endpoint && candidate.tagLen == tagLen &&
@@ -907,8 +873,7 @@ void ProtocolRuntime::promotePathResponse(uint8_t ifaceId, uint64_t now) {
 
 void ProtocolRuntime::pollPathResponses() {
     const uint64_t now = _clock.nowMs();
-    // A newly built signed packet can serve this snapshot of eligible interfaces. Its
-    // immutable copies have independent admission, original request age and generation.
+
     const PathResponse* built = nullptr;
     bool buildUnavailable = false;
     for (uint8_t id = 0; id < PATH_RESPONSE_INTERFACES; ++id) {
@@ -931,8 +896,7 @@ void ProtocolRuntime::pollPathResponses() {
                 memcpy(response.raw, built->raw, built->rawLen);
                 response.rawLen = built->rawLen;
             } else {
-                // Flash/signing must yield during an active radio burst; already-built
-                // socket replies below still progress independently of that radio.
+
                 if (!pollRadioBeforeBlockingWork()) continue;
                 if (buildUnavailable) {
                     response.readyMs = now + 1000;
@@ -954,8 +918,7 @@ void ProtocolRuntime::pollPathResponses() {
                     continue;
                 }
                 if (result != AnnounceResult::Sent) {
-                    // Construction/storage failures can be temporary too. Retry within
-                    // the unchanged operation deadline, never on every owner loop.
+
                     response.readyMs = now + 1000;
                     buildUnavailable = true;
                     continue;
@@ -992,8 +955,7 @@ void ProtocolRuntime::pollPathResponses() {
             Serial.println();
 #endif
         }
-        // A live lease refused by a full queue/socket stays owned here, byte-for-byte.
-        // Retry admission at a bounded cadence without moving its original expiry.
+
         if (response.pending) response.readyMs = now + PATH_RESPONSE_RETRY_MS;
     }
 }

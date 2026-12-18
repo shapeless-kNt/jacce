@@ -1,0 +1,40 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "../../../net/NetworkConfig.h"
+
+struct esp_netif_obj;
+
+namespace jacce::fw::wifi {
+
+enum class State : uint8_t { Off, Connecting, Connected, NoNetwork };
+
+struct Network {
+    std::string ssid;
+    std::string password;
+    net::IPv4Config ip;
+};
+struct ScanResult {
+    std::string ssid;
+    int8_t rssi = 0;
+    bool secure = true;
+};
+
+void setNetworks(const std::vector<Network>& nets);
+void setAllowed(bool on);
+void poll(uint32_t now_ms);
+
+State state();
+std::string ssid();
+int8_t rssi();
+std::string address();
+esp_netif_obj* netif();
+bool dns(uint32_t out[2]);
+
+bool cancelScan();
+bool startScan();
+bool scanResult(std::vector<ScanResult>& out);
+
+}

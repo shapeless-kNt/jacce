@@ -1,6 +1,3 @@
-// Bothy (D24): ratspeak-handheld 2e91b8ed src/core/transport/TCPClientInterface (Reticulum License, NOTICE),
-// brought back for the LTE data link. Changes: Arduino 3's NetworkClient instead of WiFiClient (lwIP sockets work
-// on the PPP netif), and the "Wi-Fi connected" reconnect gate became a link-up predicate the firmware sets.
 #pragma once
 
 #include "config/Config.h"
@@ -18,8 +15,7 @@ public:
 
     bool start();
     void stop();
-    // Caller supplies the remaining round allowance. Byte and frame caps also
-    // bound work when the clock does not advance. Partial RX is connection-owned.
+
     void loop(unsigned long budgetMs = 25, size_t byteBudget = 1024);
 
     bool isConnected() {
@@ -31,19 +27,15 @@ public:
     const char* host() const { return _host; }
     uint16_t port() const { return _port; }
 
-    // Raw-frame seam for the backend pump: HDLC-deframed RX frames go to
-    // the sink; TX keeps the Header2 hub-wrap + HDLC framing path unchanged.
     using RawSink = std::function<void(const uint8_t* data, size_t len)>;
     void setRawSink(RawSink sink) { _rawSink = sink; }
     bool sendRaw(const uint8_t* data, size_t len) { return send_outgoing(data, len); }
-    // Reconnect attempts run only while this returns true (default: always). Bothy: the LTE PPP link is up.
+
     using LinkUp = bool (*)();
     static void setLinkUp(LinkUp f) { _linkUp = f; }
-    // Bothy (D25): point the interface at another hub without destroying it (the pump keeps its slot). Returns false
-    // while the connect helper task still owns the socket; call again later. The caller then drops the slot's
-    // routes (RustInterfacePump::replaceTcp) and calls start().
+
     bool retarget(const char* host, uint16_t port);
-    // Bothy (D8): the pump's interface id, passed to the IFAC hooks (transport/Ifac.h).
+
     void setInterfaceId(uint8_t id) { _ifaceId = id; }
     bool valid() const { return _valid; }
 
@@ -56,8 +48,6 @@ private:
     bool reapConnectTask();
     void waitForConnectTask();
 
-    // WiFiClient::connect() blocks. Run it in a one-shot task and let the
-    // owner reclaim the permanently suspended task before claiming its result.
     enum ConnectState : uint8_t {
         CS_IDLE       = 0,
         CS_CONNECTING = 1,
@@ -71,16 +61,14 @@ private:
     char _name[32] = {};
     bool _valid = false;
     std::atomic<bool> _online{false};
-    uint32_t _generation = 0; // owner-only; advances before every socket attempt
+    uint32_t _generation = 0;
 
     NetworkClient _client;
     char _host[254] = {};
     uint16_t _port;
     unsigned long _lastAttempt = 0;
     unsigned long _lastRxTime = 0;
-    // The Rust pump accepts a 500-byte RNS frame. Each connection owns its
-    // partial frame; only synchronous TX scratch is shared by the protocol owner.
-    // Bothy (D8): frames on the wire may carry an IFAC tag of up to 16 bytes on top.
+
     static constexpr size_t CLEAR_MTU = 500;
     static constexpr size_t IFAC_MAX = 16;
     static constexpr size_t RX_BUFFER_SIZE = CLEAR_MTU + IFAC_MAX;
@@ -90,23 +78,19 @@ private:
     uint8_t _rxBuffer[RX_BUFFER_SIZE] = {};
     static uint8_t _txBuffer[TX_BUFFER_SIZE];
     static uint8_t _wrapBuffer[WRAP_BUFFER_SIZE];
-    static uint8_t _ifacBuffer[WIRE_MAX];   // masked TX frame
-    static uint8_t _clearBuffer[CLEAR_MTU]; // unmasked RX frame
+    static uint8_t _ifacBuffer[WIRE_MAX];
+    static uint8_t _clearBuffer[CLEAR_MTU];
     uint8_t _ifaceId = 1;
 
-    // Exponential reconnect backoff: 1s → ×2 (+0-20% jitter) → 1min cap
     unsigned long _reconnectBackoff = 1000;
     static inline LinkUp _linkUp = nullptr;
 
-    // Hub transport_id for Header2 wrapping (learned from incoming Header2 packets)
     uint8_t _hubTransportId[16] = {};
     bool _hubTransportIdKnown = false;
 
-    // Telemetry counters
     unsigned long _hubRxCount = 0;
     unsigned long _txDropCount = 0;
 
-    // Persistent HDLC frame reassembly state (survives across loop() calls)
     bool _inFrame = false;
     bool _escaped = false;
     size_t _rxPos = 0;

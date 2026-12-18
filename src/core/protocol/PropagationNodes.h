@@ -6,14 +6,12 @@
 
 namespace handheld::propagation {
 
-// Owner-only bounded candidate cache. Route facts are supplied by the actual
-// Reticulum path table, never inferred from the interface carrying an announce.
 class Nodes {
 public:
     static constexpr size_t PerFamily = 5;
     static constexpr size_t Capacity = PerFamily * 2;
     static_assert(Capacity == NodeViewCapacity, "UI snapshot must cover both bounded node families");
-    static constexpr uint16_t MaxStampCostFp = 20 * 256; // 8.8 fixed point
+    static constexpr uint16_t LimitStampCostFp = 20 * 256;
     static constexpr uint64_t MetadataAge = 24ULL * 60 * 60 * 1000;
     struct Node {
         uint64_t seen = 0, retryAt = 0, transferBytes = 0;
@@ -27,8 +25,7 @@ public:
     };
 
     void reset() { const auto sequence = _sequence; *this = Nodes{}; _sequence = sequence; }
-    // One upload or inbox transaction, including its storage gaps. Tokens never
-    // wrap or revive after identity reset; a stale owner cannot release another.
+
     uint32_t claim() {
         if (_owner || _sequence == UINT32_MAX) return 0;
         return _owner = ++_sequence;
@@ -59,12 +56,10 @@ public:
     const Node* active() const { return _hasActive ? find(_active) : nullptr; }
     static bool usable(const Node& node, uint64_t now) {
         return node.used && node.enabled && node.routed && node.interfaceGeneration &&
-            node.costFp <= MaxStampCostFp && node.transferBytes >= 256 &&
+            node.costFp <= LimitStampCostFp && node.transferBytes >= 256 &&
             now >= node.seen && now - node.seen <= MetadataAge && now >= node.retryAt;
     }
 
-    // Metadata has already been signature/binding checked and decoded by Rust.
-    // A new announcement cannot erase failure backoff or replace a bound key.
     bool learn(const uint8_t address[16], const uint8_t key[64],
                const rs_handheld_propagation_node_t& metadata,
                const rs_handheld_route_t& route, uint32_t generation, uint64_t now) {
@@ -86,11 +81,6 @@ public:
         return retain(next, now);
     }
 
-    // BOTHY (2026-12-09): candidates survive a reboot (flash, ProtocolRuntime).
-    // A stored node comes back with no route, no backoff and no timebase: it is
-    // never usable until a fresh announce or path response passes learn(), so
-    // the stored metadata only decides whom to ask for a path. Keeping the
-    // timebase out keeps today's after-reboot acceptance unchanged.
     bool restore(const Node& stored) {
         if (!stored.used || stored.interface > 6 || find(stored.address)) return false;
         Node next{};
@@ -101,15 +91,13 @@ public:
         if (_settings.hasManual && !std::memcmp(_settings.manual, next.address, 16)) _manual = next;
         return retain(next, 0);
     }
-    // Changes whenever the stored projection (fields written by encode) changes.
+
     uint32_t revision() const { return _revision; }
 
-    // Auto selection asks for a path to a known candidate that lost its route
-    // (uplink off, or restored after a reboot), one per call, round robin.
     const Node* nextUnrouted(uint64_t now, uint8_t& cursor) const {
         for (size_t step = 0; step < Capacity; ++step) {
             const auto& node = _nodes[(cursor + step) % Capacity];
-            if (!node.used || node.routed || !node.enabled || node.costFp > MaxStampCostFp ||
+            if (!node.used || node.routed || !node.enabled || node.costFp > LimitStampCostFp ||
                 node.transferBytes < 256 || now < node.retryAt) continue;
             cursor = uint8_t((cursor + step + 1) % Capacity);
             return &node;
@@ -117,12 +105,10 @@ public:
         return nullptr;
     }
 
-    // Stored form: "BPN1", count, then per node address, key, name, transfer
-    // bytes (LE), stamp cost (LE), enabled, interface, hops; FNV-1a 32 at the end.
     static constexpr size_t RecordSize = 16 + 64 + 32 + 8 + 2 + 3;
-    static constexpr size_t BlobMax = 4 + 1 + Capacity * RecordSize + 4;
+    static constexpr size_t BlobLimit = 4 + 1 + Capacity * RecordSize + 4;
     size_t encode(uint8_t* out, size_t capacity) const {
-        if (!out || capacity < BlobMax) return 0;
+        if (!out || capacity < BlobLimit) return 0;
         std::memcpy(out, "BPN1", 4);
         size_t at = 5; uint8_t count = 0;
         for (const auto& node : _nodes) {
@@ -140,7 +126,7 @@ public:
         for (int i = 0; i < 4; ++i) out[at++] = uint8_t(sum >> (8 * i));
         return at;
     }
-    // Restores every valid record; false for a damaged or foreign blob.
+
     bool decode(const uint8_t* in, size_t length) {
         if (!in || length < 9 || std::memcmp(in, "BPN1", 4)) return false;
         const size_t count = in[4];
@@ -163,8 +149,6 @@ public:
         return true;
     }
 
-    // Refresh once per scheduler interval; a route can move families only when
-    // Reticulum actually replaced it. A vanished route leaves a visible candidate.
     void routeChanged(const uint8_t address[16], const rs_handheld_route_t& route,
                       uint32_t generation, uint64_t now) {
         const Node* current = find(address);
@@ -175,8 +159,6 @@ public:
         retain(next, now);
     }
 
-    // Selection is stable within a family. A healthy WiFi/TCP route may replace
-    // LoRa only at an idle boundary. MANUAL never substitutes another address.
     const Node* select(uint64_t now, bool idle = true, uint32_t owner = 0) {
         if (!idle || (_owner && !owns(owner))) return active();
         if (!_settings.enabled) { _hasActive = false; return nullptr; }
@@ -243,8 +225,7 @@ private:
         slot = candidate;
     }
     bool retain(const Node& candidate, uint64_t now) {
-        // A first observation without any selected route belongs only in the
-        // separate manual pin; it cannot consume a fictitious interface bucket.
+
         if (candidate.interface > 6) return false;
         const size_t base = candidate.interface == 0 ? 0 : PerFamily;
         for (size_t i = 0; i < Capacity; ++i) {
@@ -271,4 +252,4 @@ private:
 };
 static_assert(sizeof(Nodes) <= 2048, "Review propagation candidate retention budget");
 
-} // namespace handheld::propagation
+}

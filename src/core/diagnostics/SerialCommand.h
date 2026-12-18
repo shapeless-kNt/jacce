@@ -20,8 +20,6 @@ inline bool hasArgument(const char* p) {
     return p && *p;
 }
 
-// Parse the target's 32-bit integer range even on a 64-bit host. A suffix is
-// legal only when the caller explicitly requests another argument.
 inline bool parseInteger(const char* p, int32_t& value, const char** rest = nullptr,
                          int base = 10) {
     p = skipSeparators(p);
@@ -66,8 +64,6 @@ inline bool parseDestination(const char* p, uint8_t out[16]) {
     return true;
 }
 
-// One byte at a time; an overlong or binary command is discarded THROUGH its
-// newline. Its suffix can never turn into radio/settings commands.
 class SerialCommand {
 public:
     static constexpr unsigned Capacity = 128;
@@ -99,8 +95,7 @@ public:
         return Result::Character;
     }
     const char* line() const { return _line; }
-    // A completed line is borrowed only through dispatch. Clear the whole
-    // buffer, including rejected prefixes and older, longer credentials.
+
     void consume() {
         volatile char* bytes = _line;
         for (unsigned i = 0; i < Capacity; ++i) bytes[i] = 0;
@@ -135,4 +130,4 @@ private:
     uint32_t _start = 0, _last = 0;
     bool _active = false;
 };
-} // namespace handheld::diagnostics
+}

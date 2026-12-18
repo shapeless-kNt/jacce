@@ -11,9 +11,6 @@ class MessageStore;
 class RustClock;
 class RustInterfacePump;
 
-// One participant session on the existing protocol owner. No task, transcript
-// cache or independent storage executor. Link handles and storage tickets own
-// every asynchronous completion; UI receives copied views and generation fences.
 class RustRrcEngine final : public RustLinkManager::RrcSink {
 public:
     struct Deps {
@@ -32,16 +29,12 @@ public:
     void learn(const rs_handheld_announce_event_t&);
     handheld::rrc::Status status() const;
     size_t hubs(handheld::rrc::HubView*, size_t capacity) const;
-    // BOTHY (2026-12-10): heard hubs survive a reboot (protocol/RrcHubStore.h).
-    // hubsRevision changes when the stored projection (address, key, name) does.
-    // A restored hub is listed as not heard and is the first to give its slot
-    // to a new announce; connecting to it asks for a path, like a saved hub.
+
     uint32_t hubsRevision() const { return _hubsRevision; }
     size_t storeHubs(uint8_t* out, size_t capacity) const;
     bool restoreHubs(const uint8_t* in, size_t length);
     size_t rooms(handheld::rrc::RoomView*, size_t capacity) const;
-    // Live + public (non-saved) projection. A null output counts this prefix;
-    // the storage worker supplies saved rooms outside the active room table.
+
     size_t channels(handheld::rrc::RoomView*, size_t capacity, size_t offset = 0) const;
     size_t people(const char* room, handheld::rrc::PersonView*, size_t capacity) const;
     size_t directory(handheld::rrc::DirectoryView*, size_t capacity, size_t offset = 0) const;
@@ -124,7 +117,7 @@ private:
     struct Preferences {
         Record record;
         Ticket ticket;
-        uint8_t participant[16]{}; // Exact private-draft target or pending forget-room key; no body owner.
+        uint8_t participant[16]{};
         PreferenceStep step = PreferenceStep::Idle;
         handheld::rrc::Action action = handheld::rrc::Action::SaveHub;
         uint32_t revision = 0, roomRevision = 0;

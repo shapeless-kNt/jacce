@@ -16,7 +16,6 @@ bool SDStore::begin(SPIClass* spi, int csPin) {
     SharedSPILock lock;
     if (!lock.locked()) return false;
 
-    // Deassert CS, then try mounting at conservative 4MHz first
     pinMode(csPin, OUTPUT);
     digitalWrite(csPin, HIGH);
     delay(10);
@@ -24,7 +23,7 @@ bool SDStore::begin(SPIClass* spi, int csPin) {
     if (!SD.begin(csPin, *spi, 4000000)) {
         Serial.printf("[SD] Mount failed (CS=%d), retrying...\n", csPin);
         delay(100);
-        // Second attempt
+
         if (!SD.begin(csPin, *spi, 4000000)) {
             Serial.println("[SD] Card not detected or mount failed");
             _ready = false;
@@ -46,10 +45,9 @@ bool SDStore::begin(SPIClass* spi, int csPin) {
 
     _ready = true;
 
-    // Increase SPI speed for faster I/O after stable mount at 4MHz
     SD.end();
     if (!SD.begin(csPin, *spi, 16000000)) {
-        // 16MHz failed, fall back to 4MHz
+
         if (!SD.begin(csPin, *spi, 4000000)) {
             Serial.println("[SD] 16MHz failed and 4MHz fallback failed");
             _ready = false;
@@ -105,7 +103,7 @@ bool SDStore::ensureDir(const char* path) {
     SharedSPILock lock;
     if (!lock.locked()) return false;
     if (SD.exists(path)) return true;
-    // Create parent directories recursively
+
     String pathStr = String(path);
     int lastSlash = pathStr.lastIndexOf('/');
     if (lastSlash > 0) {
@@ -266,15 +264,12 @@ bool SDStore::wipeRsDeck() {
     handheld::storage::StorageLease lease;
     if (!lease.held()) return false;
     if (!_ready) return false;
-    // Establish known directories even after an interrupted earlier wipe.
-    // This also rejects regular files occupying required directory paths.
+
     if (!formatForRsDeck()) return false;
     const char* paths[] = {SD_PATH_MESSAGES, SD_PATH_CONTACTS,
         SD_PATH_IDENTITY_DIR, SD_PATH_CONFIG_DIR, SD_PATH_TRANSPORT};
     for (const char* path : paths) {
-        // openNextFile() can return an empty handle on allocation/read failure,
-        // just as it does at EOF. A successful filesystem rmdir additionally
-        // proves that no child was silently skipped by the recursive walker.
+
         if (!wipeDir(path) || !removeDir(path)) return false;
     }
     return formatForRsDeck();

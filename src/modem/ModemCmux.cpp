@@ -1,9 +1,9 @@
 #include "ModemCmux.h"
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 uint8_t Cmux::fcs(const uint8_t* bytes, size_t n) {
-    uint8_t crc = 0xFF;  // esp_modem_cmux.cpp:65 FCS_INIT_VALUE
+    uint8_t crc = 0xFF;
     for (size_t i = 0; i < n; ++i) {
         crc ^= bytes[i];
         for (int j = 0; j < 8; ++j) crc = (crc & 0x01) ? uint8_t((crc >> 1) ^ 0xE0) : uint8_t(crc >> 1);
@@ -12,7 +12,7 @@ uint8_t Cmux::fcs(const uint8_t* bytes, size_t n) {
 }
 
 void Cmux::control(uint8_t dlci, uint8_t type) {
-    // Commands from the TE carry C/R = 1 (esp_modem send_sabm: address | 0x3); length 0.
+
     uint8_t f[6] = {kFlag, uint8_t(dlci << 2 | kCr | kEa), uint8_t(type | kPf), uint8_t(0 << 1 | kEa), 0, kFlag};
     f[4] = fcs(f + 1, 3);
     write_(f, sizeof f);
@@ -24,8 +24,7 @@ void Cmux::disc(uint8_t dlci) { control(dlci, kDisc); }
 void Cmux::send(uint8_t dlci, const uint8_t* data, size_t len) {
     while (len > 0) {
         const size_t n = len < kTxChunk ? len : kTxChunk;
-        // Address with C/R = 1, as TS 27.010 5.2.1.2 asks for frames from the initiator (esp_modem write() sends
-        // C/R = 0; the A7682E accepts both, checked 2026-12-08). Plain UIH, one length byte.
+
         uint8_t h[4] = {kFlag, uint8_t(dlci << 2 | kCr | kEa), kUih, uint8_t(n << 1 | kEa)};
         const uint8_t t[2] = {fcs(h + 1, 3), kFlag};
         write_(h, sizeof h);
@@ -54,13 +53,13 @@ void Cmux::finish() {
     if (type == kUih) {
         if (dlci > 0 && !info_.empty()) sink_.onCmuxData(dlci, info_.data(), info_.size());
         else if (dlci == 0 && !info_.empty()) sink_.onCmuxMuxMessage(info_.data(), info_.size());
-        // DLCI 0 UIH = multiplexer control messages (MSC, ...): nothing Bothy needs to answer for basic AT/PPP use.
+
     } else {
         sink_.onCmuxControl(dlci, type);
     }
     hdr_n_ = 0;
     info_.clear();
-    st_ = St::Address;  // the closing flag may also open the next frame
+    st_ = St::Address;
 }
 
 void Cmux::feed(const uint8_t* data, size_t n) {
@@ -71,8 +70,8 @@ void Cmux::feed(const uint8_t* data, size_t n) {
                 if (b == kFlag) st_ = St::Address;
                 break;
             case St::Address:
-                if (b == kFlag) break;  // repeated flags between frames
-                if (!(b & kEa)) {       // basic mode uses a single address byte
+                if (b == kFlag) break;
+                if (!(b & kEa)) {
                     drop();
                     break;
                 }
@@ -96,7 +95,7 @@ void Cmux::feed(const uint8_t* data, size_t n) {
             case St::Len2:
                 hdr_[hdr_n_++] = b;
                 len_ |= size_t(b) << 7;
-                if (len_ > kMaxInfo) {
+                if (len_ > kLimitInfo) {
                     drop();
                     break;
                 }
@@ -112,15 +111,14 @@ void Cmux::feed(const uint8_t* data, size_t n) {
                 break;
             case St::End:
                 if (b == kFlag && hdr_n_ == 4 && fcs_ != fcs(hdr_, 4) && fcs_ == fcs(hdr_, 3)) {
-                    // Two-byte length, FCS over address/control/first length byte only: what esp_modem's
-                    // fcs_crc() covers. Which one the A7682E uses is unknown (TS 27.010 covers all of it): counted.
+
                     ++short_fcs_;
                     finish();
                     break;
                 }
                 if (b != kFlag || fcs_ != fcs(hdr_, hdr_n_)) {
                     drop();
-                    if (b == kFlag) st_ = St::Address;  // resynchronise on this flag
+                    if (b == kFlag) st_ = St::Address;
                     break;
                 }
                 finish();
@@ -129,4 +127,4 @@ void Cmux::feed(const uint8_t* data, size_t n) {
     }
 }
 
-}  // namespace bothy::modem
+}

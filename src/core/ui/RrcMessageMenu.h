@@ -4,9 +4,7 @@
 #include <cstdio>
 
 namespace handheld::ui {
-// Only the selected message's identity/status is retained. Each text action
-// reads its exact immutable counter through the existing query owner, then
-// inserts into the foreground editor. No second body cache is introduced.
+
 struct RrcMessageMenu {
     enum class State : uint8_t { Closed, Loading, Failed, Menu, Identity, Copy, Connect, Join, Plain, Invitation };
     enum class Action : uint8_t { Read, Quote, Mention, Private, Identity, Direct, Copy, Back, AcceptInvite };
@@ -79,8 +77,7 @@ struct RrcMessageMenu {
     }
     static size_t quote(const rrc::MessageDetail& detail,char* out,size_t capacity,bool& shortened) {
         shortened=false;if(capacity<8 || !detail.length) return 0;
-        // Explicit local quotation, with UTF-8-safe truncation and a visible
-        // ellipsis. Newlines stay ordinary text; this is not server threading.
+
         out[0]='>';out[1]=' ';
         const auto n=rrc_input::textPrefix(detail.text,detail.length,capacity-7);
         memcpy(out+2,detail.text,n);size_t used=2+n;

@@ -10,16 +10,6 @@ class RustInterfacePump;
 class RustLxmfEngine;
 class RustResourceEngine;
 
-// Reticulum LINK state machine, both roles, over the FFI link primitives.
-// INITIATOR: opens a link to send an oversize/link-preferred message. RESPONDER:
-// accepts inbound links from fleet peers (large inbound delivery). LRRTT
-// activation (handshake msg 3), session-key storage + zeroize. Keepalive/stale
-// per Python Link.py: interval = clamp(rtt*(360/1.75), 5, 360)s from the measured
-// RTT at activation; watchdog baseline = last INBOUND (max of inbound/proof/
-// activation — never outbound); initiator sends 0xFF, responder echoes 0xFE;
-// STALE at 2*interval, LINKCLOSE teardown after rtt*4+5s grace. Inbound single
-// link-packets (CTX_NONE) are proved back to the sender with the identity-signed
-// explicit proof (responder role only — Link.py:277-287). Access is serialized by the protocol owner task.
 class RustLinkManager {
 public:
     static constexpr size_t MAX_LINKS = 4;
@@ -31,15 +21,12 @@ public:
         RustInterfacePump* pump = nullptr;
         RustLxmfEngine* lxmf = nullptr;
         RustResourceEngine* resources = nullptr;
-        const uint8_t* ourDestHash = nullptr;  // 16 bytes
-        const uint8_t* ourVoiceHash = nullptr; // enabled telephone endpoint, 16 bytes
+        const uint8_t* ourDestHash = nullptr;
+        const uint8_t* ourVoiceHash = nullptr;
     };
 
     enum class State : uint8_t { Free, InitRequested, Active, RespPending, Stale, Closed };
 
-    // RRC is a separate Link consumer. Handles include the non-reused slot
-    // generation; neither a matching destination nor plaintext guesses confer
-    // ownership. All callbacks run on the serialized protocol owner.
     struct Handle {
         uint32_t generation = 0;
         uint8_t slot = UINT8_MAX;
@@ -50,7 +37,7 @@ public:
         virtual void onRrcPacket(Handle, const uint8_t* data, size_t length,
                                  const uint8_t packetHash[32]) = 0;
         virtual void onRrcClosed(Handle) = 0;
-        // Started means interface admission, never participant delivery.
+
         virtual void onRrcTransmit(Handle, uint32_t token, bool started) = 0;
     };
     void setRrcSink(RrcSink* sink) { _rrcSink = sink; }
@@ -81,58 +68,46 @@ public:
     bool voiceIdentified(Handle) const;
     bool identifyVoice(Handle, uint64_t bornMs, uint32_t waitMs);
     bool sendVoice(Handle, const uint8_t*, size_t, uint32_t token, uint64_t bornMs, uint32_t waitMs);
-    // Media tokens have bit 31 set. Release/profile change invalidates only media.
+
     void cancelVoiceMedia(Handle);
     void closeVoice(Handle);
     static constexpr uint8_t VoiceReceiptSlot = 67;
     bool voiceReceipt(handheld::TxReceipt, handheld::TxReceiptEvent);
 
-    ~RustLinkManager() { endAll(); }  // defense-in-depth: keys never outlive the manager
+    ~RustLinkManager() { endAll(); }
 
     void begin(const Deps& deps);
     void loop();
 
-    // INITIATOR: ensure an ACTIVE link on Rust's selected route. The chosen
-    // interface is bound for the complete lifetime of the link.
     bool ensureLink(const uint8_t dest[16], const uint8_t pubkey[64],
                     const rs_handheld_route_t& route);
 
-    // Encrypt+frame+TX one link data packet (context None) over the ACTIVE link to `dest`.
-    // Returns false if there is no active link or the interface refuses the packet.
-    // When `outHash` is non-null it receives the
-    // sent packet's 32-byte hash (the LXMF engine tracks it for the delivery-proof receipt).
     bool sendLinkData(const uint8_t dest[16], const uint8_t* plaintext, size_t len,
                       uint8_t* outHash = nullptr);
-    // The outgoing owner installs the hash and checked authorization before a
-    // possible inline Started/proof callback. Refusal releases its workspace.
+
     bool buildLinkDataPacket(const uint8_t dest[16], const uint8_t* plaintext, size_t len,
                              uint8_t* raw, size_t capacity, size_t& rawLength);
 
-    // Link session key for `dest` (64 bytes), or nullptr if no active link — used by the
-    // resource engine (advertise_build / assemble take the link key).
     const uint8_t* activeLinkKey(const uint8_t dest[16]) const;
-    // link_id for `dest`, or nullptr if no active link (resource frames address the link).
+
     const uint8_t* activeLinkId(const uint8_t dest[16]) const;
     uint8_t activeLinkIface(const uint8_t dest[16]) const;
     bool linkActive(const uint8_t dest[16]) const;
-    // A false ensureLink may be local backpressure. Only an admitted handshake
-    // owns a network timeout; callers must not age a full pool as peer failure.
+
     bool linkEstablishing(const uint8_t dest[16]) const;
     bool linkOnRoute(const uint8_t dest[16], const rs_handheld_route_t&) const;
 
     enum class RequestError : uint8_t { Timeout, LinkClosed, Unsupported, Invalid };
     struct RequestSink {
         virtual ~RequestSink() = default;
-        // Encoded MessagePack value; borrow ends on return. The request has
-        // already retired, so the callback may admit its next operation.
+
         virtual void onLinkResponse(const uint8_t* value, size_t length) = 0;
         virtual void onLinkRequestFailed(RequestError) = 0;
     };
-    // One inbox control request across the existing Link pool. No packet or
-    // message body is retained. Caller owns retries after local refusal.
+
     bool startGet(const uint8_t dest[16], uint8_t operation, const uint8_t* transientId,
                   uint16_t limitBytes, RequestSink& sink, uint32_t timeoutMs);
-    // Dedicated receipt slot, between incoming credits and outgoing rows.
+
     static constexpr uint8_t RequestReceiptSlot = 64, IdentifyReceiptSlot = 65;
     bool requestReceipt(handheld::TxReceipt, handheld::TxReceiptEvent);
     bool requestPending() const { return _request.sink != nullptr; }
@@ -144,22 +119,21 @@ public:
     bool receiptLive(uint8_t slot, uint32_t generation, uint8_t iface) const;
     const uint8_t* receiptPeer(uint8_t slot, uint32_t generation) const;
 
-    // Pump local-frame dispatch (ProtocolRuntime routes Link-typed / LINKREQUEST frames here).
     void onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t ifaceId);
 
     size_t activeCount() const;
-    void endAll();  // zeroize + free all links (teardown)
+    void endAll();
 
 private:
     enum class Owner : uint8_t { Delivery, Rrc, Voice };
     struct Link {
         State state = State::Free;
         Owner owner = Owner::Delivery;
-        uint8_t peerDest[16] = {};   // recipient dest (initiator); responder has no authenticated peer binding
+        uint8_t peerDest[16] = {};
         uint8_t linkId[16] = {};
-        uint8_t pubkey[64] = {};     // peer identity public key (for proof validate)
-        uint8_t ephPriv[32] = {};    // our ephemeral x25519 private
-        uint8_t signingSeed[32] = {}; // initiator packet proofs; wiped on close
+        uint8_t pubkey[64] = {};
+        uint8_t ephPriv[32] = {};
+        uint8_t signingSeed[32] = {};
         uint8_t sessionKey[64] = {};
         bool haveKey = false;
         bool initiator = false;
@@ -171,19 +145,17 @@ private:
         uint8_t nextHop[16] = {};
         uint32_t requestMs = 0;
         uint32_t establishmentTimeoutMs = 12000;
-        // Watchdog baseline: refreshed on inbound, proof-echo and activation ONLY
-        // (Link.py:788-790 — TX must never mask peer death).
+
         uint32_t lastInboundMs = 0;
         uint32_t lastKeepaliveSentMs = 0;
-        // One coalesced FF/FE control owned by this watchdog until driver
-        // admission. Refusal preserves its birth and interface incarnation.
+
         uint64_t keepaliveBornMs = 0;
         uint32_t keepaliveInterfaceGeneration = 0;
         bool keepalivePending = false;
         bool keepaliveAttempted = false;
         uint32_t staleSinceMs = 0;
-        uint32_t keepaliveMs = 360000;  // KEEPALIVE default until RTT is measured
-        uint32_t staleTimeMs = 720000;  // STALE_FACTOR(2) * keepalive
+        uint32_t keepaliveMs = 360000;
+        uint32_t staleTimeMs = 720000;
         double rttSecs = 0;
         uint32_t staleGraceMs = 5000;
     };
@@ -250,5 +222,5 @@ private:
 
     Deps _d;
     Link _links[MAX_LINKS];
-    uint32_t _generations[MAX_LINKS] = {}; // retained across close/reset; exhausted slots retire
+    uint32_t _generations[MAX_LINKS] = {};
 };

@@ -5,10 +5,6 @@
 
 namespace handheld::storage {
 
-// One traversal policy for the SD namespace wipe and the final internal reset.
-// An empty File is not proof of EOF: callers must additionally remove the
-// emptied directory, or use a checked root-directory verification. Keep each
-// recursive frame/path bounded; an unsupported tree remains recovery data.
 template<class Store>
 bool wipeTreeContents(Store& store, const char* path,
                       bool (*preserve)(const char*) = nullptr, unsigned depth = 0) {
@@ -33,4 +29,4 @@ bool wipeTreeContents(Store& store, const char* path,
     return true;
 }
 
-} // namespace handheld::storage
+}

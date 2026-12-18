@@ -51,8 +51,7 @@ void MessageTransactions::rememberSummary(const ConversationView& row, const Con
     if (_summaryClock == UINT32_MAX) clearSummaries();
     auto* selected = &_summaries[0];
     for (auto& summary : _summaries) {
-        // A forced reduction (startup hints) can refresh an existing entry.
-        // Prefer that entry even if an earlier slot was invalidated.
+
         if (summary.counter && !memcmp(summary.row.peer, row.peer, 16)) { selected = &summary; break; }
         if (!summary.counter || (selected->counter && summary.used < selected->used)) selected = &summary;
     }
@@ -138,8 +137,7 @@ Error MessageTransactions::openDirectory(unsigned which, const char* path, bool 
     directory = store.open(path);
     const int failure = errno;
     if (directory) return directory.isDirectory() ? Error::None : Error::Read;
-    // A missing peer directory is normal. A required root, a known directory
-    // that refused opening, or a reported I/O failure is never successful EOF.
+
     if (required || store.exists(path) || (failure && failure != ENOENT))
         return failure == ENOMEM ? Error::Allocation : Error::Read;
     return Error::None;
@@ -152,7 +150,7 @@ MessageTransactions::SmallFile MessageTransactions::_small;
 int MessageTransactions::Medium::readSmall(const char* path, uint8_t* out, size_t capacity, size_t& length) {
     length = 0;
     if (!path || capacity > sizeof _small.bytes) return -1;
-    if (!flash) {  // SD: the plain two-step read
+    if (!flash) {
         if (!sd || !sd->exists(path)) return 0;
         File file = sd->openFile(path, "r");
         if (!file) return -1;
@@ -184,7 +182,7 @@ int MessageTransactions::Medium::readSmall(const char* path, uint8_t* out, size_
 }
 
 int MessageTransactions::NameCache::lookup(FlashStore& flash, const char* path) {
-    // The listing is shared state: only the task that holds the storage lease may touch it.
+
     StorageLease lease;
     if (!lease.held()) return -1;
     const char* slash = path ? strrchr(path, '/') : nullptr;
@@ -195,11 +193,11 @@ int MessageTransactions::NameCache::lookup(FlashStore& flash, const char* path) 
     if (!valid || generation != now || strncmp(dir, path, dirLength) || dir[dirLength]) {
         valid = false; names.clear();
         memcpy(dir, path, dirLength); dir[dirLength] = 0;
-        const int listed = flash.listNames(dir, names, NameListingMax);
+        const int listed = flash.listNames(dir, names, NameListingLimit);
         if (listed < 0) { names.clear(); return -1; }
         present = listed == 1; generation = now; valid = true;
     }
-    if (!present) return 0;  // no such directory: nothing in it exists
+    if (!present) return 0;
     const char* name = slash + 1;
     for (size_t at = 0; at < names.size(); at += strlen(names.data() + at) + 1)
         if (!strcmp(names.data() + at + 1, name)) return 1;
@@ -208,9 +206,7 @@ int MessageTransactions::NameCache::lookup(FlashStore& flash, const char* path) 
 
 bool MessageTransactions::nextRecord(Cursor& cursor, RecordKey& key) {
     if (cursor.error != Error::None) return false;
-    // BOTHY: every record scan goes through here (MessageStore::loadStartupMetadata at boot, WriteQueue's pending
-    // scan). On a store with many records a scan is seconds of LittleFS reads that never block, so the CPU's idle task
-    // starved and the task watchdog fired (backtraces 2026-12-08). One tick every 100 ms lets it run.
+
     {
         static uint32_t lastPause = 0;
         const uint32_t now = millis();
@@ -223,15 +219,14 @@ bool MessageTransactions::nextRecord(Cursor& cursor, RecordKey& key) {
         auto store = medium(cursor.medium);
         char name[32]; size_t fullLength = 0; bool isDirectory = false;
         if (cursor.medium == 0 && _namesEnabled && !cursor.listingRefused) {
-            // BOTHY: one listing of the flash directory (see Cursor::listing). Nothing changes it during a read-only
-            // operation, so the snapshot is what openNextFile() would have walked.
+
             if (!cursor.listed) {
                 if (!store.isReady()) { cursor.error = Error::Unavailable; return false; }
                 char parent[96]; directory(cursor.peer, 0, parent);
                 cursor.listing.clear(); cursor.listingAt = 0;
-                const int listed = _flash->listNames(parent, cursor.listing, NameListingMax);
-                if (listed < 0) { cursor.listing.clear(); cursor.listingRefused = true; continue; }  // the old way
-                if (listed == 0) { ++cursor.medium; continue; }  // a missing peer directory is normal
+                const int listed = _flash->listNames(parent, cursor.listing, NameListingLimit);
+                if (listed < 0) { cursor.listing.clear(); cursor.listingRefused = true; continue; }
+                if (listed == 0) { ++cursor.medium; continue; }
                 cursor.listed = true;
             }
             if (cursor.listingAt >= cursor.listing.size()) {
@@ -264,8 +259,7 @@ bool MessageTransactions::nextRecord(Cursor& cursor, RecordKey& key) {
         uint32_t counter = 0; bool incoming = false;
         if(isDirectory) continue;
         const size_t length=strlen(name);
-        // Retention visits sidecar-bearing records only. Text-only history and
-        // already-cleaned audio tombstones need no JSON parse or deletion read.
+
         const char* audioSuffixes[] = {".audio", ".audio.bak", ".audio.tmp", ".prop", ".prop.bak", ".prop.tmp"};
         size_t audioSuffix = 0;
         if (cursor.audioOnly) {
@@ -287,7 +281,7 @@ bool MessageTransactions::nextRecord(Cursor& cursor, RecordKey& key) {
             char record[128]; path(key, cursor.medium, record);
             if (!store.exists(record)) {
                 path(key, cursor.medium, record, ".bak");
-                if (!store.exists(record)) continue; // Uncommitted orphan, not a retained message.
+                if (!store.exists(record)) continue;
             }
         }
         if(!cursor.includeDeleted) {
@@ -295,7 +289,7 @@ bool MessageTransactions::nextRecord(Cursor& cursor, RecordKey& key) {
             if(cursor.error!=Error::None) return false;
             if(deleted) continue;
         } else if(tombstone) return true;
-        // A key is visited once even when it has a backup or an optional mirror.
+
         char primary[128]; path(key, cursor.medium, primary);
         const bool backup = fullLength == 24;
         if (backup && store.exists(primary)) continue;
@@ -333,7 +327,7 @@ bool MessageTransactions::nextPeer(Cursor& cursor, char output[33]) {
             char parent[96]; directory(peer, 0, parent); File known;
             cursor.error = openDirectory(0, parent, false, known);
             if (cursor.error != Error::None) return false;
-            if (known) continue; // Flash peer already visited; summarize spans both media.
+            if (known) continue;
         }
         memcpy(output, name, 33); return true;
     }
@@ -382,18 +376,15 @@ Error MessageTransactions::load(const RecordKey& key, MessageDocument& document,
     uint32_t primaryRevision[2] = {}, backupRevision[2] = {};
     bool primaryValid[2] = {}, backupValid[2] = {};
     Error failure = Error::Read;
-    // Inspect every copy, leaving the preferred (flash primary) copy last.
-    // The selected document usually remains in the existing scratch owner,
-    // avoiding another complete parse for every preview/status/body slice.
+
     for (unsigned candidate : {3u, 2u, 1u, 0u}) {
         const unsigned which = candidate / 2; const char* suffix = candidate % 2 ? ".bak" : "";
         StoredRecordHeader current;
         bool parsed = false;
         const auto error = inspect(key, which, suffix, document, current, &parsed);
-        if (parsed) loaded = int(candidate); // Even an invalid parse replaces scratch.
+        if (parsed) loaded = int(candidate);
         if (error != Error::None) {
-            // An unreadable candidate may have a newer revision. Do not build
-            // a mutation on an older mirror merely because memory/I/O failed.
+
             if (error == Error::Allocation) return error;
             if (error == Error::Read) {
                 char candidatePath[128]; path(key, which, candidatePath, suffix); auto store = medium(which);
@@ -439,13 +430,12 @@ bool MessageTransactions::initializeCounter() {
     if (!preferences.begin(NVS_NS_MSG, false)) return false;
     _nextCounter = std::max(uint32_t(1), preferences.getUInt("msgctr", 0));
     preferences.end(); _reservedThrough = _nextCounter;
-    // Always reconcile the persisted ceiling with imported/recovered files.
+
     char previous[33] = {}, peerHex[33]; Error scanError = Error::None;
     while (nextPeer(previous, peerHex, scanError)) {
         memcpy(previous, peerHex, 33); uint8_t peer[16]; decodeHex(peerHex, 32, peer, 16);
         Cursor cursor; beginRecords(cursor, peer);cursor.includeDeleted=true; RecordKey key;
-        // An unreadable deletion marker blocks only its own peer (create/erase
-        // refuse it); its record names still bound the shared counter.
+
         if (cursor.error == Error::InvalidRecord) { cursor.error = Error::None; cursor.cutoff = 0; }
         if (cursor.cutoff == UINT32_MAX) { _nextCounter = UINT32_MAX; return true; }
         _nextCounter = std::max(_nextCounter, cursor.cutoff + 1);
@@ -519,7 +509,7 @@ Error MessageTransactions::commit(const RecordKey& key, MessageDocument& documen
                                   bool existingOnly) {
     JsonSource source(document);
     if (source.error() != Error::None) return source.error();
-    if (document.document().overflowed() || source.length() > (creating ? Budget::MaxNewJson : Budget::MaxStoredFile))
+    if (document.document().overflowed() || source.length() > (creating ? Budget::LimitNewJson : Budget::LimitStoredFile))
         return Error::InvalidRecord;
     StoredRecordHeader header;
     if (!recordHeader(document.document(), header)) return Error::InvalidRecord;
@@ -543,13 +533,9 @@ Error MessageTransactions::commit(const RecordKey& key, MessageDocument& documen
                      (!store.remove(filePath) || !store.rename(backup, filePath))) outcome.error = Error::Rename;
             else if (!store.ensureDir(parent)) outcome.error = Error::Write;
             else {
-                // Each medium commits its immutable blob before the referencing
-                // JSON. Neither a partial mirror nor an orphan is delivery proof.
+
                 outcome.error = ensureAudio(key, which, header, media);
-                // Read/status changes may retain an already committed media
-                // reference on the copy load() selected, even if its audio was
-                // subsequently lost. They cannot create a new mirror or prove
-                // receipt of a new/resubmitted message without durable audio.
+
                 if (!creating && which == referenceOnlyMedium) outcome.error = Error::None;
                 if (outcome.error == Error::None) outcome.error = store.write(filePath, source);
             }
@@ -600,8 +586,7 @@ void MessageTransactions::create(const Request& request, uint8_t* bytes, Result&
                 const auto* audioBytes = bytes + request.titleLength + request.contentLength;
                 if (media.state == 1) media.checksum = audio::digest(key, request.source, request.destination, media, audioBytes);
                 if (!header.audio.state && media.state) {
-                    // Older firmware stored authenticated text but discarded the
-                    // audio field. A verified resend can enrich that same MID.
+
                     if (header.revision == UINT32_MAX) { result.error = Error::RevisionExhausted; return; }
                     if (!recordAudio(document.document(), media)) { result.error = Error::Allocation; return; }
                     document.document()["store_revision"] = ++header.revision;
@@ -609,7 +594,7 @@ void MessageTransactions::create(const Request& request, uint8_t* bytes, Result&
                     result.enriched = true;
                 } else if (header.audio.state==3 && media.state==1 && media.mode==header.audio.mode &&
                            media.length==header.audio.length && media.checksum==header.audio.checksum) {
-                    // An authenticated duplicate must not resurrect locally expired audio.
+
                     media.state=3;
                 } else if (memcmp(&media, &header.audio, sizeof(media))) {
                     result.error = Error::Verify; return;
@@ -668,8 +653,7 @@ void MessageTransactions::update(const Request& request, Result& result) {
         if (result.error == Error::None) result.outcome = Outcome::Committed;
         return;
     }
-    // Retry applies only to a failed/unconfirmed exact revision. A recipient or
-    // propagation receipt remains authoritative and cannot be made pending.
+
     if (header.status == 4 || (header.status == 9 && target != 4)) {
         result.error = Error::Stale; return;
     }
@@ -688,7 +672,7 @@ void MessageTransactions::markRead(const Request& request, Result& result) {
         if (!key.incoming || (request.key.counter && key.counter > request.key.counter)) continue;
         uint8_t selectedMedium;
         const auto error = load(key, document, header, &selectedMedium);
-        if (error == Error::InvalidRecord) continue; // An unreadable record has no read state to change.
+        if (error == Error::InvalidRecord) continue;
         if (error != Error::None) { failure = error; continue; }
         if (header.read) continue;
         if (header.revision == UINT32_MAX) { failure = Error::RevisionExhausted; continue; }
@@ -830,7 +814,7 @@ static void conversationPreview(ConversationView& row, const char* content, size
         const auto* bytes = reinterpret_cast<const uint8_t*>(content) + input;
         bool escape = false;
         const size_t count = handheld::display::codepoint(bytes, length - input, true, escape);
-        escape |= bytes[0] < 0x20; // Summary rows always stay on one line.
+        escape |= bytes[0] < 0x20;
         const size_t needed = escape ? 4 : count;
         if (output + needed >= sizeof(row.preview)) break;
         if (escape) {
@@ -847,9 +831,7 @@ Error MessageTransactions::summarize(const uint8_t peer[16], ConversationView& r
     RecentIds* recent, size_t recentCapacity, uint32_t* latestRevision) {
     row = {}; selector = {};
     if (latestRevision) *latestRevision = 0;
-    // Boot still reads all records to collect recent-ID hints, then retains
-    // this same reducer's bounded result for the first list read. Runtime
-    // queries reuse it only until a write, media change or eviction.
+
     if (!recent) if (const auto* summary = findSummary(peer)) {
         row = summary->row;
         selector.cursor.timestamp = row.timestamp; memcpy(selector.cursor.peer, peer, 16);
@@ -884,7 +866,7 @@ Error MessageTransactions::summarize(const uint8_t peer[16], ConversationView& r
             if (messaging::pendingStatus(header.status) && row.pendingCount < UINT16_MAX) ++row.pendingCount;
             if (messaging::failedStatus(header.status) && row.failedCount < UINT16_MAX) ++row.failedCount;
         }
-        // Retain the existing bounded counter-only boot hint policy exactly.
+
         if (recent && recentCapacity && header.hasMessageId) {
             const auto oldest = std::min_element(recent->begin(), recent->end(),
                 [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -910,24 +892,17 @@ void MessageTransactions::conversationPage(const Request& request, uint8_t* byte
     auto less = [&](const ConversationSelector& a, const ConversationSelector& b) {
         return conversationLess(a.cursor, b.cursor, request.conversationOrder);
     };
-    // Select directly in the ticket's owned output buffer, with memcpy loads
-    // instead of alignment/object-lifetime assumptions about the byte slab.
+
     auto at = [&](size_t index) { ConversationSelector value; memcpy(&value, bytes + index * sizeof(value), sizeof(value)); return value; };
     size_t count = 0; char peerHex[33]; Cursor peers;
     while (nextPeer(peers, peerHex)) {
         uint8_t peer[16]; decodeHex(peerHex, 32, peer, 16);
-        // Ordering needs only the latest record, not every message body and
-        // unread/status aggregate in every off-screen conversation. Enumerate
-        // keys on a cache miss, then validate the newest record through the
-        // same revision/mirror-aware loader used by details. Cold summaries
-        // still validate all records, including earlier corrupt bodies.
+
         ConversationSelector selector;
         memcpy(selector.cursor.peer, peer, 16);
         RecordKey latest;
         Error error = Error::None;
-        // A cached summary supplies the newest key without opening every
-        // directory entry. Still validate that record against all copies and
-        // tombstones, so a failed read is never certified as a current page.
+
         if (const auto* summary = findSummary(peer)) {
             memcpy(latest.peer, peer, 16); latest.counter = summary->counter; latest.incoming = summary->incoming;
         } else {
@@ -951,8 +926,7 @@ void MessageTransactions::conversationPage(const Request& request, uint8_t* byte
         }
         if (error != Error::None) invalidateSummary(peer);
         if (error == Error::InvalidRecord) {
-            // A permanent corrupt peer remains navigable beside healthy peers.
-            // Its unknown visibility cannot be certified as an empty directory.
+
             selector = {}; memcpy(selector.cursor.peer, peer, 16); selector.error = error;
         } else if (error != Error::None) { result.error = error; result.total = 0; return; }
         else if (!selector.counter) continue;
@@ -985,8 +959,7 @@ void MessageTransactions::conversation(const Request& request, uint8_t* bytes, s
     uint32_t latestRevision = 0;
     result.error = summarize(request.key.peer, row, latest, nullptr, 0, &latestRevision);
     if (result.error != Error::None) return;
-    // The normal selector is still the newest record. Its validated preview
-    // and revision are already in the summary; don't open and parse it again.
+
     if (latest.counter == request.key.counter && bool(latest.incoming) == request.key.incoming) {
         if (row.timestamp != request.timestamp) { result.error = Error::Stale; return; }
         memcpy(bytes, &row, sizeof(row)); result.length = sizeof(row);
@@ -1023,9 +996,7 @@ void MessageTransactions::history(const Request& request, uint8_t* bytes, size_t
     }
     const bool before = request.historyDirection == HistoryDirection::Before;
     capacity = std::min(capacity, size_t(request.readCapacity));
-    // Fixed page memory, independent of persisted conversation length. The
-    // Complete record selectors keep equal-counter incoming/outgoing records
-    // distinct, including at a page boundary after legacy migration.
+
     HistoryEntry entries[48] = {};
     const HistoryEntry boundary{request.key.counter, request.key.incoming};
     const size_t limit = std::min(size_t(48), capacity / sizeof(HistoryEntry));
@@ -1037,8 +1008,7 @@ void MessageTransactions::history(const Request& request, uint8_t* bytes, size_t
         if (boundary.counter && !(before ? historyLess(entry, boundary) : historyLess(boundary, entry))) continue;
         if (count == limit) {
             result.more = true;
-            // Keep the nearest eligible tuples in either direction, using the
-            // same bounded sorted page even if filesystem iteration is unordered.
+
             if (before ? !historyLess(entries[0], entry) : !historyLess(entry, entries[count - 1])) continue;
             if (before) std::move(entries + 1, entries + count, entries);
             --count;
@@ -1072,9 +1042,9 @@ void MessageTransactions::pending(const Request& request, uint8_t* bytes, size_t
         while (nextRecord(cursor, key)) {
             if (key.incoming || (request.key.counter && !less(request.key, key))) continue;
             StoredRecordHeader header; const auto error = load(key, document, header);
-            if (error == Error::InvalidRecord) continue; // No readable copy can be resent.
+            if (error == Error::InvalidRecord) continue;
             if (error != Error::None) { result.error = error; return; }
-            // Revision 0 is imported history; legacy firmware never resent it after a restart.
+
             if (!header.revision || !messaging::pendingStatus(header.status)) continue;
             if (found) result.more = true;
             if (found && !less(key, result.key)) continue;
@@ -1095,7 +1065,7 @@ void MessageTransactions::prepared(const Request& request, uint8_t* bytes, size_
     namespace prep = handheld::storage::prepared;
     capacity = std::min(capacity, size_t(request.readCapacity));
     const bool writing = request.operation == Operation::WritePrepared;
-    if (!bytes || capacity < prep::Max || !request.key.counter || request.key.incoming ||
+    if (!bytes || capacity < prep::Limit || !request.key.counter || request.key.incoming ||
         (writing && (!request.hasMessageId || !prep::valid(bytes, length, request.key,
                                                          request.source, request.messageId)))) {
         result.error = Error::InvalidRecord; return;
@@ -1116,9 +1086,7 @@ void MessageTransactions::prepared(const Request& request, uint8_t* bytes, size_
     path(request.key, 0, primary, ".prop"); path(request.key, 0, backup, ".prop.bak");
     auto markReady = [&]() {
         if (header.prepared) return true;
-        // The binding write may have promoted a newer backup. Reload before a
-        // second commit so its medium-selection flags cannot describe the old
-        // primary/backup topology.
+
         result.error = load(request.key, document, header);
         if (result.error != Error::None) return false;
         if (!header.hasMessageId || memcmp(header.messageId, bytes + 40, 32) ||
@@ -1138,9 +1106,7 @@ void MessageTransactions::prepared(const Request& request, uint8_t* bytes, size_
         result.revision = ++header.revision; header.prepared = true;
         return true;
     };
-    // Never replace an existing encrypted entry, even when a writer retried
-    // after losing its completion. A corrupt primary cannot roll back to a
-    // different backup or silently regenerate ciphertext.
+
     const char* existing = flash.exists(primary) ? primary : flash.exists(backup) ? backup : nullptr;
     if (existing) {
         if (!retainedCopy(request.key, 0, document)) {
@@ -1179,10 +1145,9 @@ void MessageTransactions::prepared(const Request& request, uint8_t* bytes, size_
         if (document.document().overflowed()) { result.error = Error::Allocation; return; }
         ++header.revision;
     }
-    // The record binding must be durable on the same authoritative medium
-    // before an envelope can authorize any transmission.
+
     result.error = commit(request.key, document, false, result);
-    result.sd = {}; // This operation's envelope is flash-authoritative.
+    result.sd = {};
     if (result.error != Error::None || !result.flash.committed) {
         if (result.error == Error::None) result.error = Error::Write;
         return;
@@ -1200,8 +1165,7 @@ void MessageTransactions::prepared(const Request& request, uint8_t* bytes, size_
 void MessageTransactions::trim(const Request& request, Result& result) {
     if (deletedThrough(request.key.peer) == UINT32_MAX) { result.error = Error::Stale; return; }
     MessageDocument document;
-    // Recover only known atomic artifacts. A valid backup newer than its
-    // primary, or the only valid copy, must remain available to load().
+
     for (unsigned which = 0; which < 2; ++which) {
         auto store = medium(which); char parent[96]; directory(request.key.peer, which, parent);
         File dir = store.open(parent);
@@ -1218,7 +1182,7 @@ void MessageTransactions::trim(const Request& request, Result& result) {
                 char artifact[128]; snprintf(artifact, sizeof(artifact), "%s/%s", parent, name);
                 const bool temporary = length == 30 && memcmp(name + 26, ".tmp", 4) == 0;
                 entry.close();
-                // An unavailable configured mirror may own the only reference.
+
                 bool referenced = !medium(0).isReady() || (_external && !medium(1).isReady());
                 for (unsigned copy = 0; copy < 2 && !referenced; ++copy) {
                     for (const char* suffix : {"", ".bak"}) {
@@ -1248,14 +1212,12 @@ void MessageTransactions::trim(const Request& request, Result& result) {
                 primaryHeader.revision >= backupHeader.revision) store.remove(backup);
         }
     }
-    // Space is bounded while persistent history is not. Each pass selects at
-    // most eight oldest removable keys; queued/sending/unconfirmed bodies stay
-    // pinned. A flash cache eviction requires an exact verified SD mirror.
+
     for (int target = 1; target >= 0; --target) {
         auto store = medium(unsigned(target));
         if (!store.isReady()) continue;
         const size_t limit = target == 0 && _external && _sd && _sd->isReady() ?
-            FLASH_MSG_CACHE_LIMIT : RSDECK_MAX_MESSAGES_PER_CONV;
+            FLASH_MSG_CACHE_LIMIT : RSDECK_LIMIT_MESSAGES_PER_CONV;
         HistoryEntry after;
         for (;;) {
             RecordKey oldest[8]; size_t selected = 0, count = 0;
@@ -1299,8 +1261,7 @@ void MessageTransactions::trim(const Request& request, Result& result) {
                 if (primaryRemoved && backupRemoved) { progress = true; ++result.total; result.outcome = Outcome::Committed; }
                 else result.error = Error::Write;
                 if (target == 1 && primaryRemoved && backupRemoved) {
-                    // Retention expiry removes an old completed logical record,
-                    // including its flash cache copy. Pending records were pinned.
+
                     auto flash = medium(0); path(key, 0, primary); path(key, 0, backup, ".bak");
                     const bool removedPrimary = !flash.exists(primary) || flash.remove(primary);
                     const bool removedBackup = !flash.exists(backup) || flash.remove(backup);
@@ -1315,9 +1276,7 @@ void MessageTransactions::trim(const Request& request, Result& result) {
             }
             if (progress) after = {};
             else {
-                // Unavailable mirrors pin these keys, but later verified keys
-                // may still be evicted. Advance monotonically instead of
-                // retrying the same failed oldest batch forever.
+
                 after = {oldest[needed - 1].counter, oldest[needed - 1].incoming};
             }
         }
@@ -1363,8 +1322,7 @@ void MessageTransactions::purgeJournal(const Request& request, uint8_t* bytes, s
         if (!journal.valid() || memcmp(journal.local(), request.destination, 16)) {
             result.error = Error::InvalidRecord; return;
         }
-        // A lost completion may replay the same journal. It cannot replace an
-        // outstanding item or clear a later item after the owner has moved on.
+
         if (!loading && memcmp(supplied.bytes, journal.bytes, purge::Size)) {
             result.error = Error::Stale; return;
         }
@@ -1373,8 +1331,7 @@ void MessageTransactions::purgeJournal(const Request& request, uint8_t* bytes, s
     } else journal = supplied;
 
     if (clearing) {
-        // Delete possible resurrecting copies before the selected primary.
-        // A partial cleanup can only leave the same item for an idempotent retry.
+
         result.flash.attempted = true;
         if ((flash.exists(temporary) && !flash.remove(temporary)) ||
             (flash.exists(backup) && !flash.remove(backup)) ||
@@ -1383,8 +1340,7 @@ void MessageTransactions::purgeJournal(const Request& request, uint8_t* bytes, s
         }
         result.flash.committed = true; result.outcome = Outcome::Committed; return;
     }
-    // Return a structurally valid journal even when its local message is gone;
-    // callers may abandon it locally, but a failed result never permits purge.
+
     memcpy(bytes, journal.bytes, purge::Size); result.length = purge::Size;
     result.key = journal.key();
     MessageDocument document; StoredRecordHeader header;
@@ -1393,8 +1349,7 @@ void MessageTransactions::purgeJournal(const Request& request, uint8_t* bytes, s
     if (!header.incoming || !header.hasMessageId || header.revision < journal.revision() ||
         memcmp(header.source, result.key.peer, 16) || memcmp(header.destination, journal.local(), 16) ||
         memcmp(header.messageId, journal.messageId(), 32)) { result.error = Error::Stale; return; }
-    // Purge permission survives SD removal: require the matching message on
-    // authoritative flash before publishing or replaying the flash journal.
+
     result.error = commit(result.key, document, false, result);
     result.sd = {};
     if (result.error != Error::None || !result.flash.committed) {
@@ -1434,8 +1389,7 @@ void MessageTransactions::execute(const Request& request, uint8_t* bytes, size_t
         memoTransaction(request, bytes, length, capacity, result); return;
     }
     checkSummaryMedia();
-    // An unchanged, fully read conversation needs no directory scan or cache
-    // invalidation. Every real mutation already invalidates its peer summary.
+
     if (request.operation == Operation::MarkRead) {
         if (const auto* summary = findSummary(request.key.peer)) if (!summary->row.unreadCount) {
             result.outcome = Outcome::Committed; return;
@@ -1447,19 +1401,15 @@ void MessageTransactions::execute(const Request& request, uint8_t* bytes, size_t
         request.operation != Operation::WritePurge && request.operation != Operation::ClearPurge) {
         if (_mutationEpoch == UINT64_MAX) { result.error = Error::RevisionExhausted; return; }
         ++_mutationEpoch;
-        // Invalidate before attempting a write: partial mirrors, failed cleanup
-        // and exceptions can all change persistent state even on failure.
-        // Retention keys name the protected clip; those passes invalidate what they change.
+
         if(request.operation!=Operation::RetainAudio && request.operation!=Operation::Reclaim) invalidateSummary(request.key.peer);
     }
-    // BOTHY: read-only operations answer "does this name exist" from one directory listing (NameCache).
+
     struct NamesScope { bool& flag; ~NamesScope() { flag = false; } } namesScope{_namesEnabled};
     _namesEnabled = request.operation == Operation::ReadRecord || request.operation == Operation::ReadAudio ||
                     request.operation == Operation::ReadPending || request.operation == Operation::ReadHistoryPage ||
                     request.operation == Operation::ReadConversationPage || request.operation == Operation::ReadConversation ||
-                    // BOTHY (2026-12-10): every RRC operation, writes too. A mutation only costs one new listing
-                    // (the generation moves), and without the listing each record cost a lookup for a .bak copy
-                    // that is almost never there.
+
                     (request.operation >= Operation::RrcRead && request.operation <= Operation::RrcObserve);
     switch (request.operation) {
     case Operation::MemoPromote: memoTransaction(request, bytes, length, capacity, result); break;
@@ -1496,4 +1446,4 @@ void MessageTransactions::execute(const Request& request, uint8_t* bytes, size_t
     }
 }
 
-} // namespace handheld::storage
+}

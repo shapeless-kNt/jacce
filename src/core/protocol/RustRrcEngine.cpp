@@ -76,11 +76,10 @@ bool RustRrcEngine::drained() const {
 }
 void RustRrcEngine::end() {
     if (_d.links) { stop(); _d.links->setRrcSink(nullptr); }
-    // The runtime's lifecycle barrier consumes owned storage completions first.
+
     if (!drained()) return;
     const auto generation = _status.generation, sequence = _sequence;
-    // Reconstruct in owned storage: assignment materializes the whole session
-    // on the task stack (over 13 KiB on SMALL). The drain barrier above is kept.
+
     this->~RustRrcEngine();
     new (this) RustRrcEngine{};
     _status.generation = generation; _sequence = sequence;
@@ -161,13 +160,13 @@ void RustRrcEngine::learn(const rs_handheld_announce_event_t& event) {
     if (rs_handheld_rrc_announce_name(event.app_data, event.app_data_len, &name) == RS_HANDHELD_OK)
         text(hub->view.name, sizeof hub->view.name, event.app_data + name.offset, name.length);
     if (!hub->view.name[0]) snprintf(hub->view.name, sizeof hub->view.name, "Hub %02x%02x%02x", event.destination_hash[0], event.destination_hash[1], event.destination_hash[2]);
-    // BOTHY: only a change of what is stored (not every repeated announce) asks for a flash write.
+
     if (!same || memcmp(before.publicKey, hub->publicKey, 64) || strncmp(before.view.name, hub->view.name, sizeof hub->view.name))
         ++_hubsRevision;
     changed();
 }
 size_t RustRrcEngine::storeHubs(uint8_t* out, size_t capacity) const {
-    // Heap, not the service task's stack (1.8 KiB of records).
+
     std::unique_ptr<StoredHub[]> stored(new (std::nothrow) StoredHub[HubCapacity]); size_t count = 0;
     if (!stored) return 0;
     for (const auto& hub : _hubs) {
@@ -187,7 +186,7 @@ bool RustRrcEngine::restoreHubs(const uint8_t* in, size_t length) {
         Hub* hub = nullptr;
         for (auto& candidate : _hubs) if (!candidate.used) { hub = &candidate; break; }
         if (!hub) break;
-        *hub = {}; hub->used = true; hub->seen = 0; // Oldest: the first slot a new announce takes.
+        *hub = {}; hub->used = true; hub->seen = 0;
         memcpy(hub->view.address, stored[i].address, 16); memcpy(hub->publicKey, stored[i].publicKey, 64);
         memcpy(hub->view.name, stored[i].name, sizeof hub->view.name); hub->view.name[sizeof hub->view.name - 1] = 0;
     }
@@ -204,7 +203,7 @@ size_t RustRrcEngine::hubs(HubView* output, size_t capacity) const {
     for (const auto& hub : _hubs) {
         if (!hub.used || used >= capacity) continue;
         auto& row = output[used++]; row = hub.view;
-        row.saved = row.saved || _bookmarks.find(row.address) >= 0; // BOTHY: a restored hub learns it here
+        row.saved = row.saved || _bookmarks.find(row.address) >= 0;
         row.active = _status.phase != Phase::Disconnected && !memcmp(row.address, _status.hub, 16);
         row.ageSeconds = uint32_t(std::min(uint64_t(UINT32_MAX), (now() - hub.seen) / 1000));
         rs_handheld_route_t route{};
@@ -264,7 +263,7 @@ bool RustRrcEngine::context(const uint8_t hub[16], const char* room, const uint8
     if (!_d.identity || !nonzero(hub)) return false;
     out = {}; memcpy(out.local, _d.identity, 16); memcpy(out.hub, hub, 16);
     if (participant) return rs_handheld_rrc_storage_key(1, participant, 16, out.conversation) == RS_HANDHELD_OK;
-    if (!room || !room[0]) return true; // hub notices and hub preferences
+    if (!room || !room[0]) return true;
     char normalizedRoom[65]; if (!normalized(reinterpret_cast<const uint8_t*>(room), strnlen(room, 65), normalizedRoom, sizeof normalizedRoom)) return false;
     return rs_handheld_rrc_storage_key(0, reinterpret_cast<const uint8_t*>(normalizedRoom), strlen(normalizedRoom), out.conversation) == RS_HANDHELD_OK;
 }
@@ -406,7 +405,7 @@ RustRrcEngine::Code RustRrcEngine::send(const Command& command, const uint8_t* b
     if (!pm && (!room || room->view.phase != RoomPhase::Joined)) return Code::NotJoined;
     if (now() - _rateWindow >= 60000) { _rateWindow = now(); _rateCount = 0; }
     if (_rateLimit && _rateCount >= _rateLimit) return Code::Busy;
-    if (!pm && body[0] == '/' && !action) return Code::Invalid; // explicit Advanced command mode
+    if (!pm && body[0] == '/' && !action) return Code::Invalid;
     size_t count = 0;
     if (!encode(pm ? 21 : action ? 22 : 20, pm ? nullptr : room->view.name, body, length, 1,
                 pm ? command.participant : nullptr, _send.packet, count)) return Code::TooLong;
@@ -484,11 +483,10 @@ void RustRrcEngine::pollSend() {
     if (_send.statusWrite || _send.statusDirty) return;
     if (_status.sending == SendPhase::Sending && !_send.admitted && !_stopped && _status.phase == Phase::Online) {
         const auto token = _send.token;
-        // The receipt hook may run inline. Install all ownership before offer.
+
         if (_d.links->sendRrc(_link, _send.packet, _send.length, token, _send.born, _send.waitMs) && _send.token == token) _send.admitted = true;
     }
-    // TCP can settle the receipt inline. Its new terminal status must reach
-    // storage before this owner retires or lets the editor clear its draft.
+
     if(_send.statusDirty || _send.statusWrite || _send.ticket.valid()) return;
     if (now() >= _send.deadline && (_status.sending == SendPhase::Sending || _status.sending == SendPhase::Awaiting)) {
         _status.sending = _send.started ? SendPhase::Unconfirmed : SendPhase::NotSent;
@@ -511,8 +509,7 @@ void RustRrcEngine::applyRoomControl(const uint8_t* data, size_t length, const r
         if (room.view.phase == RoomPhase::Error && !confirming) return;
         const bool replace = confirming || (includesSelf && !(room.view.phase == RoomPhase::Joined && count == 1));
         if (replace) for (auto& person : _people) person.rooms &= uint8_t(~(1u << slot));
-        // RRC has no last-roster-fragment marker. A dropped continuation is
-        // indistinguishable from a complete first packet, even with self in it.
+
         room.view.membersComplete = false;
         room.view.phase = RoomPhase::Joined;
         joined(room);
@@ -531,8 +528,7 @@ void RustRrcEngine::applyRoomControl(const uint8_t* data, size_t length, const r
 }
 
 bool RustRrcEngine::roomStatus(Room& room, const uint8_t* bytes, size_t length) {
-    // Exact rrcd status grammar, and only called after hub-source validation and
-    // durable admission. A peer quoting this text cannot confirm a JOIN.
+
     char prefix[73]; snprintf(prefix, sizeof prefix, "room %s: ", room.view.name);
     std::string_view value(reinterpret_cast<const char*>(bytes), length);
     if (value.substr(0, strlen(prefix)) != prefix) return false;
@@ -579,8 +575,7 @@ void RustRrcEngine::roomError(Room& room,const uint8_t* bytes,size_t length) {
             _joinRoom=UINT8_MAX;_joinPreferenceLength=0;
         }
     }
-    // There is no request ID in ERROR: do not turn an unrelated message into
-    // Failed or clear its draft. A later echo is still authoritative evidence.
+
     ++room.view.revision;changed();
 }
 
@@ -597,7 +592,7 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         if (_status.phase != Phase::Greeting) return;
         rs_handheld_rrc_welcome_t welcome{}; if (rs_handheld_rrc_welcome(data, length, &welcome) != RS_HANDHELD_OK) return;
         if (welcome.name.length) text(_status.name, sizeof _status.name, data + welcome.name.offset, welcome.name.length);
-        _status.capabilities = welcome.capabilities & ~1u; // Resource is never negotiated
+        _status.capabilities = welcome.capabilities & ~1u;
         if (welcome.limits_present & 1) _status.nicknameLimit = uint8_t(std::min(uint32_t(32), welcome.limits[0]));
         if (welcome.limits_present & 2) _status.roomLimit = uint16_t(std::min(uint32_t(64), welcome.limits[1]));
         if (welcome.limits_present & 4) _status.bodyLimit = uint16_t(std::min(uint32_t(350), welcome.limits[2]));
@@ -622,11 +617,10 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
             room = findRoom(name);
             if ((!room || !room->wanted) && (!hub || (kind!=21 && kind!=40 && kind!=50))) return;
         } else if (!hub && !view.meta.has_destination) return;
-        // Preserve the original authenticated envelope, but never acquire the
-        // shared Resource workspace. Legacy hubs can ignore HELLO capability 0.
+
         if (kind == 50) room = nullptr;
         char invited[65];
-        if(hub && hubText::invitation(data,view,invited)) room=nullptr; // One discoverable invitation inbox: Hub notices.
+        if(hub && hubText::invitation(data,view,invited)) room=nullptr;
         Receive* pending = nullptr;
         for (auto& item : _receive) {
             if ((item.ticket.valid() || item.proofPending || item.statusPending) && !memcmp(item.file, file, 16)) return;
@@ -644,7 +638,7 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         pending->room = room ? uint8_t(room - _rooms) : UINT8_MAX;
         memcpy(pending->hash, packetHash, 32); memcpy(pending->file, file, 16);
         if (room && room->wanted && !hub) participant(view.meta.source, data + view.nickname.offset, view.nickname.length, pending->room);
-        return; // durability before proof or visible receipt
+        return;
     } else return;
     remember(file); _d.links->proveRrc(handle, packetHash);
 }
@@ -656,14 +650,14 @@ void RustRrcEngine::alert(const Record& record,const rs_handheld_rrc_view_t& vie
     if(memcmp(context.local,_d.identity,16) || memcmp(context.hub,_status.hub,16)) return;
     const auto* room=slot<RoomCapacity && !memcmp(_rooms[slot].view.key,context.conversation,16)?&_rooms[slot]:nullptr;
     if(!room && !(view.meta.kind==21 && !view.room.length && view.meta.has_destination &&
-        !memcmp(view.meta.destination,_d.identity,16))) return; // roomless hub output stays quiet
+        !memcmp(view.meta.destination,_d.identity,16))) return;
     if(room && room->view.notifications==Notifications::Muted) return;
     if(room && room->view.notifications==Notifications::Mentions) {
         uint8_t mentioned=0;
         if((view.meta.kind!=20 && view.meta.kind!=22) || rs_handheld_rrc_mentions(record.payload()+view.text.offset,view.text.length,
             reinterpret_cast<const uint8_t*>(_status.nickname),strlen(_status.nickname),_d.identity,&mentioned)!=RS_HANDHELD_OK || !mentioned) return;
     }
-    // Commit-time coalescing never queues a replay burst or changes raw unread.
+
     if(now()<_nextAlertAt || _status.alertRevision==UINT32_MAX) return;
     _nextAlertAt=now()+5000;++_status.alertRevision;
 }
@@ -693,8 +687,7 @@ void RustRrcEngine::pollReceive() {
                     _rooms[item.room].view.phase==RoomPhase::Joined) _rooms[item.room].view.speaking=Speaking::Allowed;
                 if(!result.duplicate && decoded && live(item.link)) alert(record,view,item.room);
                 if(decoded && live(item.link) && view.meta.kind==50) notice(UnsupportedResourceText);
-                // A durable completion from a lost Link may update history,
-                // but cannot apply control observations to its replacement.
+
                 if (!result.duplicate && decoded && live(item.link) &&
                     !memcmp(view.meta.source, _status.identity, 16) && view.body_kind == 1) {
                     text(_status.notice, sizeof _status.notice, record.payload() + view.text.offset, view.text.length);
@@ -767,10 +760,7 @@ void RustRrcEngine::loop() {
         } else _d.links->identifyRrc(_link, _identifyBorn, uint32_t(_deadline - _identifyBorn));
     }
     auto offer = [&](Control& item) {
-        // Bothy fix (2026-12-09): `time` is read at the top of loop(), but the Identifying branch above can create
-        // the HELLO in this same pass with born = now(), a few ms later (the Rust encode). time - born then
-        // wrapped around (uint64) and the HELLO "timed out" before it was ever offered: the session never left
-        // Identifying. Measure the age against a fresh clock that is never earlier than born.
+
         const uint64_t current = std::max(now(), item.born);
         if (item.length && current - item.born >= item.waitMs) {
             if (&item == &_control) { wipeControl(); notice("Command transmission timed out"); }
@@ -802,9 +792,7 @@ void RustRrcEngine::loop() {
             if (_joinRoom == size_t(&room - _rooms) && !_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
         }
     }
-    // One optional directory request after each authenticated welcome, behind
-    // greeting/nickname traffic, room rejoin and user sends. UI navigation never
-    // schedules background refreshes, and an unsupported dialect is not polled.
+
     bool joining=false;
     for (const auto& room:_rooms) joining |= room.used &&
         (room.view.phase==RoomPhase::Recovering || room.view.phase==RoomPhase::Joining || room.view.phase==RoomPhase::Leaving);

@@ -10,13 +10,11 @@ class RustClock;
 class RustInterfacePump;
 class RustLinkManager;
 
-// Protocol-owner receipts share the same durable incoming transaction across
-// opportunistic, Link and Resource paths. Bodies live only in storage slots.
 class RustIncomingDelivery {
 public:
     static constexpr uint8_t RowCount = 4, ReceiptCount = 12, ReceiptsPerRow = 3;
     static constexpr uint8_t NoRow = UINT8_MAX, NoLink = 7;
-    static constexpr uint32_t MaxWaitMs = 120000;
+    static constexpr uint32_t LimitWaitMs = 120000;
     struct IncomingRef {
         uint32_t generation = 0;
         uint8_t slot = UINT8_MAX;
@@ -37,13 +35,12 @@ public:
         uint32_t revision = 0;
         handheld::storage::Error error = handheld::storage::Error::None;
     };
-    // Stack-only validated ingress/proof input. A Resource reservation preserves
-    // the ADV birth/deadline; the raw bytes are copied before return.
+
     struct ReceiptSeed {
         const uint8_t* raw = nullptr;
         size_t length = 0;
         uint64_t bornMs = 0;
-        uint32_t maxWaitMs = MaxWaitMs;
+        uint32_t maxWaitMs = LimitWaitMs;
         uint32_t interfaceGeneration = 0, linkGeneration = 0;
         handheld::TxReceipt reserved;
         uint8_t interfaceId = UINT8_MAX, linkSlot = NoLink;
@@ -72,9 +69,7 @@ public:
 
     bool begin(const Deps&, bool bindReceiptHook = true);
     ReceiveResult accept(const MessageView&, const ReceiptSeed&);
-    // Propagation retains a scalar result until explicit release. It emits no
-    // transport proof and never treats a disappeared row as a storage commit.
-    // There is one propagation consumer per MID; duplicates share the same ref.
+
     CommitState heldCommit(IncomingRef, CommitResult&) const;
     bool releaseHeld(IncomingRef);
     bool captureSeed(ReceiptSeed&, Kind, uint8_t iface, const uint8_t* raw, size_t length,
@@ -93,7 +88,7 @@ public:
     void stopAdmissions();
     void poll();
     bool drained() const;
-    void detach(); // after pump quiesce and drained(), while this owner still lives
+    void detach();
     size_t pendingRows() const;
     size_t retainedReceipts() const;
     static bool receiptHook(void*, handheld::TxReceipt, handheld::TxReceiptEvent);

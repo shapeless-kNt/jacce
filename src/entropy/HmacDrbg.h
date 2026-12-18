@@ -1,5 +1,3 @@
-// HMAC_DRBG with SHA-256 (NIST SP 800-90A Rev. 1, §10.1.2), no prediction resistance.
-// Security strength 256 bits: instantiate with >= 256 bits of entropy plus a nonce (§8.6.7, §10.1).
 #pragma once
 
 #include <cstddef>
@@ -7,14 +5,14 @@
 
 #include "Sha256.h"
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 
 class HmacDrbg {
 public:
-    // Bothy's reseed interval, far below the 2^48 SP 800-90A allows (Table 2): reseed often from the hardware source.
+
     static constexpr uint32_t kReseedInterval = 1024;
-    // SP 800-90A Table 2: at most 2^19 bits per request.
-    static constexpr size_t kMaxRequest = (1u << 19) / 8;
+
+    static constexpr size_t kLimitRequest = (1u << 19) / 8;
 
     enum class Status : uint8_t { Ok, NotInstantiated, ReseedRequired, RequestTooLarge };
 
@@ -38,4 +36,4 @@ private:
     bool instantiated_ = false;
 };
 
-}  // namespace bothy::entropy
+}

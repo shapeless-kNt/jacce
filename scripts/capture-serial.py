@@ -1,20 +1,11 @@
 #!/usr/bin/env python3
-"""Reset the T-Deck Max through USB-Serial/JTAG and capture its serial log (bring-up helper).
 
-    scripts/capture-serial.py [--port /dev/ttyACM0] [--seconds 20] [--until "[test] "] [--no-reset] [--send TEXT@SEC ...]
-
-The ESP32-S3 USB-Serial/JTAG port disappears on reset, so this resets the chip (RTS pulse, like esptool's hard
-reset), waits for the port to come back and prints every line. It stops after --seconds or on a line that contains
---until and "done". --send writes TEXT (plus newline) SEC seconds after the port opened, for the interactive envs.
-Uses pyserial (PlatformIO's penv has it: ~/.platformio/penv/bin/python).
-"""
 import argparse
 import os
 import sys
 import time
 
 import serial
-
 
 def open_port(path, deadline, dtr=True):
     while time.time() < deadline:
@@ -25,8 +16,7 @@ def open_port(path, deadline, dtr=True):
                 s.baudrate = 115200
                 s.timeout = 0.2
                 s.write_timeout = 2
-                # RTS low keeps EN released. DTR high = host present: without it the S3's USB-Serial/JTAG never
-                # takes host data and writes time out (device, 2026-12-08).
+
                 s.dtr = dtr
                 s.rts = False
                 s.open()
@@ -35,7 +25,6 @@ def open_port(path, deadline, dtr=True):
                 pass
         time.sleep(0.05)
     sys.exit(f"port {path} did not appear")
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -49,7 +38,7 @@ def main():
     start = time.time()
     if not a.no_reset:
         s = open_port(a.port, start + 10, dtr=False)
-        s.rts = True  # EN low
+        s.rts = True
         time.sleep(0.1)
         s.rts = False
         s.close()
@@ -86,7 +75,6 @@ def main():
                 return
     if buf:
         print(buf.decode(errors="replace"), flush=True)
-
 
 if __name__ == "__main__":
     main()

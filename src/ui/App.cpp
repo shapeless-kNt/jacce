@@ -5,12 +5,12 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace bothy::ui {
+namespace jacce::ui {
 
 void PagedApp::onStart(lv_obj_t* root) {
     root_ = root;
     if (stack_.empty()) stack_.push_back(Page{});
-    navigated_ = true;  // nothing on screen to save yet
+    navigated_ = true;
     dirty_ = false;
     rebuild();
 }
@@ -84,9 +84,8 @@ void PagedApp::rebuild() {
         lv_obj_scroll_to_y(body_, p.scroll, LV_ANIM_OFF);
     }
     w::focusIndex(p.focus);
-    // Layout audit (simulator: BOTHY_UI_AUDIT=1): how far each page's body overflows the screen. The owner wants
-    // pages that fit without scrolling (240 x 320, slow e-paper scroll); sim/audit-pages.py walks the pages.
-    if (body_ && std::getenv("BOTHY_UI_AUDIT")) {
+
+    if (body_ && std::getenv("JACCE_UI_AUDIT")) {
         lv_obj_update_layout(body_);
         std::printf("[audit] page %d arg %lu: body %d px, overflow %d px\n", p.kind,
                     (unsigned long)p.arg, int(lv_obj_get_height(body_)),
@@ -95,4 +94,4 @@ void PagedApp::rebuild() {
     }
 }
 
-}  // namespace bothy::ui
+}

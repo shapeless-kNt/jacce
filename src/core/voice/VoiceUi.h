@@ -3,8 +3,7 @@
 #include <cstring>
 
 namespace handheld::voice {
-// Native frontends share the same session/view fencing and microphone policy.
-// Rendering and command transport stay with each frontend's existing owner.
+
 class VoiceUi {
 public:
     using Submit=bool(*)(void*,const Command&);

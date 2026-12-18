@@ -1,6 +1,6 @@
 #include "ModemLineReader.h"
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 void ModemLineReader::reset() {
     len_ = 0;
@@ -24,13 +24,13 @@ void ModemLineReader::push(const uint8_t* data, size_t len, Sink& sink) {
             continue;
         }
         if (overflow_) continue;
-        if (len_ == kMaxLine) {
-            overflow_ = true;  // drop this line; resync at the next CR/LF
+        if (len_ == kLimitLine) {
+            overflow_ = true;
             len_ = 0;
             continue;
         }
         buf_[len_++] = c;
-        // SMS prompt: "> " at the start of a line, no terminator follows (manual §9.2.13 example ">ABCD<ctrl-Z>").
+
         if (expect_prompt_ && len_ == 2 && buf_[0] == '>' && buf_[1] == ' ') {
             len_ = 0;
             expect_prompt_ = false;
@@ -39,4 +39,4 @@ void ModemLineReader::push(const uint8_t* data, size_t len, Sink& sink) {
     }
 }
 
-}  // namespace bothy::modem
+}

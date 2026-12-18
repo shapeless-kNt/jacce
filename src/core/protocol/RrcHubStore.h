@@ -1,11 +1,5 @@
 #pragma once
-// BOTHY (2026-12-10): RRC hubs heard from announces survive a reboot (flash,
-// ProtocolRuntime), like the propagation candidates of PropagationNodes.h.
-// Standard C++ only, shared with tests/host/test_rrc_hub_store.cpp.
-//
-// Stored form: "BRH1", count, then per hub address (16), public key (64) and
-// name (32, zero padded); FNV-1a 32 at the end. The key is stored because the
-// engine ignores an announce whose key differs from the one it knows.
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -20,10 +14,10 @@ struct StoredHub {
 
 struct HubStore {
     static constexpr size_t RecordSize = 16 + 64 + 32;
-    static constexpr size_t blobMax(size_t capacity) { return 4 + 1 + capacity * RecordSize + 4; }
+    static constexpr size_t blobLimit(size_t capacity) { return 4 + 1 + capacity * RecordSize + 4; }
 
     static size_t encode(const StoredHub* hubs, size_t count, uint8_t* out, size_t capacity) {
-        if (!out || (count && !hubs) || count > 255 || capacity < blobMax(count)) return 0;
+        if (!out || (count && !hubs) || count > 255 || capacity < blobLimit(count)) return 0;
         std::memcpy(out, "BRH1", 4);
         out[4] = uint8_t(count);
         size_t at = 5;
@@ -37,7 +31,6 @@ struct HubStore {
         return at;
     }
 
-    // Number of hubs read into `hubs`, or -1 for a damaged or foreign blob.
     static int decode(const uint8_t* in, size_t length, StoredHub* hubs, size_t capacity) {
         if (!in || !hubs || length < 9 || std::memcmp(in, "BRH1", 4)) return -1;
         const size_t count = in[4];
@@ -64,4 +57,4 @@ private:
     }
 };
 
-}  // namespace handheld::rrc
+}

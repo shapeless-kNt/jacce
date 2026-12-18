@@ -1,21 +1,3 @@
-//! Bothy network-policy ABI (owner decision D8, docs/16-decision-log.md): RNS 1.6 network
-//! stamps, IFAC and ratchet enforcement as runtime settings. Bothy addition to the ratspeak
-//! protocol crate; the protocol logic itself stays in rns-lite-core (third_party/rsReticulumLite).
-//!
-//! * Stamps: [`rs_handheld_rns_set_stamp_policy`] mirrors Python `Transport.STAMPS_*` /
-//!   `STAMP_DESTINATIONS` / `STAMP_PRS` and the four costs. Bothy's default (set in
-//!   `rs_handheld_rns_init`) is RNS 1.6.1's: check stamps, do not enforce, stamp own announces
-//!   and path requests, so RNS 1.6.2 nodes (which drop unstamped traffic) keep accepting us.
-//! * Destination stamp: a caller-owned, persistable job ([`RsHandheldDestStamp`]) searched in
-//!   bounded steps from the firmware service loop, then loaded with
-//!   [`rs_handheld_rns_dest_stamp_load`]; `rs_handheld_rns_announce` appends it from then on.
-//! * Path-request stamps: `rs_handheld_rns_request_path` returns `Pending` under `stamp_prs`;
-//!   [`rs_handheld_rns_path_request_stamp_step`] drives the node's stamper until the stamped
-//!   request is queued (or times out after Python's 15 s `PR_STAMP_TIMEOUT`).
-//! * IFAC: per-interface keys and frame mask/unmask ([`rs_handheld_rns_ifac_configure`],
-//!   [`rs_handheld_rns_ifac_mask`], [`rs_handheld_rns_ifac_unmask`]). Default off.
-//! * Ratchet enforcement: [`rs_handheld_rns_set_enforce_ratchets`]. Default off (LXMF default).
-
 use super::*;
 use rns_lite_core::identity::DestinationStamp;
 use rns_lite_core::ifac::{
@@ -29,21 +11,16 @@ use rns_lite_core::stamps::{
 };
 use zeroize::Zeroize;
 
-// ---- Stamp policy -------------------------------------------------------------------------------
-
-/// C mirror of the stamp switches and costs. Costs are 8.8 fixed point (256 = 1.0); a cost of 0
-/// passed to `set_stamp_policy` selects the upstream default (`Transport.py` 1.6.1:
-/// DESTINATION_COST 23.5, DESTINATION_VALUE 25.0, PR_COST = PR_VALUE 15.8). Booleans are 0/1.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RsHandheldStampPolicy {
-    /// `STAMPS_ENABLED`: check inbound announce / path-request stamps.
+
     pub stamps_enabled: u8,
-    /// `STAMPS_ENFORCED`: drop inbound announces / path requests without a valid stamp.
+
     pub stamps_enforced: u8,
-    /// `STAMP_DESTINATIONS`: append the held destination stamp to own announces.
+
     pub stamp_destinations: u8,
-    /// `STAMP_PRS`: stamp own path requests (request_path then returns Pending).
+
     pub stamp_prs: u8,
     pub destination_cost_fp: u16,
     pub destination_value_fp: u16,
@@ -52,8 +29,7 @@ pub struct RsHandheldStampPolicy {
 }
 const _: () = assert!(core::mem::size_of::<RsHandheldStampPolicy>() == 12);
 
-/// Bothy's default: RNS 1.6.1 defaults (stamping on, enforcement off).
-pub(super) const fn bothy_default_stamp_policy() -> StampPolicy {
+pub(super) const fn jacce_default_stamp_policy() -> StampPolicy {
     let mut policy = StampPolicy::DEFAULT;
     policy.stamp_destinations = true;
     policy.stamp_prs = true;
@@ -73,12 +49,6 @@ fn policy_to_c(p: &StampPolicy) -> RsHandheldStampPolicy {
     }
 }
 
-/// Replace the stamp switches/costs on the context and, if open, on the transport node (the node
-/// keeps queued stamp jobs and cached stamps). Applied again by `open_transport`.
-/// `ErrInvalidArg` on null, a boolean other than 0/1, or a cost above 100.0 (25600).
-///
-/// # Safety
-/// `ctx` live; `policy` readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_set_stamp_policy(
     ctx: *mut RsHandheldRns,
@@ -122,10 +92,6 @@ pub unsafe extern "C" fn rs_handheld_rns_set_stamp_policy(
     })
 }
 
-/// Read the effective stamp policy (costs as used, never 0).
-///
-/// # Safety
-/// `ctx` live; `out` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_get_stamp_policy(
     ctx: *const RsHandheldRns,
@@ -140,31 +106,24 @@ pub unsafe extern "C" fn rs_handheld_rns_get_stamp_policy(
     })
 }
 
-// ---- Destination stamp: caller-owned incremental search -----------------------------------------
-
-/// Layout version of [`RsHandheldDestStamp`]; a persisted job with another version is refused.
 pub const RS_HANDHELD_DEST_STAMP_JOB_VERSION: u8 = 1;
-/// Upper bound on attempts per step call (each attempt is one SHA-256 compression).
+
 pub const RS_HANDHELD_STAMP_STEP_MAX_ATTEMPTS: u32 = 1 << 20;
 
-/// Search state for the own lxmf.delivery destination stamp. Plain data owned by the caller:
-/// persist it verbatim (e.g. every few seconds of search) to resume after a reboot, and persist
-/// `stamp` once `state == 1`. Candidates are `0^6 || next_counter (u64 BE)`: no entropy needed,
-/// the stamp material (destination hash, public key, name hash) is public and fixed per identity.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RsHandheldDestStamp {
-    /// Candidates already tried.
+
     pub next_counter: u64,
-    /// Real value of the found stamp, 8.8 fixed point (state 1 only).
+
     pub value_fp: u32,
-    /// Value searched for (policy `destination_value_fp` at begin).
+
     pub target_fp: u16,
-    /// 0 searching, 1 complete.
+
     pub state: u8,
-    /// [`RS_HANDHELD_DEST_STAMP_JOB_VERSION`].
+
     pub version: u8,
-    /// The lxmf.delivery destination this job belongs to.
+
     pub destination_hash: [u8; DESTINATION_LENGTH],
     pub stamp: [u8; NETWORK_STAMP_SIZE],
     pub reserved: [u8; 2],
@@ -191,11 +150,6 @@ fn counter_candidate(counter: u64) -> [u8; NETWORK_STAMP_SIZE] {
     c
 }
 
-/// Start a destination-stamp job for the loaded identity at the policy's destination value.
-/// `ErrNotReady` without an identity.
-///
-/// # Safety
-/// `ctx` live; `job` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_begin(
     ctx: *const RsHandheldRns,
@@ -218,12 +172,6 @@ pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_begin(
     })
 }
 
-/// Test at most `attempts` (1..=2^20) further candidates. `Pending` while searching, `Ok` once
-/// `state == 1` (also on later calls). `ErrInvalidArg` if the job is not a version-1 job for the
-/// loaded identity (identity changed: begin again). Never touches the context.
-///
-/// # Safety
-/// `ctx` live; `job` readable and writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_step(
     ctx: *const RsHandheldRns,
@@ -271,12 +219,6 @@ pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_step(
     })
 }
 
-/// Hold `stamp` as the own destination stamp after checking it reaches the policy's destination
-/// value over this identity's stamp material (`load_destination_stamp`, Stamps.py). `ErrCrypto`
-/// if it does not; the held stamp is unchanged then. Cleared when another identity is loaded.
-///
-/// # Safety
-/// `ctx` live; `stamp` 14 readable bytes; `out_value_fp` null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_load(
     ctx: *mut RsHandheldRns,
@@ -304,10 +246,6 @@ pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_load(
     })
 }
 
-/// The held destination stamp, if any (`ErrNotReady` when none is held).
-///
-/// # Safety
-/// `ctx` live; `out_stamp` 14 writable bytes; `out_value_fp` null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_current(
     ctx: *const RsHandheldRns,
@@ -331,22 +269,11 @@ pub unsafe extern "C" fn rs_handheld_rns_dest_stamp_current(
     })
 }
 
-// ---- Path-request stamps ------------------------------------------------------------------------
-
 pub const RS_HANDHELD_PR_STAMP_IDLE: i32 = 0;
 pub const RS_HANDHELD_PR_STAMP_SEARCHING: i32 = 1;
 pub const RS_HANDHELD_PR_STAMP_SENT: i32 = 2;
 pub const RS_HANDHELD_PR_STAMP_TIMED_OUT: i32 = 3;
 
-/// Advance the node's path-request stamper (queued by `request_path` returning `Pending`) by at
-/// most `attempts` (1..=2^20) candidates. `*out_state`: 0 idle (nothing queued), 1 searching,
-/// 2 a stamped request was queued (poll outbound_select), 3 the job hit the 15 s timeout and
-/// its request was dropped (Transport.py). Call repeatedly while it reports 1 or the queue is
-/// non-empty; one call handles one job. `ErrCapacity` if the finished request could not be
-/// queued (its stamp stays cached: request the path again). `ErrNotReady` without a node.
-///
-/// # Safety
-/// `ctx` live; `out_state` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_path_request_stamp_step(
     ctx: *mut RsHandheldRns,
@@ -366,8 +293,7 @@ pub unsafe extern "C" fn rs_handheld_rns_path_request_stamp_step(
             return RsHandheldStatus::ErrNotReady;
         };
         let node = unsafe { node.as_mut() };
-        // Monotonic context counter: each step re-creates the search, so fresh candidates
-        // must not depend on caller entropy (PR material already holds the random tag).
+
         let mut counter = c.stamp_counter;
         let step = node.step_path_request_stamp(now_ms, attempts, |candidate| {
             *candidate = counter_candidate(counter);
@@ -385,18 +311,13 @@ pub unsafe extern "C" fn rs_handheld_rns_path_request_stamp_step(
     })
 }
 
-// ---- IFAC ---------------------------------------------------------------------------------------
-
-/// Interface ids that can carry IFAC (the pump uses 0..=6).
 pub const RS_HANDHELD_IFAC_SLOTS: usize = 8;
 
-/// One interface's IFAC key; wiped on replacement, disable and context drop.
 pub(super) struct IfacSlot {
     key: [u8; IFAC_KEY_LENGTH],
     size: u8,
 }
 
-/// Per-interface IFAC slots, heap-allocated on the first `ifac_configure`.
 pub(super) type IfacTable = [Option<IfacSlot>; RS_HANDHELD_IFAC_SLOTS];
 
 fn ifac_slot(c: &RsHandheldRns, interface_id: u8) -> Result<Option<&IfacSlot>, RsHandheldStatus> {
@@ -416,7 +337,7 @@ impl Drop for IfacSlot {
 
 fn optional_str<'a>(ptr: *const u8, len: usize) -> Result<Option<&'a str>, RsHandheldStatus> {
     if len == 0 {
-        // Python treats an empty network_name / passphrase like an absent one (Reticulum.py).
+
         return Ok(None);
     }
     if ptr.is_null() {
@@ -428,13 +349,6 @@ fn optional_str<'a>(ptr: *const u8, len: usize) -> Result<Option<&'a str>, RsHan
         .map_err(|_| RsHandheldStatus::ErrInvalidArg)
 }
 
-/// Configure IFAC on `interface_id` from a network name and/or passphrase (UTF-8, not NUL
-/// terminated; length 0 = absent), exactly as Python derives `ifac_key` (Reticulum.py:1458-1470).
-/// Both absent disables IFAC on that interface. `ifac_size` is the tag length in BYTES (1..=64;
-/// 0 = the RNode default 8; Python config gives bits, divide by 8). The key never leaves Rust.
-///
-/// # Safety
-/// `ctx` live; non-empty strings readable for their lengths.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ifac_configure(
     ctx: *mut RsHandheldRns,
@@ -483,11 +397,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ifac_configure(
     })
 }
 
-/// IFAC tag length on `interface_id` in bytes, 0 when IFAC is off. Masked frames are this much
-/// longer than the clear packet: budget the interface's clear MTU accordingly.
-///
-/// # Safety
-/// `ctx` live; `out_size` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ifac_size(
     ctx: *const RsHandheldRns,
@@ -511,18 +420,11 @@ fn ifac_failure(e: IfacError) -> RsHandheldStatus {
         IfacError::ExceedsMtu | IfacError::Buffer(_) => RsHandheldStatus::ErrCapacity,
         IfacError::InvalidSize => RsHandheldStatus::ErrInvalidArg,
         IfacError::Hkdf => RsHandheldStatus::ErrInternal,
-        // TooShort / MissingFlag / AuthenticationFailed: not a frame of this network.
+
         _ => RsHandheldStatus::ErrCrypto,
     }
 }
 
-/// Outbound: write the frame to send on `interface_id` into `out`. With IFAC on, the packet is
-/// tagged and masked (Transport.handle_outgoing_ifac); with IFAC off it is copied unchanged, so
-/// the pump can call this for every frame. `ErrCapacity` if `out_cap` is too small or the
-/// packet exceeds the 500-byte MTU. `raw` and `out` must not overlap.
-///
-/// # Safety
-/// `ctx` live; `raw` readable for `raw_len`; `out` writable for `out_cap`; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ifac_mask(
     ctx: *const RsHandheldRns,
@@ -567,13 +469,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ifac_mask(
     })
 }
 
-/// Inbound: authenticate and unmask a received frame from `interface_id` into the clear packet
-/// to pass to packet_ingest. With IFAC on: `ErrCrypto` for a frame without the IFAC flag, too
-/// short, or with a wrong tag (drop it). With IFAC off: a frame WITH the IFAC flag is `ErrCrypto`
-/// (Python drops it too), any other frame is copied unchanged. `raw` and `out` must not overlap.
-///
-/// # Safety
-/// `ctx` live; `raw` readable for `raw_len`; `out` writable for `out_cap`; `out_len` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_ifac_unmask(
     ctx: *const RsHandheldRns,
@@ -621,17 +516,6 @@ pub unsafe extern "C" fn rs_handheld_rns_ifac_unmask(
     })
 }
 
-// ---- Ratchet enforcement ------------------------------------------------------------------------
-
-/// When on (1), inbound opportunistic LXMF to the own destination is accepted only if it was
-/// encrypted to one of the retained own ratchets: a message sealed to the base identity key is
-/// rejected with `ErrCrypto` by lxmf_parse / parse_hint / parse_auto / peek_source(_hint) /
-/// parse_hint_media / relay_decrypt (Python `Destination.enforce_ratchets`; with an empty ring
-/// every such message is rejected, as in Python). Link-delivered LXMF is unaffected (Links have
-/// their own ephemeral keys). Default off (LXMRouter `enforce_ratchets=False`).
-///
-/// # Safety
-/// `ctx` live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_set_enforce_ratchets(
     ctx: *mut RsHandheldRns,
@@ -649,7 +533,6 @@ pub unsafe extern "C" fn rs_handheld_rns_set_enforce_ratchets(
     })
 }
 
-/// `true` when a decrypt that used the base key (`ring_index == None`) must be refused.
 pub(super) fn ratchet_refused(c: &RsHandheldRns, ring_index: Option<usize>) -> bool {
     c.enforce_ratchets && ring_index.is_none()
 }

@@ -1,5 +1,3 @@
-// Included by ServiceClient.cpp inside handheld. Values borrow only the copied
-// callback payload. There is one native history owner for both message families.
 template<class Row, size_t Capacity>
 uint32_t ServiceClient::rrcQuery(Request request, const void* payload, size_t length, RrcCompletion<Row> completion) {
     if (!completion) return 0;

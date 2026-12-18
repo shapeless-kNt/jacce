@@ -6,8 +6,7 @@
 namespace handheld {
 inline constexpr char DEVICE_NAME_PREFIX[] = "Ratspeak.org-";
 inline constexpr size_t DEVICE_NAME_FALLBACK_SIZE = sizeof(DEVICE_NAME_PREFIX) + 3;
-// Derive the same default label for Home and announcements from the active
-// destination. Keep configured storage empty so identity switches recalculate it.
+
 inline const char* deviceDisplayName(const char* name, const char* destination,
                                     const char* device,
                                     char (&fallback)[DEVICE_NAME_FALLBACK_SIZE]) {
@@ -30,8 +29,6 @@ inline const char* deviceDisplayName(const char* name, const char* destination,
     return device;
 }
 
-// Complete UTF-8 scalar values, with no overlong, surrogate or out-of-range
-// encodings. Used for new input validation and the existing announce prefix.
 inline size_t displayNameCodepoint(const char* text, size_t remaining) {
     if (!remaining) return 0;
     const auto* p = reinterpret_cast<const uint8_t*>(text);
@@ -63,4 +60,4 @@ inline size_t displayNamePrefix(const char* text, size_t bytes, size_t maximum) 
     }
     return offset;
 }
-} // namespace handheld
+}

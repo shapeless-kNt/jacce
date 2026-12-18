@@ -1,10 +1,3 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
-// Unicode 17 Cased / Case_Ignorable tables from Rust core, esp-rs 1.95.0.0,
-// rustc 95e5bda86 (library/core/src/unicode/unicode_data.rs).
-// Copyright The Rust Project Developers; notices are included by the existing
-// "Rust core, alloc and compiler-builtins" license component.
-// Adaptation: checked indexing replaces internal unsafe assume intrinsics.
-// Kept in flash so exact contextual room lowercasing needs no String allocation.
 #[repr(transparent)]
 struct ShortOffsetRunHeader(u32);
 
@@ -27,10 +20,6 @@ impl ShortOffsetRunHeader {
     }
 }
 
-/// # Safety
-///
-/// - The last element of `short_offset_runs` must be greater than `std::char::MAX`.
-/// - The start indices of all elements in `short_offset_runs` must be less than `OFFSETS`.
 #[inline(always)]
 fn skip_search<const SOR: usize, const OFFSETS: usize>(
     needle: char,
@@ -44,17 +33,7 @@ fn skip_search<const SOR: usize, const OFFSETS: usize>(
             Ok(idx) => idx + 1,
             Err(idx) => idx,
         };
-    // SAFETY: `last_idx` *cannot* be past the end of the array, as the last
-    // element is greater than `std::char::MAX` (the largest possible needle)
-    // as guaranteed by the caller.
-    //
-    // So, we cannot have found it (i.e. `Ok(idx) => idx + 1 != length`) and the
-    // correct location cannot be past it, so `Err(idx) => idx != length` either.
-    //
-    // This means that we can avoid bounds checking for the accesses below, too.
-    //
-    // We need to use `intrinsics::assume` since the `panic_nounwind` contained
-    // in `hint::assert_unchecked` may not be optimized out.
+
     assert!(last_idx < SOR);
 
     let mut offset_idx = short_offset_runs[last_idx].start_index();
@@ -72,12 +51,7 @@ fn skip_search<const SOR: usize, const OFFSETS: usize>(
     let total = needle - prev;
     let mut prefix_sum = 0;
     for _ in 0..(length - 1) {
-        // SAFETY: It is guaranteed that `length <= OFFSETS - offset_idx`,
-        // so it follows that `length - 1 + offset_idx < OFFSETS`, therefore
-        // `offset_idx < OFFSETS` is always true in this loop.
-        //
-        // We need to use `intrinsics::assume` since the `panic_nounwind` contained
-        // in `hint::assert_unchecked` may not be optimized out.
+
         assert!(offset_idx < OFFSETS);
         let offset = offsets[offset_idx];
         prefix_sum += offset as u32;
@@ -165,8 +139,7 @@ pub mod case_ignorable {
                 i += 1;
             }
         }
-        // SAFETY: We just ensured the last element of `SHORT_OFFSET_RUNS` is greater than `std::char::MAX`
-        // and the start indices of all elements in `SHORT_OFFSET_RUNS` are smaller than `OFFSETS.len()`.
+
         super::skip_search(c, &SHORT_OFFSET_RUNS, &OFFSETS)
     }
 }
@@ -218,8 +191,7 @@ pub mod cased {
                 i += 1;
             }
         }
-        // SAFETY: We just ensured the last element of `SHORT_OFFSET_RUNS` is greater than `std::char::MAX`
-        // and the start indices of all elements in `SHORT_OFFSET_RUNS` are smaller than `OFFSETS.len()`.
+
         super::skip_search(c, &SHORT_OFFSET_RUNS, &OFFSETS)
     }
 }

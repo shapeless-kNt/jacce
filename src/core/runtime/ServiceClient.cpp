@@ -58,7 +58,7 @@ uint32_t ServiceClient::submit(Request request, const void* body, size_t length,
         return 0;
     }
     pending->id = id; pending->callback = std::move(callback);
-    serviceWake();  // Bothy: the service task waits between passes (ServiceWake.h)
+    serviceWake();
     return id;
 }
 
@@ -108,15 +108,14 @@ uint32_t ServiceClient::requestPropagationNodes(PropagationCompletion completion
                     for (size_t i = 0; i < count; ++i) nodes[i].name[sizeof nodes[i].name - 1] = 0;
                 }
             }
-            completion(checked, nodes, count); // Borrow ends on return, no retained cache.
+            completion(checked, nodes, count);
         });
 }
 
 uint32_t ServiceClient::action(Operation op, const std::string& peer, const std::string& body,
                               uint32_t argument, Completion completion) {
     if (peer.size() > 32) { tell("Invalid destination"); return 0; }
-    // Factory reset explicitly discards local data. Failed-maintenance recovery
-    // already has its own rendered data-loss warning and fresh restart request.
+
     if (lifecycleOperation(op) && op!=Operation::FactoryReset && _mailbox.accepting() &&
         beforeLifecycle && !beforeLifecycle()) return 0;
     Request request; request.operation = op; request.argument = argument;
@@ -133,7 +132,7 @@ uint32_t ServiceClient::requestPeerName(const std::string& peer, TextCompletion 
     if (!storage::decodeHex(peer.data(), peer.size(), decoded, sizeof(decoded))) return 0;
     Request request; request.operation = Operation::PeerName;
     strlcpy(request.peer, peer.c_str(), sizeof(request.peer));
-    return submit(request, "", ServiceMailbox::MaxPayload, std::move(completion));
+    return submit(request, "", ServiceMailbox::LimitPayload, std::move(completion));
 }
 
 bool ServiceClient::discardSettingsEdit() {
@@ -183,8 +182,7 @@ bool ServiceClient::applySettings(Completion completion, bool applyRadio) {
     } catch (const std::bad_alloc&) {
         tell("Settings memory unavailable; retry"); return false;
     }
-    // Prepare the callback and restoration before admission. Neither a local
-    // refusal nor later cancellation needs an allocating settings copy.
+
     config.swap(rollback);
     const auto id = submit(request, encoded.c_str(), encoded.length(), UserConfig::SnapshotLimit,
         std::move(callback));
@@ -196,9 +194,7 @@ void ServiceClient::poll() {
     const auto previousGeneration = _status.generation;
     _mailbox.readStatus(_status);
     if (previousGeneration != _status.generation) {
-        // Names and saved aliases belong to an identity. Drop the previous
-        // publication immediately, but retain any accepted request until its
-        // stale callback retires below.
+
         nodes._nodes.clear(); nodes._revision = 0;
         _rrcAlertRevision=_status.rrc.alertRevision;
         closeHistory();
@@ -282,9 +278,8 @@ void ServiceClient::watchHistory(const std::string& peer) {
     _history.resume(decoded, _status.generation);
 }
 void ServiceClient::closeHistory() {
-    // A mode/peer change invalidates presentation, never the callback that owns
-    // an accepted mailbox result. Hidden views still copy/release that result.
-    if (_rrcHistory) _history.refresh(); // A native RRC key is not a Direct peer binding.
+
+    if (_rrcHistory) _history.refresh();
     _history.close();
     _rrcHistory = false;
     if (_rrcViewRevision != UINT32_MAX) ++_rrcViewRevision;
@@ -315,8 +310,7 @@ void ServiceClient::watchConversations() { _conversationWindow.resume(_status.ge
 void ServiceClient::closeConversations() { _conversationWindow.close(); }
 
 void ServiceClient::requestConversationWindow() {
-    // A hidden chat still owns its accepted read until the mailbox releases it.
-    // Let that credit retire before asking the shared reader for the list.
+
     if (_history.state() == history::HistoryWindow::State::Closed && _history.ownerTicket().valid()) return;
     using Window = history::ConversationList;
     const auto query = _conversationWindow.next(millis());
@@ -349,8 +343,7 @@ void ServiceClient::submitReadQuery(Window& window, uint32_t nonce, bool status,
             if (result.outcome == Outcome::Stale) stored.error = storage::Error::Stale;
             else if (result.outcome != Outcome::Ok && stored.error == storage::Error::None)
                 stored.error = storage::Error::Unavailable;
-            // The poll loop copied the payload and retired its mailbox credit.
-            // Both windows consume that same stable copy with their own lineage.
+
             const bool copied = window.result(nonce, stored, data, result.length, millis());
             configASSERT(copied);
             if (!copied) { tell("Message query ownership failed"); return; }
@@ -419,5 +412,5 @@ uint32_t ServiceClient::lifecycle(Operation operation, const std::string& identi
     return id;
 }
 
-} // namespace handheld
+}
 #endif

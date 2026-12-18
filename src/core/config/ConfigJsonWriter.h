@@ -6,9 +6,6 @@
 
 namespace handheld::config {
 
-// Count first, then write to a pre-reserved snapshot String or the atomic file
-// sink. Serialize only the current value, never a tree of every setting.
-// This keeps JSON escaping/number formatting identical to the reader's library.
 class JsonWriter {
 public:
     explicit JsonWriter(size_t limit, String* output = nullptr)
@@ -52,8 +49,7 @@ private:
         serializeJson(doc, *this);
     }
     void scalar(const String& value) {
-        // A linked ArduinoJson string uses strlen. Preserve legacy embedded
-        // NULs with an owned length-aware value instead of truncating them.
+
         const char* bytes = value.c_str();
         const bool linked = !value.length() || !std::memchr(bytes, 0, value.length());
         scalar(JsonString(bytes ? bytes : "", value.length(), linked));
@@ -84,4 +80,4 @@ private:
     bool _ok = true, _unavailable = false;
 };
 
-} // namespace handheld::config
+}

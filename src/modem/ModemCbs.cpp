@@ -4,11 +4,11 @@
 
 #include "ModemGsm7.h"
 
-namespace bothy::modem {
+namespace jacce::modem {
 
 namespace {
 
-constexpr size_t kCbSeptets = kCbContentOctets * 8 / 7;  // 93
+constexpr size_t kCbSeptets = kCbContentOctets * 8 / 7;
 
 int hexVal(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -21,44 +21,43 @@ enum class Alpha : uint8_t { Gsm7, Data8, Ucs2 };
 
 struct Coding {
     Alpha alpha = Alpha::Gsm7;
-    bool lang7 = false;     // 0x10: content starts with 2 language characters + CR (GSM 7-bit)
-    bool lang_ucs2 = false; // 0x11: content starts with 2 GSM 7-bit language characters packed in 2 octets, then UCS2
-    bool udh = false;       // group 1001: content starts with a user data header
+    bool lang7 = false;
+    bool lang_ucs2 = false;
+    bool udh = false;
     bool compressed = false;
 };
 
-// TS 23.038 §5, CBS data coding scheme. Reserved codings are taken as the GSM 7-bit default alphabet.
 Coding coding(uint8_t dcs) {
     Coding c;
     const auto general = [&](uint8_t v) {
         switch ((v >> 2) & 3) {
             case 1: c.alpha = Alpha::Data8; break;
             case 2: c.alpha = Alpha::Ucs2; break;
-            default: c.alpha = Alpha::Gsm7; break;  // 3 = reserved
+            default: c.alpha = Alpha::Gsm7; break;
         }
     };
     switch (dcs >> 4) {
-        case 0x0: case 0x2: case 0x3:  // GSM 7-bit, language in bits 3-0 (0x3: reserved languages)
+        case 0x0: case 0x2: case 0x3:
             break;
         case 0x1:
             if (dcs == 0x10) c.lang7 = true;
             else if (dcs == 0x11) c.alpha = Alpha::Ucs2, c.lang_ucs2 = true;
-            break;  // 0x12..0x1F reserved
-        case 0x4: case 0x5: case 0x6: case 0x7:  // general data coding indication
+            break;
+        case 0x4: case 0x5: case 0x6: case 0x7:
             c.compressed = (dcs & 0x20) != 0;
             general(dcs);
             break;
-        case 0x9:  // message with user data header
+        case 0x9:
             c.udh = true;
             general(dcs);
             break;
-        case 0xE:  // defined by the WAP Forum: not text
+        case 0xE:
             c.alpha = Alpha::Data8;
             break;
-        case 0xF:  // data coding / message handling
+        case 0xF:
             c.alpha = (dcs & 0x04) ? Alpha::Data8 : Alpha::Gsm7;
             break;
-        default:  // 0x8, 0xA..0xD reserved
+        default:
             break;
     }
     return c;
@@ -75,7 +74,7 @@ std::string language(int32_t a, int32_t b) {
     return std::string{x, y};
 }
 
-}  // namespace
+}
 
 const char* cbErrorName(CbError e) {
     switch (e) {
@@ -111,21 +110,21 @@ CbError decodeCbPageBytes(const uint8_t* b, size_t len, CbPage& out) {
     out.update = static_cast<uint8_t>(out.serial & 0x0F);
     out.message_id = static_cast<uint16_t>((b[2] << 8) | b[3]);
     out.dcs = b[4];
-    if (b[5] == 0x00) {  // TS 23.041: 0000 0000 is taken as page 1 of 1
+    if (b[5] == 0x00) {
         out.page = out.pages = 1;
     } else {
         out.page = b[5] >> 4;
         out.pages = b[5] & 0x0F;
         if (out.page == 0 || out.pages == 0 || out.page > out.pages) return CbError::BadPage;
     }
-    const uint8_t* c = b + 6;  // 82 content octets
+    const uint8_t* c = b + 6;
     const Coding k = coding(out.dcs);
 
-    size_t start = 0;  // octets of header before the text
+    size_t start = 0;
     if (k.udh) {
         const size_t udhl = c[0];
         if (udhl + 1 > kCbContentOctets) return CbError::BadUdh;
-        size_t q = 1;  // IEs must fit inside the header (contents are not used)
+        size_t q = 1;
         while (q < udhl + 1) {
             if (udhl + 1 - q < 2) return CbError::BadUdh;
             const size_t iel = c[q + 1];
@@ -145,21 +144,20 @@ CbError decodeCbPageBytes(const uint8_t* b, size_t len, CbPage& out) {
 
     if (k.alpha == Alpha::Gsm7) {
         uint8_t sep[kCbSeptets];
-        gsm7::unpack(c, kCbContentOctets, 0, kCbSeptets, sep);  // 93 × 7 = 651 bits ≤ 656
+        gsm7::unpack(c, kCbContentOctets, 0, kCbSeptets, sep);
         size_t from = start ? (start * 8 + 6) / 7 : 0;
         if (from > kCbSeptets) return CbError::BadUdh;
         size_t to = kCbSeptets;
         if (k.lang7 && to - from >= 3) {
             const int32_t a = gsm7::defaultToUnicode(sep[from]), d = gsm7::defaultToUnicode(sep[from + 1]);
             out.language = language(a, d);
-            from += 3;  // two language characters and the CR that follows them
+            from += 3;
         }
-        while (to > from && sep[to - 1] == 0x0D) --to;  // CR padding (TS 23.038 §6.1.2.2)
+        while (to > from && sep[to - 1] == 0x0D) --to;
         out.replaced += gsm7::decode(sep + from, to - from, out.text);
         return CbError::None;
     }
 
-    // UCS2
     if (k.lang_ucs2) {
         uint8_t l[2];
         gsm7::unpack(c, 2, 0, 2, l);
@@ -167,7 +165,7 @@ CbError decodeCbPageBytes(const uint8_t* b, size_t len, CbPage& out) {
         start = 2;
     }
     size_t end = start + ((kCbContentOctets - start) & ~static_cast<size_t>(1));
-    while (end >= start + 2) {  // padding: trailing U+000D or U+0000 units
+    while (end >= start + 2) {
         const unsigned u = (static_cast<unsigned>(c[end - 2]) << 8) | c[end - 1];
         if (u != 0x000D && u != 0x0000) break;
         end -= 2;
@@ -175,8 +173,6 @@ CbError decodeCbPageBytes(const uint8_t* b, size_t len, CbPage& out) {
     out.replaced += ucs2::decode(c + start, end - start, out.text);
     return CbError::None;
 }
-
-// ---- reassembly -----------------------------------------------------------------------------------------------
 
 bool CbAssembler::seen(uint16_t mid, uint16_t serial, uint32_t now) const {
     for (const Seen& s : seen_)
@@ -193,7 +189,7 @@ void CbAssembler::remember(uint16_t mid, uint16_t serial, uint32_t now) {
             return;
         }
     }
-    if (seen_.size() >= cfg_.dedup_entries) seen_.erase(seen_.begin());  // oldest first
+    if (seen_.size() >= cfg_.dedup_entries) seen_.erase(seen_.begin());
     seen_.push_back(Seen{mid, serial, now});
 }
 
@@ -230,7 +226,7 @@ bool CbAssembler::add(const CbPage& page, uint32_t now, std::vector<CbMessage>& 
         return s.first.message_id == page.message_id && s.first.serial == page.serial;
     });
     if (it == slots_.end()) {
-        if (cfg_.slots == 0 && page.pages > 1) {  // no reassembly: deliver the page on its own
+        if (cfg_.slots == 0 && page.pages > 1) {
             Slot s;
             s.first = page;
             s.pages.assign(page.pages, CbPage{});
@@ -256,7 +252,7 @@ bool CbAssembler::add(const CbPage& page, uint32_t now, std::vector<CbMessage>& 
         it = slots_.end() - 1;
     }
     Slot& s = *it;
-    if (s.pages.size() != page.pages) return true;  // inconsistent total for the same message: ignore this page
+    if (s.pages.size() != page.pages) return true;
     s.last_ms = now;
     if (!s.have[page.page - 1]) {
         s.pages[page.page - 1] = page;
@@ -293,7 +289,6 @@ bool CbAssembler::nextDeadline(uint32_t& at) const {
     return true;
 }
 
-// See ModemCbs.h for the source table (3GPP TS 23.041 V18.2.0 §9.4.1.2.2).
 WarningInfo classifyMessageId(uint16_t id) {
     WarningInfo w;
     auto pair = [&](uint16_t local, uint16_t additional, WarningClass c) {
@@ -325,4 +320,4 @@ bool isDisplayedWarning(WarningClass c) {
     return c != WarningClass::None && c != WarningClass::EtwsTest && c != WarningClass::GeoFenceTrigger;
 }
 
-}  // namespace bothy::modem
+}

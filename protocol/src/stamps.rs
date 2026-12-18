@@ -1,4 +1,3 @@
-//! One explicitly owned, fallibly allocated proof-of-work job per firmware owner.
 use super::*;
 use lxmf_lite_core::stamp::{Progress, StampKind, StampSearch};
 
@@ -7,7 +6,6 @@ pub struct RsHandheldStamp {
 }
 const _: () = assert!(core::mem::size_of::<RsHandheldStamp>() <= 384);
 
-/// Highest stamp cost a job accepts, 20.0 in 8.8 fixed point.
 pub const RS_HANDHELD_STAMP_COST_MAX_FP: u16 = 20 * 256;
 
 #[repr(C)]
@@ -16,21 +14,12 @@ pub struct RsHandheldStampProgress {
     pub stamp: [u8; 32],
     pub completed_rounds: u16,
     pub total_rounds: u16,
-    /// Stamp value in 8.8 fixed point, saturated at `u16::MAX`.
+
     pub value_fp: u16,
-    /// 0 preparing, 1 searching, 2 complete, 3 exhausted, 4 cancelled.
+
     pub state: u8,
 }
 
-/// Start a bounded job (kind 0 recipient, 1 propagation) for `cost_fp`, a cost in 8.8 fixed
-/// point (256 per unit, at most 20.0). The runtime owns at
-/// most one, additionally limits elapsed time, and destroys it on every exit.
-/// No ephemeral encryption key or plaintext is retained in this job.
-///
-/// # Safety
-/// `material`/`seed` read 32 bytes; `out` writes a new owned pointer. Regions
-/// must be non-null and disjoint. Seed is fresh CSPRNG entropy. Destroy exactly
-/// once; serialize all job calls. Refusal leaves `out` unchanged.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_stamp_create(
     material: *const [u8; 32],
@@ -57,7 +46,7 @@ pub unsafe extern "C" fn rs_handheld_stamp_create(
         } else {
             StampKind::Propagation
         };
-        // SAFETY: checked 32-byte inputs.
+
         let Ok(search) = StampSearch::new_fp(
             unsafe { *material },
             kind,
@@ -68,7 +57,7 @@ pub unsafe extern "C" fn rs_handheld_stamp_create(
             return RsHandheldStatus::ErrUnsupported;
         };
         let layout = core::alloc::Layout::new::<RsHandheldStamp>();
-        // SAFETY: nonzero layout; initialize before exposing the fallible allocation.
+
         let raw = unsafe { alloc::alloc::alloc(layout) } as *mut RsHandheldStamp;
         if raw.is_null() {
             return RsHandheldStatus::ErrInternal;
@@ -81,12 +70,6 @@ pub unsafe extern "C" fn rs_handheld_stamp_create(
     })
 }
 
-/// Run at most four preparation rounds or 1024 nonces per call. Firmware should
-/// begin with one round / 16 nonces and use its own elapsed-time slice guard;
-/// operation counts alone make no claim about ESP32 throughput.
-///
-/// # Safety
-/// `job` is live, exclusively owned; `out` writes a disjoint aligned progress.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_stamp_step(
     job: *mut RsHandheldStamp,
@@ -98,7 +81,7 @@ pub unsafe extern "C" fn rs_handheld_stamp_step(
         if job.is_null() || out.is_null() || round_budget > 4 || attempt_budget > 1024 {
             return RsHandheldStatus::ErrInvalidArg;
         }
-        // SAFETY: caller's live exclusive job and writable disjoint progress.
+
         let search = unsafe { &mut (*job).search };
         let progress = search.step(round_budget, attempt_budget);
         let mut result = RsHandheldStampProgress {
@@ -130,9 +113,6 @@ pub unsafe extern "C" fn rs_handheld_stamp_step(
     })
 }
 
-/// Cancel an active job; terminal results are stable.
-/// # Safety
-/// `job` is live and exclusively owned.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_stamp_cancel(job: *mut RsHandheldStamp) -> RsHandheldStatus {
     guard(|| {
@@ -146,14 +126,10 @@ pub unsafe extern "C" fn rs_handheld_stamp_cancel(job: *mut RsHandheldStamp) -> 
     })
 }
 
-/// Release a job; null is a no-op.
-/// # Safety
-/// A non-null pointer was returned by create, remains live/exclusively owned,
-/// and is destroyed exactly once. No other caller may retain or use it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_stamp_destroy(job: *mut RsHandheldStamp) {
     if !job.is_null() {
-        // SAFETY: exactly the allocation created above, under caller ownership.
+
         unsafe {
             drop(Box::from_raw(job));
         }
@@ -213,14 +189,14 @@ mod tests {
                 rs_handheld_stamp_create(&[1; 32], 1, 0, &[2; 32], 0, &mut job),
                 RsHandheldStatus::Ok
             );
-            // No attempts allowed: exhausted at once, and the terminal state is stable.
+
             rs_handheld_stamp_step(job, 0, 0, &mut out);
             assert_eq!(out.state, 3);
             rs_handheld_stamp_cancel(job);
             rs_handheld_stamp_step(job, 0, 0, &mut out);
             assert_eq!(out.state, 3);
             rs_handheld_stamp_destroy(job);
-            // Cost zero still prepares the workblock, then completes with the seed.
+
             assert_eq!(
                 rs_handheld_stamp_create(&[1; 32], 1, 0, &[2; 32], 1, &mut job),
                 RsHandheldStatus::Ok

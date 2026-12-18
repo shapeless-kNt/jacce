@@ -7,10 +7,6 @@
 
 namespace handheld {
 
-// Startup-only recovery: display and keyboard are ready, but no config,
-// identity, protocol, or worker owner has been admitted. All boards use this
-// same explicit confirmation and reset sequence. The framebuffer is owned by
-// this loop until restart; normal LVGL/Canvas/network schedulers never run.
 template<class Keyboard, class Display, class Restart>
 void factoryResetRecovery(FlashStore& flash, SDStore& sd, Keyboard& keyboard,
                           Display& display, Restart restart) {
@@ -41,7 +37,7 @@ void factoryResetRecovery(FlashStore& flash, SDStore& sd, Keyboard& keyboard,
                 line(90, "R: review reset");
             }
             line(112, "X: restart (reset stays pending)");
-            // An event queued before this warning cannot authorize its action.
+
             keyboard.discardPending(); paint = false;
         }
         keyboard.update();
@@ -67,4 +63,4 @@ void factoryResetRecovery(FlashStore& flash, SDStore& sd, Keyboard& keyboard,
     }
 }
 
-} // namespace handheld
+}

@@ -25,16 +25,12 @@ void writeRadioSettings(Radio& radio, const UserSettings& settings) {
     radio.receive();
 }
 
-// Boot-only: no interface may own traffic yet. Live saves use the owner gate below.
 template<class Radio>
 void applyRadioSettings(Radio& radio, const UserSettings& settings) {
     if (!settings.loraEnabled) { radio.sleep(); return; }
     if (!radioSettingsMatch(radio, settings)) writeRadioSettings(radio, settings);
 }
 
-// The durable settings object remains the sole requested tuple. Refused new
-// traffic stays with its existing owner while already accepted driver work drains.
-// Enabling/disabling the transport is a reboot setting; never sleep a live owner.
 template<class Radio, class Owner>
 RadioApply applyLiveRadioSettings(Radio& radio, Owner& owner, const UserSettings& settings,
                                  bool accepting = true) {
@@ -50,7 +46,7 @@ RadioApply applyLiveRadioSettings(Radio& radio, Owner& owner, const UserSettings
     }
     owner.pauseForReconfigure(true);
     if (!owner.canReconfigure()) return RadioApply::Pending;
-    // Apply the live tuple independently of the saved reboot-only enable flag.
+
     writeRadioSettings(radio, settings);
     owner.pauseForReconfigure(false);
     if (!radio.isRadioOnline()) return RadioApply::Unavailable;

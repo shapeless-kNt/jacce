@@ -6,10 +6,6 @@
 
 namespace handheld {
 
-// Startup-only, before reset recovery and on every board: resolves internal
-// storage that did not mount. Returns only once FlashStore classified it as
-// ours; otherwise owns the framebuffer until restart. Preparation restarts so
-// the boot that follows runs with storage, radio and SD in their normal order.
 template<class Keyboard, class Display, class Restart>
 void storageStartup(FlashStore& flash, Keyboard& keyboard, Display& display, Restart restart) {
     using Startup = FlashStore::Startup;
@@ -42,8 +38,7 @@ void storageStartup(FlashStore& flash, Keyboard& keyboard, Display& display, Res
         problem = "Internal storage could not be set up."; detail = "Restart to retry.";
     }
     const bool choice = state == Startup::Damaged || state == Startup::Foreign;
-    // bmorcelli's Launcher boots from a test app partition. Its web installer
-    // drops a storage partition the image declares but does not carry.
+
     const bool launcher = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST, nullptr);
     bool confirm = false, paint = true, failed = false;
     for (;;) {
@@ -76,7 +71,7 @@ void storageStartup(FlashStore& flash, Keyboard& keyboard, Display& display, Res
                 line(53, detail);
                 line(112, "X: restart");
             }
-            // An event queued before this screen cannot choose for the user.
+
             keyboard.discardPending(); paint = false;
         }
         keyboard.update();
@@ -100,4 +95,4 @@ void storageStartup(FlashStore& flash, Keyboard& keyboard, Display& display, Res
     }
 }
 
-} // namespace handheld
+}

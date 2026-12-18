@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace bothy::modem::at {
+namespace jacce::modem::at {
 
 namespace {
 
@@ -14,14 +14,12 @@ std::string_view trim(std::string_view s) {
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
-// Parse a parameter list after a prefix into fields; false if the prefix does not match.
 bool fieldsAfter(std::string_view line, std::string_view prefix, Field* f, size_t& n) {
     std::string_view rest;
     if (!afterPrefix(line, prefix, rest)) return false;
     return splitFields(rest, f, n);
 }
 
-// "yy/MM/dd" and "hh:mm:ss" pieces.
 bool parse3(std::string_view s, char sep, int32_t& a, int32_t& b, int32_t& c) {
     if (s.size() != 8 || s[2] != sep || s[5] != sep) return false;
     for (size_t i : {0u, 1u, 3u, 4u, 6u, 7u})
@@ -36,7 +34,7 @@ bool validDate(const DateTime& d) {
     return d.mon >= 1 && d.mon <= 12 && d.day >= 1 && d.day <= 31 && d.hh <= 23 && d.mm <= 59 && d.ss <= 60;
 }
 
-}  // namespace
+}
 
 bool afterPrefix(std::string_view line, std::string_view prefix, std::string_view& rest) {
     if (line.size() < prefix.size() || line.compare(0, prefix.size(), prefix) != 0) return false;
@@ -49,33 +47,33 @@ bool splitFields(std::string_view s, Field* out, size_t& count) {
     count = 0;
     size_t i = 0;
     const size_t n = s.size();
-    if (trim(s).empty()) return true;  // no parameters at all
+    if (trim(s).empty()) return true;
     while (true) {
-        if (count == kMaxFields) return false;
+        if (count == kLimitFields) return false;
         while (i < n && s[i] == ' ') ++i;
         Field f;
         if (i < n && s[i] == '"') {
             const size_t start = ++i;
             while (i < n && s[i] != '"') ++i;
-            if (i == n) return false;  // unterminated quote
+            if (i == n) return false;
             f.text = s.substr(start, i - start);
             f.quoted = true;
             ++i;
             while (i < n && s[i] == ' ') ++i;
-            if (i < n && s[i] != ',') return false;  // junk after the closing quote
+            if (i < n && s[i] != ',') return false;
         } else {
             const size_t start = i;
             while (i < n && s[i] != ',') {
-                if (s[i] == '"') return false;  // quote in the middle of a bare field
+                if (s[i] == '"') return false;
                 ++i;
             }
             f.text = trim(s.substr(start, i - start));
         }
         out[count++] = f;
         if (i == n) return true;
-        ++i;  // the comma
-        if (i == n) {  // trailing comma: one more empty field
-            if (count == kMaxFields) return false;
+        ++i;
+        if (i == n) {
+            if (count == kLimitFields) return false;
             out[count++] = Field{};
             return true;
         }
@@ -109,8 +107,7 @@ bool parseIntRange(const Field& f, int32_t lo, int32_t hi, int32_t& out) {
 
 bool copyField(const Field& f, char* dst, size_t cap) {
     if (cap == 0 || f.text.size() >= cap) return false;
-    // An empty trailing field is a default string_view (data() == nullptr): memcpy(dst, nullptr, 0) is undefined
-    // behaviour (found by fuzz_at).
+
     if (!f.text.empty()) std::memcpy(dst, f.text.data(), f.text.size());
     dst[f.text.size()] = '\0';
     return true;
@@ -130,7 +127,7 @@ Final classifyFinal(std::string_view line, bool call_cmd, int32_t& code) {
     std::string_view rest;
     if (afterPrefix(line, "+CME ERROR:", rest)) {
         int32_t v;
-        if (parseInt(trim(rest), v)) code = v;  // verbose form (AT+CMEE=2) keeps code -1
+        if (parseInt(trim(rest), v)) code = v;
         return Final::CmeError;
     }
     if (afterPrefix(line, "+CMS ERROR:", rest)) {
@@ -147,13 +144,13 @@ Final classifyFinal(std::string_view line, bool call_cmd, int32_t& code) {
 }
 
 bool parseClip(std::string_view line, Clip& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CLIP:", f, n) || n < 2 || !f[0].quoted) return false;
     Clip c;
     if (!copyField(f[0], c.number, sizeof c.number)) return false;
     if (!parseIntRange(f[1], 0, 255, c.type)) return false;
-    // <CLI validity> is the last field when present and numeric (0..4).
+
     if (n >= 3) {
         int32_t v;
         if (parseIntRange(f[n - 1], 0, 4, v)) c.validity = v;
@@ -163,7 +160,7 @@ bool parseClip(std::string_view line, Clip& out) {
 }
 
 bool parseClcc(std::string_view line, Clcc& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CLCC:", f, n) || n < 5) return false;
     Clcc c;
@@ -180,7 +177,7 @@ bool parseClcc(std::string_view line, Clcc& out) {
 }
 
 bool parseCmti(std::string_view line, Cmti& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CMTI:", f, n) || n != 2 || !f[0].quoted) return false;
     Cmti c;
@@ -191,7 +188,7 @@ bool parseCmti(std::string_view line, Cmti& out) {
 }
 
 bool parseCmgrHeader(std::string_view line, SmsHeader& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CMGR:", f, n) || n != 3) return false;
     SmsHeader h;
@@ -201,7 +198,7 @@ bool parseCmgrHeader(std::string_view line, SmsHeader& out) {
 }
 
 bool parseCmglHeader(std::string_view line, SmsHeader& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CMGL:", f, n) || n != 4) return false;
     SmsHeader h;
@@ -213,20 +210,20 @@ bool parseCmglHeader(std::string_view line, SmsHeader& out) {
 }
 
 bool parseCmgs(std::string_view line, int32_t& mr) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CMGS:", f, n) || n != 1) return false;
     return parseIntRange(f[0], 0, 255, mr);
 }
 
 static bool parseRegCommon(std::string_view line, std::string_view prefix, Reg& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, prefix, f, n) || n < 1 || n > 6) return false;
     int32_t a, b;
     if (!parseIntRange(f[0], 0, 11, a)) return false;
     if (n >= 2 && !f[1].quoted && parseInt(f[1].text, b)) {
-        // read form: <n>,<stat>[,...]
+
         if (a > 2 || b < 0 || b > 11) return false;
         out.stat = b;
         return true;
@@ -262,19 +259,19 @@ bool parseCpin(std::string_view line, PinState& out) {
 }
 
 bool parseCsq(std::string_view line, int32_t& rssi, int32_t& ber) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CSQ:", f, n) || n != 2) return false;
     int32_t r, b;
     if (!parseIntRange(f[0], 0, 99, r) || !parseIntRange(f[1], 0, 99, b)) return false;
-    if ((r > 31 && r != 99) || (b > 7 && b != 99)) return false;  // §3.2.2 ranges
+    if ((r > 31 && r != 99) || (b > 7 && b != 99)) return false;
     rssi = r;
     ber = b;
     return true;
 }
 
 bool parseCops(std::string_view line, Cops& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+COPS:", f, n) || n < 1 || n > 4) return false;
     Cops c;
@@ -306,16 +303,16 @@ bool parseImsi(std::string_view line, char* out, size_t cap) {
 }
 
 bool parseCclk(std::string_view line, DateTime& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CCLK:", f, n) || n != 1 || !f[0].quoted) return false;
-    const std::string_view s = f[0].text;  // yy/MM/dd,hh:mm:ss±zz
+    const std::string_view s = f[0].text;
     if (s.size() != 20 || s[8] != ',' || (s[17] != '+' && s[17] != '-')) return false;
     DateTime d;
     if (!parse3(s.substr(0, 8), '/', d.yy, d.mon, d.day) || !parse3(s.substr(9, 8), ':', d.hh, d.mm, d.ss)) return false;
     if (!isDigit(s[18]) || !isDigit(s[19])) return false;
     const int32_t tz = (s[18] - '0') * 10 + (s[19] - '0');
-    if (tz > 96) return false;  // §3.2.10: range -96..96
+    if (tz > 96) return false;
     d.tz_quarters = s[17] == '-' ? -tz : tz;
     if (!validDate(d)) return false;
     out = d;
@@ -323,7 +320,7 @@ bool parseCclk(std::string_view line, DateTime& out) {
 }
 
 bool parseCtzv(std::string_view line, Ctzv& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CTZV:", f, n) || n < 1 || n > 4) return false;
     Ctzv c;
@@ -349,14 +346,14 @@ VoiceCall parseVoiceCall(std::string_view line, int32_t& seconds) {
     if (!afterPrefix(line, "VOICE CALL: END", rest) && !afterPrefix(line, "VOICE CALL END", rest)) return VoiceCall::None;
     if (!rest.empty() && rest.front() == ':') rest.remove_prefix(1);
     rest = trim(rest);
-    if (rest.size() == 6) {  // HHMMSS (§7.2.2)
+    if (rest.size() == 6) {
         int32_t v;
         if (parseInt(rest, v) && v >= 0) {
             const int32_t h = v / 10000, m = (v / 100) % 100, s = v % 100;
             if (m < 60 && s < 60) seconds = h * 3600 + m * 60 + s;
         }
     } else {
-        const size_t colon = rest.find(':');  // "m:ss" (Meck)
+        const size_t colon = rest.find(':');
         int32_t m, s;
         if (colon != std::string_view::npos && parseInt(rest.substr(0, colon), m) && parseInt(rest.substr(colon + 1), s) &&
             m >= 0 && s >= 0 && s < 60 && m < 100000)
@@ -366,14 +363,14 @@ VoiceCall parseVoiceCall(std::string_view line, int32_t& seconds) {
 }
 
 bool parseSingleInt(std::string_view line, std::string_view prefix, int32_t& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, prefix, f, n) || n < 1) return false;
     return parseIntRange(f[0], -99999, 99999, out);
 }
 
 bool parseCnmi(std::string_view line, int32_t v[5]) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CNMI:", f, n) || n != 5) return false;
     int32_t t[5];
@@ -384,7 +381,7 @@ bool parseCnmi(std::string_view line, int32_t v[5]) {
 }
 
 bool parseCpms(std::string_view line, Cpms& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CPMS:", f, n) || n != 9) return false;
     Cpms c;
@@ -412,14 +409,14 @@ bool parseRange(std::string_view line, std::string_view prefix, int32_t& lo, int
 }
 
 bool parseCbmHeader(std::string_view line, int32_t& length) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CBM:", f, n) || n != 1) return false;
     return parseIntRange(f[0], 1, 255, length);
 }
 
 bool parseCscb(std::string_view line, Cscb& out) {
-    Field f[kMaxFields];
+    Field f[kLimitFields];
     size_t n;
     if (!fieldsAfter(line, "+CSCB:", f, n) || n != 3 || !f[1].quoted || !f[2].quoted) return false;
     Cscb c;
@@ -437,4 +434,4 @@ bool isBareInfo(std::string_view line) {
     return true;
 }
 
-}  // namespace bothy::modem::at
+}

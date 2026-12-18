@@ -3,9 +3,7 @@
 #include "PreparedEnvelope.h"
 
 namespace handheld::storage::purge {
-// One flash-authoritative journal per local identity. Public metadata only.
-// A valid checksum is not permission to purge: the executor also revalidates
-// the referenced incoming record and its durable local-identity binding.
+
 constexpr size_t Size = 132;
 struct Journal {
     uint8_t bytes[Size] = {};

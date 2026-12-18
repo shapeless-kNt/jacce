@@ -6,10 +6,6 @@
 
 namespace handheld::storage {
 
-// ArduinoJson emits common escaped controls and NUL correctly, but emits some
-// other C0 bytes literally. Compact JSON has no control bytes outside strings;
-// normalizing those bytes makes the existing serializer's output standard JSON.
-// This writer does not parse JSON or duplicate the record schema.
 template<class Writer>
 class JsonWriter {
 public:
@@ -62,4 +58,4 @@ bool writeStoredJson(ArduinoJson::JsonVariantConst document, Writer& destination
     return writer.ok() && writer.bytesWritten() == expected;
 }
 
-} // namespace handheld::storage
+}

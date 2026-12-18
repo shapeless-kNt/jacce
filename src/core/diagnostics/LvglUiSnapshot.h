@@ -14,11 +14,9 @@ struct LvglUiState {
     lv_obj_t* focus = nullptr;
 };
 
-// Called only by the LVGL owner. It borrows widgets during one bounded walk;
-// no pointers or renderer text survive in the Service mailbox.
 class LvglUiSnapshot {
 public:
-    static constexpr unsigned MaxNodes = 512, MaxDepth = 24, MaxLabels = 8;
+    static constexpr unsigned LimitNodes = 512, LimitDepth = 24, LimitLabels = 8;
     static size_t encode(char* output, size_t capacity, const RemoteUiRequest& request,
                          const LvglUiState& state, bool wokeOnly,
                          lv_obj_t* active, lv_obj_t* top, lv_obj_t* system) {
@@ -59,14 +57,14 @@ private:
         json.append(",\"h\":"); json.number(lv_area_get_height(&area));
     }
     bool focused(lv_obj_t* object) const {
-        // A group often focuses a row while its text is a child label.
-        for (unsigned n = 0; object && n < MaxDepth; ++n, object = lv_obj_get_parent(object))
+
+        for (unsigned n = 0; object && n < LimitDepth; ++n, object = lv_obj_get_parent(object))
             if (object == _focus) return true;
         return false;
     }
     void record(lv_obj_t* object, const char* text, const char* kind) {
         if (_seen++ < _offset) return;
-        if (_emitted >= MaxLabels) { _more = true; return; }
+        if (_emitted >= LimitLabels) { _more = true; return; }
         char record[768];
         RemoteUiJson item(record, sizeof(record));
         item.append("{\"text\":"); const bool truncated = item.string(text);
@@ -75,7 +73,7 @@ private:
         item.append(",\"focused\":"); item.append(focused(object) ? "true" : "false");
         item.append(",\"truncated\":"); item.append(truncated ? "true" : "false");
         item.append("}");
-        // Leave enough room for comma, pagination, truncation and line ending.
+
         if (item.size() + 96 >= _json.remaining()) { _more = true; return; }
         if (_emitted) _json.append(",");
         _json.append(record);
@@ -90,7 +88,7 @@ private:
 #if LV_USE_TEXTAREA
         if (lv_obj_check_type(object, &lv_textarea_class)) {
             record(object, lv_textarea_get_password_mode(object) ? "[redacted]" : lv_textarea_get_text(object), "textarea");
-            return false; // Its internal label can briefly reveal a password.
+            return false;
         }
 #endif
 #if LV_USE_LABEL
@@ -111,13 +109,13 @@ private:
     }
     void walk(lv_obj_t* root) {
         if (!root || _more) return;
-        struct Frame { lv_obj_t* object; uint32_t child; } stack[MaxDepth];
+        struct Frame { lv_obj_t* object; uint32_t child; } stack[LimitDepth];
         unsigned depth = 0;
         stack[0] = {root, 0};
         for (;;) {
             auto& frame = stack[depth];
             if (frame.child == 0) {
-                if (_visited++ >= MaxNodes) { _scanTruncated = true; return; }
+                if (_visited++ >= LimitNodes) { _scanTruncated = true; return; }
                 if (!visit(frame.object) || _more) {
                     if (_more || !depth) return;
                     --depth;
@@ -127,7 +125,7 @@ private:
             const uint32_t children = lv_obj_get_child_cnt(frame.object);
             if (frame.child < children) {
                 lv_obj_t* child = lv_obj_get_child(frame.object, static_cast<int32_t>(frame.child++));
-                if (depth + 1 == MaxDepth) { _scanTruncated = true; continue; }
+                if (depth + 1 == LimitDepth) { _scanTruncated = true; continue; }
                 stack[++depth] = {child, 0};
             } else {
                 if (!depth) return;
@@ -140,4 +138,4 @@ private:
     lv_obj_t* _focus = nullptr;
     bool _more = false, _scanTruncated = false;
 };
-} // namespace handheld::diagnostics
+}

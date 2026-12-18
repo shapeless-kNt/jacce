@@ -19,10 +19,9 @@ class DeviceService : public ServiceHandler {
 public:
     DeviceService(ProtocolBackend& backend, MessageStore& messages, UserConfig& config,
                   IdentityManager& identities, FlashStore& flash, SDStore& sd);
-    ~DeviceService(); // Runner must no longer be executing before destruction.
+    ~DeviceService();
     bool begin(AnnounceManager* nodes);
-    // One binding attempt per service lifetime. Refusal leaves setup ownership
-    // intact and exposes only cached Failed status and explicit Restart recovery.
+
     void bindOwner();
     void tick();
     void poll() override;
@@ -34,13 +33,12 @@ public:
     bool stopped() const { return _status.state == ServiceState::Stopped; }
     bool settingsApplyPending() const { return _settingsSlot != ServiceMailbox::NoSlot || _config.settingsPending(); }
 
-    // Installed once before ownership transfer; invoked only by the owner.
     std::function<void()> pollNetwork;
     std::function<void(Status&)> networkStatus;
-    // false cancels only the live continuation after maintenance closes admission.
+
     std::function<RadioApply(const UserSettings&, bool)> applyRadio;
     std::function<void(const UserSettings&)> applyPeripherals;
-    // TCP endpoints and hotspot credentials apply live (network_settings::Change bits).
+
     std::function<void(const UserSettings&, uint8_t)> networkCommitted;
     std::function<void()> homeReady;
     std::function<void(uint32_t)> diagnostics;
@@ -82,18 +80,16 @@ private:
     Status _status;
     TaskHandle_t _owner = nullptr;
     uint8_t* _arena = nullptr;
-    char _scratch[ServiceMailbox::MaxPayload + 1] = {};
+    char _scratch[ServiceMailbox::LimitPayload + 1] = {};
     uint32_t _lastStatus = 0, _lastStorageStatus = 0;
-    uint32_t _storageSampleRevision = 0;  // BOTHY: store revision at the last flash usage sample
+    uint32_t _storageSampleRevision = 0;
     uint32_t _lastIdentityRetry = 0;
     uint32_t _nodeFingerprint = 0;
-    // Freeze membership, not string-heavy node records, for one bounded copy.
-    // Live announces may update metadata without restarting the UI's transfer.
+
     uint8_t _nodeCopyKeys[ANNOUNCE_MAX_NODES][16] = {};
     size_t _nodeCopyCount = 0;
     uint32_t _nodeCopyRevision = 0, _nodeCopyGeneration = 0;
-    // One retained storage query; normal mailbox work owns its terminal until
-    // consumed, including peer/mode changes and lifecycle settlement.
+
     storage::Ticket _queryTicket;
     uint32_t _queryRetryAt = 0;
     uint8_t _querySlot = ServiceMailbox::NoSlot;
@@ -109,9 +105,9 @@ private:
     };
     PendingSend _sends[ServiceMailbox::NormalSlots];
     storage::Ticket _storageWrites[ServiceMailbox::NormalSlots];
-    uint16_t _rrcCommands = 0; // Existing mailbox slots retain their own immutable command.
+    uint16_t _rrcCommands = 0;
     bool _outgoingPaused = false;
 };
 
-} // namespace handheld
+}
 #endif

@@ -1,5 +1,4 @@
-# ESP-IDF project file, used only by the Bothy envs on pioarduino (framework = arduino, espidf).
-# ratspeak's Arduino-only envs ignore it.
 cmake_minimum_required(VERSION 3.16.0)
+set(PROJECT_VER "0.5a")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(bothy)
+project(jacce)

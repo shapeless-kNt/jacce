@@ -51,7 +51,7 @@ void RustPropagationInbox::finish(Status status, bool networkFailure) {
         d.propagation->release(_owner);
     }
     _owner = 0; _status = status; _requested = false;
-    // A failed/cancelled accepted store operation still owns its terminal credit.
+
     if (_storage.valid()) { d.store->cancel(_storage); _stage = Stage::Drain; }
     else _stage = Stage::Idle;
     const uint64_t cadence = _interface == 0 ? 1800000 : 300000;
@@ -89,7 +89,7 @@ bool RustPropagationInbox::ensureLink() {
     if (!node || !Nodes::usable(*node, now) ||
         rs_handheld_rns_route(d.ctx, _node, now, &route) != RS_HANDHELD_OK ||
         route.kind != RS_HANDHELD_ROUTE_DIRECT || !d.pump->interfaceGeneration(route.interface_id)) {
-        if (node && node->costFp > Nodes::MaxStampCostFp) { finish(Status::StampCostHigh); return false; }
+        if (node && node->costFp > Nodes::LimitStampCostFp) { finish(Status::StampCostHigh); return false; }
         if (now - _stepSince >= 60000) { finish(Status::Unavailable, true); return false; }
         if (now >= _requestAt) {
             uint8_t tag[16]; RustEntropy::fill(tag, sizeof tag);
@@ -98,10 +98,10 @@ bool RustPropagationInbox::ensureLink() {
         _status = Status::Connecting; return false;
     }
     _interface = route.interface_id;
-    // A full local pool does not consume a peer handshake timeout.
+
     _stepSince = now;
     const bool active = d.links->ensureLink(_node, node->publicKey, route);
-    if (!_owner) return false; // An admitted failure may notify synchronously.
+    if (!_owner) return false;
     if (!active && d.links->linkEstablishing(_node)) {
         if (!_linkSince) _linkSince = now + 1;
         else if (now >= _linkSince && now - _linkSince > 60000 + d.pump->interfaceTxWaitMs(route.interface_id, 4)) {
@@ -176,8 +176,7 @@ void RustPropagationInbox::poll() {
     }
     if (!allowed()) { finish(Status::Off); return; }
     if (_storage.valid()) return;
-    // Whole-cycle work is finite too. Local contention ends this cycle without
-    // penalizing the node; ordinary cadence/manual sync can start a later one.
+
     if (now - _started >= 600000 + uint64_t(d.pump->interfaceTxWaitMs(_interface, 32))) {
         finish(Status::Waiting); return;
     }
@@ -190,16 +189,13 @@ void RustPropagationInbox::poll() {
                 if (memcmp(_node, settings.manual, 16)) _index = 0;
                 memcpy(_node, settings.manual, 16);
                 const auto* manual = d.propagation->find(_node);
-                if (manual && manual->costFp > Nodes::MaxStampCostFp) { finish(Status::StampCostHigh); return; }
+                if (manual && manual->costFp > Nodes::LimitStampCostFp) { finish(Status::StampCostHigh); return; }
                 if (now >= _requestAt) {
                     uint8_t tag[16]; RustEntropy::fill(tag, sizeof tag);
                     rs_handheld_rns_request_path(d.ctx, _node, tag, 0, now); _requestAt = now + 10000;
                 }
             } else if (settings.selection == Selection::Auto && now >= _requestAt) {
-                // BOTHY (2026-12-09): like LXMRouter with a known node and no path,
-                // ask for one. Candidates that lost their route (uplink off) or
-                // were restored after a reboot answer with an announce, which
-                // learn() turns back into a usable node. One request per 10 s.
+
                 if (const auto* known = d.propagation->nextUnrouted(now, _probe)) {
                     uint8_t tag[16]; RustEntropy::fill(tag, sizeof tag);
                     rs_handheld_rns_request_path(d.ctx, known->address, tag, 0, now);
@@ -212,8 +208,7 @@ void RustPropagationInbox::poll() {
         if (memcmp(_node, node->address, 16)) _index = 0;
         memcpy(_node, node->address, 16); _interface = node->interface; _stage = Stage::Load;
     }
-    // The immediate executor must obey the same physical-radio I/O guard as
-    // other message admissions; completed results above never require it.
+
     if (!d.store->deferredIO() && !d.pump->pollRadioBeforeBlockingWork()) return;
     Submission submitted;
     if (_stage == Stage::Load) submitted = d.store->requestPurgeJournal(d.ourDestHash);
@@ -236,14 +231,11 @@ void RustPropagationInbox::poll() {
         _status = sending == Stage::List ? Status::Listing : sending == Stage::Fetch ? Status::Receiving : Status::Purging;
         const uint32_t timeout = 60000 + d.pump->interfaceTxWaitMs(_interface, 16);
         const Stage waiting = _stage;
-        // Trusted GetServePlan counts the stored 32-byte stamp, a 24-byte base
-        // and 16 bytes per entry; the returned entry has no node stamp. Reserve
-        // 24 wire bytes for the one-entry response, then add that store-side
-        // accounting back. Resource admission still enforces DATA_MAX exactly.
+
         constexpr uint16_t transferLimit = RS_HANDHELD_RESOURCE_DATA_MAX - 24 + 24 + 16 + 32;
         if (!d.links->startGet(_node, operation, operation ? _journal.transientId() : nullptr,
                               transferLimit, *this, timeout) && _stage == waiting) {
-            // A synchronous dropped receipt may already have finished us.
+
             _stage = sending; _requestAt = now + 250;
         }
         return;
@@ -282,13 +274,13 @@ void RustPropagationInbox::onLinkResponse(const uint8_t* value, size_t length) {
     }
     if (!bytes) { skip(Status::Unsupported); return; }
     auto& codec = d.resources->_codec;
-    memmove(codec, value + offset, bytes); // Also safe when the response occupies this scratch.
+    memmove(codec, value + offset, bytes);
     uint8_t transient[32]; size_t plain = 0;
     if (rs_handheld_lxmf_relay_decrypt(d.ctx, codec, bytes, &plain, transient) != RS_HANDHELD_OK ||
         memcmp(transient, _journal.transientId(), 32) || plain < 32 || memcmp(codec, d.ourDestHash, 16)) {
         skip(Status::Invalid); return;
     }
-    memcpy(_journal.bytes + 48, codec + 16, 16); // Cancellation binding before the held commit exists.
+    memcpy(_journal.bytes + 48, codec + 16, 16);
     RustIncomingDelivery::ReceiptSeed seed; seed.kind = RustIncomingDelivery::Kind::Propagation;
     const auto received = _engine->onDirectPayload(codec, plain, seed);
     if (received.code == RustIncomingDelivery::ReceiveCode::Pending && received.incoming.valid()) {

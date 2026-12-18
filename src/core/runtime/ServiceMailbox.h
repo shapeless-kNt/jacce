@@ -8,9 +8,6 @@
 
 namespace handheld {
 
-// One UI producer/consumer and one service consumer/producer. Payload ownership
-// follows slot state: Free -> Ready -> Running -> Done -> Free. A terminal slot
-// is reserved at admission, so completion never depends on a second queue.
 class ServiceMailbox {
 public:
     static constexpr size_t NormalSlots = 16;
@@ -18,7 +15,7 @@ public:
     static constexpr size_t BlockSize = 1024;
     static constexpr size_t BlockCount = 32;
     static constexpr size_t ArenaSize = BlockSize * BlockCount;
-    static constexpr size_t MaxPayload = 4 * BlockSize;
+    static constexpr size_t LimitPayload = 4 * BlockSize;
     static constexpr uint8_t NoSlot = 255;
 
     void begin(uint8_t* arena, size_t bytes) {
@@ -31,7 +28,7 @@ public:
         id = 0;
         if (!_arena) return Admission::NotReady;
         if (request.operation > Operation::ClearOldDataAndRestart) return Admission::Invalid;
-        if (length > MaxPayload || resultCapacity > MaxPayload || (length && !data))
+        if (length > LimitPayload || resultCapacity > LimitPayload || (length && !data))
             return Admission::Invalid;
         if (!_accepting.load(std::memory_order_acquire) &&
             !(request.operation == Operation::Restart && _recovery.load(std::memory_order_acquire)))
@@ -46,8 +43,7 @@ public:
         auto& slot = _slots[index];
         const size_t capacity = length > resultCapacity ? length : resultCapacity;
         const uint8_t blocks = static_cast<uint8_t>((capacity + BlockSize - 1) / BlockSize);
-        // Only the UI allocates/releases blocks. The worker accesses assigned
-        // blocks exclusively until publishing Done.
+
         uint32_t selected = 0;
         uint8_t found = 0;
         for (uint8_t b = 0; b < BlockCount && found < blocks; ++b) {
@@ -59,7 +55,7 @@ public:
         slot.blockMask = selected;
         slot.blockCount = blocks;
         slot.length = static_cast<uint16_t>(length);
-        // A request ID is also the cancellation identity. Never recycle it.
+
         if (_nextId == UINT32_MAX) {
             _usedBlocks &= ~selected;
             return Admission::NotReady;
@@ -74,7 +70,7 @@ public:
         if (lifecycle) _accepting.store(false, std::memory_order_release);
         slot.state.store(State::Ready, std::memory_order_release);
         if (!lifecycle) {
-            // Publication order, not a scan of reusable slots, defines FIFO.
+
             const auto tail = _readyTail.load(std::memory_order_relaxed);
             _readySlots[tail % NormalSlots] = static_cast<uint8_t>(index);
             _readyTail.store(tail + 1, std::memory_order_release);
@@ -83,17 +79,12 @@ public:
         return Admission::Admitted;
     }
 
-    // Service owner: inspect the next immutable FIFO request without consuming
-    // its credit. No later command may bypass one waiting for safe dispatch.
     const Request* nextRequest() const {
         const auto head = _readyHead.load(std::memory_order_relaxed);
         if (head == _readyTail.load(std::memory_order_acquire)) return nullptr;
         return &_slots[_readySlots[head % NormalSlots]].request;
     }
 
-    // Close normal admission as soon as a lifecycle request is observed, then
-    // finish older work before dispatching it. UI result consumption is not a
-    // prerequisite for settling a durable mutation.
     uint8_t take() {
         if (_slots[NormalSlots].state.load(std::memory_order_acquire) == State::Ready)
             _accepting.store(false, std::memory_order_release);
@@ -103,8 +94,7 @@ public:
             chosen = _readySlots[head % NormalSlots];
             _readyHead.store(head + 1, std::memory_order_release);
         } else if (_slots[NormalSlots].state.load(std::memory_order_acquire) == State::Ready) {
-            // The lifecycle publication synchronizes all earlier normal
-            // admissions; recheck the queue before considering teardown.
+
             if (head != _readyTail.load(std::memory_order_acquire)) return NoSlot;
             bool running = false;
             for (uint8_t i = 0; i < NormalSlots; ++i)
@@ -120,9 +110,6 @@ public:
         return chosen;
     }
 
-    // UI owner: cancellation is checked against the immutable request ID and
-    // is supported only before completion claims the Send slot. Ready sends
-    // never reach the engine; Running sends still retain their result credit.
     bool cancelSend(uint32_t id) {
         if (!id) return false;
         for (uint8_t index = 0; index < NormalSlots; ++index) {
@@ -151,9 +138,6 @@ public:
         return state == State::Ready || runningState(state);
     }
 
-    // Service owner: claim the reserved control request before ordinary FIFO
-    // work settles. Its controller, not this claim, grants teardown permission.
-    // Normal slot states, FIFO entries and unread Done results remain owned.
     uint8_t takeLifecycle() {
         auto expected = State::Ready;
         if (!_slots[NormalSlots].state.compare_exchange_strong(expected, State::Running,
@@ -192,9 +176,6 @@ public:
         return true;
     }
 
-    // Service owner: claim prevents a late UI cancellation from racing the
-    // terminal result. The Send owner applies any claimed cancellation before
-    // acknowledging its engine ticket and publishing the mailbox result.
     bool claimCompletion(uint8_t slot, bool& cancelled) {
         cancelled = false;
         if (slot >= SlotCount) return false;
@@ -229,7 +210,7 @@ public:
 
     void release(uint8_t slot) {
         if (slot >= SlotCount || _slots[slot].state.load(std::memory_order_acquire) != State::Done) return;
-        // Erase credentials/message payloads before returning their blocks.
+
         for (uint8_t b = 0; b < _slots[slot].blockCount; ++b)
             std::memset(_arena + _slots[slot].blocks[b] * BlockSize, 0, BlockSize);
         _usedBlocks &= ~_slots[slot].blockMask;
@@ -240,7 +221,7 @@ public:
     void setAccepting(bool value) { _accepting.store(value && _arena, std::memory_order_release); }
     void allowRecovery() { _recovery.store(true, std::memory_order_release); }
     bool accepting() const { return _accepting.load(std::memory_order_acquire); }
-    uint32_t busyCount() const { return _busy; } // UI-owned metrics
+    uint32_t busyCount() const { return _busy; }
     uint8_t peak() const { return _peak; }
     uint8_t outstanding() const { return _outstanding; }
 
@@ -296,4 +277,4 @@ private:
 static_assert(sizeof(ServiceMailbox) + ServiceMailbox::ArenaSize <= 64 * 1024,
               "Service bridge exceeds its memory budget");
 
-} // namespace handheld
+}

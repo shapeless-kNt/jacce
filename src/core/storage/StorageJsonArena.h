@@ -9,9 +9,6 @@
 
 namespace handheld::storage {
 
-// Normal and exceptional legacy reads stream into one reserved arena.
-// In-place growth avoids the old+new StringBuilder copy when parsing a large
-// body. No input/output-sized String is retained beside this bounded DOM.
 class JsonArena final : public ArduinoJson::Allocator {
 public:
     JsonArena(void* data, size_t bytes,
@@ -116,4 +113,4 @@ private:
     size_t _peak = 0;
 };
 
-} // namespace handheld::storage
+}

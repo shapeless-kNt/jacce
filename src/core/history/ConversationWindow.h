@@ -7,9 +7,6 @@
 
 namespace handheld::history {
 
-// A complete persisted-directory viewport with one query credit. The two banks
-// are the only retained rows: selectors occupy candidate row slots until their
-// copied detail arrives. Names and avatars remain in their existing owners.
 template<size_t Capacity>
 class ConversationWindow {
 public:
@@ -58,9 +55,6 @@ public:
     Kind pendingKind() const;
     uint32_t pendingStatusRevision() const { return _control.value.sampledStatusRevision; }
 
-    // Rebind/detach static label pointers before acknowledging. As in history,
-    // wait for statusReady on a same-view publication so known proof facts in
-    // the old bank survive an unavailable first status query.
     void acknowledgePublication(uint32_t revision);
     uint32_t revision() const { return _control.value.publication; }
     uint32_t statusRevision() const { return _control.value.statusPublication; }
@@ -72,7 +66,7 @@ public:
     storage::Error error() const { return _control.value.error; }
     bool visible() const;
     bool loading() const;
-    // Background refreshes do not invalidate the published page boundaries.
+
     bool pageLoading() const;
     bool canPrevious() const;
     bool canNext() const;
@@ -127,8 +121,7 @@ private:
         uint8_t allocation[64];
         InfoBank() : value{} {}
     };
-    // Byte storage avoids an active-union lifetime ambiguity while a candidate
-    // slot changes from selector to row. No consumer borrows candidate bytes.
+
     struct alignas(Row) Slot { uint8_t bytes[sizeof(Row)] = {}; };
     struct Bank { Slot rows[Capacity]; InfoBank info; };
 
@@ -156,10 +149,10 @@ private:
 static_assert(sizeof(ConversationWindow<16>) == 2560, "16-row window budget changed");
 static_assert(sizeof(ConversationWindow<64>) == 9472, "64-row window budget changed");
 static_assert(sizeof(ConversationWindow<2>) == 544, "Two-chat viewport budget changed");
-// All handheld frontends share the same visible page size and refresh policy.
+
 using ConversationList = ConversationWindow<2>;
 extern template class ConversationWindow<2>;
 extern template class ConversationWindow<16>;
 extern template class ConversationWindow<64>;
 
-} // namespace handheld::history
+}

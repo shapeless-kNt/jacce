@@ -217,7 +217,7 @@ fn media_shape_errors_do_not_become_authentication_errors_or_audio_bytes() {
 fn opportunistic_media_spans_borrow_caller_scratch_and_bad_key_or_hint_publishes_nothing() {
     let tx = Context::new(0x51);
     let rx = Context::new(0x52);
-    // 160ms fits opportunistic transport; such audio must not disappear on receive.
+
     let audio = [0x33; 16];
     let signed = audio_message(&tx, &audio);
     let source = LocalIdentity::from_private_key(&[0x51; 64]);

@@ -1,15 +1,13 @@
-// Key order between the shell and LVGL (src/ui/InputQueue.h): an Enter typed after a burst sends the whole message.
 #include <string>
 
 #include "check.h"
 #include "ui/InputQueue.h"
 
-using bothy::ui::InputQueue;
+using jacce::ui::InputQueue;
 
 namespace {
-constexpr uint32_t kEnter = 10;  // LV_KEY_ENTER
+constexpr uint32_t kEnter = 10;
 
-// A thread page: printable keys go to LVGL's text box, Enter is the shell's send (Messages::onKey).
 struct Thread {
     InputQueue q;
     std::string box, sent;
@@ -25,13 +23,13 @@ struct Thread {
             },
             [this](uint8_t id) {
                 touches += char('0' + id);
-                if (id == 2) {  // right touch key = send
+                if (id == 2) {
                     sent = box;
                     box.clear();
                 }
             });
     }
-    // One LVGL timer run: the keypad driver reads at most one key.
+
     void lvgl() {
         uint32_t k = 0;
         if (q.nextForLvgl(k)) box += char(k);
@@ -44,7 +42,7 @@ struct Thread {
         pump();
     }
 };
-}  // namespace
+}
 
 TEST(enter_after_a_burst_sends_the_whole_text) {
     Thread t;
@@ -60,7 +58,7 @@ TEST(touch_send_waits_for_the_typed_keys) {
     for (char c : std::string("ok")) t.q.key(uint32_t(c));
     t.q.touch(2);
     t.pump();
-    CHECK(t.sent.empty());  // 'o' is still with LVGL
+    CHECK(t.sent.empty());
     t.drain();
     CHECK(t.sent == "ok");
     CHECK(t.touches == "2");
@@ -90,14 +88,14 @@ TEST(burst_is_bounded_and_zero_is_ignored) {
     InputQueue q;
     q.key(0);
     CHECK(q.idle());
-    for (size_t i = 0; i < InputQueue::kMaxPending + 10; ++i) q.key('x');
+    for (size_t i = 0; i < InputQueue::kLimitPending + 10; ++i) q.key('x');
     size_t n = 0;
     for (int i = 0; i < 1000 && !q.idle(); ++i) {
         q.pump([](uint32_t) { return false; }, [](uint8_t) {});
         uint32_t k;
         if (q.nextForLvgl(k)) ++n;
     }
-    CHECK(n == InputQueue::kMaxPending);
+    CHECK(n == InputQueue::kLimitPending);
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

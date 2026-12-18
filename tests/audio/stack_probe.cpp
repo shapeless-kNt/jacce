@@ -1,7 +1,3 @@
-// Stack high-water and host time of one 700C encode and one decode frame through the C ABI (tests/audio).
-// Runs the codec on a thread whose stack is a painted buffer, without sanitizers. The ESP32 figure differs (windowed ABI
-// frames, other inlining) but the large items are the same float arrays (codec2_decode_700c 11 KB, synthesise 4 KB,
-// codec2_fft_inplace 4 KB, nlp 4 KB, analyse_one_frame 4 KB in xtensa-esp32s3-elf-gcc 14.4 -O2 -fstack-usage).
 #include <pthread.h>
 
 #include <chrono>
@@ -12,7 +8,7 @@
 #include "Codec2Voice.h"
 #include "speech_signal.h"
 
-using namespace bothy::audio;
+using namespace jacce::audio;
 
 namespace {
 constexpr size_t kStack = 256 * 1024;
@@ -21,10 +17,9 @@ struct Job {
     bool encode;
     bool ok;
     double usPerFrame;
-    uintptr_t base;  // stack address just before the first codec call
+    uintptr_t base;
 };
 
-// Not inlined, so `here` lives in run()'s own frame.
 __attribute__((noinline)) uintptr_t stackHere() {
     volatile unsigned char here = 0;
     return reinterpret_cast<uintptr_t>(&here);
@@ -39,9 +34,9 @@ void* run(void* arg) {
     job->ok = rs_handheld_voice_codec_init(storage, rs_handheld_voice_codec_size(), kMemoProfile) == RS_HANDHELD_OK;
     const size_t frames = 250;
     std::vector<int16_t> pcm(frames * kFrameSamples);
-    bothy_speech_signal(pcm.data(), pcm.size(), 5);
+    jacce_speech_signal(pcm.data(), pcm.size(), 5);
     std::vector<uint8_t> bits(frames * kFrameBytes);
-    for (size_t f = 0; f < frames && job->ok; ++f)  // the decode job needs real frames too
+    for (size_t f = 0; f < frames && job->ok; ++f)
         job->ok = rs_handheld_voice_codec_encode_frame(storage, &pcm[f * kFrameSamples], kFrameSamples,
                                                        &bits[f * kFrameBytes], kFrameBytes) == RS_HANDHELD_OK;
     if (!job->encode && job->ok)
@@ -56,7 +51,6 @@ void* run(void* arg) {
     return nullptr;
 }
 
-// Bytes of stack the codec calls used below run()'s frame.
 size_t highWater(bool encode, double* us) {
     std::vector<unsigned char> stack(kStack, kPaint);
     pthread_attr_t attr;
@@ -69,21 +63,19 @@ size_t highWater(bool encode, double* us) {
     pthread_attr_destroy(&attr);
     *us = job.usPerFrame;
     if (!job.ok) return 0;
-    size_t untouched = 0;  // the stack grows down from the end of the buffer
+    size_t untouched = 0;
     while (untouched < stack.size() && stack[untouched] == kPaint) ++untouched;
     const uintptr_t deepest = reinterpret_cast<uintptr_t>(stack.data()) + untouched;
     return job.base > deepest ? job.base - deepest : 0;
 }
-}  // namespace
+}
 
 int main() {
     double encUs = 0, decUs = 0;
     const size_t enc = highWater(true, &encUs), dec = highWater(false, &decUs);
     std::printf("stack used by the codec calls (host x86-64): init+encode %zu bytes, init+decode %zu bytes\n", enc, dec);
     std::printf("host time per 40 ms frame: encode %.1f us, decode %.1f us\n", encUs, decUs);
-    // Regression guard at the pinned commit (16.3 / 18.5 KB measured; the ESP32 -fstack-usage chain is ~16 / ~18 KB).
-    // Note: ratspeak's memo task has 24576 bytes of stack and stops below 6144 free (VoiceWorker.cpp:21, StackReserve),
-    // i.e. it leaves only ~18 KB for the codec and its own frames: too little for upstream Codec2's decoder.
+
     constexpr size_t kLimit = 20480;
     if (!enc || !dec || enc > kLimit || dec > kLimit) {
         std::fprintf(stderr, "stack probe FAILED (limit %zu bytes)\n", kLimit);

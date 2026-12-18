@@ -1,4 +1,3 @@
-
 #include "protocol/RustRatchetStore.h"
 
 #include <Arduino.h>
@@ -14,7 +13,7 @@ constexpr size_t IDENTITY_HASH_LEN = 16;
 
 void identityPath(char* out, size_t outLen, const char* stem,
                   const uint8_t identityHash[IDENTITY_HASH_LEN]) {
-    // Not "HEX": Arduino Print.h #defines HEX/DEC/OCT/BIN.
+
     static const char HEX_DIGITS[] = "0123456789abcdef";
     const int prefixLen = snprintf(out, outLen, "/transport/%s_", stem);
     if (prefixLen < 0 || static_cast<size_t>(prefixLen) + IDENTITY_HASH_LEN * 2 + 5 > outLen) {
@@ -45,7 +44,7 @@ bool stateFileExists(FlashStore* flash, const char* path) {
     char backup[96];
     return backupPath(backup, sizeof(backup), path) && flash->exists(backup);
 }
-}  // namespace
+}
 
 void RustRatchetStore::secureZero(uint8_t* data, size_t len) {
     volatile uint8_t* p = data;
@@ -53,8 +52,7 @@ void RustRatchetStore::secureZero(uint8_t* data, size_t len) {
 }
 
 uint64_t RustRatchetStore::fingerprint(const uint8_t* data, size_t len) {
-    // The peer table contains public keys only. This fingerprint is a readback-corruption check,
-    // not an authenticity mechanism (own ring/order blobs use signed exact-candidate commits).
+
     uint64_t value = UINT64_C(14695981039346656037);
     for (size_t i = 0; i < len; ++i) {
         value ^= data[i];
@@ -107,7 +105,7 @@ bool RustRatchetStore::restoreRing(rs_handheld_rns_t* ctx) {
         _flags |= HAVE_PUB;
         Serial.println("[RUST] ratchet ring restored");
     } else {
-        // A valid signed empty ring is harmless; the next announce creates its first key.
+
         Serial.println("[RUST] empty ratchet ring restored");
     }
     return true;
@@ -171,8 +169,6 @@ void RustRatchetStore::begin(FlashStore* flash, rs_handheld_rns_t* ctx,
     _lastPeerSaveMs = static_cast<uint32_t>(uptimeMs);
     if (!_flash || !ctx || !identityHash) return;
 
-    // Use all 128 identity-hash bits. Short prefixes can collide across identity slots and make
-    // one slot quarantine or overwrite another slot's still-advertised private ratchet ring.
     identityPath(_ringPath, sizeof(_ringPath), "ratchet", identityHash);
     identityPath(_announceStatePath, sizeof(_announceStatePath), "announce", identityHash);
     if (_ringPath[0] == '\0' || _announceStatePath[0] == '\0') {
@@ -198,9 +194,6 @@ bool RustRatchetStore::writePreparedAndCommit(rs_handheld_rns_t* ctx, const char
         return false;
     }
 
-    // Commit from a fresh, complete read of the promoted primary. The Rust side checks the
-    // identity signature and the exact candidate digest prepared earlier, so neither a torn
-    // write nor a different valid older blob can become advertisable.
     secureZero(_blob, sizeof(_blob));
     size_t readLen = 0;
     if (!_flash->readFileFully(path, _blob, sizeof(_blob), readLen) || readLen != len) {
@@ -232,9 +225,7 @@ RustRatchetStore::AnnounceMode RustRatchetStore::prepareAnnounce(
     outWireValue = wallSecs ? wallSecs : uptimeMs / 1000;
     memset(outPub, 0, 32);
     if (!ctx) return AnnounceMode::BaseKey;
-    // BOTHY: the announce state and the ratchet ring are written before the announce is signed. While the storage
-    // worker holds the lease (a scan of the message store) those writes are refused, and the announce went out
-    // without its ratchet ("base-key") on every boot (2026-12-09). Wait for storage instead: the caller retries.
+
     handheld::storage::StorageLease lease;
     if (!lease.held()) {
         Serial.println("[RUST] storage busy: announce deferred (keeps its ratchet)");
@@ -336,7 +327,7 @@ bool RustRatchetStore::flushPeers(rs_handheld_rns_t* ctx, uint32_t nowMs, bool f
     if (!_flash || !ctx || (_flags & static_cast<uint8_t>(PreparedKind::Peers)))
         return false;
     if (!force && static_cast<uint32_t>(nowMs - _lastPeerSaveMs) < PEER_SAVE_INTERVAL_MS) return false;
-    // Stamp the attempt: a failed flash device must not be hammered on every loop pass.
+
     _lastPeerSaveMs = nowMs;
 
     size_t len = 0;

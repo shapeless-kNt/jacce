@@ -2,9 +2,8 @@
 
 #include <cstring>
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 
-// HMAC_DRBG_Update (SP 800-90A §10.1.2.2). provided_data = a || b.
 void HmacDrbg::update(const uint8_t* a, size_t a_len, const uint8_t* b, size_t b_len) {
     uint8_t buf[Sha256::kDigest + 1];
     std::memcpy(buf, v_, Sha256::kDigest);
@@ -20,16 +19,15 @@ void HmacDrbg::update(const uint8_t* a, size_t a_len, const uint8_t* b, size_t b
     secureZero(buf, sizeof buf);
 }
 
-// HMAC_DRBG_Instantiate_algorithm (§10.1.2.3): seed_material = entropy || nonce || personalization.
 void HmacDrbg::instantiate(const uint8_t* entropy, size_t entropy_len, const uint8_t* nonce, size_t nonce_len,
                            const uint8_t* personalization, size_t pers_len) {
     std::memset(k_, 0x00, sizeof k_);
     std::memset(v_, 0x01, sizeof v_);
-    // update() takes two parts; feed entropy || nonce first as one buffer-free pass by chaining through a temp.
+
     uint8_t seed[256];
     size_t n = 0;
     auto put = [&](const uint8_t* p, size_t l) {
-        const size_t take = l <= sizeof seed - n ? l : sizeof seed - n;  // callers stay far below 256 bytes
+        const size_t take = l <= sizeof seed - n ? l : sizeof seed - n;
         if (take) std::memcpy(seed + n, p, take);
         n += take;
     };
@@ -41,7 +39,6 @@ void HmacDrbg::instantiate(const uint8_t* entropy, size_t entropy_len, const uin
     instantiated_ = true;
 }
 
-// HMAC_DRBG_Reseed_algorithm (§10.1.2.4): seed_material = entropy || additional_input.
 HmacDrbg::Status HmacDrbg::reseed(const uint8_t* entropy, size_t entropy_len, const uint8_t* additional,
                                   size_t add_len) {
     if (!instantiated_) return Status::NotInstantiated;
@@ -50,10 +47,9 @@ HmacDrbg::Status HmacDrbg::reseed(const uint8_t* entropy, size_t entropy_len, co
     return Status::Ok;
 }
 
-// HMAC_DRBG_Generate_algorithm (§10.1.2.5).
 HmacDrbg::Status HmacDrbg::generate(uint8_t* out, size_t len, const uint8_t* additional, size_t add_len) {
     if (!instantiated_) return Status::NotInstantiated;
-    if (len > kMaxRequest) return Status::RequestTooLarge;
+    if (len > kLimitRequest) return Status::RequestTooLarge;
     if (reseed_counter_ > kReseedInterval) return Status::ReseedRequired;
     if (add_len) update(additional, add_len, nullptr, 0);
     size_t done = 0;
@@ -75,4 +71,4 @@ void HmacDrbg::clear() {
     instantiated_ = false;
 }
 
-}  // namespace bothy::entropy
+}

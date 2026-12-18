@@ -47,8 +47,6 @@ struct NodeView {
     bool active = false, usable = false;
 };
 
-// A value record: copying settings never allocates another address String.
-// The manual pin survives AUTO/OFF and is cleared only by an explicit edit.
 struct Settings {
     bool enabled = false;
     Selection selection = Selection::Auto;
@@ -89,4 +87,4 @@ struct Settings {
 };
 static_assert(sizeof(Settings) == 20, "Propagation settings must remain a bounded value");
 
-} // namespace handheld::propagation
+}

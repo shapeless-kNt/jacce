@@ -65,4 +65,4 @@ MaintenanceResult performMaintenance(MaintenanceBarrier& barrier, const Request&
     barrier.complete(token, ok);
     return {ok, ok ? "Ready to restart" : failure};
 }
-} // namespace handheld
+}

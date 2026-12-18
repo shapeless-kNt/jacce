@@ -1,4 +1,3 @@
-// RRC hubs heard from announces across a reboot (src/core/protocol/RrcHubStore.h, 2026-12-10).
 #include <cstring>
 #include <vector>
 
@@ -16,13 +15,13 @@ StoredHub hub(uint8_t tag, const char* name) {
     std::strncpy(h.name, name, sizeof h.name - 1);
     return h;
 }
-}  // namespace
+}
 
 TEST(hubs_come_back_with_address_key_and_name) {
     const StoredHub before[2] = {hub(7, "Base camp"), hub(9, "A name that fills the thirty-two!")};
-    std::vector<uint8_t> blob(HubStore::blobMax(16));
+    std::vector<uint8_t> blob(HubStore::blobLimit(16));
     const size_t n = HubStore::encode(before, 2, blob.data(), blob.size());
-    CHECK_EQ(n, HubStore::blobMax(2));
+    CHECK_EQ(n, HubStore::blobLimit(2));
 
     StoredHub after[16];
     CHECK_EQ(HubStore::decode(blob.data(), n, after, 16), 2);
@@ -44,18 +43,18 @@ TEST(an_empty_list_is_a_valid_blob) {
 
 TEST(a_damaged_or_foreign_blob_is_refused) {
     const StoredHub before[1] = {hub(3, "hub")};
-    std::vector<uint8_t> blob(HubStore::blobMax(1));
+    std::vector<uint8_t> blob(HubStore::blobLimit(1));
     const size_t n = HubStore::encode(before, 1, blob.data(), blob.size());
     StoredHub after[4];
     auto bad = blob;
-    bad[20] ^= 1;  // one flipped bit
+    bad[20] ^= 1;
     CHECK_EQ(HubStore::decode(bad.data(), n, after, 4), -1);
-    CHECK_EQ(HubStore::decode(blob.data(), n - 1, after, 4), -1);  // truncated
+    CHECK_EQ(HubStore::decode(blob.data(), n - 1, after, 4), -1);
     bad = blob;
     bad[0] = 'X';
     CHECK_EQ(HubStore::decode(bad.data(), n, after, 4), -1);
-    CHECK_EQ(HubStore::decode(blob.data(), n, after, 0), -1);  // more hubs than the table holds
-    CHECK_EQ(HubStore::encode(before, 1, blob.data(), 8), size_t(0));  // no room
+    CHECK_EQ(HubStore::decode(blob.data(), n, after, 0), -1);
+    CHECK_EQ(HubStore::encode(before, 1, blob.data(), 8), size_t(0));
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }

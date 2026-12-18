@@ -5,10 +5,6 @@
 
 namespace handheld {
 
-// Single-owner cadence policy. begin() runs only after committed onboarding and
-// runtime readiness. Manual announces bypass this owner; protocol retries and
-// immutable wire packets remain owned by Runtime/transport. now is monotonic
-// uint32 millis modulo wrap, observed at least once per full wrap period.
 class AnnounceScheduler {
 public:
     enum class Startup : uint8_t { ImmediateOnce, DelayedThree };
@@ -17,12 +13,12 @@ public:
     enum class Result : uint8_t { Sent, Deferred, Failed, Skipped };
     struct Event {
         Action action = Action::None;
-        Result result = Result::Failed; // Meaningful only when action != None.
-        uint8_t attempt = 0; // Startup ordinal 1..3; zero for periodic/none.
+        Result result = Result::Failed;
+        uint8_t attempt = 0;
     };
     static constexpr uint32_t StartupDelayMs = 5000;
     static constexpr uint16_t MinimumMinutes = announce::MinimumMinutes;
-    static constexpr uint16_t MaximumMinutes = announce::MaximumMinutes;
+    static constexpr uint16_t UpperBoundMinutes = announce::UpperBoundMinutes;
 
     AnnounceScheduler() = default;
     AnnounceScheduler(const AnnounceScheduler&) = delete;
@@ -37,17 +33,11 @@ public:
         return true;
     }
 
-    // Permanent for this owner instance. A callback already entered can finish,
-    // but its return cannot reopen scheduled admission after maintenance.
     void stop() { _phase = Phase::Stopped; }
     Phase phase() const { return _phase; }
     bool startupPending() const { return _phase == Phase::Startup; }
     uint32_t anchorMs() const { return _anchor; }
 
-    // One synchronous callback at most. The adapter supplies the existing LoRa
-    // online/utilization threshold as a fact; only periodic work is throttled.
-    // Saved interval changes affect this due check, without a new timer or a
-    // send from settings callbacks. A late poll never catches up in a burst.
     template<class Attempt>
     Event poll(uint32_t now, uint16_t savedMinutes, bool airtimeBlocked, Attempt&& attempt) {
         if (_attempting || _phase == Phase::Dormant || _phase == Phase::Stopped) return {};
@@ -56,7 +46,7 @@ public:
             return {};
         }
         if (_phase == Phase::Disabled) {
-            // Re-enabling starts a full interval, without a startup/catch-up burst.
+
             _phase = Phase::Periodic;
             _anchor = now;
             return {};
@@ -67,8 +57,6 @@ public:
             : intervalMs(savedMinutes);
         if (uint32_t(now - _anchor) < delay) return {};
 
-        // Claim cadence before any callback. Zero is a valid anchor, and a
-        // repeated/reentrant poll cannot claim this same scheduling obligation.
         _anchor = now;
         Event event;
         event.action = startup ? Action::Startup : Action::Periodic;
@@ -106,4 +94,4 @@ private:
 
 static_assert(sizeof(AnnounceScheduler) <= 8, "Review announce scheduler fixed owner budget");
 
-} // namespace handheld
+}

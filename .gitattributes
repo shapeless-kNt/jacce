@@ -4,9 +4,11 @@
 *.png binary
 *.jpg binary
 *.zip binary
-licenses/THIRD-PARTY.txt -text
-merge_firmware.py linguist-vendored
-vendor/** linguist-vendored
-src/ui/lvgl/fonts/*.c linguist-generated
+licenses/*.txt -text -whitespace
+src/ui/assets/font_ink.c linguist-generated
+*.xz binary
+*.pbm binary
 protocol/prebuilt/** linguist-generated
 tests/host/fuzz/corpus/** binary
+
+src/ui/assets/bitmap-fonts/*.bdf whitespace=-blank-at-eol linguist-vendored

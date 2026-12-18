@@ -7,13 +7,13 @@
 namespace handheld::storage::audio {
 
 inline bool valid(const AudioMetadata& value) {
-    if (value.state == 1 || value.state == 3) return value.length <= Budget::MaxMessageBody;
+    if (value.state == 1 || value.state == 3) return value.length <= Budget::LimitMessageBody;
     return (value.state == 0 || value.state == 2) &&
         !value.mode && !value.length && !value.checksum;
 }
 inline bool validBody(size_t title, size_t content, const AudioMetadata& value) {
     return valid(value) && Budget::validBody(title, content) &&
-        value.length <= Budget::MaxMessageBody - title - content;
+        value.length <= Budget::LimitMessageBody - title - content;
 }
 inline uint32_t checksum(uint32_t crc, const uint8_t* bytes, size_t length) {
     while (length--) {
@@ -23,9 +23,7 @@ inline uint32_t checksum(uint32_t crc, const uint8_t* bytes, size_t length) {
     }
     return crc;
 }
-// Domain, identity pair, direction, local counter, codec and exact byte count
-// bind the JSON reference to its immutable raw sidecar. CRC detects local damage;
-// incoming LXMF authentication remains the protocol owner's responsibility.
+
 inline uint32_t seed(const RecordKey& key, const uint8_t source[16],
                      const uint8_t destination[16], const AudioMetadata& meta) {
     const uint8_t header[] = {'H', 'A', '1', uint8_t(key.incoming),
@@ -48,16 +46,14 @@ inline bool verify(File& file, const RecordKey& key, const StoredRecordHeader& h
         const size_t count = std::min(remaining, sizeof(chunk));
         if (file.read(chunk, count) != count) return false;
         crc = checksum(crc, chunk, count);
-        // Return only bytes from this integrity pass. A later read could see
-        // different media contents even under the filesystem owner's lease.
+
         const size_t start = std::max(position, offset), end = std::min(position + count, offset + length);
         if (start < end) memcpy(output + (start - offset), chunk + (start - position), end - start);
         remaining -= count; position += count; yield();
     }
     return ~crc == header.audio.checksum && file.seek(0);
 }
-// Used only under the existing filesystem lease, after full integrity checking.
-// Rewind for each write/readback pass; no whole-clip allocation or retained File.
+
 class FileSource final : public AtomicSource {
 public:
     FileSource(File& file, size_t length, uint32_t seed, uint32_t checksum)

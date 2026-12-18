@@ -17,9 +17,6 @@ class RustInterfacePump;
 class RustLinkManager;
 class RustResourceEngine;
 
-// LXMF delivery engine: opportunistic messages and delivery proofs, with
-// link/Resource fallback for larger payloads. Discovery and proof retries have
-// separate bounded budgets. Access is serialized by the protocol owner task.
 class RustLxmfEngine {
 public:
     struct Deps {
@@ -32,7 +29,7 @@ public:
         RustResourceEngine* resources = nullptr;
         LXMFManager::MessageCallback* onMessage = nullptr;
         LXMFManager::StatusCallback* statusCb = nullptr;
-        const uint8_t* ourDestHash = nullptr;  // 16 bytes, our lxmf.delivery dest
+        const uint8_t* ourDestHash = nullptr;
         handheld::propagation::Nodes* propagation = nullptr;
     };
 
@@ -60,14 +57,12 @@ public:
     void finishPeerDelete(const uint8_t peer[16], const handheld::storage::Result&);
     int queuedCount() const;
     void loop();
-    // A separately committed memo enters the existing recovery/delivery owner.
-    // Never resubmit its body through create-message admission.
+
     void storedMessage();
-    // The memo owner retains this storage ticket and calls storedMessage only
-    // after durable admission. Existing receipt owners retire on admission.
+
     handheld::storage::Submission requestRetry(const handheld::storage::RecordKey&,uint32_t revision);
     bool propagationBusy() const { return _relay.ticket.valid() && !_relay.direct; }
-    // BOTHY (docs/03 "The service task"): a stamp is being computed, 1 ms per pass (RustStampWork).
+
     bool stampBusy() const { return _relay.work.busy(); }
     RustPropagationInbox& inbox() { return _inbox; }
     const RustPropagationInbox& inbox() const { return _inbox; }
@@ -77,12 +72,9 @@ public:
     uint64_t resourceSendBinding(Ticket, uint8_t iface, const uint8_t linkId[16]) const;
     static bool receiptHook(void*, handheld::TxReceipt, handheld::TxReceiptEvent);
 
-    // Pump local-frame dispatch (ProtocolRuntime routes by packet_type/context).
     void onDataFrame(const rs_handheld_local_frame_t& f, uint8_t ifaceId);
     void onProofFrame(const rs_handheld_local_frame_t& f);
-    // Deliver a fully-assembled DIRECT (link/resource) LXMF payload (from the link/resource path).
-    // Every admitted persistent message remains Pending until the incoming owner
-    // consumes its committed storage result. Callers never independently prove it.
+
     RustIncomingDelivery::ReceiveResult onDirectPayload(const uint8_t* packed, size_t len,
                                                         const RustIncomingDelivery::ReceiptSeed&);
     RustIncomingDelivery& incoming() { return _incoming; }
@@ -112,7 +104,7 @@ private:
         uint8_t initial = 0, proofCount = 0, discoveryCount = 0, receiptMask = 0, queuedReceipts = 0;
     };
     struct BodyWorkspace {
-        uint8_t bytes[handheld::storage::Budget::MaxMessageBody] = {};
+        uint8_t bytes[handheld::storage::Budget::LimitMessageBody] = {};
         handheld::storage::StoredRecordHeader header;
         handheld::TxLease lease;
         uint32_t generations[7] = {};
@@ -161,7 +153,7 @@ private:
         uint8_t recipientStamp[32]{}, nodeStamp[32]{}, packetHash[32]{};
         uint32_t waitMs = 0, nodeOwner = 0;
         Stage stage = Stage::Select;
-        uint16_t recipientCost = 0, nodeCost = 0, stampedCost = 0; // 8.8 fixed point
+        uint16_t recipientCost = 0, nodeCost = 0, stampedCost = 0;
         bool prepared = false, verified = false, emitted = false, packet = false;
         bool direct = false, haveRecipientStamp = false;
     };

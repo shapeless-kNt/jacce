@@ -2,14 +2,12 @@
 
 #include <cmath>
 
-namespace bothy::entropy {
+namespace jacce::entropy {
 
 uint32_t HealthTests::computeRctCutoff(double h_bits, int alpha_log2) {
     return 1 + uint32_t(std::ceil(double(-alpha_log2) / h_bits));
 }
 
-// CRITBINOM(n, p, 1 - alpha): the smallest k with P(X <= k) >= 1 - alpha for X ~ Binomial(n, p).
-// The upper tail is summed in log space to keep precision at alpha = 2^-20.
 uint32_t HealthTests::computeAptCutoff(double h_bits, int alpha_log2, uint32_t window) {
     const double p = std::pow(2.0, -h_bits);
     const double alpha = std::ldexp(1.0, alpha_log2);
@@ -18,11 +16,11 @@ uint32_t HealthTests::computeAptCutoff(double h_bits, int alpha_log2, uint32_t w
         return std::lgamma(double(window) + 1) - std::lgamma(double(k) + 1) - std::lgamma(double(window - k) + 1) +
                double(k) * lp + double(window - k) * lq;
     };
-    // Find the smallest k such that P(X > k) <= alpha.
-    double tail = 0;  // P(X > k), built from the top down
+
+    double tail = 0;
     uint32_t k = window;
     while (k > 0) {
-        const double next = tail + std::exp(logPmf(k));  // P(X > k - 1)
+        const double next = tail + std::exp(logPmf(k));
         if (next > alpha) break;
         tail = next;
         --k;
@@ -45,7 +43,6 @@ void HealthTests::reset() {
 bool HealthTests::feed(uint8_t x) {
     if (failed_) return false;
 
-    // Repetition Count Test (§4.4.1).
     if (have_last_ && x == last_) {
         if (++rct_count_ >= rct_cutoff_) failed_ = true;
     } else {
@@ -54,7 +51,6 @@ bool HealthTests::feed(uint8_t x) {
         rct_count_ = 1;
     }
 
-    // Adaptive Proportion Test (§4.4.2): count how often the window's first sample recurs in the window.
     if (apt_seen_ == 0) {
         apt_value_ = x;
         apt_count_ = 1;
@@ -66,4 +62,4 @@ bool HealthTests::feed(uint8_t x) {
     return !failed_;
 }
 
-}  // namespace bothy::entropy
+}

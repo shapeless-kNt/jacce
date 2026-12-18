@@ -1,0 +1,58 @@
+#pragma once
+
+#include <cstdint>
+#include "motion/MotionPolicy.h"
+#include <string>
+
+namespace handheld {
+class ServiceClient;
+}
+
+namespace jacce::fw::mesh {
+
+bool begin();
+
+void loop();
+bool running();
+void setLoraTxAllowed(bool allowed);
+void setRadioAvailability(bool lora,bool gnss);
+handheld::ServiceClient& client();
+
+struct NetSettings {
+    std::string hub_host;
+    uint16_t hub_port = 0;
+    std::string lora_ifac_name, lora_ifac_pass;
+    std::string hub_ifac_name, hub_ifac_pass;
+    bool stamps_enforced = false;
+    bool ratchets_enforced = true;
+    bool operator==(const NetSettings& o) const {
+        return hub_host == o.hub_host && hub_port == o.hub_port && lora_ifac_name == o.lora_ifac_name &&
+               lora_ifac_pass == o.lora_ifac_pass && hub_ifac_name == o.hub_ifac_name &&
+               hub_ifac_pass == o.hub_ifac_pass && stamps_enforced == o.stamps_enforced &&
+               ratchets_enforced == o.ratchets_enforced;
+    }
+    bool operator!=(const NetSettings& o) const { return !(*this == o); }
+};
+const char* posixTimezone();
+NetSettings netSettings();
+void setNetSettings(const NetSettings& ns);
+bool hubConfigured();
+
+struct Gnss {
+    int8_t sats = -1;
+    bool fix = false;
+    bool powered = false;
+};
+Gnss gnss();
+void fallLocation(bool enabled);
+void navigationLocation(bool enabled);
+jacce::motion::Fix navigationFix();
+jacce::motion::Fix lastFallFix();
+bool hubConnected();
+
+void setUplinkUp(bool up);
+void reconnectHub();
+
+bool command(const char* line);
+
+}

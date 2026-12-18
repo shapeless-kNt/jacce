@@ -1,11 +1,10 @@
-// Concatenated SMS reassembly: ordering, duplicates, timeouts, bounded slots.
 #include <string>
 #include <vector>
 
 #include "ModemConcat.h"
 #include "check.h"
 
-using namespace bothy::modem;
+using namespace jacce::modem;
 
 namespace {
 
@@ -19,7 +18,7 @@ SmsPdu part(const std::string& from, uint16_t ref, uint8_t total, uint8_t seq, c
     return p;
 }
 
-}  // namespace
+}
 
 TEST(single_message_passes_through) {
     ConcatAssembler a;
@@ -50,7 +49,7 @@ TEST(out_of_order_parts_complete) {
     CHECK_EQ(out[0].text, std::string("ABC"));
     CHECK_EQ(out[0].parts_present, 3);
     CHECK_EQ(out[0].sim_indices.size(), 3u);
-    CHECK_EQ(out[0].scts.utc, 1001);  // the first part's time stamp
+    CHECK_EQ(out[0].scts.utc, 1001);
     CHECK(!a.holdsIndex(10));
 }
 
@@ -59,7 +58,7 @@ TEST(same_ref_different_sender_or_width_kept_apart) {
     std::vector<AssembledSms> out;
     a.add(part("+39333", 7, 2, 1, "A"), 1, 1, 0, out);
     a.add(part("+39444", 7, 2, 2, "x"), 2, 2, 0, out);
-    a.add(part("+39333", 7, 2, 2, "y", true), 3, 3, 0, out);  // 16-bit reference 7 is another message
+    a.add(part("+39333", 7, 2, 2, "y", true), 3, 3, 0, out);
     CHECK(out.empty());
     CHECK_EQ(a.pending(), 3u);
 }
@@ -68,11 +67,11 @@ TEST(duplicate_part_keeps_first_and_both_indices) {
     ConcatAssembler a;
     std::vector<AssembledSms> out;
     a.add(part("+39333", 9, 2, 1, "first"), 4, 1, 0, out);
-    a.add(part("+39333", 9, 2, 1, "dup"), 6, 9, 0, out);  // network re-delivered part 1 at another index
+    a.add(part("+39333", 9, 2, 1, "dup"), 6, 9, 0, out);
     a.add(part("+39333", 9, 2, 2, "-two"), 5, 2, 0, out);
     CHECK_EQ(out.size(), 1u);
     CHECK_EQ(out[0].text, std::string("first-two"));
-    CHECK_EQ(out[0].sim_indices.size(), 3u);  // all three SIM copies are deleted after the store
+    CHECK_EQ(out[0].sim_indices.size(), 3u);
 }
 
 TEST(timeout_delivers_incomplete_with_gap_marker) {
@@ -101,7 +100,7 @@ TEST(timeout_survives_clock_wrap) {
     ConcatAssembler a(cfg);
     std::vector<AssembledSms> out;
     a.add(part("+39333", 1, 2, 1, "A"), 1, 1, 0xFFFFFF00u, out);
-    a.expire(0x00000100u, out);  // 512 ms later across the wrap
+    a.expire(0x00000100u, out);
     CHECK(out.empty());
     a.expire(0x00000300u, out);
     CHECK_EQ(out.size(), 1u);
@@ -145,4 +144,4 @@ TEST(dedup_key_stable_across_arrival_order) {
     CHECK_EQ(o1[0].dedup_key, o2[0].dedup_key);
 }
 
-int main() { return bothy_test::runAll(); }
+int main() { return jacce_test::runAll(); }
