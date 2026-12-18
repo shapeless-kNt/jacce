@@ -25,32 +25,37 @@ constexpr BaseType_t kTaskCore = 1;
 
 struct PanelBus {
     void reset() {
-        digitalWrite(EPD_RST, LOW);
-        vTaskDelay(pdMS_TO_TICKS(3) + 1);
         digitalWrite(EPD_RST, HIGH);
-        vTaskDelay(pdMS_TO_TICKS(3) + 1);
+        delay(10);
+        digitalWrite(EPD_RST, LOW);
+        delay(2);
+        digitalWrite(EPD_RST, HIGH);
+        delay(10);
     }
+
+    void settle() { delay(1); }
 
     bool waitReady(uint32_t timeout) {
         const uint32_t start = millis();
-        do {
-            vTaskDelay(pdMS_TO_TICKS(1) + 1);
+        settle();
+        while (digitalRead(EPD_BUSY) == LOW) {
+            if (uint32_t(millis() - start) >= timeout) return false;
+            vTaskDelay(pdMS_TO_TICKS(2));
             if (digitalRead(EPD_BUSY) == HIGH) return true;
-        } while (uint32_t(millis() - start) < timeout);
-        return false;
+        }
+        return true;
     }
 
     bool write(bool data, const uint8_t* bytes, size_t count) {
-        alignas(4) uint8_t packet[32]{};
-        if (count > sizeof packet) return false;
-        std::memcpy(packet, bytes, count);
-        SharedSPILock lock;
+        if (!bytes || !count || count > 9600) return false;
+        SharedSPILock lock(pdMS_TO_TICKS(350));
         if (!lock.locked()) return false;
         SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
         digitalWrite(EPD_DC, data ? HIGH : LOW);
         digitalWrite(EPD_CS, LOW);
-        SPI.writeBytes(packet, count);
+        for (size_t i = 0; i < count; ++i) SPI.transfer(bytes[i]);
         digitalWrite(EPD_CS, HIGH);
+        digitalWrite(EPD_DC, HIGH);
         SPI.endTransaction();
         return true;
     }
@@ -71,6 +76,7 @@ bool EpdPanel::begin() {
         pinMode(EPD_BUSY, INPUT);
         SPI.begin(SPI_SCK, SPI_MISO, SPI_MOSI);
     }
+    display.begin();
     TaskHandle_t t = nullptr;
     ready_ = xTaskCreatePinnedToCoreWithCaps(taskMain, "epd", kTaskStack, this, kTaskPriority, &t,
                                              kTaskCore, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
@@ -93,7 +99,11 @@ void EpdPanel::taskMain(void* self) {
 void EpdPanel::runJob() {
     const Job j = job_;
     const uint32_t t0 = millis();
-    const bool ok = display.refresh(dispatched_.data(), j.full, j.x0, j.y0, j.x1, j.y1);
+    bool ok = display.refresh(dispatched_.data(), j.full, j.x0, j.y0, j.x1, j.y1);
+    if (!ok) {
+        Serial.println("[epd] transfer failed, retrying full frame");
+        ok = display.refresh(dispatched_.data(), true, 0, 0, w_ - 1, h_ - 1);
+    }
     Serial.printf("[epd] %s %dx%d at (%d,%d) in %lu ms [%lu partial, %lu full] %s\n",
                   j.full ? "full" : "partial", j.x1 - j.x0 + 1, j.y1 - j.y0 + 1, j.x0, j.y0,
                   (unsigned long)(millis() - t0), (unsigned long)j.partial_count,

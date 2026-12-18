@@ -39,6 +39,13 @@ On the high summer pastures of Abruzzo, shepherds needed somewhere to gather the
 
 ## Download jacceOS 0.5a
 
+> [!IMPORTANT]
+> **E-paper display fix.** We replaced the original 0.5a Update and Full images to address a screen refresh issue. Both contain the same application with the internal version `0.5a-e2`. The standalone GDEQ031T10 driver restores the fast full and partial refresh profiles.
+>
+> If you installed the original 0.5a Full image and `app0` is active, **flash only the Update image (application) at `0x10000`**. Flashing the Full image at `0x0` overwrites NVS settings.
+>
+> The `0.5a` tag, filenames and links are unchanged. Download the firmware and `SHA256SUMS` again. Hardware testing of `0.5a-e2` is still pending.
+
 The target is a **T-Deck Pro with an A7682E modem**, ESP32-S3, 16 MiB flash, 8 MiB PSRAM, a 240 × 320 GDEQ031T10 panel, XL9555 expander at 0x20, ES8311 codec and SX1262 radio. Check the [pin assignments](src/boards/tdeckpro/config/BoardConfig.h) against your board before flashing.
 
 | Download | Destination | Use |
@@ -49,7 +56,7 @@ The target is a **T-Deck Pro with an A7682E modem**, ESP32-S3, 16 MiB flash, 8 M
 | [Project source](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a.zip) · [LGPL library sources](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-library-sources.tar.xz) | Computer | Build the firmware or relink modified libraries. |
 
 > [!WARNING]
-> This is experimental firmware. Compilation and simulator tests cannot establish how the hardware will behave. Check the display, MP3 playback, modem and sleep on your own unit. BT Chat is experimental and did not work on the unit tested. Keep a working phone available for emergencies. Never place a test call to 112.
+> This is experimental firmware. Compilation and simulator tests cannot establish how the hardware will behave. Check the display, MP3 playback, modem and sleep on your own unit. BT Chat is experimental and did not work in earlier tests. Keep a working phone available for emergencies. Never place a test call to 112.
 
 ### USB installation
 
@@ -64,7 +71,7 @@ py -m esptool --chip esp32s3 --port COM21 --baud 460800 read-flash 0x0 0x1000000
 Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-full.bin -Algorithm SHA256
 ```
 
-After verifying the backup and the hash, write the full image once.
+**For a first installation only**, verify the backup and hash, then flash the full image once.
 
 ```powershell
 py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x0 .\release\jacce-0.5a-T-Deck-Pro-full.bin

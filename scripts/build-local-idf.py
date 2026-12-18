@@ -17,7 +17,7 @@ def require(path):
     return path
 
 def main():
-    parser=argparse.ArgumentParser(description="Build jacceOS 0.5a for the T-Deck Pro using local ESP-IDF sources")
+    parser=argparse.ArgumentParser(description="Build jacceOS 0.5a-e2 for the T-Deck Pro using local ESP-IDF sources")
     parser.add_argument("--deps",type=Path,required=True,help="Directory with fw/, lvgl-8.3.11/, ninja and cmake-4.0.3-linux-x86_64/")
     parser.add_argument("--output",type=Path,required=True,help="New empty/nonexistent build directory")
     parser.add_argument("--python",default=sys.executable,help="Python with IDF and esptool dependencies, including intelhex")

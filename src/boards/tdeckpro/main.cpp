@@ -51,7 +51,7 @@
 SET_LOOP_TASK_STACK_SIZE(16384);
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5a"
+#define JACCE_VERSION "0.5a-e2"
 #endif
 
 bool jacceMemoForeground();

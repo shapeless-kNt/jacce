@@ -1,125 +1,178 @@
 #include "Gdeq031T10.h"
-#include <cassert>
-#include <vector>
-#include <map>
 #include <algorithm>
+#include <cassert>
 #include <cstdio>
 #include <random>
+#include <vector>
 
-using V=std::vector<uint8_t>;
+namespace {
+using Bytes = std::vector<uint8_t>;
+struct Event {
+    char kind;
+    uint32_t timeout;
+    Bytes bytes;
+};
 struct Trace {
-    std::map<int,V> commands;
-    V sequence;
-    std::vector<uint32_t> waits;
-    int failWait=0, failWrite=0, writes=0, resets=0;
+    std::vector<Event> events;
+    int writes = 0, waits = 0, failWrite = 0, failWait = 0;
 } t;
 struct MockBus {
-    bool waitReady(uint32_t time) {
-        t.waits.push_back(time);
-        return (int)t.waits.size()!=t.failWait;
+    void reset() { t.events.push_back({'R', 0, {}}); }
+    void settle() { t.events.push_back({'S', 0, {}}); }
+    bool waitReady(uint32_t timeout) {
+        t.events.push_back({'W', timeout, {}});
+        return ++t.waits != t.failWait;
     }
-    void reset(){t.resets++;}
-    bool write(bool isdata,const uint8_t* src,size_t n) {
-        assert(n>0 && n<=32);
-        if (++t.writes==t.failWrite) return false;
-        if(!isdata) {
-            assert(n==1);
-            t.sequence.push_back(*src);
-        } else {
-            auto& target=t.commands[t.sequence.back()];
-            target.insert(target.end(),src,src+n);
-        }
-        return true;
+    bool write(bool data, const uint8_t* src, size_t count) {
+        assert(src && count && count <= 9600 && (data || count == 1));
+        t.events.push_back({data ? 'D' : 'C', 0, Bytes(src, src + count)});
+        return ++t.writes != t.failWrite;
     }
 };
+using Panel = Gdeq031T10<MockBus>;
+struct Rect { int left, top, right, bottom; };
+constexpr Rect all{0, 0, 239, 319};
+constexpr Rect testArea{13, 255, 37, 256};
+Bytes pixels(240 * 320);
+
+// Check each CS transaction, including command/data polarity and the order
+// of BUSY waits. Encode the expected raster one pixel at a time.
+void verify(Rect r, bool full, bool init, bool reset = false) {
+    if (full) r = all;
+    const int left = (r.left / 8) * 8;
+    const int right = (r.right / 8) * 8 + 7;
+    const int stride = (right - left + 1) / 8;
+    Bytes image((r.bottom - r.top + 1) * stride, 0xff);
+    for (int y = r.top; y <= r.bottom; ++y)
+        for (int x = left; x <= right; ++x)
+            if (pixels[y * 240 + x])
+                image[(y - r.top) * stride + (x - left) / 8] &= ~(0x80 >> (x % 8));
+
+    size_t cursor = 0;
+    auto expect = [&](char kind, const Bytes& bytes = {}, uint32_t timeout = 0) {
+        assert(cursor < t.events.size());
+        const auto& e = t.events[cursor++];
+        assert(e.kind == kind && e.timeout == timeout && e.bytes == bytes);
+    };
+    auto reg = [&](uint8_t code, const Bytes& args = {}) {
+        expect('C', {code});
+        for (auto v : args) expect('D', {v});
+    };
+    auto psr = [&] {
+        reg(0x00, {0x1e, 0x0d});
+        expect('S');
+        reg(0x00, {0x1f, 0x0d});
+    };
+    auto select = [&] {
+        reg(0x91);
+        reg(0x90, {uint8_t(left), uint8_t(right),
+                   uint8_t(r.top / 256), uint8_t(r.top % 256),
+                   uint8_t(r.bottom / 256), uint8_t(r.bottom % 256), 1});
+    };
+    if (reset) expect('R');
+    if (full) {
+        expect('S');
+        if (init) psr();
+        select();
+        reg(0x10);
+        expect('D', image);
+        reg(0x92);
+        expect('S');
+    }
+    expect('S');
+    select();
+    reg(0x13);
+    expect('D', image);
+    reg(0x92);
+    expect('S');
+    if (!full) select();
+    reg(0xe0, {2});
+    reg(0xe5, {uint8_t(full ? 0x5a : 0x79)});
+    reg(0x50, {uint8_t(full ? 0x97 : 0xd7)});
+    reg(0x04);
+    expect('W', {}, 2000);
+    reg(0x12);
+    expect('W', {}, 12000);
+    if (!full) reg(0x92);
+    expect('S');
+    psr();
+    select();
+    reg(0x10);
+    expect('D', image);
+    reg(0x92);
+    expect('S');
+    assert(cursor == t.events.size());
+}
+
+bool draw(Panel& d, Rect r, bool full = false) {
+    return d.refresh(pixels.data(), full, r.left, r.top, r.right, r.bottom);
+}
+
+void faultTests(bool full, bool cold) {
+    Panel d;
+    if (!cold) assert(draw(d, all, true));
+    t = {};
+    assert(draw(d, testArea, full));
+    verify(testArea, full || cold, cold, cold);
+    const int count = t.writes;
+    // Fail every write in turn, then each BUSY wait. Abort immediately,
+    // reset once, and promote the next partial request to a full frame.
+    for (int i = 1; i <= count + 2; ++i) {
+        if (cold) d.begin();
+        t = {};
+        if (i <= count) t.failWrite = i;
+        else t.failWait = i - count;
+        assert(!draw(d, testArea, full));
+        assert((i <= count ? t.writes : t.waits + count) == i);
+        assert(t.events.back().kind == 'R');
+        assert(std::count_if(t.events.begin(), t.events.end(),
+                             [](const Event& e) { return e.kind == 'R'; }) == 1);
+        t = {};
+        assert(draw(d, testArea));
+        verify(all, true, true);
+    }
+}
+} // namespace
 
 int main() {
-    Gdeq031T10<MockBus> d;
-    V pixels(240*320,0);
-    t={};
-    assert(!d.refresh(nullptr,false,0,0,239,319));
-    assert(!d.refresh(pixels.data(),false,0,0,240,319));
-    assert(!d.refresh(pixels.data(),false,0,0,239,320));
-    assert(!d.refresh(pixels.data(),false,0,-1,239,319));
-    assert(!d.refresh(pixels.data(),false,-1,0,239,319));
-    assert(!d.refresh(pixels.data(),false,10,20,5,20));
-    assert(!d.refresh(pixels.data(),false,10,20,10,15));
-    assert(!t.writes);
-    pixels.front()=1;pixels[7]=255;pixels[15]=1;pixels.back()=1;
-    assert(d.refresh(pixels.data(),false,0,0,0,0));
-    assert(t.resets==1);
-    assert((t.sequence==V{6,4,0,0x61,0x50,0x10,0x13,0x12,0x50,2,7}));
-    assert((t.waits==std::vector<uint32_t>{1000,2000,12000,2000}));
-    assert((t.commands[0x61]==V{240,1,64}));
-    assert((t.commands[0x50]==V{0xf7,0xd7}));
-    assert((t.commands[0x07]==V{0xa5}));
-    assert((t.commands[0x10]==V(9600,255)));
-    auto a=t.commands[0x13];
-    assert(a.size()==9600 && a[0]==0x7e && a[1]==0xfe && a.back()==254);
+    Panel d;
+    assert(!d.refresh(nullptr, false, 0, 0, 239, 319));
+    for (Rect bad : {Rect{-1, 0, 1, 1}, Rect{0, -1, 1, 1}, Rect{0, 0, 240, 1},
+                     Rect{0, 0, 1, 320}, Rect{12, 0, 11, 0}, Rect{0, 2, 0, 1}})
+        assert(!draw(d, bad));
+    assert(t.events.empty());
 
-    t={};
-    pixels.back()=0;
-    assert(d.refresh(pixels.data(),false,239,319,239,319));
-    assert((t.sequence==V{6,4,0,0x61,0x50,0x91,0x90,0x10,0x13,0x12,0x92,0x50,2,7}));
-    assert((t.commands[0x90]==V{224,239,1,62,1,63,1}));
-    assert((t.commands[0x10]==V{255,255,255,254}));
-    assert((t.commands[0x13]==V{255,255,255,255}));
-    assert((t.commands[0x50]==V{0xd7,0xd7}));
+    pixels.front() = 1;
+    pixels[7] = 255;
+    pixels[15] = 1;
+    pixels.back() = 1;
+    assert(draw(d, {0, 0, 0, 0}));
+    verify(all, true, true, true);
 
-    t={};
-    pixels.front()=0;
-    assert(d.refresh(pixels.data(),false,0,0,0,0));
-    assert((t.commands[0x90]==V{0,15,0,0,0,1,1}));
-    assert((t.commands[0x10]==V{126,254,255,255}));
-    assert((t.commands[0x13]==V{254,254,255,255}));
-    t={};
-    pixels[255*240+16]=1;pixels[256*240+39]=1;
-    assert(d.refresh(pixels.data(),false,16,255,39,256));
-    assert((t.commands[0x90]==V{16,39,0,255,1,0,1}));
-    assert((t.commands[0x10]==V(6,255)));
-    assert((t.commands[0x13]==V{127,255,255,255,255,254}));
-
-    for (int i=1;i<=4;++i){
-        t={}; t.failWait=i;
-        assert(!d.refresh(pixels.data(),false,4,200,30,256));
-        assert(t.resets==2);
-        t={};
-        assert(d.refresh(pixels.data(),false,4,200,30,256));
-        assert(!t.commands.count(0x90) && t.commands[0x13].size()==9600);
+    for (Rect r : {Rect{0, 0, 0, 0}, Rect{239, 0, 239, 0}, Rect{0, 319, 0, 319},
+                   Rect{239, 319, 239, 319}, Rect{87, 0, 87, 319}, Rect{0, 256, 239, 256},
+                   Rect{7, 255, 8, 255}, testArea, all}) {
+        pixels[r.top * 240 + r.left] ^= 1;
+        t = {};
+        assert(draw(d, r));
+        verify(r, false, false);
     }
-    for (int i=1;i<=15;++i){
-        t={}; t.failWrite=i;
-        assert(!d.refresh(pixels.data(),false,4,200,30,256));
-        assert(t.resets==2);
-        t={};
-        assert(d.refresh(pixels.data(),false,4,200,30,256));
-        assert(!t.commands.count(0x90) && t.commands[0x13].size()==9600);
-    }
+
+    faultTests(true, true);
+    faultTests(true, false);
+    faultTests(false, false);
+
     std::mt19937 rng(54513);
-    for(int pass=0;pass<1500;pass++) {
-        int x0=rng()%240, x1=rng()%240,y0=rng()%320,y1=rng()%320;
-        if(x0>x1)std::swap(x0,x1);
-        if(y0>y1)std::swap(y0,y1);
-        V prior=pixels;
-        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)pixels[y*240+x]=rng()%2;
-        bool full=pass%53==0;
-        t={};
-        assert(d.refresh(pixels.data(),full,x0,y0,x1,y1));
-        V win=full?V{0,239,0,0,1,63,1}:t.commands[0x90];
-        assert(win.size()==7);
-        int xl=win[0], xr=win[1], yt=win[2]*256+win[3], yb=win[4]*256+win[5];
-        assert(xr<=239 && yb<=319 && xl%8==0 && xr%8==7);
-        assert(xl<=x0 && xr>=x1 && yt<=y0 && yb>=y1);
-        size_t bytes=(yb-yt+1)*(xr-xl+1)/8;
-        assert(t.commands[0x10].size()==bytes && t.commands[0x13].size()==bytes);
-        const auto& old=t.commands[0x10];
-        const auto& now=t.commands[0x13];
-        int bit=0;
-        for(int y=yt; y<=yb; ++y)for(int x=xl; x<=xr; ++x,++bit){
-            uint8_t mask=0x80>>(bit%8);
-            assert((old[bit/8]&mask)==(prior[y*240+x]?0:mask));
-            assert((now[bit/8]&mask)==(pixels[y*240+x]?0:mask));
-        }
+    for (int pass = 0; pass < 1500; ++pass) {
+        Rect r{int(rng() % 240), int(rng() % 320), int(rng() % 240), int(rng() % 320)};
+        if (r.left > r.right) std::swap(r.left, r.right);
+        if (r.top > r.bottom) std::swap(r.top, r.bottom);
+        for (int y = r.top; y <= r.bottom; ++y)
+            for (int x = r.left; x <= r.right; ++x) pixels[y * 240 + x] = rng() % 2;
+        const bool full = pass % 53 == 0;
+        t = {};
+        assert(draw(d, r, full));
+        verify(r, full, false);
     }
-    std::puts("GDEQ031T10 checks passed, including 1500 differential updates");
+    std::puts("GDEQ031T10 passed: SPI traces, edge windows, fault recovery and 1500 random updates");
 }

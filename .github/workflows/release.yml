@@ -20,13 +20,18 @@ jobs:
           cd release
           sha256sum --check SHA256SUMS
           python3 ../scripts/verify-release.py
-      - name: Publish 0.5a
+      - name: Publish 0.5a if missing
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if git rev-parse --verify --quiet refs/tags/0.5a >/dev/null; then
             test "$(git rev-list -n1 refs/tags/0.5a)" = "$(git rev-parse HEAD)"
+          fi
+          if gh release view 0.5a --json tagName > /dev/null; then
+            echo "Release 0.5a already exists. Validation complete."
+            exit 0
           fi
           git archive --format=zip --prefix=jacce-0.5a/ --output=jacce-0.5a.zip HEAD
           gh release create 0.5a --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5a · T-Deck Pro' --prerelease \

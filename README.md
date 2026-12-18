@@ -39,6 +39,13 @@ Il nome **jacce** riprende la voce locale *iaccë*, attestata a Scanno, in provi
 
 ## Scarica jacceOS 0.5a
 
+> [!IMPORTANT]
+> **Correzione per il display e-ink.** Abbiamo sostituito le immagini Update e Full della 0.5a per un problema di aggiornamento dello schermo. Entrambe contengono la stessa applicazione, versione interna `0.5a-e2`. Il driver autonomo del pannello GDEQ031T10 ripristina i due profili per il refresh completo rapido e per quello parziale.
+>
+> Se hai già installato la Full 0.5a e lo slot attivo è `app0`, **basta Update (sola applicazione) a `0x10000`**. La Full a `0x0` sovrascrive le impostazioni NVS.
+>
+> Il tag `0.5a`, i nomi dei file e i link restano invariati. Scarica di nuovo il firmware e `SHA256SUMS`. La revisione `0.5a-e2` resta da verificare sul T-Deck Pro.
+
 La configurazione supportata è **T-Deck Pro con modem A7682E** e comprende ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM, pannello GDEQ031T10 da 240 × 320 pixel, espansore XL9555 all’indirizzo 0x20, codec ES8311 e radio SX1262. Prima di scrivere la flash confronta la tua scheda con la [configurazione dei pin](src/boards/tdeckpro/config/BoardConfig.h).
 
 | Download | Destinazione | Quando usarlo |
@@ -49,7 +56,7 @@ La configurazione supportata è **T-Deck Pro con modem A7682E** e comprende ESP3
 | [Sorgenti del progetto](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a.zip) · [Sorgenti delle librerie LGPL](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-library-sources.tar.xz) | Computer | Per compilare o collegare librerie modificate. |
 
 > [!WARNING]
-> Questa è una versione sperimentale. La compilazione e il simulatore non verificano il comportamento del dispositivo fisico. Display, audio MP3, modem e sospensione richiedono una prova sul tuo esemplare. Chat BT è sperimentale e non risulta funzionante sul dispositivo provato. Tieni disponibile un altro telefono per le emergenze e non fare chiamate di prova al 112.
+> Questa è una versione sperimentale. La compilazione e il simulatore non verificano il comportamento del dispositivo fisico. Display, audio MP3, modem e sospensione richiedono una prova sul tuo esemplare. Chat BT è sperimentale e non ha funzionato nelle prove precedenti. Tieni disponibile un altro telefono per le emergenze e non fare chiamate di prova al 112.
 
 ### Installazione da USB
 
@@ -64,7 +71,7 @@ py -m esptool --chip esp32s3 --port COM21 --baud 460800 read-flash 0x0 0x1000000
 Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-full.bin -Algorithm SHA256
 ```
 
-Dopo aver verificato il backup e l’hash, scrivi l’immagine completa una sola volta.
+**Solo per la prima installazione**, verifica il backup e l’hash, poi scrivi l’immagine completa una sola volta.
 
 ```powershell
 py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x0 .\release\jacce-0.5a-T-Deck-Pro-full.bin
