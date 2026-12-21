@@ -1,5 +1,6 @@
 #pragma once
 #include "protocol/RrcTypes.h"
+#include "protocol/RrcResume.h"
 #include "protocol/RrcHubStore.h"
 #include "protocol/RrcPreferences.h"
 #include "protocol/RrcDirectory.h"
@@ -20,6 +21,7 @@ public:
         RustLinkManager* links = nullptr;
         MessageStore* store = nullptr;
         const uint8_t* identity = nullptr;
+        handheld::rrc::Resume* resume = nullptr;
     };
     void begin(const Deps&);
     void stop();
@@ -94,6 +96,9 @@ private:
     void changed();
     void notice(const char*);
     void recover(const char*);
+    void resumeRooms();
+    void pollTcp();
+    handheld::rrc::TcpRoute _tcp[4]{};
     void disconnect();
     Room* findRoom(const char*);
     const Room* findRoom(const char*) const;

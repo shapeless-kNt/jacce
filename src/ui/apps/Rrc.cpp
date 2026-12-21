@@ -473,7 +473,7 @@ private:
     void buildHub(lv_obj_t* pg) {
         const Rrc& r = shell::model().rrc;
         w::header(pg, "Hub", r.phase != RrcPhase::Off ? TR("Disconnect") : nullptr, [] {
-            w::confirm(TR("Disconnect?"), TR("Leaves every room until you connect again. jacceOS never connects to a hub by itself."),
+            w::confirm(TR("Disconnect?"), TR("Disconnect and stop restoring this hub and its rooms on restart?"),
                        TR("Disconnect"), [] { shell::backend().rrcConnect(""); });
         });
         body_ = w::scrollBody(pg);

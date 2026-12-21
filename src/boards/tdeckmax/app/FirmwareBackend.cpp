@@ -1069,6 +1069,9 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         const auto& st = mesh::client().status();
         in.queued = st.queued > 0 ? uint32_t(st.queued) : 0;
         in.sync_busy = st.propagation.busy;
+        // An active RRC session needs its TCP transport even with no queued messages.
+        if (in.hub_set && link.active != net::Uplink::Wifi && st.rrc.tcpDemand)
+            in.utility_active = true;
     }
 
     if (link.active == net::Uplink::Wifi && mesh::running() && mesh::hubConnected()) in.queued = 0;

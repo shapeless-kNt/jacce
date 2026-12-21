@@ -1,18 +1,20 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-2) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-3) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-2 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-3 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-2 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-3 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-2
+## Novità della 0.5b-3
 
-**Chat RRC via USB.** Dopo la conferma sul MAX, jacceOS salva la destinazione RRC e avvia la connessione. Dopo un riavvio puoi scegliere l’hub salvato oppure aprire **Connetti per indirizzo** con il campo già compilato.
+**Chat RRC persistente.** Entra nell’hub e nelle stanze che vuoi seguire. Al riavvio, o quando passi da Wi-Fi a LTE e viceversa, il MAX si ricollega e rientra nelle stanze attive appena la rete lo consente. Dopo l’aggiornamento dalla 0.5b-2, entra una volta nelle stanze da ripristinare.
+
+**Esci** rimuove la singola stanza dal ripristino. **Disconnetti** lo disattiva per l’intera sessione. In modalità LTE su richiesta, una sessione RRC via TCP può mantenere attivi i dati mobili anche a schermo bloccato. Restano valide le preferenze di rete.
 
 ### Strumenti e radio web
 
@@ -47,18 +49,18 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 - **SMS e dati.** I messaggi supportano accenti e testi in più parti. Puoi scegliere il [profilo Internet della SIM](docs/apn-directory.md), controllare i consumi e [condividere la connessione LTE via USB](docs/USB-LTE.md).
 - **Configurazione USB.** Scegli la porta, prepara i parametri e inviali quando il MAX è pronto. Il dispositivo mostra le modifiche prima di salvarle.
 
-## Scarica jacceOS 0.5b-2
+## Scarica jacceOS 0.5b-3
 
-Apri la [release 0.5b-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2) e scarica **jacce-0.5b-2.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
+Apri la [release 0.5b-3](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3) e scarica **jacce-0.5b-3.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Usa questi file solo su **LILYGO T-Deck MAX con SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello e i pin](src/boards/tdeckmax/config/BoardConfig.h). Lascia collegata la batteria anche quando alimenti il modem via USB. La disponibilità dei servizi voce dipende dalla SIM, dalla rete e dal profilo dell’operatore. Tieni a disposizione un telefono per le emergenze.
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-2-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-2-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-2-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-3-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-3-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-3-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -782,7 +784,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-2-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-3-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

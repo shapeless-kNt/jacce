@@ -1531,6 +1531,10 @@
     "es": "Desconectar",
     "it": "Disconnetti"
   },
+  "Disconnect and stop restoring this hub and its rooms on restart?": {
+    "es": "¿Desconectar y dejar de restaurar este hub y sus salas al reiniciar?",
+    "it": "Disconnettersi e interrompere il ripristino di questo hub e delle sue stanze al riavvio?"
+  },
   "Disconnect?": {
     "es": "¿Desconectar?",
     "it": "Disconnettersi?"
@@ -2614,10 +2618,6 @@
   "Leave room": {
     "es": "Salir de la sala",
     "it": "Esci dalla stanza"
-  },
-  "Leaves every room until you connect again. jacceOS never connects to a hub by itself.": {
-    "es": "Sales de todas las salas hasta que vuelvas a conectar. jacceOS nunca conecta solo a un hub.",
-    "it": "Esci da tutte le stanze fino alla prossima connessione. jacceOS non si connette da solo a un hub."
   },
   "Left (heart)": {
     "es": "Izquierda (corazón)",

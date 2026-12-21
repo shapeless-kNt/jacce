@@ -222,6 +222,7 @@ private:
     RustResourceEngine _resources;
     RustLxmfEngine _lxmf;
     handheld::rrc::RuntimeEngine _rrc;
+    handheld::rrc::Resume _rrcResume;
     RustVoiceEngine _voice;
     handheld::voice::VoiceWorker _voiceAudio;
     handheld::memo::Controller _memos;

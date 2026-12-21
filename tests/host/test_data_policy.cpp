@@ -1,5 +1,6 @@
 #include "check.h"
 #include "net/DataPolicy.h"
+#include "net/LinkPolicy.h"
 
 using namespace jacce::net;
 using A = DataPolicy::Action;
@@ -158,5 +159,29 @@ TEST(foreground_stream_demand_never_overrides_off_or_registration) {
     in.link=LinkState::Down;in.mode=DataMode::OnDemand;in.registered=false;
     CHECK(p.step(in,2)==A::None);
     in.registered=true;CHECK(p.step(in,3)==A::Up);
+}
+TEST(rrc_wifi_lte_handover) {
+    DataPolicy policy;
+    auto in=base();
+    LinkInputs links;
+    links.wifi_enabled=true;
+    for(unsigned i=0;i<100;i++){
+        const auto now=i*600000u;
+        links.wifi_connected=false;links.lte_up=false;
+        in.link=LinkState::Down;
+        auto route=decide(links);
+        in.utility_active=route.active!=Uplink::Wifi && in.hub_set;
+        CHECK(route.lte_allowed && policy.step(in,now)==A::Up);
+        links.lte_up=true;in.link=LinkState::Up;
+        CHECK(decide(links).active==Uplink::Lte);
+        CHECK(policy.step(in,now+1)==A::None);
+        CHECK(policy.step(in,now+500000)==A::None);
+        links.wifi_connected=true;route=decide(links);
+        CHECK(route.active==Uplink::Wifi);
+        in.utility_active=route.active!=Uplink::Wifi && in.hub_set;
+        in.mode=DataMode::Off;
+        CHECK(policy.step(in,now+500001)==A::Down);
+        in.mode=DataMode::OnDemand;
+    }
 }
 int main() { return jacce_test::runAll(); }

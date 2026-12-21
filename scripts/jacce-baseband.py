@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manutenzione USB jacceOS 0.5b-2 sul T-Deck MAX con SIMCom A7682E.
+"""Manutenzione USB jacceOS 0.5b-3 sul T-Deck MAX con SIMCom A7682E.
 
 La lettura della revisione non modifica la baseband. Il RAR LILYGO è solo
 per MADL. Per LFOTA servono il catalogo locale fidato, il delta originale

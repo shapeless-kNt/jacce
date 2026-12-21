@@ -1,18 +1,20 @@
-[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-2) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-3) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-2 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-3 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-2 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-3 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-2
+## New in 0.5b-3
 
-**USB setup for RRC Chat.** Confirm the settings on the MAX to save the RRC destination and start connecting. After a restart, select the saved hub or open **Connect by address** with the address already filled in.
+**Persistent RRC Chat.** Connect to a hub and join the rooms you want to follow. After a restart or a switch between Wi-Fi and LTE, the MAX reconnects and rejoins active rooms as soon as the network allows. After upgrading from 0.5b-2, join the rooms you want to restore once.
+
+**Leave** removes one room from automatic recovery. **Disconnect** stops recovery for the whole session. With on-demand LTE, a TCP-based RRC session can keep mobile data active while the screen is locked. Your network preferences still apply.
 
 ### Tools and web radio
 
@@ -47,18 +49,18 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 - **SMS and data.** SMS supports accents and multipart messages. Choose the [SIM Internet profile](docs/apn-directory.md), check data usage and [share LTE over USB](docs/USB-LTE.md).
 - **USB setup.** Select the port, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
 
-## Download jacceOS 0.5b-2
+## Download jacceOS 0.5b-3
 
-Open the [0.5b-2 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2) and download **jacce-0.5b-2.zip** for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
+Open the [0.5b-3 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3) and download **jacce-0.5b-3.zip** for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Use these images only on a **LILYGO T-Deck MAX with SIMCom A7682E**, ESP32-S3, 16 MiB flash and 8 MiB PSRAM. Check the [model and pin assignments](src/boards/tdeckmax/config/BoardConfig.h). Keep the battery connected when powering the modem over USB. Voice service depends on the SIM, network and operator profile. Keep a phone available for emergencies.
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-2-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-2-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-2-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-3-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-3-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-3-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
@@ -782,7 +784,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-2-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-3-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 

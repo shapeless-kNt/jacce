@@ -42,6 +42,12 @@ void RustRrcEngine::saveHubRooms() {
     _preferences.step = PreferenceStep::WriteHub; _preferences.write = true;
 }
 void RustRrcEngine::joined(Room& room) {
+    if (_d.resume && room.wanted) {
+        // Never replay a protected join unless the user chose to remember its key.
+        const bool sealed = room.view.keyRemembered ||
+            (_joinRoom == size_t(&room - _rooms) && _joinPreferenceLength > RoomPreferenceHeader);
+        _d.resume->membership(room.view.name, !room.view.needsKey || sealed);
+    }
     if (_joinRoom == size_t(&room - _rooms) && _joinPreferenceLength) _joinConfirmed = true;
 }
 RustRrcEngine::Code RustRrcEngine::startJoin(Room& room, const uint8_t* key, size_t length, bool rememberKey) {

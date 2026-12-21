@@ -114,6 +114,7 @@ void RustRrcEngine::recover(const char* reason) {
     const int32_t jitter = int32_t((uint32_t(random[0]) << 8 | random[1]) % (backoff / 5 + 1)) - int32_t(backoff / 10);
     _retryAt = now() + backoff + jitter; _pathRequested = false;
     for (auto& room : _rooms) if (room.used && room.wanted) {
+        room.deadline = 0;
         room.view.phase = room.view.needsKey && !room.view.keyRemembered ? RoomPhase::NeedsKey : RoomPhase::Recovering;
         room.view.membersComplete = false;
         room.view.speaking = Speaking::Unknown;
@@ -194,6 +195,10 @@ bool RustRrcEngine::restoreHubs(const uint8_t* in, size_t length) {
 }
 Status RustRrcEngine::status() const {
     auto value = _status;
+    value.tcpDemand = _status.phase != Phase::Disconnected &&
+        (_status.phase == Phase::Finding || _status.phase == Phase::Recovering ||
+         (_interface >= RustInterfacePump::TCP_IFACE_BASE &&
+          _interface < RustInterfacePump::TCP_IFACE_BASE + RustInterfacePump::MAX_TCP));
     value.busy = _control.length || _send.ticket.valid() || _send.statusDirty || _send.length ||
         _preferences.step != PreferenceStep::Idle || _joinConfirmed || _invalidKeyRoom < RoomCapacity;
     return value;
@@ -322,6 +327,7 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
     if (command.action == Action::Connect) {
         if (!nonzero(command.hub)) return Code::Invalid;
         if (!drained() || _send.length || !_preferences.ready) return Code::Busy;
+        if (_d.resume) _d.resume->select(command.hub);
         disconnect();
         if (_status.generation == UINT32_MAX) return Code::Full;
         ++_status.generation; memcpy(_status.hub, command.hub, 16); memset(_status.identity, 0, 16);
@@ -339,14 +345,23 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         changed(); return Code::Ok;
     }
     if (memcmp(command.hub, _status.hub, 16)) return Code::Stale;
-    if (command.action == Action::Disconnect) { disconnect(); return Code::Ok; }
+    if (command.action == Action::Disconnect) { if (_d.resume) _d.resume->clear(); disconnect(); return Code::Ok; }
     if (command.action == Action::Retry) { if (_status.phase == Phase::Recovering) _retryAt = now(); return Code::Ok; }
-    if (_preferences.step != PreferenceStep::Idle) return Code::Busy;
-    if (_status.phase != Phase::Online) return Code::Offline;
     char room[65]{};
     if (command.room[0] && !normalized(reinterpret_cast<const uint8_t*>(command.room), strnlen(command.room, 65), room, sizeof room)) return Code::Invalid;
     if (strlen(room) > _status.roomLimit) return Code::TooLong;
     auto* item = room[0] ? findRoom(room) : nullptr;
+    // Local leave is final even when the previous TCP link is gone.
+    if(command.action == Action::Leave && _status.phase != Phase::Online) {
+        if(!item)return Code::NotJoined;
+        item->wanted=false;
+        item->view.phase=RoomPhase::Saved;
+        if(_d.resume)_d.resume->membership(room,false);
+        changed();
+        return Code::Ok;
+    }
+    if (_preferences.step != PreferenceStep::Idle) return Code::Busy;
+    if (_status.phase != Phase::Online) return Code::Offline;
     switch (command.action) {
     case Action::Join: {
         if (!room[0] || length > KeyCapacity || (length && memchr(body, 0, length))) return Code::Invalid;
@@ -372,6 +387,7 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
     case Action::Leave: {
         if (!item) return Code::NotJoined;
         const auto result = control(12, room, nullptr, 0, 0); if (result != Code::Ok) return result;
+        if (_d.resume) _d.resume->membership(room, false);
         item->wanted = false; item->view.phase = RoomPhase::Leaving; item->deadline = now() + wait(); changed(); return Code::Ok;
     }
     case Action::Message: case Action::PrivateNotice: case Action::Emote: return send(command, body, length);
@@ -519,6 +535,7 @@ void RustRrcEngine::applyRoomControl(const uint8_t* data, size_t length, const r
     } else {
         for (size_t n = 0; n < count; ++n) { uint8_t identity[16]; rs_handheld_rrc_member(data, length, n, identity, &count); participant(identity, nullptr, 0, slot, true); }
         if (includesSelf || (room.view.phase == RoomPhase::Leaving && !count)) {
+            if (_d.resume) _d.resume->membership(room.view.name, false);
             room.wanted = false; room.view.phase = room.view.restriction==Restriction::None ? RoomPhase::Saved : RoomPhase::Error;
             room.view.membersComplete = false;room.view.speaking=Speaking::Unknown;
             for (auto& person : _people) person.rooms &= uint8_t(~(1u << slot));
@@ -564,6 +581,7 @@ void RustRrcEngine::roomError(Room& room,const uint8_t* bytes,size_t length) {
     if(value=="room is moderated (+m)" || value=="no outside messages (+n)") room.view.speaking=Speaking::Denied;
     const bool removed=restriction==Restriction::Banned || restriction==Restriction::Kicked || restriction==Restriction::Missing;
     if(joining || removed) {
+        if (_d.resume && restriction!=Restriction::None) _d.resume->membership(room.view.name, false);
         room.wanted=false;room.view.restriction=restriction;
         room.view.phase=restriction==Restriction::Key ? RoomPhase::NeedsKey : RoomPhase::Error;
         room.view.membersComplete=false;room.view.speaking=removed?Speaking::Denied:Speaking::Unknown;
@@ -598,6 +616,7 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         if (welcome.limits_present & 4) _status.bodyLimit = uint16_t(std::min(uint32_t(350), welcome.limits[2]));
         if (welcome.limits_present & 8) _status.roomsLimit = uint8_t(std::min(uint32_t(RoomCapacity), welcome.limits[3]));
         _rateLimit = welcome.limits_present & 16 ? welcome.limits[4] : 0;
+        resumeRooms();
         _status.phase = Phase::Online; _onlineAt = now(); _directoryWanted = true; notice("Connected");
     } else if (kind == 30) {
         if (_pong.length || _sequence == UINT32_MAX) return;
@@ -710,7 +729,7 @@ void RustRrcEngine::pollReceive() {
                     if (view.meta.kind == 40) {
                         if (item.room < RoomCapacity) {
                             roomError(_rooms[item.room],record.payload()+view.text.offset,view.text.length);
-                        } else if (!view.room.length && std::string_view(reinterpret_cast<const char*>(record.payload()+view.text.offset),view.text.length)=="banned") disconnect();
+                        } else if (!view.room.length && std::string_view(reinterpret_cast<const char*>(record.payload()+view.text.offset),view.text.length)=="banned") { if (_d.resume) _d.resume->clear(); disconnect(); }
                         else if (_status.phase == Phase::Greeting) recover("Hub rejected the greeting");
                         if(!view.room.length) _status.directoryPending = false;
                     }
@@ -728,9 +747,57 @@ void RustRrcEngine::pollReceive() {
     }
 }
 
+void RustRrcEngine::resumeRooms() {
+    if (!_d.resume) return;
+    _d.resume->welcomed(_status.hub);
+    size_t wanted = 0;
+    for (const auto& r : _rooms) if (r.used && r.wanted) ++wanted;
+    for (size_t i = 0; i < RoomCapacity && wanted < _status.roomsLimit; ++i) {
+        const auto* name = _d.resume->room(i);
+        char canonical[65]{};
+        if (!name[0] || strlen(name) > _status.roomLimit || findRoom(name) ||
+            !normalized(reinterpret_cast<const uint8_t*>(name), strlen(name), canonical, sizeof canonical) ||
+            strcmp(name, canonical)) continue;
+        for (auto& room : _rooms) if (!room.used) {
+            if (rs_handheld_rrc_storage_key(0, reinterpret_cast<const uint8_t*>(name), strlen(name), room.view.key) != RS_HANDHELD_OK) break;
+            strcpy(room.view.name, name);
+            room.used = room.wanted = true;
+            // Reuse normal sequential recovery, including per-room key and mute policy.
+            room.view.phase = RoomPhase::Recovering;
+            ++wanted;
+            break;
+        }
+    }
+}
+
+void RustRrcEngine::pollTcp() {
+    static_assert(sizeof _tcp / sizeof *_tcp == RustInterfacePump::MAX_TCP);
+    for (size_t i=0; i<RustInterfacePump::MAX_TCP; ++i) {
+        const auto id = uint8_t(RustInterfacePump::TCP_IFACE_BASE+i);
+        const auto event = _tcp[i].observe(_d.pump->liveGeneration(id));
+        if (event == TcpRoute::Event::None) continue;
+        if (_interface == id && _link.valid()) recover("Connection lost; reconnecting");
+        if (event == TcpRoute::Event::Ready && (_status.phase == Phase::Recovering || _status.phase == Phase::Finding)) {
+            _failures = 0;
+            _retryAt = now();
+            _pathRequested = false;
+            _deadline = now() + wait();
+        }
+    }
+}
+
 void RustRrcEngine::loop() {
     pollReceive(); pollSend(); pollPreferences();
-    if (_stopped || !_d.links || _status.phase == Phase::Disconnected) return;
+    if (_stopped || !_d.links) return;
+    if (_status.phase == Phase::Disconnected) {
+        if (!_d.resume || !_d.resume->pending() || !_status.preferencesReady || !drained()) return;
+        Command request;
+        request.action = Action::Connect;
+        request.generation = _status.generation;
+        memcpy(request.hub, _d.resume->pending(), 16);
+        if (command(request, nullptr, 0) != Code::Ok) return;
+    }
+    pollTcp();
     const auto time = now();
     if (_status.phase == Phase::Recovering && time >= _retryAt) {
         _status.phase = Phase::Finding; _deadline = time + wait(); _pathRequested = false; changed();
@@ -782,13 +849,17 @@ void RustRrcEngine::loop() {
     if (_status.directoryPending && time >= _directoryDeadline) { _status.directoryPending = false; _status.directoryFailed = true; notice("Channel list timed out; join by name is available"); }
     for (auto& room : _rooms) {
         if (!room.used) continue;
-        if (room.view.phase == RoomPhase::Recovering && !_control.length && _preferences.step == PreferenceStep::Idle && _joinRoom == UINT8_MAX) {
+        if (room.view.phase == RoomPhase::Recovering && room.wanted && time >= room.deadline && !_control.length && _preferences.step == PreferenceStep::Idle && _joinRoom == UINT8_MAX) {
             disk::Context scope; context(_status.hub, room.view.name, nullptr, scope);
             loadPreferences(PreferenceStep::ReadJoin, scope); _preferences.room = uint8_t(&room - _rooms);
             room.view.phase = RoomPhase::Joining; room.deadline = time + wait(8); changed();
         }
         if ((room.view.phase == RoomPhase::Joining || room.view.phase == RoomPhase::Leaving) && time >= room.deadline) {
-            room.view.phase = RoomPhase::Error; notice("Channel request timed out");
+            if (room.wanted && _d.resume && _d.resume->contains(room.view.name)) {
+                room.view.phase = RoomPhase::Recovering;
+                room.deadline = time + 5000;
+            } else room.view.phase = RoomPhase::Error;
+            notice("Channel request timed out");
             if (_joinRoom == size_t(&room - _rooms) && !_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
         }
     }

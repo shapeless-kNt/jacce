@@ -1,4 +1,4 @@
-# jacce 0.5b-2 · Third-party notices
+# jacce 0.5b-3 · Third-party notices
 
 ## USB Ethernet
 
@@ -34,14 +34,14 @@ The [APN directory](docs/apn-directory.md) includes data adapted from the Androi
 
 ## Rebuilding and relinking
 
-The [library source bundle](release/jacce-0.5b-2-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
+The [library source bundle](release/jacce-0.5b-3-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
 
 You may modify the linked LGPL libraries for your own use and reverse engineer the combined work to debug those modifications under the LGPL. Keep all notices with redistributed copies. To relink, install the dependencies once, unpack the source bundle into the dependency directory, edit the library sources under `../jacce-deps/fw/`, then build into a fresh output directory. If you change codebook inputs, regenerate and review the corresponding checksums in the generator.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps
-tar -xJf release/jacce-0.5b-2-library-sources.tar.xz -C ../jacce-deps/fw
+tar -xJf release/jacce-0.5b-3-library-sources.tar.xz -C ../jacce-deps/fw
 ```
 
 After applying your changes, run the following command.

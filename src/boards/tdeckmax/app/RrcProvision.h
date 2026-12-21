@@ -3,7 +3,7 @@
 #include <string>
 
 namespace jacce::fw {
-// Only explicit USB approval starts a connection. Loading settings never does.
+// USB provisioning is separate from resuming a confirmed session.
 class RrcProvision {
     std::string target_;
     uint32_t generation_=0, last_=0;

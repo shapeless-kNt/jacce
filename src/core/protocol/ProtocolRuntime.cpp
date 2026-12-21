@@ -153,7 +153,8 @@ bool ProtocolRuntime::startEngines(FlashStore* flash, SDStore* sd, MessageStore*
     if (!_lxmf.begin(ed)) return false;
     _propagationFlash = flash;
     restorePropagationNodes();
-    _rrc.begin({_ctx, &_clock, &_pump, &_links, store, _identityHash});
+    _rrcResume.load(flash, _identityHash);
+    _rrc.begin({_ctx, &_clock, &_pump, &_links, store, _identityHash, &_rrcResume});
     restoreRrcHubs();
 
     _voice.begin({_ctx,&_clock,&_pump,&_links,&_keymap,nullptr,this,
@@ -349,6 +350,7 @@ void ProtocolRuntime::end() {
         _keymap.flush(_clock.nowMs(), true);
         _ratchets.flushPeers(_ctx, millis(), true);
         flushPropagationNodes(true);
+        _rrcResume.flush(_propagationFlash, _clock.nowMs(), true);
         flushRrcHubs(true);
     }
 
@@ -416,7 +418,7 @@ void ProtocolRuntime::loop() {
         { PASS_PROFILE(Propagation); pollPropagation(); }
         { PASS_PROFILE(Lxmf); _lxmf.loop(); }
         { PASS_PROFILE(Links); _links.loop(); }
-        { PASS_PROFILE(Rrc); _rrc.loop(); }
+        { PASS_PROFILE(Rrc); _rrc.loop(); _rrcResume.flush(_propagationFlash, _clock.nowMs(), false); }
         { PASS_PROFILE(Voice); _voice.loop(handheld::voice::VoiceWorker::stopEpoch()); }
         { PASS_PROFILE(Memos); _memos.poll(_clock.nowMs()); }
         { PASS_PROFILE(Resources); _resources.loop(); }
@@ -442,7 +444,8 @@ bool ProtocolRuntime::persistData() {
     const bool peers = _ratchets.flushPeers(_ctx, millis(), true);
     const bool nodes = !_enginesUp || flushPropagationNodes(true);
     const bool hubs = !_enginesUp || flushRrcHubs(true);
-    return keys && peers && nodes && hubs;
+    const bool session = !_enginesUp || _rrcResume.flush(_propagationFlash, _clock.nowMs(), true);
+    return keys && peers && nodes && hubs && session;
 }
 
 size_t ProtocolRuntime::pathCount() const {
