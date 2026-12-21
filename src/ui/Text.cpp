@@ -1,5 +1,6 @@
 #include "I18n.h"
 #include "Text.h"
+#include "../modem/ModemText.h"
 
 #include <cstdio>
 #include <ctime>
@@ -149,6 +150,49 @@ std::string foldForFont(const std::string& in) {
     return out;
 }
 
+std::string modemDetail(const std::string& input) {
+    // The modem layer supplies short, non-personal status summaries. Extra
+    // protection here keeps numbers out of operator-supplied CEER messages.
+    const auto clean = sanitizeUntrusted(input, 192);
+    std::string s;
+    for (size_t i = 0; i < clean.size();) {
+        const auto cp = next(clean, i);
+        s += cp >= 32 && cp <= 126 ? char(cp) : ' ';
+    }
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    std::string out;
+    for (size_t i = 0; i < s.size() && out.size() < 80;) {
+        if (s[i] != '+' && !digit(s[i])) { out += s[i++]; continue; }
+        size_t end = i, digits = 0;
+        for (size_t j = i + (s[i] == '+'); j < s.size(); ++j) {
+            if (digit(s[j])) { ++digits; end = j + 1; }
+            else if (s[j] != ' ' && s[j] != '-' && s[j] != '(' && s[j] != ')' && s[j] != '.') break;
+        }
+        if (!digits) { out += s[i++]; continue; }
+        if (s[i] == '+' || digits >= 6) out += "***";
+        else out.append(s, i, end - i);
+        i = end;
+    }
+    if (out.size() > 80) out.resize(80);
+    return out;
+}
+
+std::string mobileNumber(const std::string& input, bool sms) {
+    // Address books also format digits with no-break spaces and hyphens.
+    // Reject hidden controls, letters, extensions and all other non-ASCII.
+    std::string formatted;
+    for (size_t i = 0; i < input.size();) {
+        const int32_t cp = next(input, i);
+        if (cp == 0xA0 || cp == 0x202F || cp == 0x2007 || cp == 0x2010 || cp == 0x2011) continue;
+        if (cp < 32 || cp > 126) return {};
+        formatted += char(cp);
+    }
+    std::string n;
+    if (!modem::validateDialNumber(formatted, n) || n.find_first_of("*#") != std::string::npos) return {};
+    if (sms && n.size() - (n.front() == '+') > 20) return {};
+    return n;
+}
+
 SmsLength smsLength(const std::string& utf8) {
     SmsLength r;
     int septets = 0, utf16 = 0;
@@ -174,9 +218,21 @@ SmsLength smsLength(const std::string& utf8) {
         r.per_segment = single;
         r.left = single - r.units;
     } else {
-        r.segments = (r.units + multi - 1) / multi;
+        // Use the same boundaries as encodeSubmit. A GSM escape or a UTF-16 pair
+        // belongs entirely to one part, even if a unit remains in the previous one.
+        r.segments = 1;
         r.per_segment = multi;
-        r.left = r.segments * multi - r.units;
+        r.left = multi;
+        i = 0;
+        while (i < utf8.size()) {
+            const int32_t cp = next(utf8, i);
+            const int cost = r.gsm7 ? gsmSeptets(cp) : (cp > 0xFFFF ? 2 : 1);
+            if (cost > r.left) {
+                ++r.segments;
+                r.left = multi;
+            }
+            r.left -= cost;
+        }
     }
     return r;
 }
@@ -215,8 +271,8 @@ std::string ago(int64_t t, int64_t now) {
 
 std::string duration(uint32_t s) {
     char buf[16];
-    if (s >= 3600) std::snprintf(buf, sizeof buf, "%u:%02u:%02u", s / 3600, (s / 60) % 60, s % 60);
-    else std::snprintf(buf, sizeof buf, "%u:%02u", s / 60, s % 60);
+    if (s >= 3600) std::snprintf(buf, sizeof buf, "%u:%02u:%02u", unsigned(s / 3600), unsigned((s / 60) % 60), unsigned(s % 60));
+    else std::snprintf(buf, sizeof buf, "%u:%02u", unsigned(s / 60), unsigned(s % 60));
     return buf;
 }
 

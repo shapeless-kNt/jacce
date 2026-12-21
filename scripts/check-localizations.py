@@ -86,13 +86,14 @@ internal={'JACCE_UI_AUDIT','[audit] page %d arg %lu: body %d px, overflow %d px\
           'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-',
           '%A %d %b','%a','%d %b','%s --','%s%s %d%%','ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789','%02u','ABCDEFG R#0123456789/','C4','E4','G4','200 ms',' ms','BT'}
 internal.update({"device_name","lxmf_name","rrc_name","hub_host","hub_port","rrc_hub","wifi_ssid","SSID","wifi_password","ntp_server","espnow","ESP-NOW","USB","SIM","PIN","PUK"," KiB / "," KiB","250 ms","%u","%s","CDEF","GABR","CDEFGAB","PIN PUK USSD"})
-internal.update({"RX ","  /  TX "," kb/s"," Hz"})
+internal.update({"A7682E","CMS 332"})
+internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 
 internal.update({"alarm","library","calc","calendar","tasks","player","stream","notes","files","navigation","ssh","rss","stepgoal","BLE ","%.12g","DEG","RAD","AC","SCI","pi","ans","sin(","cos(","tan(","sqrt(","log(","ln(","exp(","abs(","%04d-%02d-%02d","/Voice","/Voice/voice-","/Voice/",".wav","SSH","RSS","https://","http://","/extracted-file",".copy",".pbm",".zip",".epub",".html",".xhtml",".txt",".md",".csv",".log",".bounds","%lf %lf %lf %lf","%.5f, %.5f"})
-internal.update({"  /  T-Deck Pro", "Metro Olografix\nAbruzzo Off-Grid", "Reticulum License"})
+internal.update({"\nT-Deck MAX / A7682E", "Metro Olografix\nAbruzzo Off-Grid", "Reticulum License"})
 internal.update(re.findall(r'"([^"\n]*)"', '\n'.join(l for l in (root/'src/ui/apps/Settings.cpp').read_text().splitlines() if 'auto* credit = line(' in l or 'std::string upstream = ' in l)))
 files=list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
-extra=[root/'src/boards/tdeckpro/app/FirmwareBackend.cpp',root/'src/boards/tdeckpro/main.cpp',root/'src/boards/tdeckpro/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
+extra=[root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
 unclassified=[];missing=[];count=0
 for p in files+extra:
  s=p.read_text();ms=list(token.finditer(s));i=0

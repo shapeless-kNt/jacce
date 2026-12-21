@@ -33,6 +33,7 @@ public:
     virtual void tick(uint32_t  ) {}
 
     virtual void openItem(uint32_t  ) {}
+    virtual void openMessage(uint32_t conversation, uint32_t) { openItem(conversation); }
 };
 
 class PagedApp : public App {

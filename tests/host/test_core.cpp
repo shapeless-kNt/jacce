@@ -31,11 +31,11 @@ TEST(warm_boot_runs_the_init_sequence) {
     Rig r;
     CHECK(r.bootToIdle());
     const std::vector<std::string> want = {
-        "AT", "ATE0", "AT+CMEE=1", "AT+CGMM", "AT+CPIN?", "AT+CICCID", "AT+CIMI",
+        "AT", "ATE0", "AT+CMEE=1", "AT+CATR=1", "AT+CGMR", "AT+CGMM", "AT+CPIN?", "AT+CICCID", "AT+CIMI",
 
-        "AT+CMGF?", "AT+CNMI?", "AT+CNMI=2,1,2,0,0", "AT+CLIP?", "AT+CTZU?", "AT+CTZU=1", "AT+CSCB?",
-        "AT+CTZR=1", "AT+CSDVC=3", "AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=1", "AT+CREG=1", "AT+CEREG=1", "AT+CPMS?", "AT+CLVL=?",
-        "AT+CREG?", "AT+CEREG?", "AT+COPS=3,0", "AT+COPS?", "AT+CSQ", "AT+CCLK?", "AT+CMGL=4",
+        "AT+CMGF?", "AT+CSCA?", "AT+CNMI?", "AT+CNMI=2,1,2,0,0", "AT+CLIP?", "ATS0=000", "AT+CLCC=1", "AT+CTZU?", "AT+CTZU=1", "AT+CSCB?",
+        "AT+CTZR=1", "AT+CSDVC=3", "AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=1", "AT+CREG=1", "AT+CEREG=1", "AT+CPMS?", "AT+CLVL=?", "AT+CLCC",
+        "AT+CREG?", "AT+CEREG?", "AT+COPS=3,0", "AT+COPS?", "AT+CSQ", "AT+CCLK?", "AT*IMSRCFG=\"switch\"", "AT+CIREG?", "AT+CMGL=4",
     };
     CHECK_EQ(r.uart.cmds.size(), want.size());
     for (size_t i = 0; i < want.size() && i < r.uart.cmds.size(); ++i) CHECK_EQ(r.uart.cmds[i], want[i]);
@@ -161,7 +161,7 @@ TEST(sim_ussd_bounded_and_no_ims_mutation) {
     int pin,puk,mode;std::string value;
     CHECK(!parseAttempts("+SPIC: 9,100,3,10",pin,puk));CHECK(!parseUssd("+CUSD: 9",mode,value));
     CHECK(!parseUssd("+CUSD: 1,broken",mode,value));
-    CHECK(noForbidden(r));for(auto& c:r.uart.cmds)CHECK(c.find("IMS")==std::string::npos);
+    CHECK(noForbidden(r));for(auto& c:r.uart.cmds)CHECK(c.find("IMS")==std::string::npos || c=="AT*IMSRCFG=\"switch\"");
 }
 
 TEST(sim_puk_and_failure) {
@@ -370,6 +370,22 @@ TEST(sms_stored_before_it_is_deleted) {
         CHECK_EQ(ev[0].number, std::string("27838890001"));
     }
     CHECK(noForbidden(r));
+}
+
+TEST(local_archive_leaves_sim_copy_on_every_read) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    r.sms.release_slots = false;
+    r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L(kHello) + L("OK");
+    for (int i=0; i<2; ++i) {
+        r.feed(L("+CMTI: \"SM\",3"));
+        r.step(500);
+    }
+    auto events = r.events.of(ModemEvent::Type::SmsReceived);
+    CHECK(events.size() == 2 && events.back().sms_durable && events.back().id == 3);
+    CHECK(r.events.of(ModemEvent::Type::SmsStoreFailed).empty());
+    CHECK_EQ(r.sms.stored.size(), 1u);
+    CHECK(r.tr.find("TX AT+CMGD") < 0);
 }
 
 TEST(sms_store_failure_keeps_it_on_the_sim_until_a_later_sweep) {

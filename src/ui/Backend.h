@@ -36,6 +36,7 @@ struct Change {
         Memo,
         Rrc,
         RrcLines,
+        CellSignal,
     };
     What what;
     uint32_t conv = 0;
@@ -141,16 +142,25 @@ public:
     virtual bool heldKey(char) const {return false;}
     virtual void gameSound(uint8_t) {}
     virtual void gameMusic(uint8_t) {}
+    enum class BasebandState : uint8_t {
+        Idle, Downloading, Ready, Manifest, Clock, Network, Storage, Digest, Memory, Tethering
+    };
+    virtual BasebandState basebandState() const { return BasebandState::Idle; }
+    virtual std::string basebandTarget() const { return {}; }
+    virtual bool basebandDownload() { return false; }
+    virtual bool basebandService(bool = false) { return false; }
     virtual bool simService(modem::SimAction,const std::string& ={},const std::string& ={}){return false;}
     virtual games::HighScores highScores(unsigned game) {return game<3?scores_[game]:games::HighScores{};}
     virtual bool saveHighScores(unsigned game,const games::HighScores& scores) {
-        if(game>=3||!scores.valid())return false;scores_[game]=scores;return true;
+        if (game >= 3 || !scores.valid()) return false;
+        scores_[game] = scores;
+        return true;
     }
     virtual void resetSteps() {}
     virtual void sendFallAlert() {}
 
     virtual uint32_t openConversation(model::Kind kind, const std::string& address, const std::string& title) = 0;
-    virtual void sendMessage(uint32_t conv, const std::string& text) = 0;
+    virtual bool sendMessage(uint32_t conv, const std::string& text) = 0;
     virtual void markRead(uint32_t conv) = 0;
 
     virtual void dial(const std::string& number) = 0;
@@ -214,6 +224,9 @@ public:
     virtual void saveSettings(const model::Settings& s) = 0;
     virtual void saveContact(const model::Contact& c) = 0;
 
+    enum class UsbShare : uint8_t { Off, Starting, Waiting, Sharing, Stopped, Failed };
+    virtual UsbShare usbShareStatus() const { return UsbShare::Off; }
+    virtual bool usbShare(uint8_t){return false;}
     virtual void restart() = 0;
     virtual void powerOff() = 0;
 

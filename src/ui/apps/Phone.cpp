@@ -23,6 +23,7 @@ public:
 
     bool available() const override { return shell::model().features.phone(); }
     uint32_t badge() const override { return shell::model().missedCalls(); }
+    void openItem(uint32_t) override { reset(kPad); push(kRecent); }
 
     void onChange(const Change& c) override {
         if (!isOpen()) return;
@@ -132,6 +133,10 @@ private:
             std::string sub = dir;
             if (e.dir != CallDir::Missed) sub += " · " + text::duration(e.duration_s);
             const std::string number = e.number;
+            if (number.empty()) {
+                w::row(body_, TR("Unknown caller"), sub, text::shortTime(e.time, now), {});
+                continue;
+            }
             w::row(body_, e.name.empty() ? e.number : e.name, sub, text::shortTime(e.time, now), [this, number] {
                 draft_ = number;
                 onBack();

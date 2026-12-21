@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Offline consistency checks for the MAX board, application, documentation and USB page."""
+import json
+from pathlib import Path
+import re
+import runpy
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BOARD = ROOT / "src/boards/tdeckmax"
+REL = ROOT / "release"
+OLD = re.compile(rb"t[-_ ]?deck[-_ ]?pr[o]", re.I)
+
+
+def text(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+class CheckMax(unittest.TestCase):
+    def test_build(self):
+        env = text("platformio.ini")
+        self.assertIn("default_envs = tdeckmax", env)
+        self.assertIn("board = lilygo_tdeck_max", env)
+        cfg = json.loads(text("boards/lilygo_tdeck_max.json"))
+        self.assertEqual(cfg["build"]["mcu"], "esp32s3")
+        self.assertEqual(cfg["build"]["arduino"]["memory_type"], "qio_qspi")
+        self.assertEqual(cfg["upload"]["flash_size"], "16MB")
+        for file in ("scripts/build-local-idf.py", "platformio.ini"):
+            self.assertIn("JACCE_TDECKMAX=1", text(file))
+            self.assertIn("JACCE_TARGET=tdeckmax", text(file))
+        self.assertIn('JACCE_TARGET STREQUAL "tdeckmax"', text("src/CMakeLists.txt"))
+        self.assertIn("JACCE:TDECKMAX:A7682E:V1", text(BOARD / "config/BoardConfig.h"))
+        self.assertIn("CONFIG_SPIRAM_MODE_QUAD=y", text("config/sdkconfig.defaults"))
+        self.assertIn("CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y", text("config/sdkconfig.defaults"))
+
+    def test_release(self):
+        upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
+        app = upd["load_app"](REL)
+        self.assertIn(upd["BOARD_ID"], app)
+        self.assertEqual(upd["TARGET"], b"0.5b")
+        self.assertIn('PROJECT_VER "0.5b"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5b"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual({p.name for p in REL.glob("*.bin")},
+                         {"jacce-0.5b-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5b", text(".github/workflows/release.yml"))
+
+    def test_target_names(self):
+        for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "CMakeLists.txt",
+                     "THIRD_PARTY_NOTICES.md", "web", "docs", "scripts", "boards", "release", "src",
+                     "sim", "tests", ".github", "config"):
+            item = ROOT / name
+            nodes = item.rglob("*") if item.is_dir() else [item]
+            for file in nodes:
+                rel = file.relative_to(ROOT)
+                if any(c in {"__pycache__", "build", ".git"} for c in rel.parts):
+                    continue
+                self.assertIsNone(OLD.search(rel.as_posix().encode()), rel)
+                if file.is_file() and file.suffix not in (".xz", ".png", ".pyc"):
+                    self.assertIsNone(OLD.search(file.read_bytes()), rel)
+
+    def test_docs(self):
+        for name in ("README.md", "README.en.md", "docs/T-Deck-MAX.md", "release/NOTES.md"):
+            doc = ROOT / name
+            data = text(doc)
+            self.assertIn("T-Deck MAX", data)
+            self.assertNotIn("releases/tag/0.5a)", data)
+            links = re.findall(r'\]\(([^)]+)\)|src="([^"]+)"', data)
+            for pair in links:
+                path = (pair[0] or pair[1]).split("#", 1)[0]
+                if not path or "://" in path or path.startswith("mailto:"):
+                    continue
+                self.assertTrue((doc.parent / path).exists(), (name, path))
+        web = text("web/index.html")
+        self.assertIn("T-Deck MAX", web)
+        self.assertIn("/jacce/tree/main/release", web)
+        self.assertIn("0.5b", web)
+
+
+if __name__ == "__main__":
+    unittest.main()

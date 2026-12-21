@@ -68,7 +68,7 @@ endif()
 
 enable_testing()
 
-foreach(t line_reader at_parse pdu concat cbs core cmux)
+foreach(t line_reader at_parse pdu concat cbs core apn sim_network phone_transport calls_a7682 sms_a7682 sms_stress sms_e4 cmux)
   add_executable(test_${t} test_${t}.cpp)
   target_compile_options(test_${t} PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
   target_link_libraries(test_${t} PRIVATE jacce_modem)
@@ -201,7 +201,14 @@ target_link_options(test_alarm_ssh PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME alarm_ssh COMMAND test_alarm_ssh)
 
 add_executable(test_epaper test_epaper.cpp)
-target_include_directories(test_epaper PRIVATE ${JACCE_ROOT}/src/boards/tdeckpro/app)
+target_include_directories(test_epaper PRIVATE ${JACCE_ROOT}/src/boards/tdeckmax/app)
 target_compile_options(test_epaper PRIVATE -UNDEBUG $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 target_link_options(test_epaper PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME epaper COMMAND test_epaper)
+
+add_executable(test_lock_preview test_lock_preview.cpp
+  ${JACCE_ROOT}/src/core/history/ConversationWindow.cpp)
+target_include_directories(test_lock_preview PRIVATE ${JACCE_ROOT}/src ${JACCE_ROOT}/src/core)
+target_compile_options(test_lock_preview PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_lock_preview PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME lock_preview COMMAND test_lock_preview)

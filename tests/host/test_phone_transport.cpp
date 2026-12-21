@@ -1,0 +1,209 @@
+#include "../../src/boards/tdeckmax/app/PhoneTransport.h"
+#include "check.h"
+
+using jacce::fw::phone::DeferredData;
+using jacce::fw::phone::MuxOpening;
+using jacce::fw::phone::setVerified;
+using Action = DeferredData::Action;
+
+TEST(max_sense_uses_only_input_bias_and_restores_both_pad_registers) {
+    using jacce::fw::phone::MaxModemInputs;
+    constexpr uint32_t pu=1u<<8, pd=1u<<7, ie=1u<<9;
+    constexpr uint32_t both=MaxModemInputs::mask;
+    // Floating, actively high, mixed levels, a transition, ambiguous
+    // starting states, then a concurrent change outside the bias bits.
+    for (int scenario=0; scenario<10; ++scenario) {
+        const uint32_t initialRi=0x1000u | ie | (scenario==5 ? pd : pu);
+        const uint32_t initialRx=0x2000u | pu | (scenario==6 ? 0u : ie);
+        volatile uint32_t ri=initialRi, rx=initialRx;
+        const MaxModemInputs inputs{ri,rx,pu,pd,ie};
+        int elapsed=0, reads=0;
+        auto sample=[&]() -> uint32_t {
+            ++reads;
+            if (!elapsed) return scenario==7 ? 0u : both;
+            CHECK(elapsed==80 || elapsed==200);
+            if (scenario==1) return both;
+            if (scenario==2) return 1u<<7;
+            if (scenario==3) return 1u<<11;
+            if (scenario==4 && elapsed==200) return both;
+            if (scenario==8 && elapsed==80) return both;
+            if (scenario==9 && elapsed==200) ri=ri | 0x4000u;
+            return 0;
+        };
+        auto delay=[&](uint32_t us) {
+            CHECK_EQ(ri,(initialRi & ~pu) | pd);
+            CHECK_EQ(rx,(initialRx & ~pu) | pd);
+            elapsed+=int(us);
+        };
+        CHECK_EQ(inputs.released(sample, delay),scenario==0);
+        const bool rejectedBeforeBias=scenario>=5 && scenario<=7;
+        CHECK_EQ(elapsed,rejectedBeforeBias ? 0 : 200);
+        CHECK_EQ(reads,scenario==7 ? 1 : rejectedBeforeBias ? 0 : 3);
+        CHECK_EQ(ri,initialRi | (scenario==9 ? 0x4000u : 0u));
+        CHECK_EQ(rx,initialRx);
+    }
+}
+
+TEST(control_then_at_then_data_each_need_their_own_ack) {
+    MuxOpening m;
+    CHECK(!m.acknowledge(0));
+    CHECK_EQ(m.next(10), 0);
+    CHECK(!m.acknowledge(1));
+    CHECK(!m.acknowledge(255));
+    CHECK(m.acknowledge(0));
+    CHECK_EQ(m.mask(), 1);
+    CHECK(!m.acknowledge(0));
+    CHECK(!m.hasAt());
+    CHECK_EQ(m.next(11), 1);
+    CHECK(!m.acknowledge(2));
+    CHECK(m.acknowledge(1));
+    CHECK(m.hasAt());
+    CHECK_EQ(m.mask(), 3);
+    CHECK(!m.hasData());
+    CHECK_EQ(m.next(12), 2);
+    CHECK(m.acknowledge(2));
+    CHECK(m.hasData());
+    CHECK_EQ(m.mask(), 7);
+    CHECK_EQ(m.next(100000), -1);
+    CHECK(!m.failed());
+}
+
+TEST(control_retry_crosses_millis_wrap_and_at_failure_is_bounded) {
+    MuxOpening m;
+    uint32_t now = UINT32_MAX - 100;
+    CHECK_EQ(m.next(now), 0);
+    CHECK_EQ(m.next(now + 499), -1);
+    now += 500;
+    CHECK_EQ(m.next(now), 0);
+    CHECK(m.acknowledge(0));
+    for (unsigned i = 0; i < 3; ++i) {
+        CHECK_EQ(m.next(now), 1);
+        CHECK(!m.failed());
+        now += 500;
+    }
+    CHECK_EQ(m.next(now), -1);
+    CHECK(m.failed());
+    CHECK(!m.hasAt());
+    CHECK(!m.acknowledge(1));
+    CHECK_EQ(m.next(now + 500), -1);
+}
+
+TEST(data_timeout_preserves_at_channel) {
+    MuxOpening m;
+    CHECK_EQ(m.next(0), 0);
+    CHECK(m.acknowledge(0));
+    CHECK_EQ(m.next(1), 1);
+    CHECK(m.acknowledge(1));
+    CHECK_EQ(m.next(2), 2);
+    CHECK_EQ(m.next(502), 2);
+    CHECK_EQ(m.next(1002), 2);
+    CHECK_EQ(m.next(1502), -1);
+    CHECK(m.failed());
+    CHECK(m.hasAt());
+    CHECK(!m.hasData());
+}
+
+TEST(plain_uart_until_data_requested_and_no_switch_during_call) {
+    DeferredData d;
+    CHECK(d.next(1, true, false, false, false) == Action::Wait);
+    d.requestUp(2);
+    CHECK(d.next(2, false, false, false, false) == Action::Wait);
+    CHECK(d.next(3, true, false, false, false) == Action::Negotiate);
+    d.negotiated();
+    CHECK(d.next(4, true, true, false, false) == Action::Wait);
+    CHECK(d.next(5, true, true, false, true) == Action::Wait);
+    CHECK(d.next(6, true, false, true, false) == Action::Wait);
+    CHECK(d.next(7, false, false, true, true) == Action::Wait);
+    CHECK(d.next(8, true, false, true, true) == Action::Dial);
+    d.submitted(Action::Dial);
+    CHECK(!d.pending());
+    CHECK(d.next(9, true, false, true, true) == Action::Wait);
+}
+
+TEST(no_delayed_dial_after_data_is_turned_off) {
+    DeferredData d;
+    d.requestUp(0);
+    d.negotiated();
+    d.cancelUp();
+    CHECK(!d.pending());
+    CHECK(d.next(1, true, false, true, true) == Action::Wait);
+    d.requestPdp(2, "example.net");
+    d.requestUp(3);
+    d.cancelUp();
+    CHECK(d.next(4, true, false, true, true) == Action::Configure);
+    CHECK_EQ(d.apn(), "example.net");
+    d.submitted(Action::Configure);
+    CHECK(d.next(5, true, false, true, true) == Action::Wait);
+}
+
+TEST(configure_context_before_dial_and_timeout_without_replaying) {
+    DeferredData d;
+    d.requestUp(100);
+    d.requestPdp(101, "apn");
+    CHECK(d.next(102, true, false, true, true) == Action::Configure);
+    d.submitted(Action::Configure);
+    CHECK(d.wantsUp());
+    CHECK(d.next(103, false, false, true, true) == Action::Wait);
+    CHECK(d.next(104, true, false, true, true) == Action::Dial);
+    d.clear();
+    d.requestUp(UINT32_MAX - 9);
+    CHECK(d.next(29989, false, false, false, false) == Action::Wait);
+    CHECK(d.next(29990, false, false, false, false) == Action::Cancel);
+    d.clear();
+    d.requestUp(30000);
+    d.negotiated();
+    CHECK(d.next(30001, true, false, false, false) == Action::Cancel);
+}
+
+TEST(expander_requires_readback_and_retries_only_the_selected_output) {
+    struct Io {
+        uint16_t bits = 1u << 7;
+        unsigned writes = 0;
+        bool set(uint8_t pin, bool on) {
+            if (++writes == 1) return false;
+            if (writes > 2) {
+                if (on) bits |= 1u << pin;
+                else bits &= ~(1u << pin);
+            }
+            return true;
+        }
+        bool readOutputs(uint16_t& out) {
+            out = bits;
+            return writes <= 4;
+        }
+    } io;
+    CHECK(setVerified(io, 10, true));
+    CHECK_EQ(io.writes, 3u);
+    CHECK_EQ(io.bits, (1u << 10) | (1u << 7));
+    CHECK(setVerified(io, 10, false));
+    CHECK_EQ(io.bits, 1u << 7);
+    CHECK(!setVerified(io, 6, true));
+    CHECK_EQ(io.writes, 7u);
+}
+
+TEST(binary_sms_round_trips_all_octets_in_the_json_field) {
+    std::string bytes;
+    for (unsigned i = 0; i < 256; ++i) bytes.push_back(char(i));
+    const auto hex = jacce::fw::phone::binarySmsHex(bytes);
+    CHECK_EQ(hex.size(), size_t(512));
+    for (unsigned i = 0; i < 256; ++i) {
+        char expected[3];
+        std::snprintf(expected, sizeof expected, "%02X", i);
+        CHECK_EQ(hex.substr(2*i, 2), expected);
+    }
+}
+
+TEST(foreground_phone_activity_postpones_background_mux_even_at_millis_wrap) {
+    jacce::fw::phone::TelephonyActivity activity;
+    CHECK(!activity.recent(0));
+    activity.note(UINT32_MAX-9);
+    CHECK(activity.recent(2989));
+    CHECK(!activity.recent(2990));
+    CHECK(!activity.recent(0)); // previously expired observations stay expired
+    activity.note(3000);
+    activity.note(4000);
+    CHECK(activity.recent(6999));
+    CHECK(!activity.recent(7000));
+}
+
+int main() { return jacce_test::runAll(); }

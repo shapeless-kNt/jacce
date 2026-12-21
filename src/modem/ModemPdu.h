@@ -81,6 +81,10 @@ enum class EncodeError : uint8_t { None, BadNumber, Empty, BadUtf8, TooLong };
 EncodeError encodeSubmit(std::string_view number, std::string_view utf8, const SubmitOptions& opt,
                          std::vector<SubmitPart>& out);
 
+// Only applies to a locally generated SMS-SUBMIT, after an explicit
+// rejection for invalid PDU parameters. Does not change the message body.
+bool alternateSubmit(std::string_view original, std::string_view smsc_hex, SubmitPart& out);
+
 int64_t unixFromCivil(int year, int month, int day, int hour, int minute, int second);
 
 uint64_t fnv1a64(const uint8_t* data, size_t len, uint64_t seed = 0xcbf29ce484222325ULL);

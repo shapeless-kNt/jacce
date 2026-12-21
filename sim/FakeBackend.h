@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Backend.h"
+#include "modem/PdpContext.h"
 #include "net/DataPolicy.h"
 #include "net/LinkPolicy.h"
 
@@ -74,14 +75,51 @@ public:
     void btConfirm(bool yes) override {if(!yes){btSession(true);return;}bt_.phase=jacce::bt::Phase::Connected;bt_.compare=-1;bt_.maxText=120;bt_.peer="Bench peer";bt_.revision=++btRevision_;}
     void btDisconnect() override {btSession(true);}
     bool btSend(const std::string& msg) override {if(bt_.phase!=jacce::bt::Phase::Connected||msg.empty())return false;bt_.lines.push_back({msg,true});bt_.revision=++btRevision_;return true;}
-    bool simService(jacce::modem::SimAction a,const std::string& code,const std::string&) override {
+    bool simService(jacce::modem::SimAction a,const std::string& code,const std::string& extra) override {
       if(!m_)return false;auto& st=m_->status;
-      if(a==jacce::modem::SimAction::Info){st.sim_provider="Bench SIM";st.sim_pin_left=3;st.sim_puk_left=10;st.sim_result=1;}
+      if(a==jacce::modem::SimAction::Info){
+        st.sim_provider="Bench SIM";st.sim_pin_left=3;st.sim_puk_left=10;st.sim_result=1;
+        if(st.modem==jacce::model::ModemState::Idle || st.modem==jacce::model::ModemState::Registering){
+          if(st.modem_model.empty())st.modem_model="A7682E";
+          if(st.modem_model=="A7682E" && st.pdp1.empty()){
+            st.pdp1="IPV4V6 / NETWORK";
+            st.radio_ims=st.ims_registered==1?"IMS YES":st.ims_registered==0?"IMS NO":"IMS ?";
+          }
+        }
+      }
+      else if(a==jacce::modem::SimAction::SetApn || a==jacce::modem::SimAction::AutoApn){
+        using namespace jacce::model;
+        const bool manual=a==jacce::modem::SimAction::SetApn;
+        if(!extra.empty() || (manual ? !jacce::modem::apn::internet(code) : !code.empty()) ||
+           st.modem_model!="A7682E" || (st.modem!=ModemState::Idle && st.modem!=ModemState::Registering) ||
+           !m_->settings.modemOn() || st.gauge_mv==0 || st.sim_busy || st.ussd_busy || st.ussd_mode==1 || st.sim_lock ||
+           st.data==DataLink::Starting || st.data==DataLink::Up || m_->call.state!=CallState::Idle ||
+           m_->call.preparing || st.apn_request==Status::ApnRequest::Requested ||
+           st.pdp1=="CHECKING" || st.radio_ims=="RESTART" || (manual && st.pdp1=="PROTECTED"))return false;
+        if(st.pdp1=="PROTECTED"){
+          st.apn_request=Status::ApnRequest::Failed;
+          st.apn_error="PROTECTED";
+        }else{
+          st.apn_request=Status::ApnRequest::Confirmed;
+          st.apn_error.clear();
+          const bool saved=st.pdp1=="IPV4V6 / MANUAL" || st.pdp1=="IPV4V6 / SAVED";
+          st.pdp1=manual?"IPV4V6 / MANUAL":saved?"IPV4V6 / SAVED":"IPV4V6 / SIM";
+        }
+        st.radio_ims=st.ims_registered==1?"IMS YES":st.ims_registered==0?"IMS NO":"IMS ?";
+      }
+      else if(a==jacce::modem::SimAction::EnableIms && st.ims_switch==0 && st.ims_registered!=1 && code.empty()){
+        st.ims_switch=1;st.ims_request=jacce::model::Status::ImsRequest::Confirmed;
+      }
+      else if(a==jacce::modem::SimAction::AutoNetwork && st.forcedRadioMode() && code.empty()){
+        st.auto_network=jacce::model::Status::AutoNetwork::Accepted;
+        st.radio_mode="LTE / AUTO / 3.749V";
+      }
       else if(a==jacce::modem::SimAction::Ussd&&jacce::modem::validUssd(code)){st.ussd_mode=1;st.ussd_text="Bench USSD reply";}
       else if(a==jacce::modem::SimAction::Cancel){st.ussd_mode=2;}
       else return false;pending_.push_back({jacce::ui::Change::Status});return true;
     }
     bool fixtureSd=true;
+    bool rejectSms=false;
     jacce::utility::DataUsage dataUsage{};
     jacce::utility::StreamInfo streamFixture{};
     int streamStatus=0;
@@ -113,7 +151,7 @@ public:
     uint8_t effectiveFrontlight() const { return lighting_awake_ && m_ ? m_->settings.frontlight : 0; }
     bool effectiveKeyboardLight() const { return lighting_awake_ && m_ && m_->settings.kbd_backlight; }
     uint32_t openConversation(jacce::model::Kind kind, const std::string& address, const std::string& title) override;
-    void sendMessage(uint32_t conv, const std::string& text) override;
+    bool sendMessage(uint32_t conv, const std::string& text) override;
     void markRead(uint32_t conv) override;
     void dial(const std::string& number) override;
     void emergencyCall() override;

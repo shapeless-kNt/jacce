@@ -83,7 +83,7 @@ TEST(prompt_only_when_armed) {
 
     r.expectPrompt(true);
     feed(r, c, "\r\n>");
-    CHECK_EQ(c.prompts, 0);
+    CHECK_EQ(c.prompts, 1);
     feed(r, c, " ");
     CHECK_EQ(c.prompts, 1);
     CHECK(!r.expectingPrompt());

@@ -14,6 +14,18 @@ std::string_view trim(std::string_view s) {
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
+// A7682E may give the same CMS result as a number or a verbose final.
+// Match the entire ASCII description so unrelated errors stay unknown.
+bool isCmsNetworkTimeout(std::string_view text) {
+    constexpr std::string_view name = "network timeout";
+    if (text.size() != name.size()) return false;
+    for (size_t i = 0; i < name.size(); ++i) {
+        const char c = text[i];
+        if ((c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) != name[i]) return false;
+    }
+    return true;
+}
+
 bool fieldsAfter(std::string_view line, std::string_view prefix, Field* f, size_t& n) {
     std::string_view rest;
     if (!afterPrefix(line, prefix, rest)) return false;
@@ -122,6 +134,7 @@ bool isHexString(std::string_view s) {
 
 Final classifyFinal(std::string_view line, bool call_cmd, int32_t& code) {
     code = -1;
+    if (call_cmd) line = trim(line);
     if (line == "OK") return Final::Ok;
     if (line == "ERROR") return Final::Error;
     std::string_view rest;
@@ -131,14 +144,17 @@ Final classifyFinal(std::string_view line, bool call_cmd, int32_t& code) {
         return Final::CmeError;
     }
     if (afterPrefix(line, "+CMS ERROR:", rest)) {
+        rest = trim(rest);
         int32_t v;
-        if (parseInt(trim(rest), v)) code = v;
+        if (parseInt(rest, v)) code = v;
+        else if (isCmsNetworkTimeout(rest)) code = 332;
         return Final::CmsError;
     }
     if (call_cmd) {
         if (line == "NO CARRIER") return Final::NoCarrier;
         if (line == "BUSY") return Final::Busy;
         if (line == "NO ANSWER") return Final::NoAnswer;
+        if (line == "NO DIALTONE" || line == "NO DIAL TONE") return Final::Error;
     }
     return Final::None;
 }
@@ -172,6 +188,9 @@ bool parseClcc(std::string_view line, Clcc& out) {
         if (!copyField(f[5], c.number, sizeof c.number)) return false;
     }
     if (n >= 7 && !f[6].empty() && !parseIntRange(f[6], 0, 255, c.type)) return false;
+    // A76XX section 7.2.6. Optional CLI validity follows alpha and priority on GSM.
+    if (c.dir == 1 && n >= 10 && !f[9].empty())
+        parseIntRange(f[9], 0, 4, c.validity);
     out = c;
     return true;
 }
@@ -212,28 +231,68 @@ bool parseCmglHeader(std::string_view line, SmsHeader& out) {
 bool parseCmgs(std::string_view line, int32_t& mr) {
     Field f[kLimitFields];
     size_t n;
-    if (!fieldsAfter(line, "+CMGS:", f, n) || n != 1) return false;
+    if (!fieldsAfter(line, "+CMGS:", f, n) || n < 1 || n > 2) return false;
+    // TS 27.005 also permits a hexadecimal acknowledgement PDU after <mr>.
+    if (n == 2 && (f[1].text.size() % 2 || !isHexString(f[1].text))) return false;
     return parseIntRange(f[0], 0, 255, mr);
 }
 
 static bool parseRegCommon(std::string_view line, std::string_view prefix, Reg& out) {
     Field f[kLimitFields];
     size_t n;
-    if (!fieldsAfter(line, prefix, f, n) || n < 1 || n > 6) return false;
+    const bool eps = prefix == "+CEREG:";
+    if (!fieldsAfter(line, prefix, f, n) || n < 1 || n > (eps ? 9u : 6u)) return false;
     int32_t a, b;
-    if (!parseIntRange(f[0], 0, 11, a)) return false;
-    if (n >= 2 && !f[1].quoted && parseInt(f[1].text, b)) {
-
-        if (a > 2 || b < 0 || b > 11) return false;
-        out.stat = b;
-        return true;
+    if (!parseIntRange(f[0], 0, 11, a) || !isDigit(f[0].text.front())) return false;
+    // The second field is a status in replies, a quoted location (or
+    // empty) in URCs. A damaged status must never turn mode 1 into service.
+    const bool reply = n >= 2 && !f[1].quoted && !f[1].empty();
+    if (reply && (a > (eps ? 5 : 2) || !isDigit(f[1].text.front()) ||
+                  !parseIntRange(f[1], 0, 11, b))) return false;
+    if (!reply && n == 2) return false;
+    out = {};
+    out.unsolicited = !reply;
+    out.stat = reply ? b : a;
+    // TS 27.007 §10.1.22. Only a rejection with both cause fields is
+    // attributable to EPS. Do not label a global packet error as IMS.
+    const size_t i = reply ? 5 : 4;
+    int32_t type, cause;
+    if (eps && out.stat == 3 && n > i + 1 &&
+        parseIntRange(f[i], 0, 1, type) && parseIntRange(f[i + 1], 0, 255, cause)) {
+        out.cause_type = type;
+        out.reject_cause = cause;
     }
-    out.stat = a;
     return true;
 }
 
 bool parseCreg(std::string_view line, Reg& out) { return parseRegCommon(line, "+CREG:", out); }
 bool parseCereg(std::string_view line, Reg& out) { return parseRegCommon(line, "+CEREG:", out); }
+
+bool parseCpsi(std::string_view line, ServingCell& out) {
+    out = {};
+    Field f[kLimitFields];
+    size_t n;
+    if (!fieldsAfter(line, "+CPSI:", f, n) || n < 2 || f[0].quoted ||
+        f[1].quoted || f[1].text != "Online") return false;
+    if (f[0].text == "GSM" && n == 9) {
+        out.tech = "GSM";
+        return true;
+    }
+    if (f[0].text != "LTE" || (n != 2 && n != 14)) return false;
+    if (n == 14) {
+        std::string_view band;
+        if (f[6].quoted || !afterPrefix(f[6].text, "EUTRAN-BAND", band) ||
+            band.empty() || !isDigit(band.front()) ||
+            !parseIntRange(Field{band}, 1, 88, out.lte_band)) return false;
+        // SIMCom A76XX manual V2.04 §4.2.9. These are encoded reports,
+        // not signed dBm/dB or RSSI. Ignore placeholders such as 255.
+        int32_t value;
+        if (parseIntRange(f[10], 0, 34, value)) out.rsrq_x2 = value - 40;
+        if (parseIntRange(f[11], 0, 97, value)) out.rsrp = value - 140;
+    }
+    out.tech = "LTE";
+    return true;
+}
 
 bool parseCpin(std::string_view line, PinState& out) {
     std::string_view rest;
@@ -285,8 +344,9 @@ bool parseCops(std::string_view line, Cops& out) {
 
 bool parseIccid(std::string_view line, char* out, size_t cap) {
     std::string_view rest;
-    if (!afterPrefix(line, "+ICCID:", rest)) return false;
+    if (!afterPrefix(line, "+ICCID:", rest) && !afterPrefix(line, "+CICCID:", rest)) return false;
     rest = trim(rest);
+    if (rest.size() >= 2 && rest.front() == '"' && rest.back() == '"') rest = rest.substr(1, rest.size() - 2);
     if (rest.size() < 18 || rest.size() > 22 || rest.size() >= cap || !isHexString(rest)) return false;
     std::memcpy(out, rest.data(), rest.size());
     out[rest.size()] = '\0';
@@ -341,10 +401,12 @@ bool parseCtzv(std::string_view line, Ctzv& out) {
 
 VoiceCall parseVoiceCall(std::string_view line, int32_t& seconds) {
     seconds = -1;
-    if (line == "VOICE CALL: BEGIN") return VoiceCall::Begin;
     std::string_view rest;
-    if (!afterPrefix(line, "VOICE CALL: END", rest) && !afterPrefix(line, "VOICE CALL END", rest)) return VoiceCall::None;
+    if (!afterPrefix(line, "VOICE CALL:", rest) && !afterPrefix(line, "VOICE CALL ", rest)) return VoiceCall::None;
+    if (trim(rest) == "BEGIN") return VoiceCall::Begin;
+    if (!afterPrefix(rest, "END", rest)) return VoiceCall::None;
     if (!rest.empty() && rest.front() == ':') rest.remove_prefix(1);
+    else if (!rest.empty() && !isDigit(rest.front())) return VoiceCall::None;
     rest = trim(rest);
     if (rest.size() == 6) {
         int32_t v;
@@ -352,6 +414,9 @@ VoiceCall parseVoiceCall(std::string_view line, int32_t& seconds) {
             const int32_t h = v / 10000, m = (v / 100) % 100, s = v % 100;
             if (m < 60 && s < 60) seconds = h * 3600 + m * 60 + s;
         }
+    } else if (rest.size() == 8) {
+        int32_t h, m, s;
+        if (parse3(rest, ':', h, m, s) && m < 60 && s < 60) seconds = h * 3600 + m * 60 + s;
     } else {
         const size_t colon = rest.find(':');
         int32_t m, s;

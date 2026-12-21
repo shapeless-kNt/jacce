@@ -1,0 +1,70 @@
+# APN Internet della SIM
+
+**jacceOS 0.5b** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+
+## Scegliere l’APN
+
+Apri **Impostazioni → Connessioni → Rete mobile → Diagnostica modem**. Controlla **APN Internet** e **PDP 1**. Se serve un cambiamento, termina le chiamate, disattiva i dati mobili e attendi la fine delle operazioni sulla SIM.
+
+- **Ricontrolla APN** ripete la selezione automatica. Se la scelta resta ambigua, verifica l’APN Internet con il fornitore della SIM.
+- **APN manuale** accetta al massimo 62 caratteri tra lettere ASCII, cifre, punti e trattini. Inserisci il nome del punto di accesso, scegli **Salva** e conferma. Evita credenziali, indirizzi web e nomi di servizi riservati.
+- **PROTETTO** indica che il firmware conserva i parametri presenti. Se l’offerta richiede autenticazione o parametri particolari, consulta il fornitore.
+
+Il cambio può riavviare la radio e interrompere temporaneamente il servizio. Il modem può conservare il nuovo profilo anche se reinstalli jacceOS. Dopo il riaggancio aggiorna la diagnostica e verifica il [collegamento dati e la registrazione IMS](T-Deck-MAX.md#apn-internet-e-registrazione-ims) separatamente.
+
+## IPv4 per PPP
+
+Il profilo predefinito richiede IPv4 e IPv6. Se il modem risponde `CONNECT` ma PPP resta senza indirizzo, disattiva i dati mobili e scegli **Diagnostica modem → IPv4 per PPP**. Conferma solo se puoi interrompere la rete. **Il riavvio della radio può rendere indisponibili IPv6 o VoLTE.** Per tornare alla modalità predefinita, disattiva i dati e scegli **Ricontrolla APN**.
+
+Il firmware conserva l’APN Internet della SIM e modifica soltanto un profilo semplice. Prima della scrittura lo rilegge a radio scollegata, poi controlla il risultato e verifica che la SIM sia la stessa. Un’impronta salvata in memoria non volatile consente di mantenere il profilo IPv4 autorizzato per quella SIM. Il passaggio a un’altra SIM richiede una nuova selezione.
+
+## Come funziona la ricerca
+
+La funzione [`jacce::modem::apn::lookup(home, spn)`](../src/modem/ApnDirectory.h) cerca il codice della rete di origine della SIM (PLMN). Il codice comprende le tre cifre del paese (MCC) e le due o tre dell’operatore (MNC). Conserva gli zeri iniziali. Se la lunghezza esatta del MNC è ignota, il chiamante passa una stringa vuota. La rete visitata in roaming resta esclusa.
+
+Il nome del fornitore (SPN) deve coincidere per intero, salvo maiuscole ASCII e spazi esterni. Uno SPN vuoto può corrispondere a una riga senza nome. Uno SPN presente e sconosciuto restituisce una stringa vuota anche se esiste una riga per il solo PLMN.
+
+La tabella contiene **844 coppie PLMN e SPN**, 420 PLMN distinti, di cui 10 italiani, e 125 MCC. Per 327 PLMN è disponibile anche una voce senza SPN. La copertura è parziale e il numero di MCC non corrisponde al numero di paesi.
+
+## Esempi italiani
+
+La tabella mostra il risultato della ricerca locale. Verifica le condizioni dell’offerta, specialmente per piani aziendali o attivati in passato.
+
+| PLMN | SPN di esempio | Internet |
+| --- | --- | --- |
+| 22201 | TIM | `wap.tim.it` |
+| 22201 | [Kena Mobile R](https://www.kenamobile.it/configurazione-telefono/) | `web.kenamobile.it` |
+| 22207 | Kena Mobile oppure assente | `web.kenamobile.it` |
+| 22208 | Fastweb oppure assente | `apn.fastweb.it` |
+| 22210 | Vodafone IT o [Vodafone](https://www.vodafone.it/aziende/area-supporto-business/sim-e-smartphone/apn-mms-tethering.html) | `mobile.vodafone.it` |
+| 22210 | ho. | `web.ho-mobile.it` |
+| 22210 o 22233 | [PosteMobile](https://www.postemobile.it/Assistenza/Pagine/PM13/AssistenzaDettaglio.aspx?KmAccess=1&vw=Configurazioni)¹ | `wap.postemobile.it` |
+| 22236 | DIGI oppure assente | `digi.mobile` |
+| 22250 | iliad oppure assente | `iliad` |
+| 22253 | CoopVoce oppure assente | `internet.coopvoce.it` |
+| 22288 o 22299 | [WINDTRE](https://www.windtre.it/configurazioni-smartphone/cosa-devo-fare-per-configurare-l-apn-e-navigare-in-internet-dal-mio-smartphone-con-la-sim-windtre), [Very](https://verymobile.it/supporto/configurare-i-nostri-servizi/configurare-internet/il-mio-smartphone-android-e-di-qualche-anno-fa-come-posso-navigare-in-internet-con-la-sim-very) o Very Mobile | `internet.it` |
+| 22299 | FASTWEB | `apn.fastweb.it` |
+| 22201, 22210, 22233, 22288 o 22299 | assente | nessuna scelta |
+| 22235 | Lycamobile | nessuna scelta, profilo con credenziali |
+
+¹ Alcuni piani attivati prima del 19 ottobre 2014 richiedono un APN diverso.
+
+## Fonti e licenze
+
+- Il [file APN Android](https://android.googlesource.com/device/sample/+/b0ec3566e78bd0d60125ed280787ce95a498829e/etc/apns-full-conf.xml) e il [registro degli operatori](https://android.googlesource.com/platform/packages/providers/TelephonyProvider/+/4fc2038d0f5ef1267c38d9e8348c56eca59bb33a/assets/latest_carrier_id/carrier_list.textpb) derivano da AOSP. Android [descrive il file come campione](https://source.android.com/docs/core/connect/update). Il [generatore](../scripts/generate-apn-directory.py) seleziona i profili abilitati con tipo `default` adatti all’accesso Internet. Scarta credenziali, proxy dati, profili nascosti, vincoli sulla tecnologia radio e nomi di servizio. Due candidati incompatibili per la stessa chiave impediscono la selezione.
+- Per usare il solo PLMN occorre un’identità univoca, senza restrizioni né operatori virtuali noti nelle fonti. Le identità basate su IMSI, GID o ICCID restano escluse dalle corrispondenze generiche. Il generatore elenca gli alias italiani in `ITALY`. Per il PLMN 22250 verifica separatamente il profilo Internet senza GID nei [dati GNOME](https://github.com/GNOME/mobile-broadband-provider-info/blob/873ae11bd72214463188ef5d24eccf9f6f18cd66/serviceproviders.xml).
+- I dati adattati da AOSP sono distribuiti con licenza Apache 2.0. Il record GNOME è di pubblico dominio. Conserva [licenze e attribuzioni](../licenses/ApnDirectory.txt) insieme alle distribuzioni.
+
+## Aggiornare la tabella
+
+La compilazione ordinaria usa il file già generato. Per confrontarlo con le tre fonti fissate nel generatore, esegui dalla radice del repository con Python 3.9 o successivo e un compilatore C++17 su Linux o macOS.
+
+```sh
+python3 scripts/generate-apn-directory.py --check
+python3 tests/apn/test_generator.py
+build_dir=$(mktemp -d)
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I src/modem tests/apn/test_directory.cpp -o "$build_dir/apn"
+"$build_dir/apn"
+```
+
+Il generatore controlla lo SHA-256 di ciascuna fonte. Per lavorare senza rete aggiungi `--sources CARTELLA` al primo comando e fornisci i file originali decodificati `apns-full-conf.xml`, `carrier_list.textpb` e `serviceproviders.xml`. Per riscrivere la tabella ometti `--check`. Conserva le fonti grezze fuori dal repository.

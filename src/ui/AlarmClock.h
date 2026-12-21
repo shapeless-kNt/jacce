@@ -19,7 +19,7 @@ struct Entry {
  uint8_t used=0,enabled=0,daily=0,hour=7,minute=0,tone=0;
  char path[241]{};
  bool valid()const{return used<=1&&enabled<=1&&daily<=1&&hour<24&&minute<60&&tone<3&&path[240]==0&&(!path[0]||audioPath(path))&&(!next||validTime(next))&&(!snooze||snooze==1||validTime(snooze));}
- std::string clock()const{char b[6];std::snprintf(b,sizeof b,"%02u:%02u",unsigned(hour),unsigned(minute));return b;}
+ std::string clock()const{char b[8];std::snprintf(b,sizeof b,"%02u:%02u",unsigned(hour),unsigned(minute));return b;}
 };
 inline int64_t nextTime(int64_t now,unsigned hour,unsigned minute,bool tomorrow=false){
  if(!validTime(now)||hour>23||minute>59)return 0;

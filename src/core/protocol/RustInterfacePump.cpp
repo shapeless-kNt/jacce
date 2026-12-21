@@ -6,13 +6,16 @@
 #ifndef HAS_WIFI
 #define HAS_WIFI true
 #endif
+#ifndef JACCE_RNS_WIFI_INTERFACES
+#define JACCE_RNS_WIFI_INTERFACES HAS_WIFI
+#endif
 #ifndef HAS_TCP_CLIENT
 #define HAS_TCP_CLIENT HAS_WIFI
 #endif
 #if HAS_TCP_CLIENT
 #include "transport/TCPClientInterface.h"
 #endif
-#if HAS_WIFI
+#if JACCE_RNS_WIFI_INTERFACES
 #include "transport/RnsAutoInterface.h"
 #include "transport/WiFiInterface.h"
 #endif
@@ -22,7 +25,7 @@ namespace {
 static_assert(handheld::TxLease::TokenBytes == RS_HANDHELD_TX_LIFETIME_BYTES,
               "Keep the driver token in sync with the Rust ABI");
 
-#if HAS_WIFI
+#if JACCE_RNS_WIFI_INTERFACES
 inline bool autoLive(RnsAutoInterface* a) { return a && a->isOnline() && a->peerCount() > 0; }
 inline bool wifiApLive(WiFiInterface* w) {
     return w && w->isAPActive() && w->getClientCount() > 0;
@@ -106,7 +109,7 @@ int RustInterfacePump::attachTcp(TCPClientInterface* tcp) {
 }
 
 void RustInterfacePump::attachAuto(RnsAutoInterface* autoIface) {
-#if !HAS_WIFI
+#if !JACCE_RNS_WIFI_INTERFACES
     (void)autoIface;
 #else
     if (_auto) _auto->setRawSink(nullptr);
@@ -122,7 +125,7 @@ void RustInterfacePump::attachAuto(RnsAutoInterface* autoIface) {
 }
 
 void RustInterfacePump::attachWifiAp(WiFiInterface* wifiAp) {
-#if !HAS_WIFI
+#if !JACCE_RNS_WIFI_INTERFACES
     (void)wifiAp;
 #else
     if (_wifiAp) _wifiAp->setRawSink(nullptr);
@@ -181,7 +184,7 @@ void RustInterfacePump::stop() {
         lora->setReceiptHook(nullptr, nullptr);
     }
     detachTcpAll();
-#if HAS_WIFI
+#if JACCE_RNS_WIFI_INTERFACES
     if (_auto) { _auto->setRawSink(nullptr); _auto = nullptr; }
     if (_wifiAp) { _wifiAp->setRawSink(nullptr); _wifiAp = nullptr; }
 #endif
@@ -377,7 +380,7 @@ uint32_t RustInterfacePump::syncGeneration(uint8_t id) {
     else if (id >= TCP_IFACE_BASE && id < TCP_IFACE_BASE + _tcpCount && _tcp[id - TCP_IFACE_BASE])
         driver = _tcp[id - TCP_IFACE_BASE]->generation();
 #endif
-#if HAS_WIFI
+#if JACCE_RNS_WIFI_INTERFACES
     else if (id == AUTO_IFACE_ID && _auto) driver = _auto->generation();
     else if (id == WIFI_AP_IFACE_ID && _wifiAp) driver = _wifiAp->generation();
 #endif
@@ -530,7 +533,7 @@ bool RustInterfacePump::writeLeased(const uint8_t* data, size_t len, const handh
     else if (id >= TCP_IFACE_BASE && id < TCP_IFACE_BASE + _tcpCount)
         sent = _tcp[id - TCP_IFACE_BASE]->sendRaw(data, len);
 #endif
-#if HAS_WIFI
+#if JACCE_RNS_WIFI_INTERFACES
     else if (id == AUTO_IFACE_ID) sent = _auto->sendRaw(data, len);
     else if (id == WIFI_AP_IFACE_ID) sent = _wifiAp->sendRaw(data, len);
 #endif

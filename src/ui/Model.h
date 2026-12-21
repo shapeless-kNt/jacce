@@ -38,6 +38,10 @@ struct Message {
     bool audio_played = false;
     uint64_t sms_key = 0;
     bool sms_durable = true;
+    bool sms_uncertain = false;
+    std::string sms_error;
+    // A conversation-list snippet is not a fetched history record.
+    bool lxmf_preview = false;
 };
 
 struct Conversation {
@@ -47,6 +51,7 @@ struct Conversation {
     std::string address;
     uint16_t unread = 0;
     std::vector<Message> messages;
+    bool sms_sender_id = false;
 };
 
 struct Contact {
@@ -105,6 +110,35 @@ struct Status {
     int8_t ussd_mode=-1;
     bool sim_busy=false,ussd_busy=false;
     std::string sim_provider,ussd_text;
+    int16_t creg=-1,cereg=-1;
+    int8_t ims_switch=-1,ims_registered=-1,smsc=-1;
+    // Unknown is distinct from a measured zero, e.g. CSQ 0 or CIREG 0.
+    int8_t ims_supported=-1,volte_available=-1,call_volte=-1;
+    bool last_call_csfb=false;
+    int16_t lte_band=-1,csq=-1,rsrp=-999,rsrq_x2=-999;
+    std::string radio_tech, internet_apn, reg_error, last_error;
+    std::string baseband,call_error,sms_error, modem_model;
+    std::string plmn, ims_profile, tx_power, sms_path;
+    std::string voice_diag, eps_loss;
+    std::string pdp1, radio_ims, apn_error;
+    enum class ApnRequest : uint8_t { Idle, Requested, Confirmed, Failed };
+    ApnRequest apn_request = ApnRequest::Idle;
+    int8_t ims_voice=-1, ims_sms=-1;
+    enum class ImsRequest : uint8_t { Idle, Requested, Confirmed, Unconfirmed };
+    ImsRequest ims_request = ImsRequest::Idle;
+    int16_t gauge_mv = -1;  // BQ27220 sample, 0 = battery absent, -1 = no reading
+    std::string modem_event, sms_stage, call_stage, transport, radio_mode, sim_services;
+    uint32_t incoming_calls = 0;
+    int8_t registration = -1;
+    std::string last_detach;
+    enum class AutoNetwork : uint8_t { Idle, Requested, Accepted, Failed };
+    AutoNetwork auto_network = AutoNetwork::Idle;
+    std::string auto_network_error;
+    bool forcedRadioMode() const {
+        return radio_mode.find(" / LTE only / ") != std::string::npos ||
+               radio_mode.find(" / GSM only / ") != std::string::npos;
+    }
+    bool onNetwork() const { return modem == ModemState::Idle && registration != 0; }
     std::string operator_name;
     std::string rat;
     int8_t signal_bars = -1;

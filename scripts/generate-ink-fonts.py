@@ -187,7 +187,7 @@ strikes = json.loads((src.parent / "pixel-ink.json").read_text(encoding="utf-8")
 common = list(range(0xe120, 0xe12e))
 layouts = {
     "icons": (48, 48, range(0xe100, 0xe11f)),
-    "status_icons": (16, 17, common + [0xe131, 0xe132, 0xe133]),
+    "status_icons": (16, 17, common + list(range(0xe131, 0xe136)) + list(range(0xe150, 0xe169))),
     "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
 }
 if strikes.keys() != layouts.keys():
@@ -201,7 +201,7 @@ for name, (size, advance, codepoints) in layouts.items():
         rows = strike[f"{cp:04x}"]
         if (not isinstance(rows, list) or len(rows) != size or
                 any(not isinstance(row, str) or len(row) != size for row in rows) or
-                set("".join(rows)) != {"0", "1"}):
+                set("".join(rows)) != ({"0"} if name == "status_icons" and cp == 0xe135 else {"0", "1"})):
             raise ValueError(f"Invalid {size}px artwork for {name} U+{cp:04X}")
         im = Image.new("1", (size, size))
         im.putdata([int(bit) for row in rows for bit in row])

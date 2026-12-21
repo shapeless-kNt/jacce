@@ -247,6 +247,10 @@ void FakeBackend::setState(uint32_t conv, uint32_t msg, Delivery d, Via via) {
     if (Message* x = message(conv, msg)) {
         x->state = d;
         x->via = via;
+        if (d == Delivery::Failed && via == Via::Cellular) {
+            x->sms_error = "CMGS: CMS 330";
+            m_->status.sms_error = x->sms_error;
+        }
         emit(Change::Message, conv, msg);
     }
 }
@@ -279,9 +283,9 @@ uint32_t FakeBackend::openConversation(Kind kind, const std::string& address, co
     return c.id;
 }
 
-void FakeBackend::sendMessage(uint32_t conv, const std::string& text) {
+bool FakeBackend::sendMessage(uint32_t conv, const std::string& text) {
     Conversation* c = m_->conversation(conv);
-    if (!c) return;
+    if (!c || (rejectSms && c->kind == Kind::Sms)) return false;
     Message x;
     x.id = next_msg_++;
     x.outgoing = true;
@@ -294,6 +298,7 @@ void FakeBackend::sendMessage(uint32_t conv, const std::string& text) {
     emit(Change::Conversations);
     std::printf("[msg] %u ms: send in conversation %u (%zu bytes)\n", unsigned(now_ms_), unsigned(conv), text.size());
     deliverOutgoing(conv, x.id);
+    return true;
 }
 
 void FakeBackend::deliverOutgoing(uint32_t conv, uint32_t id) {

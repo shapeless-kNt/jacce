@@ -1,6 +1,7 @@
 #include "ModemPdu.h"
 
 #include <cstring>
+#include <utility>
 
 #include "ModemGsm7.h"
 
@@ -414,6 +415,39 @@ EncodeError encodeSubmit(std::string_view number, std::string_view text, const S
         out.push_back(std::move(sp));
     }
     return EncodeError::None;
+}
+
+bool alternateSubmit(std::string_view original, std::string_view smsc_hex, SubmitPart& out) {
+    // encodeSubmit emits 00 (modem default SMSC), TP-VPF=10 and relative
+    // TP-VP=A7. For the alternate format let the network choose validity.
+    // Keep TP-UDHI, TP-DA, TP-DCS, TP-UDL and each TP-UD byte unchanged.
+    if (original.size() < 20 || original.size() > 2 * kLimitPduBytes || (original.size() & 1) ||
+        (original.substr(0, 6) != "001100" && original.substr(0, 6) != "005100")) return false;
+    for (char ch : original) if (hexVal(ch) < 0) return false;
+    const unsigned digits = (hexVal(original[6]) << 4) | hexVal(original[7]);
+    if (digits == 0 || digits > 20) return false;
+    const size_t vp = 2 * (7 + (digits + 1) / 2);
+    if (original.size() < vp + 6 || original.substr(vp, 2) != "A7") return false;
+    if (smsc_hex.empty()) smsc_hex = "00";
+    else {
+        // Only a validated international prefix supplied by AT+CSCA? is eligible.
+        if (smsc_hex.size() < 8 || smsc_hex.size() > 20 || (smsc_hex.size() & 1) ||
+            smsc_hex[0] != '0' || hexVal(smsc_hex[1]) != static_cast<int>(smsc_hex.size() / 2 - 1) ||
+            smsc_hex.substr(2, 2) != "91" || smsc_hex[5] == '0') return false;
+        const size_t count = smsc_hex.size() - 4 - (smsc_hex[smsc_hex.size() - 2] == 'F' ? 1 : 0);
+        if (count < 4 || count > 15) return false;
+        for (size_t i = 4; i < smsc_hex.size(); ++i) {
+            if (i == smsc_hex.size() - 2 && smsc_hex[i] == 'F') continue;
+            if (smsc_hex[i] < '0' || smsc_hex[i] > '9') return false;
+        }
+    }
+    std::string alternate(smsc_hex);
+    alternate += original[2] == '5' ? '4' : '0';
+    alternate.append(original.data() + 3, vp - 3);
+    alternate.append(original.data() + vp + 2, original.size() - vp - 2);
+    out.tpdu_len = static_cast<int>((alternate.size() - smsc_hex.size()) / 2);
+    out.hex = std::move(alternate);
+    return true;
 }
 
 int64_t unixFromCivil(int year, int month, int day, int hour, int minute, int second) {

@@ -74,6 +74,11 @@ public:
     uint32_t total() const;
     uint32_t pageNumber() const { return visible() ? live().info.value.page : 1; }
     const Row* row(size_t index) const;
+    // The handheld's two visible rows share the existing page reserve.
+    // A counter is local to the peer and incoming/outgoing direction.
+    uint32_t previewCounter(size_t index) const {
+        return Capacity == 2 && index < count() ? live().info.value.previewCounter[index] : 0;
+    }
     bool select(size_t index);
     const uint8_t* selectedPeer() const { return _control.value.selected; }
     size_t selectedIndex() const;
@@ -114,6 +119,7 @@ private:
         Direction direction = Direction::After;
         bool hasCursor = false, moreBefore = false, moreAfter = false;
         StatusRefresh statusRefresh;
+        uint32_t previewCounter[2] = {};
     };
     static_assert(sizeof(PageInfo) <= 64, "Conversation page metadata exceeds its reserve");
     union InfoBank {

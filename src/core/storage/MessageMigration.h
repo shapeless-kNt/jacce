@@ -245,7 +245,7 @@ class MessageMigration {
         if (found && current>=value) return true;
         char path[128]; if (!join(directory,name,path)) return false;
 
-        char backup[128]; snprintf(backup,sizeof(backup),"%s.bak",path);
+        char backup[sizeof(path) + 4]; snprintf(backup,sizeof(backup),"%s.bak",path);
         if (backupBest) {
             if (store.exists(path) && !store.remove(path)) return false;
             if (!store.rename(backup,path)) return false;

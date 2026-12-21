@@ -1,0 +1,191 @@
+#include "app/PhoneJournal.h"
+#include "app/PhoneRecordCodec.h"
+#include <Arduino.h>
+#include <SD.h>
+#include <LittleFS.h>
+#include <nvs.h>
+#include "config/BoardConfig.h"
+#include "entropy/Entropy.h"
+#include "hal/SharedSPIBus.h"
+#include <algorithm>
+#include <cstring>
+
+namespace jacce::fw::phonejournal {
+namespace {
+constexpr size_t kLimitJournal = 128*1024;
+constexpr size_t kReadTail = 32*1024;
+struct Paths { const char* current; const char* previous; const char* aad; };
+constexpr Paths kPaths[] = {
+    {SD_PATH_SMS "/in.v1", SD_PATH_SMS "/in.old", "jacce.phone.v1.inbox"},
+    {SD_PATH_SMS "/out.v1", SD_PATH_SMS "/out.old", "jacce.phone.v1.outbox"},
+    {SD_PATH_SMS "/call.v1", SD_PATH_SMS "/call.old", "jacce.phone.v1.calls"}
+};
+// A separate key namespace prevents a missing card from provisioning a
+// new key over the one required for that card. Never rotate or evict flash
+// records. The SIM remains authoritative if local storage is unavailable.
+constexpr Paths kFlash[] = {
+    {"/.phone-in.v1", nullptr, "jacce.local.v1.inbox"},
+    {"/.phone-out.v1", nullptr, "jacce.local.v1.outbox"},
+    {"/.phone-call.v1", nullptr, "jacce.local.v1.calls"}
+};
+constexpr size_t kReserve = 256 * 1024;
+const Paths& paths(Kind kind, bool local) {
+    return (local ? kFlash : kPaths)[static_cast<unsigned>(kind)];
+}
+struct Key {
+    uint8_t value[kKey]{};
+    ~Key() { wipe(value,sizeof value); }
+};
+
+bool key(Key& key, bool create, bool local) {
+    const char* name = local ? "localkey" : "journalkey";
+    nvs_handle_t nvs;
+    if (nvs_open("jacce_phone",create ? NVS_READWRITE : NVS_READONLY,&nvs)!=ESP_OK) return false;
+    size_t size=sizeof key.value;
+    esp_err_t rc=nvs_get_blob(nvs,name,key.value,&size);
+    if (rc==ESP_ERR_NVS_NOT_FOUND && create) {
+        bool existing=false;
+        if (local) {
+            for (auto& p:kFlash) existing |= LittleFS.exists(p.current);
+        } else {
+            for (auto& p:kPaths) existing |= SD.exists(p.current)||SD.exists(p.previous);
+        }
+        auto* rng=entropy::global();
+        if (!existing && rng && rng->fill(key.value,sizeof key.value)==entropy::Entropy::Status::Ok) {
+            rc=nvs_set_blob(nvs,name,key.value,sizeof key.value);
+            if (rc==ESP_OK) rc=nvs_commit(nvs);
+            size=sizeof key.value;
+        }
+    }
+    nvs_close(nvs);
+    return rc==ESP_OK && size==sizeof key.value;
+}
+template<class Visit>
+bool records(fs::FS& storage, const char* path, const Paths& p, const Key& k, size_t maxBytes, Visit visit) {
+    if (!path || !storage.exists(path)) return true;
+    File f=storage.open(path,FILE_READ);
+    if (!f) return false;
+    const size_t size=f.size();
+    if (size>kLimitJournal) return false;
+    if (size>maxBytes) {
+        if (!f.seek(size-maxBytes)) return false;
+        while (f.available() && f.read()!='\n') {}
+    }
+    std::string line,plain;
+    bool tooLong=false;
+    uint8_t buffer[512];
+    unsigned blocks=0;
+    while (f.available()) {
+        const size_t count=f.read(buffer,sizeof buffer);
+        if (!count) return false;
+        for (size_t i=0;i<count;++i) {
+            const char c=char(buffer[i]);
+            if (c=='\n') {
+                if (!tooLong && open(k.value,p.aad,line,plain)) {
+                    JsonDocument doc;
+                    const bool valid=!deserializeJson(doc,plain) && doc.is<JsonObject>();
+                    wipe(plain);
+                    if (valid && !visit(doc)) return true;
+                }
+                line.clear();
+                tooLong=false;
+            } else if (!tooLong) {
+                if (line.size()>=kLimitLine) { line.clear(); tooLong=true; }
+                else line.push_back(c);
+            }
+        }
+
+        if (++blocks % 16 == 0) vTaskDelay(1);
+    }
+    return true;
+}
+}
+
+bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* internal) {
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    if (!lock.locked() || doc.overflowed()) return false;
+    const bool local=SD.cardType()==CARD_NONE;
+    if (internal) *internal=local;
+    if (!local && !SD.exists(SD_PATH_SMS) && !SD.mkdir(SD_PATH_SMS)) return false;
+    if (local && LittleFS.totalBytes()==0) return false;
+    fs::FS& storage=local ? static_cast<fs::FS&>(LittleFS) : static_cast<fs::FS&>(SD);
+    Key k;
+    if (!key(k,true,local)) return false;
+    const Paths& p=paths(kind,local);
+    if (dedup) {
+        bool exists=false;
+        auto visit=[&](const JsonDocument& item) {
+            const char* id=item["k"]|"";
+            if (std::strcmp(id,dedup)==0) {
+                // Older binary records kept only the byte count. They do
+                // not confirm durable storage of the actual payload.
+                if (doc["dataHex"].is<const char*>() &&
+                    std::strcmp(item["dataHex"] | "", doc["dataHex"].as<const char*>()) != 0) return true;
+                exists=true;
+                return false;
+            }
+            return true;
+        };
+        if (!records(storage,p.current,p,k,kLimitJournal,visit)) return false;
+        if (exists) return true;
+        if (!records(storage,p.previous,p,k,kLimitJournal,visit)) return false;
+        if (exists) return true;
+    }
+    const size_t n=measureJson(doc);
+    if (!n || n>kLimitPlain) return false;
+    std::string plain,line;
+    plain.reserve(n);
+    if (serializeJson(doc,plain)!=n) { wipe(plain); return false; }
+    uint8_t nonce[kNonce];
+    auto* rng=entropy::global();
+    const bool encoded=rng && rng->fill(nonce,sizeof nonce)==entropy::Entropy::Status::Ok &&
+        seal(k.value,nonce,p.aad,plain,line);
+    wipe(plain);
+    if (!encoded) return false;
+    size_t oldSize=0;
+    if (storage.exists(p.current)) {
+        File old=storage.open(p.current,FILE_READ);
+        if (!old) return false;
+        oldSize=old.size(); old.close();
+        if (oldSize>kLimitJournal) return false;
+        if (!local && oldSize+line.size()+2>kLimitJournal) {
+            if (SD.exists(p.previous) && !SD.remove(p.previous)) return false;
+            if (!SD.rename(p.current,p.previous)) return false;
+            oldSize=0;
+        }
+    }
+    if (local && (oldSize + line.size() + 2 > kReadTail ||
+                  LittleFS.usedBytes() + kReserve + line.size() + 2 > LittleFS.totalBytes())) return false;
+    File f=storage.open(p.current,FILE_APPEND);
+    if (!f) return false;
+
+    const bool ok=f.print('\n')==1 && f.write(reinterpret_cast<const uint8_t*>(line.data()),line.size())==line.size() &&
+        f.print('\n')==1;
+    f.flush(); f.close();
+    if (!ok) return false;
+
+    f=storage.open(p.current,FILE_READ);
+    if (!f || f.size()!=oldSize+line.size()+2 || !f.seek(oldSize+1)) return false;
+    uint8_t verify[512];
+    for (size_t pos=0;pos<line.size();) {
+        const size_t n=std::min(sizeof verify,line.size()-pos);
+        if (f.read(verify,n)!=n || std::memcmp(verify,line.data()+pos,n)!=0) return false;
+        pos+=n;
+    }
+    return f.read()=='\n';
+}
+void read(Kind kind, const std::function<void(const JsonDocument&)>& visit) {
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    if (!lock.locked()) return;
+    auto each=[&](const JsonDocument& doc) { visit(doc); return true; };
+    auto load=[&](fs::FS& storage, bool local) {
+        Key k;
+        if (!key(k,false,local)) return;
+        const Paths& p=paths(kind,local);
+        (void)records(storage,p.previous,p,k,kReadTail,each);
+        (void)records(storage,p.current,p,k,kReadTail,each);
+    };
+    if (LittleFS.totalBytes()) load(LittleFS,true);
+    if (SD.cardType()!=CARD_NONE) load(SD,false);
+}
+}

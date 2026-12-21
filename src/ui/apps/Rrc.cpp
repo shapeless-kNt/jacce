@@ -76,6 +76,11 @@ public:
     const char* icon() const override { return LV_SYMBOL_COPY; }
     char shortcut() const override { return 'o'; }
     uint32_t badge() const override { return shell::model().rrc.unreadTotal(); }
+    void openItem(uint32_t index) override {
+        const auto& rooms = shell::model().rrc.rooms;
+        reset(kHome);
+        if (index < rooms.size()) openRoom(rooms[index].name);
+    }
 
     void onStop() override {
         shell::backend().rrcOpenRoom("");

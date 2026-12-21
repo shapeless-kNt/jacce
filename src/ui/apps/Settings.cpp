@@ -1,4 +1,11 @@
 #include "../I18n.h"
+#if __has_include("modem/BasebandPackage.h")
+#include "modem/BasebandPackage.h"
+#include "modem/PdpContext.h"
+#else
+#include "../../modem/BasebandPackage.h"
+#include "../../modem/PdpContext.h"
+#endif
 #include <memory>
 
 #include <algorithm>
@@ -8,6 +15,7 @@
 #include <sstream>
 
 #include "../Shell.h"
+#include "../CellDiagnostics.h"
 #include "../ClockSettings.h"
 #include "../PasscodePolicy.h"
 #include "../Text.h"
@@ -60,7 +68,7 @@ enum PageKind {
     kWallpapers,
     kAbout,
     kPropagation,
-    kHelp,
+    kHelp, kModemDiagnostics, kManualApn,
 };
 
 const char* onOff(bool b) { return b ? TR("On") : TR("Off"); }
@@ -211,10 +219,16 @@ public:
     char shortcut() const override { return 's'; }
 
     usbconfig::Phase usb_phase_=usbconfig::Phase::Idle;
+    using BasebandState = Backend::BasebandState;
+    BasebandState baseband_state_=BasebandState::Idle;
     void onPause()override{shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;}
     void onStop()override{shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;PagedApp::onStop();}
     bool onBack()override{if(isOpen()&&top().kind==kUsb){shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;}return PagedApp::onBack();}
     void tick(uint32_t now)override{
+        if (isOpen() && top().kind==kModemDiagnostics) {
+            const auto state=shell::backend().basebandState();
+            if (state!=baseband_state_) { baseband_state_=state; invalidate(); }
+        }
         if(isOpen()&&top().kind==kUsb){auto p=shell::backend().usbConfigTick();if(p!=usb_phase_){usb_phase_=p;invalidate();}}
         PagedApp::tick(now);
     }
@@ -224,8 +238,9 @@ public:
         if (fields_[0] || k == kWifiAdd || k == kFind) return;
 
         const bool live = k == kTime || k == kNtp || k == kInterfaces || k == kLora || k == kLte || k == kSim || k == kHub || k == kAbout ||
-                          k == kReticulum || k == kWifi || k == kWifiScan || k == kPropagation;
-        if (c.what == Change::Settings || (live && (c.what == Change::Status || c.what == Change::Mesh)))
+                          k == kReticulum || k == kWifi || k == kWifiScan || k == kPropagation || k == kModemDiagnostics;
+        if (c.what == Change::Settings ||
+            (live && (c.what == Change::Status || (c.what == Change::Mesh && k != kModemDiagnostics))))
             invalidate();
     }
 
@@ -294,6 +309,8 @@ protected:
             case kLte: buildLte(pg); break;
             case kTraffic: buildTraffic(pg); break;
             case kSim: buildSim(pg); break;
+            case kModemDiagnostics: buildModemDiagnostics(pg); break;
+            case kManualApn: buildManualApn(pg); break;
             case kSimPin: buildSimEntry(pg,p.arg==2,false); break;
             case kSimUssd: buildSimEntry(pg,false,true); break;
             case kHub: buildHub(pg); break;
@@ -360,7 +377,7 @@ private:
         if (!on_save_) return;
         if (on_save_()) {
             for(auto& f:fields_)f=nullptr;
-            changed();
+            if (top().kind != kSimPin && top().kind != kSimUssd) changed();
             onBack();
         }
     }
@@ -442,6 +459,7 @@ private:
             {"Wi-Fi",TR("wifi wireless internet ssid password network"),kWifi},
             {TR("Mobile network"),TR("lte 4g calls sms sim modem mobile data apn"),kLte},
             {"SIM", "PIN PUK USSD",kSim},
+            {TR("Modem diagnostics"),TR("LTE IMS VoLTE SMSC CREG CEREG APN PDP"),kModemDiagnostics},
             {TR("Reticulum over IP"),TR("tcp hub ip transport uplink wifi lte priority reticulum"),kUplink},
             {TR("Device name"),TR("reticulum identity alias name"),kName},
             {TR("USB Configuration"),"USB",kUsb},
@@ -642,23 +660,303 @@ private:
              "on the mesh. They are not changed from here. Access code: Reticulum > Advanced."));
     }
 
+    void refreshSim(){
+        if (!shell::backend().simService(modem::SimAction::Info))
+            shell::toast(TR("Unavailable"),TR("Check the mobile network."));
+        invalidate();
+    }
+
+    void confirmAutoNetwork(){
+        w::confirm(TR("Automatic network"),
+            TR("Allow LTE and 2G? This setting persists. Service may stop briefly."),TR("Yes"),[this]{
+                if (!shell::model().status.forcedRadioMode() ||
+                    !shell::backend().simService(modem::SimAction::AutoNetwork))
+                    shell::toast(TR("Unavailable"),TR("Check the mobile network."));
+                invalidate();
+            },TR("No"));
+    }
+
+    void confirmIms(){
+        w::confirm(TR("Enable IMS"),TR("Try to enable IMS on this modem? It may persist and affect USSD. Registration depends on the network."),TR("Yes"),[this]{
+            if (!shell::backend().simService(modem::SimAction::EnableIms))
+                shell::toast(TR("Unavailable"),TR("Check the mobile network."));
+            invalidate();
+        },TR("No"));
+    }
+
+    void confirmBaseband(bool staged=false){
+        w::confirm(staged ? TR("Install delta") : TR("Baseband USB"),
+            staged ? TR("Restart to check the SD delta? Keep USB connected and battery at 60% or more. Check SHA-256 before holding BOOT.")
+                   : TR("Restart for the SIMCom PC tool? Keep USB connected and battery at 60% or more. Check SHA-256 before holding BOOT for 3 s."),
+            TR("Restart"),[this,staged]{
+                if (!isOpen() || top().kind!=kModemDiagnostics) return;
+                if (!shell::backend().basebandService(staged))
+                    w::notice(TR("Unavailable"),TR("Turn off mobile data and USB sharing. Check power, battery and modem."));
+            },TR("Cancel"));
+    }
+
+    void confirmDeltaDownload() {
+        const auto via=shell::model().status.uplink;
+        if (via==Uplink::None) {
+            w::notice(TR("Unavailable"),TR("Connect to Wi-Fi or mobile data first."));
+            return;
+        }
+        w::confirm(TR("Download delta"),uplinkText()+"\n"+
+            TR("Use /jacce/lfota.txt on microSD? Data charges may apply. Installation requires a separate confirmation."),
+            TR("Download"),[this,via]{
+                if (!isOpen() || top().kind!=kModemDiagnostics) return;
+                if (shell::model().status.uplink!=via || !shell::backend().basebandDownload())
+                    w::notice(TR("Unavailable"),TR("Check the modem and active connection. Stop USB sharing."));
+                invalidate();
+            },TR("Cancel"));
+    }
+
+    void basebandControls(const Status& st) {
+        baseband_state_=shell::backend().basebandState();
+        const char* message=nullptr;
+        switch (baseband_state_) {
+            case BasebandState::Tethering:
+                w::label(body_,TR("Restart without USB sharing to service the modem."),theme::kFontSmall);
+                return;
+            case BasebandState::Downloading:
+                w::label(body_,TR("Downloading and verifying the delta. Leave microSD inserted."),theme::kFontSmall);
+                return;
+            case BasebandState::Ready:
+                info(body_,TR("Verified target"),shell::backend().basebandTarget());
+                if (st.data==DataLink::Up || st.data==DataLink::Starting)
+                    w::label(body_,TR("Turn off mobile data before installation."),theme::kFontSmall);
+                else w::row(body_,TR("Install delta"),"",LV_SYMBOL_RIGHT,[this]{confirmBaseband(true);});
+                break;
+            case BasebandState::Manifest: message=TR("Check /jacce/lfota.txt and the exact modem revision."); break;
+            case BasebandState::Clock: message=TR("Check date and time before HTTPS."); break;
+            case BasebandState::Network: message=TR("HTTPS failed. Check the connection, URL and certificate."); break;
+            case BasebandState::Storage: message=TR("Check the microSD card and free space."); break;
+            case BasebandState::Digest: message=TR("Delta rejected. Check its format and SHA-256 with SIMCom."); break;
+            case BasebandState::Memory: message=TR("Not enough memory to download the delta."); break;
+            case BasebandState::Idle: break;
+        }
+        if (message) w::label(body_,message,theme::kFontSmall);
+        if (st.modem_model=="A7682E" && baseband_state_!=BasebandState::Ready)
+            w::row(body_,TR("Download delta"),uplinkText(),LV_SYMBOL_DOWNLOAD,[this]{confirmDeltaDownload();});
+        w::row(body_,TR("Baseband USB"),"",LV_SYMBOL_RIGHT,[this]{confirmBaseband();});
+    }
+
+    static bool apnAvailable(bool manual) {
+        const auto& m = shell::model();
+        const auto& st = m.status;
+        return shell::ownerUnlocked() && m.settings.modemOn() && st.modem_model == "A7682E" && st.gauge_mv != 0 &&
+            (st.modem == ModemState::Idle || st.modem == ModemState::Registering) &&
+            !st.sim_busy && !st.sim_lock && !st.ussd_busy && st.ussd_mode != 1 &&
+            m.call.state == CallState::Idle && !m.call.preparing &&
+            st.data != DataLink::Starting && st.data != DataLink::Up &&
+            st.apn_request != Status::ApnRequest::Requested && st.pdp1 != "CHECKING" &&
+            st.radio_ims != "RESTART" && (!manual || st.pdp1 != "PROTECTED");
+    }
+
+    void confirmApn(const std::string& value, bool ipv4 = false) {
+        const bool manual = !value.empty();
+        const bool dual = !ipv4 && !manual && shell::model().status.pdp1 == "IPV4 / PPP";
+        w::confirm(ipv4 ? TR("IPv4 for PPP") : manual ? TR("Manual APN") : TR("Recheck APN"),
+            ipv4 ? TR("Use IPv4 on the saved APN? The radio restarts. IPv6 and VoLTE may stop. Recheck APN restores dual stack.")
+                 : dual ? TR("Restore IPv4 and IPv6 on the saved APN? The radio restarts.")
+                 : manual ? TR("Save this Internet APN in PDP 1? The radio may restart.")
+                   : TR("Check the Internet APN automatically? The radio may restart."),
+            TR("Yes"), [this,manual,value,ipv4] {
+                if (!isOpen() || top().kind != (manual ? kManualApn : kModemDiagnostics)) return;
+                auto action = ipv4 ? modem::SimAction::PppIpv4 :
+                              manual ? modem::SimAction::SetApn : modem::SimAction::AutoApn;
+                if (!apnAvailable(manual || ipv4) || !shell::backend().simService(action, value)) {
+                    w::notice(TR("Unavailable"), TR("Check SIM, calls and mobile data. Then retry."));
+                    return;
+                }
+                if (manual) {
+                    if (fields_[0]) lv_textarea_set_text(fields_[0], "");
+                    fields_[0] = nullptr;
+                    onBack();
+                } else invalidate();
+            }, TR("No"));
+    }
+
+    void buildManualApn(lv_obj_t* pg) {
+        w::header(pg, TR("Manual APN"), TR("Save"), [this]{ save_(); });
+        body_ = w::scrollBody(pg);
+        // Keep one extra character, so a long paste cannot silently save a truncated APN.
+        fields_[0] = field(TR("Internet APN"), "", 63);
+        w::label(body_, TR("Use your carrier's Internet APN. Do not enter IMS, MMS or a password."), theme::kFontSmall);
+        w::label(body_, TR("Up to 62 letters, digits, dots or hyphens."), theme::kFontSmall);
+        on_save_ = [this] {
+            const auto value = fieldText(0);
+            if (!modem::apn::internet(value)) {
+                w::notice(TR("Invalid APN"), TR("Check the Internet APN with your carrier."));
+                return false;
+            }
+            confirmApn(value);
+            return false; // Keep the field intact until the user confirms and the modem accepts the request.
+        };
+    }
+
+    void apnDiagnostics(const Status& st) {
+        if (st.modem_model != "A7682E" && st.pdp1.empty() && st.radio_ims.empty()) return;
+        info(body_, TR("PDP 1"), st.pdp1.empty() ? TR("Unknown") : TR(st.pdp1.c_str()));
+        info(body_, TR("Radio / IMS"), st.radio_ims.empty() || st.radio_ims == "IMS ?" ?
+             TR("Unknown") : TR(st.radio_ims.c_str()));
+        if (st.apn_request == Status::ApnRequest::Failed) {
+            w::label(body_, TR("APN change not confirmed."), theme::kFontSmall);
+            if (!st.apn_error.empty() && st.apn_error != st.pdp1)
+                w::label(body_, TR(st.apn_error.c_str()), theme::kFontSmall);
+        } else if (st.apn_request == Status::ApnRequest::Confirmed) {
+            w::label(body_, TR("APN checked. Verify IMS registration separately."), theme::kFontSmall);
+        }
+        if (st.data == DataLink::Up || st.data == DataLink::Starting)
+            w::label(body_, TR("Turn off mobile data before changing the APN."), theme::kFontSmall);
+        if (apnAvailable(false))
+            w::row(body_, TR("Recheck APN"), "", LV_SYMBOL_REFRESH, [this]{ confirmApn({}); });
+        if (apnAvailable(true)) link(body_, TR("Manual APN"), "", kManualApn);
+        if (apnAvailable(true) && st.pdp1 != "IPV4 / PPP")
+            w::row(body_, TR("IPv4 for PPP"), "", LV_SYMBOL_RIGHT, [this]{ confirmApn({},true); });
+    }
+
+    static std::string known(const std::string& value) {
+        return value.empty() || value == "?" ? TR("Unknown") : value;
+    }
+
+    void radioDiagnostics(const Status& st) {
+        const char* blocked = cellular::unavailable(st);
+        const bool lte = st.radio_tech == "LTE";
+        const bool hasBand = lte && st.lte_band > 0;
+        const auto code = [](int v) { return v < 0 ? std::string("?") : std::to_string(v); };
+        w::section(body_,TR("Radio"));
+        info(body_,TR("LTE band"), blocked ? blocked : hasBand ? "B" + std::to_string(st.lte_band) :
+             cellular::gsmFamily(st) ? TR("Unavailable") : TR("Unknown"));
+        info(body_,lte && st.rsrp != -999 ? TR("Signal (RSRP)") : TR("Signal"),cellular::signalStrength(st));
+        info(body_,TR("Quality (RSRQ)"),cellular::signalQuality(st));
+        info(body_,TR("GSM / CS registration"), blocked ? blocked : cellular::networkRegistration(st.creg));
+        info(body_,TR("LTE registration"), blocked ? blocked : cellular::networkRegistration(st.cereg));
+        info(body_,TR("CREG / CEREG"), blocked ? blocked : code(st.creg)+" / "+code(st.cereg));
+        info(body_,TR("Network code (MCC/MNC)"), blocked ? blocked : known(st.plmn));
+        if (!st.sim_provider.empty()) info(body_,TR("SIM provider"),st.sim_provider);
+        info(body_,TR("Radio / mode / voltage"),known(st.radio_mode));
+        if (st.forcedRadioMode() && !st.sim_busy && !st.ussd_busy && !st.sim_lock) {
+            w::row(body_,TR("Automatic network"),"",LV_SYMBOL_RIGHT,[this]{confirmAutoNetwork();});
+            if (st.data == DataLink::Starting || st.data == DataLink::Up)
+                w::label(body_,TR("Turn off mobile data before changing mode."),theme::kFontSmall);
+        }
+        if(st.sim_busy)w::label(body_,TR("Waiting for modem"),theme::kFontSmall);
+        if (st.auto_network == Status::AutoNetwork::Failed) {
+            w::label(body_,TR("Network change not confirmed. Refresh to check."),theme::kFontSmall);
+            if(!st.auto_network_error.empty())w::label(body_,st.auto_network_error,theme::kFontSmall);
+        }
+        else if (st.auto_network == Status::AutoNetwork::Accepted && st.radio_mode.empty())
+            w::label(body_,TR("Request accepted. Refresh to verify the mode."),theme::kFontSmall);
+        note(body_,TR("CS registration on LTE does not confirm GSM coverage."));
+    }
+
+    void imsDiagnostics(const Status& st) {
+        const char* blocked = cellular::unavailable(st);
+        const auto status = [blocked](int value) { return blocked ? blocked : cellular::observed(value); };
+        w::section(body_,TR("IMS and calls"));
+        info(body_,TR("IMS supported"),status(st.ims_supported));
+        info(body_,TR("IMS switch"),status(st.ims_switch));
+        info(body_,TR("IMS voice"),status(st.ims_voice));
+        info(body_,TR("SMS over IMS"),status(st.ims_sms));
+        // IMSREAD supplies a catalog revision, never the active carrier.
+        info(body_,TR("Active IMS profile"),blocked ? blocked : TR("Unknown"));
+        info(body_,TR("IMS catalog version"),known(st.ims_profile));
+        if(!st.voice_diag.empty())info(body_,TR("Voice network indicators"),st.voice_diag);
+        info(body_,TR("GSM fallback"),cellular::gsmFallback(st));
+        info(body_,TR("VoLTE on last call"),cellular::observed(st.call_volte));
+        if (st.call_volte == 2) info(body_,TR("Last call network"),TR("LTE + IMS"));
+        if (st.call_volte == 0) info(body_,TR("Last call network"),st.last_call_csfb ? TR("LTE to GSM") : TR("GSM"));
+        if (st.modem_model == "A7682E" && st.ims_switch == 0 && st.ims_registered != 1 && !st.sim_busy &&
+            !st.sim_lock && !st.ussd_busy && st.onNetwork() && st.gauge_mv != 0) {
+            if (st.data == DataLink::Starting || st.data == DataLink::Up)
+                note(body_,TR("Turn off mobile data before changing mode."));
+            else w::row(body_,TR("Enable IMS"),"",LV_SYMBOL_RIGHT,[this]{confirmIms();});
+        }
+        if (st.ims_request == Status::ImsRequest::Unconfirmed)
+            note(body_,TR("IMS change unconfirmed. Refresh to check."));
+        if (!blocked && st.ims_registered == 0)
+            note(body_,TR("IMS is not registered. VoLTE unavailable. GSM voice may still work."));
+        info(body_,TR("Incoming since boot"),std::to_string(st.incoming_calls));
+        const auto mode = shell::backend().notificationProfiles().get(notify::Event::IncomingCall).mode;
+        info(body_,TR("Call alerts"),alertMode(cfg().mute_audio || !cfg().audio_volume ? mode & 2 : mode));
+    }
+
+    void buildModemDiagnostics(lv_obj_t* pg){
+        w::header(pg,TR("Modem"),LV_SYMBOL_REFRESH,[this]{refreshSim();});
+        body_=w::scrollBody(pg);
+        const auto& st=shell::model().status;
+        const char* blocked = cellular::unavailable(st);
+        info(body_,"SIM",cellular::simState(st));
+        info(body_,TR("Operator"),blocked ? blocked : known(st.operator_name));
+        info(body_,TR("Radio technology"),blocked ? blocked : known(st.radio_tech));
+        info(body_,TR("IMS registered"),blocked ? blocked : cellular::observed(st.ims_registered));
+        info(body_,TR("VoLTE available"),blocked ? blocked : cellular::observed(st.volte_available));
+        info(body_,TR("Data link"),blocked ? blocked : cellular::dataLink(st.data));
+        info(body_,TR("Last error"),known(st.last_error));
+
+        imsDiagnostics(st);
+        radioDiagnostics(st);
+        w::section(body_,TR("Mobile data"));
+        info(body_,TR("Internet APN"),blocked ? blocked : known(st.internet_apn));
+        apnDiagnostics(st);
+
+        w::section(body_,TR("SMS"));
+        info(body_,TR("SMS sending supported"),cellular::smsSending(st));
+        info(body_,TR("SMSC present"),blocked ? blocked : cellular::observed(st.smsc));
+        info(body_,TR("SIM services"),blocked ? blocked : known(st.sim_services));
+        if(!st.sms_path.empty())info(body_,TR("SMS transport"),st.sms_path);
+        if(!st.sms_stage.empty())info(body_,TR("SMS status"),st.sms_stage);
+        if(st.sms_stage.find("CMS 332") != std::string::npos)
+            note(body_,TR("Network timeout. Check delivery before sending again."));
+        note(body_,TR("FDN=1 restricts outgoing numbers. MO=0 means the current SMS service cannot send. Refresh to read the modem."));
+
+        w::section(body_,TR("Recent events"));
+        info(body_,TR("Last registration error"),known(st.reg_error));
+        info(body_,TR("Last call error"),known(st.call_error));
+        if(!st.sms_error.empty())info(body_,TR("Last SMS error"),st.sms_error);
+        if(!st.call_stage.empty())info(body_,TR("Call status"),st.call_stage);
+        if(!st.eps_loss.empty())info(body_,TR("Last EPS loss during a call"),st.eps_loss);
+        if(!st.last_detach.empty())info(body_,TR("Last network loss"),st.last_detach);
+        if(!st.modem_event.empty())info(body_,TR("Last modem event"),st.modem_event);
+        if(!st.tx_power.empty())info(body_,TR("TX battery (BQ27220)"),st.tx_power);
+
+        w::section(body_,TR("Modem"));
+        if(!st.transport.empty())info(body_,TR("Modem link"),st.transport);
+        info(body_,TR("Detected modem"),known(st.modem_model));
+        info(body_,TR("Baseband"),known(st.baseband));
+        if (st.modem_model == "A7682E" && jacce::modem::package::madlCandidate(st.baseband.c_str()))
+            note(body_,TR("B18 requires MADL via the modem USB port. Never use LFOTA for this image."));
+        else
+            note(body_,TR("Ask SIMCom for a delta that matches the exact baseband revision."));
+        basebandControls(st);
+        info(body_,TR("Battery (BQ27220)"),st.gauge_mv < 0 ? std::string("?") :
+            st.gauge_mv == 0 ? std::string(TR("Check battery connection")) : std::to_string(st.gauge_mv) + " mV");
+    }
+
     void buildSim(lv_obj_t* pg){
         w::header(pg,"SIM");body_=w::scrollBody(pg);const auto& st=shell::model().status;
         info(body_,TR("State"),modemText(st));
+        if(!st.sim_busy && st.sim_lock==1)link(body_,TR("Enter SIM PIN"),"",kSimPin,1);
+        if(!st.sim_busy && st.sim_lock==2)link(body_,TR("Unblock SIM (PUK)"),"",kSimPin,2);
+        link(body_,TR("Modem diagnostics"),"",kModemDiagnostics);
         if(!st.ussd_text.empty())w::label(body_,st.ussd_text,theme::kFontSmall);
-        link(body_,TR("USSD services"),"",kSimUssd);
-        if(st.ussd_busy||st.ussd_mode==1)w::row(body_,TR("Cancel USSD"),"",LV_SYMBOL_CLOSE,[]{shell::backend().simService(modem::SimAction::Cancel);});
+        if(!st.ussd_busy)link(body_,TR("USSD services"),"",kSimUssd);
+        if(st.ussd_busy||st.ussd_mode==1)w::row(body_,TR("Cancel USSD"),"",LV_SYMBOL_CLOSE,[this]{
+            if (!shell::backend().simService(modem::SimAction::Cancel))
+                shell::toast(TR("Unavailable"),TR("Check the mobile network."));
+            invalidate();
+        });
         if(st.ussd_busy)w::label(body_,TR("Waiting for network"),theme::kFontSmall);
-        if(st.ussd_mode>=2)note(body_,TR("USSD ended or unavailable"));
+        if(st.ussd_mode>=2)w::label(body_,TR("USSD ended or unavailable"),theme::kFontSmall);
+        if(st.sim_busy)w::label(body_,TR("Waiting for modem"),theme::kFontSmall);
+        else w::row(body_,TR("Refresh SIM information"),"",LV_SYMBOL_REFRESH,[this]{refreshSim();});
+        if(st.sim_result==2)w::label(body_,TR("SIM request failed. Check remaining attempts."),theme::kFontSmall);
+        if(st.sim_result==3)w::label(body_,TR("SIM retry counters unavailable."),theme::kFontSmall);
+        if(st.sim_result==1)w::label(body_,TR("SIM request completed"),theme::kFontSmall);
         if(!st.sim_provider.empty())info(body_,TR("SIM provider"),st.sim_provider);
         if(st.sim_pin_left>=0)info(body_,TR("PIN attempts left"),std::to_string(st.sim_pin_left));
         if(st.sim_puk_left>=0)info(body_,TR("PUK attempts left"),std::to_string(st.sim_puk_left));
-        if(st.sim_lock==1)link(body_,TR("Enter SIM PIN"),"",kSimPin,1);
-        if(st.sim_lock==2)link(body_,TR("Unblock SIM (PUK)"),"",kSimPin,2);
-        if(st.sim_busy)w::label(body_,TR("Waiting for modem"),theme::kFontSmall);
-        else w::row(body_,TR("Refresh SIM information"),"",LV_SYMBOL_REFRESH,[]{if(!shell::backend().simService(modem::SimAction::Info))shell::toast(TR("Unavailable"),TR("Check the mobile network."));});
-        if(st.sim_result==2)w::label(body_,TR("SIM request failed. Check remaining attempts."),theme::kFontSmall);
-        if(st.sim_result==1)note(body_,TR("SIM request completed"));
         note(body_,TR("USSD availability depends on your carrier and modem. SIM Toolkit applets are not supported."));
     }
     void buildSimEntry(lv_obj_t* pg,bool puk,bool ussd){
@@ -667,7 +965,7 @@ private:
         lv_textarea_set_accepted_chars(fields_[0],ussd?"0123456789*#":"0123456789");
         if(puk){fields_[1]=field(TR("New SIM PIN"),"",8,true);fields_[2]=field(TR("Repeat new SIM PIN"),"",8,true);
           for(int i=1;i<3;++i)lv_textarea_set_accepted_chars(fields_[i],"0123456789");}
-        if(!ussd)note(body_,TR("Check the code carefully. Incorrect attempts can block the SIM permanently."));
+        if(!ussd)w::label(body_,TR("Check the code carefully. Incorrect attempts can block the SIM permanently."),theme::kFontSmall);
         on_save_=[this,puk,ussd]{
           auto code=fieldText(0),next=puk?fieldText(1):std::string{};
           const bool valid=ussd?modem::validUssd(code):puk?modem::simDigits(code,8,8)&&modem::simDigits(next,4,8)&&next==fieldText(2):modem::simDigits(code,4,8);
@@ -698,6 +996,7 @@ private:
         const Settings& s = cfg();
         option(body_, TR("Modem"), s.modem_power ? TR("On") : TR("Off"), [] { toggleModem(); });
         info(body_, TR("Network"), modemText(m.status));
+        link(body_,TR("Modem diagnostics"),"",kModemDiagnostics);
         if (m.features.cellular) note(body_, TR("Calls and SMS use the modem. Mobile data is independent; calls use speakerphone."));
 
         w::section(body_, TR("Data"));
@@ -705,6 +1004,26 @@ private:
             w::choose(TR("Mobile data"), {{TR("On demand"), [] { cfg().lte_data = LteData::OnDemand; changed(); }},
                                       {TR("Always on"), [] { cfg().lte_data = LteData::Always; changed(); }},
                                       {TR("Off"), [] { cfg().lte_data = LteData::Off; changed(); }}});
+        });
+        const auto us=shell::backend().usbShareStatus();
+        using Share=decltype(shell::backend().usbShareStatus());
+        const char* status=us==Share::Starting?TR("Starting") : us==Share::Waiting?TR("Waiting for USB") :
+            us==Share::Sharing?TR("Sharing LTE") : us==Share::Stopped?TR("Stopped") :
+            us==Share::Failed?TR("Failed") : TR("Off");
+        w::row(body_,TR("USB tethering"),status,LV_SYMBOL_RIGHT,[this]{
+            auto request=[this](uint8_t mode){
+                w::confirm(TR("USB tethering"),mode ?
+                    TR("Share mobile data with this PC? Data charges may apply. USB serial returns after restart.") :
+                    TR("Stop sharing and restart to restore USB serial?"),
+                    mode?TR("Start"):TR("Restart"),[this,mode]{
+                        if (!shell::backend().usbShare(mode))
+                            w::notice(TR("Unavailable"), TR("Connect USB and use LTE as the active data link. Finish calls and modem operations first."));
+                        invalidate();
+                    },TR("Cancel"));
+            };
+            if(shell::backend().usbShareStatus()!=Share::Off) request(0);
+            else w::choose(TR("USB tethering"),{{TR("RNDIS (Windows)"),[request]{request(1);}},
+                                                {TR("ECM (Linux, macOS)"),[request]{request(2);}}});
         });
         link(body_,TR("Data usage"),"",kTraffic);
         if (s.lte_data == LteData::OnDemand) {
@@ -737,9 +1056,7 @@ private:
                 break;
         }
 
-        note(body_,
-             TR("LTE carries the Reticulum hub (Reticulum > Reticulum over IP) when the priority lets it. APN: set on the modem "
-             "(console, owner only)."));
+        note(body_, TR("LTE can carry Reticulum over IP. Check the Internet APN in Modem diagnostics."));
     }
 
     static void toggleModem() {
@@ -1181,11 +1498,12 @@ private:
         link(body_,TR("Device alerts"),"",kNotificationDevice);
         option(body_,TR("Audio"),cfg().mute_audio?TR("Mute"):TR("On"),[]{cfg().mute_audio=!cfg().mute_audio;changed();});
         option(body_, TR("Message banners"), onOff(cfg().banners), [] {cfg().banners = !cfg().banners; changed();});
-        option(body_, TR("Home preview"), previewText(cfg().lock_preview), [] {
-            w::choose(TR("Home screen shows"), {{TR("No message icons"), [] { cfg().lock_preview = LockPreview::Hidden; changed(); }},
+        option(body_, TR("Home & lock screen"), previewText(cfg().lock_preview), [] {
+            w::choose(TR("Show on both screens"), {{TR("No message icons"), [] { cfg().lock_preview = LockPreview::Hidden; changed(); }},
               {TR("Counts"), [] { cfg().lock_preview = LockPreview::Count; changed(); }},
               {TR("Counts and newest text"), [] { cfg().lock_preview = LockPreview::Full; changed(); }}});
         });
+        note(body_, TR("E-paper retains the last image even after power-off. Use counts or hide previews for privacy."));
     }
     void buildNotificationList(lv_obj_t* pg,bool device){
         w::header(pg,device?TR("Device alerts"):TR("Calls & messages"));body_=w::scrollBody(pg);
@@ -1268,7 +1586,12 @@ private:
           w::onClick(octave,oct);w::onClick(duration,[dur,controls,labels]{if(controls->divisor==32){controls->divisor=2;labels();}else dur(true);});w::onClick(sharp,sh);w::onClick(dot,dt);
           w::onClick(tempo,[=]{unsigned old=controls->bpm,next=old>=180?80:old+20;auto v=fieldText(0);std::string edited;notify::Melody parsed;
             if(!v.empty()&&notify::melody(v.c_str(),parsed)){size_t at=0;while(at<v.size()){while(at<v.size()&&v[at]==' ')++at;if(at==v.size())break;auto end=v.find(' ',at);if(end==std::string::npos)end=v.size();auto slash=v.find('/',at);
-              if(!edited.empty())edited+=' ';edited+=v.substr(at,slash-at+1);unsigned ms=unsigned(std::atoi(v.c_str()+slash+1));edited+=std::to_string(std::clamp(ms*old/next,40u,1500u));at=end;}
+              if (!edited.empty()) edited += ' ';
+              edited += v.substr(at, slash - at + 1);
+              unsigned ms = unsigned(std::atoi(v.c_str() + slash + 1));
+              edited += std::to_string(std::clamp(ms * old / next, 40u, 1500u));
+              at = end;
+            }
               if(edited.size()>144||!notify::melody(edited.c_str(),parsed)){shell::toast(TR("Invalid pattern"),TR("Up to 24 entries and 8 seconds."));return;}lv_textarea_set_text(fields_[0],edited.c_str());}
             controls->bpm=next;labels();});
           auto playNote=[this,controls,add](char t){std::string note(1,t);if(t!='R'){if(controls->sharp&&t!='E'&&t!='B')note+="#";note+=std::to_string(controls->octave);}
@@ -1459,17 +1782,17 @@ private:
         };
         auto* logo = lv_img_create(body_);
         lv_img_set_src(logo, &img_jacce_wordmark);
-        line(std::string(shell::version()) + "  /  T-Deck Pro");
+        line(std::string(shell::version()) + "\nT-Deck MAX / A7682E");
         line("Metro Olografix\nAbruzzo Off-Grid");
         auto* credit = line(std::string(TR("Based on")) + " Bothy", theme::kFontEmphasis);
-        lv_obj_set_style_pad_top(credit, 6, 0);
+        lv_obj_set_style_pad_top(credit, 3, 0);
         std::string upstream = "https://github.com/Metro-Olografix/bothy";
         const auto path = upstream.find('/', 8);
         if (path != std::string::npos) upstream.insert(path + 1, "\n");
         line(upstream);
         line(TR("Thanks to Michelangelo\n@michelangelomo"));
         auto* license = line("Reticulum License");
-        lv_obj_set_style_pad_bottom(license, 6, 0);
+        lv_obj_set_style_pad_bottom(license, 3, 0);
         const std::string power = m.status.battery_pct < 0 ? "--" : std::to_string(m.status.battery_pct) + "%" +
                                   (m.status.charging ? TR(" charging") : "");
         line(std::string(TR("Battery")) + " " + power + "  /  " + (m.status.storage_ok ? TR("SD card") : TR("no SD card")));

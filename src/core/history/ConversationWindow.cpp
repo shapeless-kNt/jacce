@@ -307,6 +307,7 @@ template<size_t N> bool ConversationWindow<N>::detailResult(const storage::Resul
         (value.flags & ~(Row::LastIncoming | Row::HasOutgoing | Row::PreviewTruncated)) ||
         bool(value.flags & Row::LastIncoming) != bool(selected.incoming) ||
         bool(value.flags & Row::HasOutgoing) != bool(value.lastOutgoingCounter)) return false;
+    if constexpr (N == 2) candidate().info.value.previewCounter[c.index] = selected.counter;
     putRow(c.index, value);
     if (++c.index == candidate().info.value.count) c.publish = true;
     return true;
@@ -315,6 +316,7 @@ template<size_t N> void ConversationWindow<N>::unavailableDetail(storage::Error 
     auto& c = _control.value; const auto selected = selector(c.index);
     Row value; value.timestamp = selected.cursor.timestamp; std::memcpy(value.peer, selected.cursor.peer, 16);
     value.error = error; value.flags = Row::Unavailable | (selected.incoming ? Row::LastIncoming : 0);
+    if constexpr (N == 2) candidate().info.value.previewCounter[c.index] = 0;
     putRow(c.index, value);
     if (++c.index == candidate().info.value.count) c.publish = true;
 }

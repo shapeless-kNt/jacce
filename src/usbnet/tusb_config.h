@@ -1,0 +1,13 @@
+#pragma once
+#define CFG_TUSB_MCU OPT_MCU_ESP32S3
+#ifndef JACCE_DESCRIPTOR_TEST
+#define CFG_TUSB_OS OPT_OS_FREERTOS
+#else
+#define CFG_TUSB_OS OPT_OS_NONE
+#endif
+#define CFG_TUSB_RHPORT0_MODE (OPT_MODE_DEVICE | OPT_MODE_FULL_SPEED)
+#define CFG_TUD_ENDPOINT0_SIZE 64
+#define CFG_TUD_ECM_RNDIS 1
+#define CFG_TUD_NET_MTU 1514
+#define CFG_TUSB_DEBUG 0
+#define CFG_TUSB_MEM_ALIGN __attribute__((aligned(4)))

@@ -23,6 +23,25 @@ TEST(final_codes) {
     CHECK(classifyFinal(" OK", false, code) == Final::None);
 }
 
+TEST(cms_network_timeout_requires_the_complete_sms_error) {
+    int32_t code;
+    for (const char* line : {"+CMS ERROR: 332", "+CMS ERROR: Network timeout",
+                             "+CMS ERROR:   NETWORK TIMEOUT  ", "+CMS ERROR:network timeout"}) {
+        CHECK(classifyFinal(line, false, code) == Final::CmsError);
+        CHECK_EQ(code, 332);
+    }
+    for (const char* line : {"+CMS ERROR: Network timeout pending", "+CMS ERROR: Network time",
+                             "+CMS ERROR: Other Network timeout", "+CMS ERROR: 332 extra",
+                             "+CMS ERROR: Unknown error", "+CMS ERROR:"}) {
+        CHECK(classifyFinal(line, false, code) == Final::CmsError);
+        CHECK_EQ(code, -1);
+    }
+    CHECK(classifyFinal("+CME ERROR: Network timeout", false, code) == Final::CmeError);
+    CHECK_EQ(code, -1);
+    CHECK(classifyFinal("Network timeout", false, code) == Final::None);
+    CHECK_EQ(code, -1);
+}
+
 TEST(clip) {
     Clip c;
     CHECK(parseClip("+CLIP: \"+61412345678\",145,,,,0", c));
@@ -133,7 +152,8 @@ TEST(cpin_csq_cops_iccid_imsi) {
     CHECK(parseIccid("+ICCID: 89860318760238610932", buf, sizeof buf));
     CHECK_EQ(std::string(buf), std::string("89860318760238610932"));
     CHECK(!parseIccid("+ICCID: 8986;AT+CMGD", buf, sizeof buf));
-    CHECK(!parseIccid("+CICCID: 89860318760238610932", buf, sizeof buf));
+    CHECK(parseIccid("+CICCID: 89860318760238610932", buf, sizeof buf));
+    CHECK(!parseIccid("+CICCID: 89860318760238610932;AT", buf, sizeof buf));
     char imsi[16];
     CHECK(parseImsi("460010222028133", imsi, sizeof imsi));
     CHECK(!parseImsi("4600102220281339", imsi, sizeof imsi));
@@ -236,6 +256,37 @@ TEST(tokenizer_limits) {
     CHECK(!parseInt("1234567890", v));
     CHECK(!parseInt("+", v));
     CHECK(parseInt("-96", v) && v == -96);
+}
+
+TEST(cereg_rejections_are_positional_and_never_promote_the_mode) {
+    Reg r;
+    CHECK(parseCereg("+CEREG: 5,3,,,,0,15", r));
+    CHECK(!r.unsolicited && r.stat == 3 && r.cause_type == 0 && r.reject_cause == 15);
+    CHECK(parseCereg("+CEREG: 3,\"00C3\",\"0012ABCD\",7,1,33", r));
+    CHECK(r.unsolicited && r.stat == 3 && r.cause_type == 1 && r.reject_cause == 33);
+    CHECK(parseCereg("+CEREG: 3", r));
+    CHECK(r.unsolicited && r.stat == 3 && r.reject_cause == -1);
+    CHECK(parseCereg("+CEREG: 1,1", r));
+    CHECK(!r.unsolicited && r.stat == 1 && r.reject_cause == -1);
+    for (auto line : {"+CEREG: 1,", "+CEREG: 1,x", "+CEREG: 1,\"0\"", "+CEREG: 1,+1",
+                      "+CEREG: 6,1", "+CEREG: 1,100"})
+        CHECK(!parseCereg(line, r));
+}
+
+TEST(cpsi_encoded_reports_are_not_signed_dbm_or_rssi) {
+    ServingCell s;
+    CHECK(parseCpsi("+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND20,6300,5,0,32,47,39,11", s));
+    CHECK(std::string(s.tech)=="LTE" && s.lte_band==20 && s.rsrp==-93 && s.rsrq_x2==-8);
+    CHECK(parseCpsi("+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND3,1650,5,0,21,67,255,19", s));
+    CHECK(s.lte_band==3 && s.rsrp==-73 && s.rsrq_x2==-19);
+    CHECK(parseCpsi("+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND3,1650,5,0,255,255,255,19", s));
+    CHECK(s.rsrp==-999 && s.rsrq_x2==-999);
+    CHECK(parseCpsi("+CPSI: GSM,Online,001-01,0x0123,1,42,37,0,5", s));
+    CHECK(std::string(s.tech)=="GSM" && s.lte_band==-1 && s.rsrp==-999 && s.rsrq_x2==-999);
+    for (auto line : {"+CPSI: LTE,Offline", "+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND3",
+                      "+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND999,1,1,2,22,55,33,1",
+                      "+CPSI: NO SERVICE, Low Power Mode"})
+        CHECK(!parseCpsi(line, s));
 }
 
 int main() { return jacce_test::runAll(); }

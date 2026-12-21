@@ -28,7 +28,11 @@ file(GLOB JACCE_UI_SOURCES CONFIGURE_DEPENDS
   ${JACCE_ROOT}/src/ui/apps/*.cpp
   ${JACCE_ROOT}/src/ui/assets/*.c
 )
+add_library(jacce_phone_text STATIC
+  ${JACCE_ROOT}/src/modem/ModemText.cpp
+  ${JACCE_ROOT}/src/modem/ModemGsm7.cpp)
 add_library(jacce_ui STATIC ${JACCE_UI_SOURCES})
+target_link_libraries(jacce_ui PUBLIC jacce_phone_text)
 target_include_directories(jacce_ui PUBLIC ${JACCE_ROOT}/src/ui)
 target_link_libraries(jacce_ui PUBLIC lvgl)
 target_compile_options(jacce_ui PRIVATE -Wall -Wextra)
@@ -65,6 +69,7 @@ add_test(NAME refresh_policy COMMAND test_refresh_policy)
 add_executable(test_text tests/test_text.cpp ${JACCE_ROOT}/src/ui/Text.cpp)
 target_include_directories(test_text PRIVATE ${JACCE_ROOT}/src/ui)
 target_compile_options(test_text PRIVATE -Wall -Wextra)
+target_link_libraries(test_text PRIVATE jacce_phone_text)
 add_test(NAME text COMMAND test_text)
 
 add_test(NAME ui_flow COMMAND test_ui_flow)

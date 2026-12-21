@@ -3,10 +3,31 @@
 #include <string>
 
 #include "ModemText.h"
+#include "ModemPdu.h"
 #include "Text.h"
 #include "check.h"
 
 using namespace jacce::modem;
+
+TEST(ui_sms_cost_matches_real_pdu_segmentation) {
+    std::mt19937 rng(7682);
+    const std::string symbols[] = {"e","è","€","{","~","Ω","å","\r","\n","ʃ","😀"};
+    for (unsigned sample = 0; sample < 384; ++sample) {
+        std::string message;
+        const unsigned characters = 1 + rng() % 1240;
+        for (unsigned i = 0; i < characters; ++i) message += symbols[rng() % (sample % 2 ? 9 : 11)];
+        const auto estimate = jacce::text::smsLength(message);
+        std::vector<SubmitPart> encoded;
+        SubmitOptions options;
+        const auto error = encodeSubmit("+390000001234",message,options,encoded);
+        if (estimate.segments > options.max_parts) {
+            CHECK(error == EncodeError::TooLong);
+        } else {
+            CHECK(error == EncodeError::None);
+            CHECK_EQ(estimate.segments, int(encoded.size()));
+        }
+    }
+}
 
 TEST(dial_number_whitelist) {
     std::string n;

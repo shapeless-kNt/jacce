@@ -67,6 +67,10 @@ struct Board : ModemBoard {
     Trace* tr = nullptr;
     Clock* clk = nullptr;
     bool rail = false, key = false, audio = false;
+    bool lines_low = false;
+    mutable int sense_count = 0;
+    bool maySenseModem() const override { return lines_low; }
+    bool modemInputsReleased() const override { ++sense_count; return lines_low; }
     int pulses = 0;
     uint32_t key_down_at = 0, last_pulse_ms = 0;
     void setPowerRail(bool on) override {
@@ -90,7 +94,8 @@ struct Board : ModemBoard {
 
 struct SmsDb : SmsStore {
     Trace* tr = nullptr;
-    bool ok = true;
+    bool ok = true, release_slots = true;
+    bool releaseStoredSlots() const override { return release_slots; }
     int calls = 0;
     std::vector<StoredSms> stored;
     bool store(const StoredSms& s) override {
@@ -234,7 +239,7 @@ struct Rig {
 
     bool forbiddenSeen(std::string* which = nullptr) const {
         for (const std::string& c : uart.cmds) {
-            const bool bad = c.rfind("AT+CNMP", 0) == 0 || c.rfind("AT+CPIN=", 0) == 0 || c.rfind("AT+CLCK", 0) == 0 ||
+            const bool bad = (c.rfind("AT+CNMP", 0) == 0 && c != "AT+CNMP?") || c.rfind("AT+CPIN=", 0) == 0 || c.rfind("AT+CLCK", 0) == 0 ||
                              c.rfind("AT*PROD", 0) == 0 || c.rfind("AT+IPREX", 0) == 0 || c.rfind("AT+CPMS=", 0) == 0 ||
                              c.rfind("AT+CSCA=", 0) == 0 || c.rfind("AT+CCLK=", 0) == 0 ||
                              (c.rfind("AT+CMGD=", 0) == 0 && c.find(',') != std::string::npos);

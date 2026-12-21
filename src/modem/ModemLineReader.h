@@ -29,6 +29,7 @@ private:
     size_t len_ = 0;
     bool overflow_ = false;
     bool expect_prompt_ = false;
+    bool prompt_space_ = false;
     uint32_t dropped_ = 0;
 };
 

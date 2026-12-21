@@ -51,6 +51,7 @@ struct Clcc {
     int32_t id = 0, dir = 0, stat = 0, mode = 0, mpty = 0;
     char number[kLimitNumber] = {};
     int32_t type = -1;
+    int32_t validity = -1;
 };
 bool parseClcc(std::string_view line, Clcc& out);
 
@@ -71,7 +72,9 @@ bool parseCmglHeader(std::string_view line, SmsHeader& out);
 bool parseCmgs(std::string_view line, int32_t& mr);
 
 struct Reg {
+    bool unsolicited = false;
     int32_t stat = 4;
+    int32_t cause_type = -1, reject_cause = -1;
 };
 bool parseCreg(std::string_view line, Reg& out);
 bool parseCereg(std::string_view line, Reg& out);
@@ -80,6 +83,13 @@ enum class PinState : uint8_t { Ready, SimPin, SimPuk, PhSimPin, SimPin2, SimPuk
 bool parseCpin(std::string_view line, PinState& out);
 
 bool parseCsq(std::string_view line, int32_t& rssi, int32_t& ber);
+
+// Keep only display-safe fields. Never forward the serving cell ID or TAC.
+struct ServingCell {
+    const char* tech = "";
+    int32_t lte_band = -1, rsrp = -999, rsrq_x2 = -999;
+};
+bool parseCpsi(std::string_view line, ServingCell& out);
 
 struct Cops {
     int32_t mode = 0;

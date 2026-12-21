@@ -22,7 +22,7 @@
 #include "lvgl.h"
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5a-e2"
+#define JACCE_VERSION "0.5b"
 #endif
 
 namespace {
@@ -80,7 +80,7 @@ void usage() {
     std::printf(
         "Usage: jacce_sim [options]\n"
         "  --scale N            window scale factor (default 2)\n"
-        "  --device [BMP]       draw the panel inside the T-Deck Pro photo (default sim/build/device.bmp,\n"
+        "  --device [BMP]       draw the panel inside the T-Deck MAX photo (default sim/build/device.bmp,\n"
         "                       use a matching BMP file); click its touch keys\n"
         "  --shot MS:FILE       save the whole window (frame included) as BMP at MS ms; repeatable;\n"
         "                       works without a display with SDL_VIDEODRIVER=offscreen\n"

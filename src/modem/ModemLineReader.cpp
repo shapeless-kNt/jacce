@@ -6,11 +6,16 @@ void ModemLineReader::reset() {
     len_ = 0;
     overflow_ = false;
     expect_prompt_ = false;
+    prompt_space_ = false;
 }
 
 void ModemLineReader::push(const uint8_t* data, size_t len, Sink& sink) {
     for (size_t i = 0; i < len; ++i) {
         const char c = static_cast<char>(data[i]);
+        if (prompt_space_) {
+            prompt_space_ = false;
+            if (c == ' ') continue;
+        }
         if (c == '\r' || c == '\n') {
             if (overflow_) {
                 ++dropped_;
@@ -29,13 +34,18 @@ void ModemLineReader::push(const uint8_t* data, size_t len, Sink& sink) {
             len_ = 0;
             continue;
         }
-        buf_[len_++] = c;
-
-        if (expect_prompt_ && len_ == 2 && buf_[0] == '>' && buf_[1] == ' ') {
-            len_ = 0;
-            expect_prompt_ = false;
-            sink.onPrompt();
+        // A prompt is not a line. Do not wait for a space or CRLF that
+        // might never arrive, and never match '>' in the middle of a URC.
+        if (expect_prompt_ && len_ == 0) {
+            if (c == ' ' || c == '\t') continue;
+            if (c == '>') {
+                expect_prompt_ = false;
+                prompt_space_ = true;
+                sink.onPrompt();
+                continue;
+            }
         }
+        buf_[len_++] = c;
     }
 }
 

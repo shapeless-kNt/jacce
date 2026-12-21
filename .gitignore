@@ -19,14 +19,14 @@ references/
 sim/build/
 images/LILYGO-*
 managed_components/
-sdkconfig.tdeckpro*
+sdkconfig.tdeckmax*
 third_party/
 tests/*/build*/
 sdkconfig.test_*
 
-/src/boards/tdeckpro/hal/bosch/BHI260AP.fw.h
+/src/boards/tdeckmax/hal/bosch/BHI260AP.fw.h
 
-/src/boards/tdeckpro/hal/bosch/BHI260AP.packed.h
+/src/boards/tdeckmax/hal/bosch/BHI260AP.packed.h
 
 !release/*.bin
 .build/

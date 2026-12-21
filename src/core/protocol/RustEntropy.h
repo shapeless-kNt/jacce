@@ -5,7 +5,7 @@
 #include <string.h>
 #include <esp_system.h>
 
-#if defined(JACCE_TDECKPRO)
+#if defined(JACCE_TDECKMAX)
 
 #include "entropy/Entropy.h"
 

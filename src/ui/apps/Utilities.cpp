@@ -266,7 +266,7 @@ protected:
    bool rss=kind==Kind::Rss;auto status=jobStarted?shell::backend().utilityStatus():0;
    if(p.kind==3){
     auto* f=w::textarea(body_,TR("URL"),true);lv_textarea_set_max_length(f,512);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});
-    w::button(w::buttonRow(body_),TR("Save favorite"),[this]{if(!validFavoriteUrl(draft)||favorites.size()>=16&&std::find(favorites.begin(),favorites.end(),draft)==favorites.end()){shell::toast(TR("Unavailable"),TR("Invalid URL or favorites limit reached."));return;}auto next=favorites;if(std::find(next.begin(),next.end(),draft)==next.end())next.push_back(draft);if(shell::backend().utilitySave(id(),join(next))){favorites=std::move(next);PagedApp::onBack();if(kind==Kind::Stream)favoriteFeedback(true);}else if(kind==Kind::Stream)favoriteFeedback(false);else failed();});return;
+    w::button(w::buttonRow(body_),TR("Save favorite"),[this]{if(!validFavoriteUrl(draft)||(favorites.size()>=16&&std::find(favorites.begin(),favorites.end(),draft)==favorites.end())){shell::toast(TR("Unavailable"),TR("Invalid URL or favorites limit reached."));return;}auto next=favorites;if(std::find(next.begin(),next.end(),draft)==next.end())next.push_back(draft);if(shell::backend().utilitySave(id(),join(next))){favorites=std::move(next);PagedApp::onBack();if(kind==Kind::Stream)favoriteFeedback(true);}else if(kind==Kind::Stream)favoriteFeedback(false);else failed();});return;
    }
    if(status==1){w::label(body_,shell::backend().utilityWaitingNetwork()?TR("Connecting via Wi-Fi or LTE…"):rss?TR("Fetching feed…"):TR("Playing stream…"));w::button(w::buttonRow(body_),TR("Stop"),[]{shell::backend().utilityStop();});if(!rss)streamLabel=w::label(body_,streamText(),theme::kFontSmall);return;}
    if(!rss&&jobStarted)w::label(body_,std::string(TR("Session received"))+": "+byteCount(shell::backend().streamInfo().bytes),theme::kFontSmall);
@@ -295,7 +295,7 @@ protected:
    w::label(body_,file,theme::kFontSmall);
    if(kind==Kind::Files){auto* actions=w::buttonRow(body_);w::button(actions,TR("Rename"),[this]{draft=file;push(5);});w::button(actions,TR("Copy"),[this]{draft=file+".copy";push(6);});w::button(w::buttonRow(body_),TR("Delete"),[this]{w::confirm(TR("Delete"),file,TR("Delete"),[this]{if(shell::backend().userDelete(file))PagedApp::onBack();else failed();});});}
    if(kind==Kind::Player){int st=jobStarted?shell::backend().utilityStatus():0;w::label(body_,st==1?TR("Playing"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Ready"));w::button(w::buttonRow(body_),st==1?TR("Stop"):TR("Play"),[this,st]{if(st==1)shell::backend().utilityStop();else if(!shell::backend().utilityJob(0,file))failed();else {jobStarted=true;invalidate();}});return;}
-   if(kind==Kind::Navigation||file.size()>4&&file.substr(file.size()-4)==".pbm"){
+   if(kind==Kind::Navigation||(file.size()>4&&file.substr(file.size()-4)==".pbm")){
     std::string raw;if(!shell::backend().userRead(file,0,8192,raw)||!utility::pbm(raw,mapWidth,mapHeight,map)){w::label(body_,TR("Use a monochrome P4 PBM map up to 224 × 240 pixels."));return;}
 
     std::vector<uint8_t> pixels(8+map.size());pixels[0]=255;pixels[1]=255;pixels[2]=255;pixels[3]=255;pixels[7]=255;std::copy(map.begin(),map.end(),pixels.begin()+8);map.swap(pixels);

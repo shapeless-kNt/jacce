@@ -1,0 +1,89 @@
+# jacceOS 0.5b su LILYGO T-Deck MAX
+
+Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
+
+**Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
+
+## Connessione e servizi
+
+Apri **Impostazioni → Connessioni → Rete mobile → Diagnostica modem**. Puoi arrivarci anche da **Connessioni → SIM**. Usa il pulsante di aggiornamento per leggere lo stato corrente. Un valore sconosciuto indica che manca una risposta utilizzabile.
+
+| Campo | Come leggerlo |
+| --- | --- |
+| SIM, operatore e tecnologia radio | Indicano lo stato della SIM e la rete rilevata. Il simbolo della tecnologia richiede la registrazione e una tecnologia identificata. |
+| Segnale e qualità | In LTE le tacche usano RSRP quando disponibile. RSRQ descrive la qualità del segnale. In assenza di RSRP il firmware può usare CSQ. |
+| Link dati | Indica lo stato della sessione dati. Per condividerla con un computer consulta [LTE via USB](USB-LTE.md). |
+| Opzione IMS e IMS registrato | La prima voce riguarda il client nel modem. La seconda indica la registrazione presso la rete. |
+| Voce IMS e VoLTE disponibile | Descrivono le capacità rilevate. Un’indicazione LTE e IMS durante una chiamata, da sola, lascia incerto il trasporto effettivo della voce. |
+| Supporto invio SMS e SMSC | Indicano le capacità dichiarate e la presenza del centro servizi. Se l’esito di un invio è incerto, controlla prima la ricezione per evitare duplicati. |
+| Modem rilevato e Baseband | Il firmware legge il modello con `AT+CGMM` e identifica la revisione tramite `AT+CGMR`, `AT+SIMCOMATI` o `ATI`. |
+
+## APN Internet e registrazione IMS
+
+Il firmware legge il contesto Internet 1 con `AT+CGDCONT?` e, quando disponibile, consulta il contesto attivo con `AT+CGCONTRDP=1`. La selezione tiene conto della SIM alla quale è associato il profilo salvato. Un cambio di SIM può far perdere la priorità al profilo precedente.
+
+Per la [ricerca locale](apn-directory.md) jacceOS usa la rete di origine della SIM e il nome del fornitore, se disponibile. Ricava il codice di rete da `AT+CIMI` e dalla lunghezza del codice operatore in `EF_AD`. Se la lunghezza manca, può usare il codice numerico di `AT+COPS?` solo quando coincide con il prefisso della SIM e `CEREG` conferma la registrazione sulla rete di origine. Se all’avvio mancano dati, può ripetere una volta la ricerca al primo aggancio LTE.
+
+1. In **Diagnostica modem** controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
+2. Per modificare il profilo, termina le chiamate e disattiva i dati mobili. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
+3. Attendi il riaggancio prima di usare i servizi mobili. Il cambio può passare per `AT+CFUN=0` e `AT+CFUN=1`. Il firmware rilegge il profilo e verifica la SIM. Un risultato incerto richiede un controllo del profilo attuale. I contesti protetti, il contesto 8 e il centro servizi SMS restano invariati.
+4. Controlla **Radio / IMS**, **IMS registrato** e **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
+
+La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da sola non identifica il profilo applicato. Per la fonia via LTE servono anche il supporto della rete e l’abilitazione del servizio sulla linea. Se IMS è assente, la fonia tradizionale può essere disponibile dove rete e terminale consentono il passaggio a GSM.
+
+## Alimentazione e recupero
+
+La comunicazione ordinaria usa la UART del modem. Se il modulo smette di rispondere, il firmware attende una risposta tardiva prima di tentare un riavvio. Il recupero su UART semplice usa al massimo un impulso PWRKEY di 200 ms per tentativo. All’avvio ordinario l’impulso è di 50 ms. Il recupero lascia all’utente la decisione di ripetere una chiamata o un SMS.
+
+Se compaiono avvisi di tensione o la rete scompare durante una chiamata, **sospendi la manutenzione del modem e verifica l’alimentazione**. Il misuratore BQ27220 legge la batteria a monte del convertitore. Le letture periodiche e i LED NETLIGHT e STATUS non bastano a escludere transitori brevi ai pin del modulo.
+
+## USB-C, porta di servizio del modem e MADL
+
+Lo [schema della MAX V0.1](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/T-Deck%20Pro%20Max%20V0.1%2025-09-11/T-Deck%20Pro%20Max%20V0.1%2025-09-11.pdf) distingue i seguenti collegamenti.
+
+| Percorso | Collegamento nello schema | Fogli |
+| --- | --- | --- |
+| USB-C esterna, D+ | U1 A6/B6, R3 da 27 Ω, USB_DP, GPIO20 dell’ESP32-S3 | 1, 2 |
+| USB-C esterna, D− | U1 A7/B7, R6 da 27 Ω, USB_DM, GPIO19 dell’ESP32-S3 | 1, 2 |
+| Dati tra ESP32-S3 e modem | UART1 del modulo, R49/R50, GPIO11/10 | 2, 5 |
+| USB del modem U15 | Pin 24 USB_VBUS su TP3, 25 D+ su TP4, 26 D− su TP5, 27 GND su TP6 | 5 |
+| Avvio del modem in modalità di servizio | BOOT_CFG del modem, pin 82, pulsante S3 verso massa | 5 |
+
+La presa USB-C consente di aggiornare jacceOS sull’ESP32-S3 e di trasferire un delta LFOTA compatibile tramite UART. I pulsanti S3 del modem e BOOT dell’ESP32-S3 hanno funzioni distinte e lasciano invariato il cablaggio.
+
+**MADL richiede la porta USB nativa del modem.** Per il collegamento ai punti TP3–TP6 servono la mappa fisica e le istruzioni del produttore per la revisione interessata. Evita di dedurre la posizione dei contatti dai simboli sullo schema. Non inviare un archivio MADL attraverso LFOTA.
+
+Per leggere la revisione o installare un delta ufficiale segui la [guida alla manutenzione della baseband](baseband-cli.md). Se la scrittura si interrompe, mantieni alimentato il dispositivo. Lascia trascorrere almeno 20 minuti senza riavviare né scollegare la batteria. Attendi l’esito e segui le istruzioni di recupero del fornitore prima di qualsiasi altro intervento.
+
+## Collegamenti della scheda
+
+Le direzioni indicano il lato ESP32-S3. Per I²S fa fede il foglio 8 dello schema.
+
+| Componente | Riferimenti lato ESP32-S3 |
+| --- | --- |
+| Bus condivisi | I²C SDA 13, SCL 14. SPI SCK 36, MOSI 33, MISO 47. |
+| A7682E | UART 115200 8N1, TX 10 verso RX del modem, RX 11 da TX del modem, RI 7, DTR 8. |
+| Alimentazione modem | XL9555 a 0x20, P00 abilita il convertitore, P10 comanda PWRKEY attraverso l’invertitore. Il programma usa gli indici a partire da zero, quindi P10 corrisponde al bit 8. |
+| Audio | P06 abilita l’amplificatore. P12, bit 10, seleziona il modem quando è alto e il codec quando è basso. ES8311 a 0x18. MCLK 38, BCLK 39, LRCK 18, uscita ESP 40, ingresso ESP 17. |
+| E-paper e touch | GDEQ031T10, 240 × 320 in verticale. CS 34, DC 35, BUSY 37, RST 9, luce 41. Touch a 0x1A, INT 12, reset P07. |
+| Tastiera e tasto | TCA8418 a 0x34, INT 15, luce 42, reset P11, BOOT 0. |
+| GNSS | MIA-M10Q, RX 2, TX 16, PPS 1, alimentazione P02. |
+| LoRa e SD | SX1262, CS 3, reset 4, IRQ 5, BUSY 6, alimentazione P01. P04 alto seleziona l’antenna interna, basso quella esterna. CS microSD 48. |
+| Movimento e vibrazione | BHI260AP a 0x28, INT 21, P03. DRV2605 a 0x5A, P05. |
+| Batteria | BQ27220 a 0x55. Caricatore SY6970 a 0x6A o BQ25896 a 0x6B secondo la scheda. |
+
+Consulta la [mappa dei pin](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/docs/pinmap.md), gli [schemi](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/tree/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware) e il [codice di riferimento LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/examples/eng_test/eng_test_runtime.cpp). Per confrontare la configurazione con la revisione di riferimento, esegui dalla radice del repository su Linux. Lo script controlla l’impronta del file del produttore.
+
+```bash
+ref=$(mktemp)
+curl -fLsS https://raw.githubusercontent.com/Xinyuan-LilyGO/T-Deck-MAX/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/lib/TDeckMaxBoard/src/TDeckMaxBoard.h -o "$ref"
+python3 tests/check_max_pins.py "$ref" src/boards/tdeckmax/config/BoardConfig.h
+rm -f "$ref"
+```
+
+## Riferimenti tecnici
+
+- [SIMCom A7682E Hardware Design, §3.4](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/A7682E_Hardware_Design_V1.05.pdf) per USB e BOOT_CFG. La [guida SIMCom ai kit A76XX](https://static.maritex.com.pl/file/display/7GIJuZXLnjRPQeOohb_akiGBY_qktAxw/A7663X%26A7682E%26A7683X_TE%20kit_User%20Guide_V1.00.pdf) descrive SIMCOMATI e l’identificazione della revisione.
+- [Manuale AT A76XX V2.04](https://rbtronic.com.ua/simcom/LTE/A7672/A76XX%C2%A0Series_AT%C2%A0Command%C2%A0Manual_V2.04.pdf) per CFUN, CGDCONT e comandi IMS. La [nota SIMCom sul catalogo IMS](https://www.rbtronic.com.ua/simcom/LTE/Application%20Note/A76XX%20Series_IMS%20XML%20File%20Update_Application%20Note_V1.00.pdf) descrive IMSREAD.
+- [ETSI TS 127 007, §8.71](https://www.etsi.org/deliver/etsi_ts/127000_127099/127007/15.09.00_60/ts_127007v150900p.pdf) per la registrazione IMS e le capacità facoltative indicate da CIREG.
+- [ETSI TS 127 005, §3.2.5](https://www.etsi.org/deliver/etsi_ts/127000_127099/127005/17.00.00_60/ts_127005v170000p.pdf) per le cause di errore SMS e [manuale AT A76XX, §9.2.10](https://files.waveshare.com/wiki/A7670E-Cat-1-GNSS-HAT/A76XX_Series_AT_Command_Manual_V1.09.pdf) per la preferenza di trasporto CGSMS.

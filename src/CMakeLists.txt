@@ -1,5 +1,5 @@
 if(CMAKE_BUILD_EARLY_EXPANSION)
-  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client)
+  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm)
   return()
 endif()
 
@@ -8,43 +8,45 @@ if(NOT DEFINED JACCE_TARGET)
 endif()
 
 set(src ${CMAKE_CURRENT_LIST_DIR})
-if(JACCE_TARGET STREQUAL "tdeckpro")
+if(JACCE_TARGET STREQUAL "tdeckmax")
   file(GLOB_RECURSE jacce_sources
-       ${src}/boards/tdeckpro/*.cpp ${src}/boards/tdeckpro/hal/bosch/*.c ${src}/boards/tdeckpro/app/Mp3Decoder.c
+       ${src}/boards/tdeckmax/*.cpp ${src}/boards/tdeckmax/hal/bosch/*.c ${src}/boards/tdeckmax/app/Mp3Decoder.c
        ${src}/core/*.cpp ${src}/core/*.c)
   file(GLOB jacce_ui_sources
        ${src}/ui/*.cpp ${src}/ui/apps/*.cpp ${src}/ui/assets/*.c
        ${src}/epd/*.cpp ${src}/entropy/*.cpp
        ${src}/modem/*.cpp)
   list(APPEND jacce_sources ${jacce_ui_sources})
-  set(jacce_includes "${src}/boards/tdeckpro" "${src}/core" "${src}/.." "${src}" "${src}/ui" "${src}/epd" "${src}/modem")
+  set(jacce_includes "${src}/boards/tdeckmax" "${src}/core" "${src}/.." "${src}" "${src}/ui" "${src}/epd" "${src}/modem")
 else()
   message(FATAL_ERROR "Unknown JACCE_TARGET '${JACCE_TARGET}'")
 endif()
 
 idf_component_register(SRCS ${jacce_sources}
                        INCLUDE_DIRS ${jacce_includes} "${CMAKE_CURRENT_LIST_DIR}/../protocol/include"
-                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client)
+                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm)
+
+include("${src}/usbnet/network.cmake")
 
 target_link_libraries(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../protocol/prebuilt/jacce-xtensa-esp32s3/small/libratspeak_protocol.a")
 
-if(JACCE_TARGET STREQUAL "tdeckpro")
+if(JACCE_TARGET STREQUAL "tdeckmax")
   include(${CMAKE_CURRENT_LIST_DIR}/audio/codec2.cmake)
   jacce_codec2_library(jacce_codec2)
   target_compile_definitions(jacce_codec2 PRIVATE JACCE_CODEC2_VOICE_PROFILE)
   target_link_libraries(${COMPONENT_LIB} PRIVATE jacce_codec2)
 endif()
 
-if(JACCE_TARGET STREQUAL "tdeckpro" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
+if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
   target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Oz>")
 endif()
 
-if(JACCE_TARGET STREQUAL "tdeckpro" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
   set_source_files_properties("${src}/ui/assets/font_ink.c" PROPERTIES COMPILE_OPTIONS "-fmerge-all-constants")
 endif()
 
-if(JACCE_TARGET STREQUAL "tdeckpro")
+if(JACCE_TARGET STREQUAL "tdeckmax")
   if(NOT JACCE_SSH2_PROBE_DIR)
     set(JACCE_SSH2_PROBE_DIR "${CMAKE_CURRENT_LIST_DIR}/../third_party/libssh2-1.11.1")
   endif()
@@ -55,3 +57,6 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3/minimp3.h")
   message(FATAL_ERROR "Run scripts/fetch-minimp3.sh")
 endif()
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3")
+
+# warning settings for legacy single-line UI sources, keep diagnostics visible
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=misleading-indentation)

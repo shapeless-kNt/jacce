@@ -1,112 +1,76 @@
-[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05a) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5a for T-Deck Pro · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [Release 0.5a](https://github.com/shapeless-kNt/jacce/releases/tag/0.5a)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b)
 
-**jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck Pro**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and use your handheld as a phone. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
+**jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
 <table>
 <tr>
-<td align="center"><img src="docs/screens/boot.png" width="172" alt="Starting jacceOS"><br>Boot</td>
-<td align="center"><img src="docs/screens/home.png" width="172" alt="Application launcher"><br>Home</td>
-<td align="center"><img src="docs/screens/rrc-connected.png" width="172" alt="RRC rooms"><br>RRC rooms</td>
-<td align="center"><img src="docs/screens/about.png" width="172" alt="Version and credits"><br>About</td>
+<td align="center"><img src="docs/screens/lock-clear-en.png" width="172" alt="Lock screen"><br>Lock screen</td>
+<td align="center"><img src="docs/screens/lock-message-en.png" width="172" alt="Notification"><br>Notification</td>
+<td align="center"><img src="docs/screens/lock-pin-en.png" width="172" alt="Unlock"><br>Unlock</td>
+<td align="center"><img src="docs/screens/lock-opened-en.png" width="172" alt="Message"><br>Message</td>
 </tr>
 </table>
 
-## From Pescara to the Apennines
+## New in 0.5b
 
-[Metro Olografix](https://olografix.org/) is a hacker association founded in Pescara, Italy, in 1994. Back then, exchanging messages could mean dialling into a bulletin board run by someone in your town. Today, putting a radio node on a rooftop can connect people on opposite sides of a valley.
+- **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap a card and enter your PIN to open the selected message. In **Settings → Alerts & SOS → Notifications → Home & lock screen**, choose hidden, counts only or a text preview.
+- **Mobile network.** The bars show signal strength and the badge identifies the current network. The MAX distinguishes cellular search, no signal and modem off. See the [A7682E hardware profile](docs/T-Deck-MAX.md).
+- **SMS and data.** SMS supports accents and multipart messages. Choose the [SIM Internet profile](docs/apn-directory.md), check data usage and [share LTE over USB](docs/USB-LTE.md).
+- **USB setup.** Select the port, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
 
-[Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) carries that tradition forward. Its aim is to help communities stay in touch where coverage is poor or existing networks fail. The association has been experimenting with 868 MHz LoRa links around Pescara and Chieti, along the Adriatic coast and inland towards L’Aquila. Its Meshtastic and [Reticulum](https://reticulum.network/) networks use distinct protocols, even when they share the same radio technology.
+## Download jacceOS 0.5b
 
-Michelangelo developed [Bothy](https://github.com/Metro-Olografix/bothy), the basis of jacce, on this Reticulum network. The technical foundations come from [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) and Mark Qvist’s reference implementations of Reticulum and [LXMF](https://github.com/markqvist/LXMF). Over LoRa you can reach another compatible node without a mobile provider whenever a radio path exists. On Wi-Fi or LTE, you can join the same network over TCP. Group conversations need a reachable RRC service such as [rrcd](https://github.com/Metro-Olografix/rrcd).
-
-## From a bothy to a jacce
-
-A Scottish *bothy* is a simple shelter in the hills, often a stone building once used by shepherds or estate workers. Many are now left unlocked for walkers to use free of charge. Most have no electricity or running water. Travellers get a roof over their heads and leave the place ready for the next person. That custom inspired the name Bothy.
-
-On the high summer pastures of Abruzzo, shepherds needed somewhere to gather their flocks at night, sleep and process milk. A *stazzo* could include a sheepfold and a hut built from local stone. These places came back to life each grazing season as the flocks moved between winter and summer pastures.
-
-**jacce** draws on the word *iaccë*, recorded in the dialect of Scanno, in the province of L’Aquila, with the meaning of *stazzo*. It survives in the place names *Iaccë dë lla Rjéië* and *Iaccë dë lla Sparvèra*. The j in the project name stands for the initial sound of the English word *yes*. A *jacce* can refer to the whole pastoral site, including the enclosure. What links it to a Scottish bothy is the idea of a stopping place in the mountains, built with local resources and sustained by the work of those who came before.
-
-**Further reading** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, entries 78 and 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
-
-## Download jacceOS 0.5a
+Open the [0.5b release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b) and download **jacce-0.5b.zip** for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
-> **E-paper display fix.** We replaced the original 0.5a Update and Full images to address a screen refresh issue. Both contain the same application with the internal version `0.5a-e2`. The standalone GDEQ031T10 driver restores the fast full and partial refresh profiles.
->
-> If you installed the original 0.5a Full image and `app0` is active, **flash only the Update image (application) at `0x10000`**. Flashing the Full image at `0x0` overwrites NVS settings.
->
-> The `0.5a` tag, filenames and links are unchanged. Download the firmware and `SHA256SUMS` again. Hardware testing of `0.5a-e2` is still pending.
+> Use these images only on a **LILYGO T-Deck MAX with SIMCom A7682E**, ESP32-S3, 16 MiB flash and 8 MiB PSRAM. Check the [model and pin assignments](src/boards/tdeckmax/config/BoardConfig.h). Keep the battery connected when powering the modem over USB. Voice service depends on the SIM, network and operator profile. Keep a phone available for emergencies.
 
-The target is a **T-Deck Pro with an A7682E modem**, ESP32-S3, 16 MiB flash, 8 MiB PSRAM, a 240 × 320 GDEQ031T10 panel, XL9555 expander at 0x20, ES8311 codec and SX1262 radio. Check the [pin assignments](src/boards/tdeckpro/config/BoardConfig.h) against your board before flashing.
-
-| Download | Destination | Use |
+| File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-T-Deck-Pro-full.bin) | `0x0` | First installation. Includes the bootloader, partition table, OTA data and application. Overwrites the NVS area. |
-| [Application only](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-T-Deck-Pro-app.bin) | `0x10000` | Requires a compatible bootloader, the [matching partition table](partitions/jacce-16mb.csv) and `app0` as the active slot. |
-| [Local files and notes](release/) · [SHA-256](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/SHA256SUMS) | Computer | Check integrity before flashing. |
-| [Project source](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a.zip) · [LGPL library sources](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/jacce-0.5a-library-sources.tar.xz) | Computer | Build the firmware or relink modified libraries. |
+| [Full firmware](release/jacce-0.5b-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-library-sources.tar.xz) | Computer | File verification and library sources. |
 
-> [!WARNING]
-> This is experimental firmware. Compilation and simulator tests cannot establish how the hardware will behave. Check the display, MP3 playback, modem and sleep on your own unit. BT Chat is experimental and did not work in earlier tests. Keep a working phone available for emergencies. Never place a test call to 112.
+### Update over USB
 
-### USB installation
-
-1. Back up your microSD card and flash, and keep the information needed to recover your identity. jacceOS uses the `/jacce/` directory and its own settings. There is no automatic migration. If Secure Boot or Flash Encryption is enabled, stop and check your board’s requirements before proceeding.
-2. Connect a data cable and close any serial monitor. In PowerShell, from the project root, replace `COM21` with the device port. Keep your flash backup in a protected location outside the repository.
-3. Check flash size and compare the selected file’s hash with [SHA256SUMS](https://github.com/shapeless-kNt/jacce/releases/download/0.5a/SHA256SUMS). These commands prepare for a first installation.
+Extract the archive, save your microSD data, close the serial monitor and connect one MAX with a data cable. In PowerShell, from the project directory, replace `COM5` with your own port.
 
 ```powershell
 py -m pip install esptool==5.7.0
-py -m esptool --chip esp32s3 --port COM21 flash-id
-py -m esptool --chip esp32s3 --port COM21 --baud 460800 read-flash 0x0 0x1000000 ..\T-Deck-Pro-backup.bin
-Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-full.bin -Algorithm SHA256
+py .\scripts\update-app.py --port COM5 --write
 ```
 
-**For a first installation only**, verify the backup and hash, then flash the full image once.
-
-```powershell
-py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x0 .\release\jacce-0.5a-T-Deck-Pro-full.bin
-```
-
-For an application-only update, first verify all the conditions in the table for `app0`. Use only the following commands in place of the full write.
-
-```powershell
-Get-FileHash .\release\jacce-0.5a-T-Deck-Pro-app.bin -Algorithm SHA256
-py -m esptool --chip esp32s3 --port COM21 --baud 460800 write-flash 0x10000 .\release\jacce-0.5a-T-Deck-Pro-app.bin
-```
-
-After rebooting, check **Settings → About**. Connect the correct antenna and check the radio profile, radiated power and local constraints before enabling LoRa. The starting profile uses 868.000 MHz, 125 kHz bandwidth, SF8 and CR 4/5. These parameters need to match the destination network.
+The [updater](scripts/update-app.py) checks the chip, partitions, version and active slot. It saves a private copy under `%USERPROFILE%\jacce-backups` and writes only the application. Omit `--write` to check and back up the device. For a first installation, back up the flash before using the full image. [Modem maintenance](docs/baseband-cli.md) is separate.
 
 ## USB setup
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-The button opens a separate Web Serial page. You can also download [index.html](web/index.html) using GitHub’s download control and open it in desktop Chrome or Edge. If local serial access is blocked, run `py -m http.server 8000 --bind 127.0.0.1 --directory web` from the repository root and open [the local page](http://127.0.0.1:8000/#en).
+The [USB configurator](https://shapeless-knt.github.io/jacce/#en) sets up networking with Web Serial. Settings go directly from the browser to the MAX over the cable using `JACCE-CONFIG/1`. To install firmware, follow the update instructions above.
 
-1. Enter the TCP hub host and port. Choose whether to use IFAC, supply the network name and passphrase if applicable, and enter the 32-digit hexadecimal RRC destination. Ask the network operator for these values.
-2. Check **Enable LoRa without IFAC**. When selected, it enables the radio and clears the LoRa interface’s IFAC settings. Leave this option unchecked to preserve your radio configuration.
-3. Select the serial port in the browser. On the unlocked T-Deck Pro, open **Settings → Device & controls → USB Configuration → Start → Yes**.
-4. Review the received values and tap **Apply** within two minutes. The page communicates directly over the serial port using `JACCE-CONFIG/1`. It does not send credentials to a server.
+1. In desktop Chrome or Edge, click **Connect T-Deck MAX** and choose the ESP32 USB Serial/JTAG port.
+2. Enter the TCP hub host and port, IFAC details if required and the 32-digit hexadecimal RRC destination. **Enable LoRa without IFAC** enables the radio and clears IFAC settings for the LoRa interface only. Uncheck it to leave the radio unchanged.
+3. On the unlocked MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**. If already listening, cancel and tap Start again.
+4. When you see **MAX ready**, click **Send settings** in the browser. Review the values and tap **Apply** on the device within two minutes of tapping Start.
 
 ## Illustrated guide
 
-Expand a section to see the controls and screens. The 137 entries include 229 native-resolution images from the animated tour and the jacceOS simulator. Screens show the Italian interface. Names, addresses, locations, calls and messages are examples.
+Open a section to see the controls and native-resolution screens. The simulator uses sample data. Most images show the Italian interface.
 
 <details open>
 <summary><strong>01 · First unlock, Home and keyboards</strong></summary>
 
 <table>
 <tr>
-<td width="62%"><strong>Starting jacceOS</strong><br>Power on the T-Deck Pro and wait for the lock screen. Create a personal passcode on first use. You will need it to reach Home after each restart.</td>
+<td width="62%"><strong>Starting jacceOS</strong><br>Power on the T-Deck MAX and wait for the lock screen. Create a personal passcode on first use. You will need it to reach Home after each restart.</td>
 <td align="center"><img src="docs/screens/boot.png" width="138" alt="jacceOS boot"></td>
 </tr>
 <tr>
@@ -116,6 +80,10 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 <tr>
 <td width="62%"><strong>Lock screen</strong><br>Check the time, date, battery and radio status without opening an app. Tap <code>Unlock</code> to enter your code or <code>Sleep</code> to leave only the wallpaper and wake prompt on the display.</td>
 <td align="center"><img src="docs/screens/lockscreen.png" width="138" alt="Lock screen"></td>
+</tr>
+<tr>
+<td width="62%"><strong>From a notification to the chat</strong><br>With counts only, the name and message stay private. Text previews show one line of an SMS or LXMF message. Tap the card and enter your PIN to open the message.</td>
+<td align="center"><img src="docs/screens/lock-count-en.png" width="122" alt="Counts only"> <img src="docs/screens/lock-lxmf-en.png" width="122" alt="LXMF preview"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Unlocking</strong><br>Switch between the number pad and the full keyboard using the bottom button. You can also type on the physical keys. The emergency control stays available while locked.</td>
@@ -282,7 +250,7 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 <td align="center"><img src="docs/screens/bluetooth.png" width="138" alt="BLE settings"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Experimental BT Chat</strong><br><strong>BT Chat does not work on the T-Deck Pro tested.</strong> The interface provides a custom name, nearby discovery and six-digit numeric comparison. Only accept pairing when both codes match. Leaving or locking ends the session.</td>
+<td width="62%"><strong>Experimental BT Chat</strong><br>The interface provides a custom name, nearby discovery and six-digit numeric comparison. Only accept pairing when both codes match. Leaving or locking ends the session.</td>
 <td align="center"><img src="docs/screens/bluetooth-chat.png" width="122" alt="Bluetooth discovery"> <img src="docs/screens/bluetooth-name.png" width="122" alt="Bluetooth name"></td>
 </tr>
 <tr>
@@ -510,11 +478,11 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 <td align="center"><img src="docs/screens/keys-reset-help.png" width="138" alt="Hardware reset help"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Authorize USB setup</strong><br>Connect a trusted computer. With the device unlocked, open Device &amp; controls → USB Configuration. Tap <code>Start</code> and confirm. The receiving window lasts two minutes and accepts one configuration.</td>
+<td width="62%"><strong>Authorize USB setup</strong><br>Connect a trusted computer and select the port in the browser. With the device unlocked, open Device &amp; controls → USB Configuration. Tap <code>Start</code> and confirm. The receiving window lasts two minutes and accepts one configuration.</td>
 <td align="center"><img src="docs/screens/usb.png" width="122" alt="USB configuration"> <img src="docs/screens/usb-consent.png" width="122" alt="USB consent"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Review and apply</strong><br>Check the received values on the T-Deck Pro. Passwords and passphrases are hidden. Tap <code>Apply</code> or cancel. Locking or leaving closes the session. Check network status and saved settings afterward.</td>
+<td width="62%"><strong>Review and apply</strong><br>Check the received values on the T-Deck MAX. Passwords and passphrases are hidden. Tap <code>Apply</code> or cancel. Locking or leaving closes the session. Check network status and saved settings afterward.</td>
 <td align="center"><img src="docs/screens/usb-review.png" width="138" alt="Review before applying"></td>
 </tr>
 <tr>
@@ -582,6 +550,10 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 <td align="center"><img src="docs/screens/sim.png" width="92" alt="SIM status"> <img src="docs/screens/sim-pin.png" width="92" alt="SIM PIN"> <img src="docs/screens/sim-puk.png" width="92" alt="SIM PUK"></td>
 </tr>
 <tr>
+<td width="62%"><strong>Modem diagnostics</strong><br>Check the operator, radio technology, IMS registration and data link. Tap the top-right button to refresh. A question mark means the value is unavailable. The screenshot uses simulated data.</td>
+<td align="center"><img src="docs/screens/modem-en.png" width="138" alt="Simulated modem diagnostics"></td>
+</tr>
+<tr>
 <td width="62%"><strong>USSD services</strong><br>Enter a carrier-provided code to query a service. Read the reply or cancel the request on the SIM page. Availability depends on your network and modem. SIM Toolkit applications are unsupported.</td>
 <td align="center"><img src="docs/screens/ussd.png" width="122" alt="USSD request"> <img src="docs/screens/ussd-reply.png" width="122" alt="USSD response"></td>
 </tr>
@@ -642,8 +614,8 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 <td align="center"><img src="docs/screens/alerts.png" width="122" alt="Alerts and SOS"> <img src="docs/screens/notifications.png" width="122" alt="Notification settings"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Previews</strong><br>Choose what appears on Home. Hide message icons, show counts only or include the latest text. Hide the text when others can see your screen.</td>
-<td align="center"><img src="docs/screens/message-preview.png" width="138" alt="Home preview options"></td>
+<td width="62%"><strong>Previews</strong><br>Under Home &amp; lock screen, hide notifications, show counts or include a text preview. The e-paper display can retain its last image while asleep.</td>
+<td align="center"><img src="docs/screens/lock-settings-en.png" width="122" alt="Notifications"> <img src="docs/screens/lock-options-en.png" width="122" alt="Previews"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Per-event profiles</strong><br>Open an event and select silent, sound only, vibration only or both. Use <code>Test</code> to hear and feel how that profile behaves.</td>
@@ -753,6 +725,24 @@ Expand a section to see the controls and screens. The 137 entries include 229 na
 
 </details>
 
+## From Pescara to the Apennines
+
+[Metro Olografix](https://olografix.org/) is a hacker association founded in Pescara, Italy, in 1994. Back then, exchanging messages could mean dialling into a bulletin board run by someone in your town. Today, putting a radio node on a rooftop can connect people on opposite sides of a valley.
+
+[Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) carries that tradition forward. Its aim is to help communities stay in touch where coverage is poor or existing networks fail. The association has been experimenting with 868 MHz LoRa links around Pescara and Chieti, along the Adriatic coast and inland towards L’Aquila. Its Meshtastic and [Reticulum](https://reticulum.network/) networks use distinct protocols, even when they share the same radio technology.
+
+Michelangelo developed [Bothy](https://github.com/Metro-Olografix/bothy), the basis of jacce, on this Reticulum network. The technical foundations come from [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) and Mark Qvist’s reference implementations of Reticulum and [LXMF](https://github.com/markqvist/LXMF). Over LoRa you can reach another compatible node without a mobile provider whenever a radio path exists. On Wi-Fi or LTE, you can join the same network over TCP. Group conversations need a reachable RRC service such as [rrcd](https://github.com/Metro-Olografix/rrcd).
+
+## From a bothy to a jacce
+
+A Scottish *bothy* is a simple shelter in the hills, often a stone building once used by shepherds or estate workers. Many are now left unlocked for walkers to use free of charge. Most have no electricity or running water. Travellers get a roof over their heads and leave the place ready for the next person. That custom inspired the name Bothy.
+
+On the high summer pastures of Abruzzo, shepherds needed somewhere to gather their flocks at night, sleep and process milk. A *stazzo* could include a sheepfold and a hut built from local stone. These places came back to life each grazing season as the flocks moved between winter and summer pastures.
+
+**jacce** draws on the word *iaccë*, recorded in the dialect of Scanno, in the province of L’Aquila, with the meaning of *stazzo*. It survives in the place names *Iaccë dë lla Rjéië* and *Iaccë dë lla Sparvèra*. The j in the project name stands for the initial sound of the English word *yes*. A *jacce* can refer to the whole pastoral site, including the enclosure. What links it to a Scottish bothy is the idea of a stopping place in the mountains, built with local resources and sustained by the work of those who came before.
+
+**Further reading** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, entries 78 and 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
+
 ## Build
 
 On Linux x86-64 or Ubuntu 24.04 in WSL, install Python 3.12 with `venv` and `pip`, a C/C++ toolchain, Git, Bash, curl and coreutils. Keep work directories outside the repository. The first command retrieves the Bosch firmware. The second verifies downloads, sets up the toolchain and builds for ESP32-S3.
@@ -762,14 +752,16 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5a-T-Deck-Pro-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 
-Install CMake, a C++17 compiler, zlib, Python, Pillow and NumPy. The headless simulator runs the firmware UI with sample data. For an interactive window install SDL2 and configure with `-DJACCE_HEADLESS_ONLY=OFF`.
+Install CMake, a C++17 compiler, zlib, Python, Pillow and NumPy. Use Node.js 22 for the USB configurator tests. The headless simulator runs the firmware UI with sample data. For an interactive window install SDL2 and configure with `-DJACCE_HEADLESS_ONLY=OFF`.
 
 ```bash
 python3 scripts/verify-release.py
+python3 tests/test_max_target.py
+node --test tests/usb_web/serial.test.cjs
 python3 scripts/check-localizations.py
 python3 scripts/check-pixel-icons.py
 python3 scripts/check-packed-ink.py

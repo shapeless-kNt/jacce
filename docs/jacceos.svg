@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 304" width="1060" height="304" role="img" aria-labelledby="name">
-<title id="name">jacceOS 0.5a · T-Deck Pro · shapeless-kNt/jacce</title>
+<title id="name">jacceOS 0.5b · T-Deck MAX · shapeless-kNt/jacce</title>
 <rect width="1060" height="304" rx="14" fill="#15271f"/>
 <g fill="none" stroke="#375244" stroke-width="1.5">
 <path d="M680 0q-52 62 3 98t-26 102q-42 34 -11 104"/>
@@ -30,8 +30,8 @@
 </g>
 <g font-family="DejaVu Sans Mono,monospace" font-size="18" font-weight="bold">
 <text x="65" y="58" fill="#e8ad42" letter-spacing="1">shapeless-kNt/jacce</text>
-<rect x="65" y="224" width="82" height="34" fill="#e8ad42" rx="4"/>
-<text x="106" y="247" text-anchor="middle" fill="#15271f">0.5a</text>
-<text fill="#f7f5eb" x="170" y="247">T-Deck Pro  ·  LoRa  /  Reticulum  /  LXMF</text>
+<rect x="65" y="224" width="104" height="34" fill="#e8ad42" rx="4"/>
+<text x="117" y="247" text-anchor="middle" fill="#15271f">0.5b</text>
+<text fill="#f7f5eb" x="192" y="247">T-Deck MAX  ·  LoRa  /  Reticulum  /  LXMF</text>
 </g>
 </svg>

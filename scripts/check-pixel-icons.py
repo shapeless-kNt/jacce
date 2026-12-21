@@ -27,7 +27,7 @@ def verify(project):
     common = list(range(0xe120, 0xe12e))
     tables = {
         "icons": (48, 48, list(range(0xe100, 0xe11f))),
-        "status_icons": (16, 17, common + [0xe131, 0xe132, 0xe133]),
+        "status_icons": (16, 17, common + list(range(0xe131, 0xe136)) + list(range(0xe150, 0xe169))),
         "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
     }
     check(set(data) == set(tables), "Gruppi di icone errati")
@@ -58,7 +58,10 @@ def verify(project):
             ident = f"{name} U+{cp:04X}"
             offset, adv, w, h, x, y = map(int, desc[gid-1])
             top = size - y - h
-            check(adv == 16*advance and 0 <= top < top+h <= size and 0 <= x < x+w <= size, ident)
+            spacer = name == "status_icons" and cp == 0xe135
+            check(adv == 16*advance, ident)
+            check(w == h == x == y == 0 if spacer else
+                  0 <= top < top+h <= size and 0 <= x < x+w <= size, ident)
             check(offset + (w*h+7)//8 <= len(pool), ident)
 
             bitmap = [["0"] * size for _ in range(size)]
@@ -68,7 +71,7 @@ def verify(project):
                     bitmap[top + row][x + col] = "1"
             rows = ["".join(row) for row in bitmap]
             check(rows == data[name][f"{cp:04x}"], f"Pixel diversi in {ident}")
-            check(set("".join(rows)) == {"0", "1"}, f"Glifo vuoto in {ident}")
+            check(set("".join(rows)) == ({"0"} if spacer else {"0", "1"}), f"Glifo vuoto in {ident}")
             check(tuple(rows) not in bitmaps, f"Glifo duplicato in {ident}")
             bitmaps.add(tuple(rows))
             total += 1

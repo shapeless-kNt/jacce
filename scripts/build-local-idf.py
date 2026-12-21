@@ -17,7 +17,7 @@ def require(path):
     return path
 
 def main():
-    parser=argparse.ArgumentParser(description="Build jacceOS 0.5a-e2 for the T-Deck Pro using local ESP-IDF sources")
+    parser=argparse.ArgumentParser(description="Build jacceOS 0.5b for the T-Deck MAX using local ESP-IDF sources")
     parser.add_argument("--deps",type=Path,required=True,help="Directory with fw/, lvgl-8.3.11/, ninja and cmake-4.0.3-linux-x86_64/")
     parser.add_argument("--output",type=Path,required=True,help="New empty/nonexistent build directory")
     parser.add_argument("--python",default=sys.executable,help="Python with IDF and esptool dependencies, including intelhex")
@@ -31,7 +31,7 @@ def main():
     deps=args.deps.resolve()
     fw=require(deps/"fw")
     lv=require(deps/"lvgl-8.3.11")
-    idf=require(fw/"esp-idf-v5.5.6.261115")
+    idf=require(fw/"esp-idf-v5.5.7")
     toolchain=require(fw/"xtensa-esp-elf"/"bin")
     cmake=require(deps/"cmake-4.0.3-linux-x86_64"/"bin"/"cmake")
     ninja=require(deps/"ninja")
@@ -42,7 +42,7 @@ def main():
     for dirname in ("src","config","partitions","protocol"):
         shutil.copytree(root/dirname,out/dirname)
     shutil.copy2(root/"CMakeLists.txt",out)
-    require(out/"src/boards/tdeckpro/hal/bosch/BHI260AP.packed.h")
+    require(out/"src/boards/tdeckmax/hal/bosch/BHI260AP.packed.h")
     components=out/"components"
     components.mkdir()
     netif=components/"esp_netif"
@@ -52,7 +52,7 @@ def main():
     if changed!=1:raise SystemExit("Unexpected PPP diagnostic")
     p.write_text(text)
     arduino=components/"framework-arduinoespressif32"
-    shutil.copytree(require(fw/"esp32-core-3.3.13"),arduino,symlinks=True,ignore=shutil.ignore_patterns("esp32-core-3.3.13"))
+    shutil.copytree(require(fw/"esp32-core-4.0.0"),arduino,symlinks=True,ignore=shutil.ignore_patterns("esp32-core-4.0.0"))
     shutil.copytree(require(fw/"littlefs"),components/"littlefs",symlinks=True)
 
     p=arduino/"CMakeLists.txt"
@@ -68,20 +68,20 @@ def main():
     s=p.read_text().replace("PRIV_REQUIRES framework-arduinoespressif32 ","PRIV_REQUIRES framework-arduinoespressif32 jacce_deps littlefs ")
     s+='''
 target_include_directories(${COMPONENT_LIB} PRIVATE "$ENV{IDF_PATH}/components/esp_netif/include" "$ENV{IDF_PATH}/components/esp_netif/private_include" "$ENV{IDF_PATH}/components/lwip/include/apps" "$ENV{IDF_PATH}/components/lwip/include")
-target_compile_definitions(${COMPONENT_LIB} PRIVATE ARDUINO_USB_CDC_ON_BOOT=1 ARDUINO_USB_MODE=1 BOARD_HAS_PSRAM JACCE_TDECKPRO=1 JACCE_AUDIO_DEVICE=1 STORAGE_DEFERRED_IO=1 DEVICE_SERVICE_TASK=1 RS_HANDHELD_FFI_LINKED=1 HANDHELD_RRC_UI_ENABLED=1 DISPLAY_WIDTH=240 DISPLAY_HEIGHT=320 LV_CONF_INCLUDE_SIMPLE=1)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE ARDUINO_USB_CDC_ON_BOOT=1 ARDUINO_USB_MODE=1 BOARD_HAS_PSRAM JACCE_TDECKMAX=1 JACCE_AUDIO_DEVICE=1 STORAGE_DEFERRED_IO=1 DEVICE_SERVICE_TASK=1 RS_HANDHELD_FFI_LINKED=1 HANDHELD_RRC_UI_ENABLED=1 DISPLAY_WIDTH=240 DISPLAY_HEIGHT=320 LV_CONF_INCLUDE_SIMPLE=1)
 '''
     p.write_text(s)
     libs=components/"jacce_deps";libs.mkdir()
-    for name in ("Adafruit_BusIO-1.17.3","Adafruit_TCA8418-1.0.2","ArduinoJson-7.4.3"):
+    for name in ("Adafruit_BusIO-1.17.4","Adafruit_TCA8418-1.0.2","ArduinoJson-7.4.3"):
         require(fw/name)
     (libs/"CMakeLists.txt").write_text(f'''
 set(FW "{fw}")
 set(LV "{lv}")
 file(GLOB_RECURSE LV_SRC "${{LV}}/src/*.c")
-file(GLOB ADA_BUS "${{FW}}/Adafruit_BusIO-1.17.3/*.cpp")
+file(GLOB ADA_BUS "${{FW}}/Adafruit_BusIO-1.17.4/*.cpp")
 file(GLOB ADA_KBD "${{FW}}/Adafruit_TCA8418-1.0.2/*.cpp")
 idf_component_register(SRCS ${{LV_SRC}} ${{ADA_BUS}} ${{ADA_KBD}}
- INCLUDE_DIRS "${{LV}}" "${{FW}}/Adafruit_BusIO-1.17.3" "${{FW}}/Adafruit_TCA8418-1.0.2" "${{FW}}/ArduinoJson-7.4.3/src" "{out}/src/ui"
+ INCLUDE_DIRS "${{LV}}" "${{FW}}/Adafruit_BusIO-1.17.4" "${{FW}}/Adafruit_TCA8418-1.0.2" "${{FW}}/ArduinoJson-7.4.3/src" "{out}/src/ui"
  REQUIRES framework-arduinoespressif32)
 target_compile_definitions(${{COMPONENT_LIB}} PUBLIC LV_CONF_INCLUDE_SIMPLE=1)
 target_compile_options(${{COMPONENT_LIB}} PRIVATE "-ffile-prefix-map={deps}=/deps")
@@ -117,7 +117,7 @@ CONFIG_ARDUINO_SELECTIVE_LittleFS=y
     env["IDF_COMPONENT_MANAGER"]="0"
     build=out/"build"
     cmd=[str(cmake),"-S",str(out),"-B",str(build),"-G","Ninja",
-         "-DIDF_TARGET=esp32s3","-DJACCE_TARGET=tdeckpro",f"-DEXTRA_COMPONENT_DIRS={out/'src'}",
+         "-DIDF_TARGET=esp32s3","-DJACCE_TARGET=tdeckmax",f"-DEXTRA_COMPONENT_DIRS={out/'src'}",
          f"-DCMAKE_MAKE_PROGRAM={ninja}",f"-DPYTHON={args.python}","-DPYTHON_DEPS_CHECKED=1",
          "-DSDKCONFIG_DEFAULTS=config/sdkconfig.defaults;config/sdkconfig.defaults.release;config/local.defaults"]
     if args.ssh_archive:
@@ -139,8 +139,8 @@ CONFIG_ARDUINO_SELECTIVE_LittleFS=y
         if feature not in cfg:raise SystemExit("Unexpected sdkconfig: "+feature)
     flash=json.loads((build/"flasher_args.json").read_text())
     opts=flash["flash_settings"]
-    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5a-T-Deck-Pro-full.bin")]
+    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5b-T-Deck-MAX-full.bin")]
     for address,path in flash["flash_files"].items():cmd.extend([address,str(build/path)])
     subprocess.run(cmd,env=env,check=True)
-    print("Merged firmware:",out/"jacce-0.5a-T-Deck-Pro-full.bin")
+    print("Merged firmware:",out/"jacce-0.5b-T-Deck-MAX-full.bin")
 if __name__=="__main__":main()

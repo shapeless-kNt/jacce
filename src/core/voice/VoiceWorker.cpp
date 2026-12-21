@@ -19,7 +19,7 @@
 
 namespace handheld::voice {
 namespace {
-#ifdef JACCE_TDECKPRO
+#ifdef JACCE_TDECKMAX
 
 constexpr uint32_t StackBytes=32768, DriverAllowance=8192, StackReserve=6144, PcmBytes=640;
 #else
@@ -31,7 +31,7 @@ constexpr size_t FreeFloor=ResourceBudget::CardInternalFree, LargestFloor=Resour
 #else
 constexpr size_t FreeFloor=ResourceBudget::LargeInternalFree, LargestFloor=ResourceBudget::LargeLargestBlock;
 #endif
-#ifdef JACCE_TDECKPRO
+#ifdef JACCE_TDECKMAX
 
 EXT_RAM_BSS_ATTR StackType_t voiceStack[StackBytes];
 StaticTask_t voiceTcb;
@@ -86,7 +86,7 @@ struct VoiceWorker::Impl {
 
 #ifdef RSCARDPUTER
         const uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
-#elif defined(JACCE_TDECKPRO)
+#elif defined(JACCE_TDECKMAX)
 
         const uint32_t caps=MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT;
 #else
@@ -135,7 +135,7 @@ VoiceWorker::MemoryStatus VoiceWorker::memoryStatus() {
 }
 void VoiceWorker::keepInputAlive() { _inputHeartbeat=uint32_t(nowMs()); }
 uint8_t VoiceWorker::capabilities() const {
-#if defined(RSDECK) || defined(RATPAGER) || defined(RSCARDPUTER) || (defined(JACCE_TDECKPRO) && JACCE_AUDIO_DEVICE)
+#if defined(RSDECK) || defined(RATPAGER) || defined(RSCARDPUTER) || (defined(JACCE_TDECKMAX) && JACCE_AUDIO_DEVICE)
     return 3;
 #else
     return 0;
@@ -163,7 +163,7 @@ Code VoiceWorker::prepareUse(uint32_t generation,uint8_t profile,uint8_t volumeV
         _impl->use==use && _impl->frameLimit==frames && _impl->memoEpoch==epoch && _impl->resumeFrame==resumeFrame) return Code::Ok;
     if (_impl) { stop(); if(!drained()) return Code::Busy; }
     portENTER_CRITICAL(&memoryMux);memoryReport={};portEXIT_CRITICAL(&memoryMux);
-#ifdef JACCE_TDECKPRO
+#ifdef JACCE_TDECKMAX
 
     if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)<sizeof(Impl)+FreeFloor)
         return memoryFailure(MemoryStage::Initial,sizeof(Impl)+FreeFloor,sizeof(Impl));
@@ -182,7 +182,7 @@ Code VoiceWorker::prepareUse(uint32_t generation,uint8_t profile,uint8_t volumeV
     }
     _impl=i;
 
-#ifdef JACCE_TDECKPRO
+#ifdef JACCE_TDECKMAX
 
     i->task=xTaskCreateStaticPinnedToCore(run,"voice-audio",StackBytes,i,2,voiceStack,&voiceTcb,xPortGetCoreID());
     if (!i->task) {
@@ -387,7 +387,7 @@ void VoiceWorker::runMemo(Impl& i) {
         if(elapsed>maximum) maximum=elapsed;
         portEXIT_CRITICAL(&i.mux);
 
-#ifdef JACCE_TDECKPRO
+#ifdef JACCE_TDECKMAX
 
         return elapsed<=(encoding?200000u:40000u);
 #else

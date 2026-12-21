@@ -58,6 +58,12 @@ enum class Warning : uint8_t {
     CbmUndecodable,
     CmuxRefused,
     DialRefused,
+    CallError,
+    HangupFailed,
+    DtmfFailed,
+    MuteFailed,
+    MuteApplied,
+    VolumeApplied,
 
 };
 
@@ -66,6 +72,8 @@ struct ModemEvent {
         State,
         ModemInfo,
         Registration,
+        VoiceService,
+        Diagnostics,
         Signal,
         Operator,
         NetworkTime,

@@ -6,6 +6,8 @@
 namespace jacce::text {
 
 std::string sanitizeUntrusted(const std::string& in, size_t max_bytes = 4096);
+// Bounded diagnostics only. Do not pass an SMS, raw AT command or SIM code.
+std::string modemDetail(const std::string& input);
 
 std::string foldForFont(const std::string& in);
 
@@ -17,6 +19,7 @@ struct SmsLength {
     int left = 160;
 };
 SmsLength smsLength(const std::string& utf8);
+std::string mobileNumber(const std::string& input, bool sms);
 
 std::string shortTime(int64_t t, int64_t now);
 

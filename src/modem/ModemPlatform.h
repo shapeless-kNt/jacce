@@ -30,6 +30,10 @@ public:
     virtual void setPowerKey(bool pressed) = 0;
 
     virtual void setCallAudio(bool on) = 0;
+    // MAX only. A passive veto is separate from the bounded weak-bias
+    // measurement. Unknown or unsupported never advances a restart.
+    virtual bool maySenseModem() const { return false; }
+    virtual bool modemInputsReleased() const { return false; }
 };
 
 struct StoredSms {
@@ -53,6 +57,8 @@ class SmsStore {
 public:
     virtual ~SmsStore() = default;
     virtual bool store(const StoredSms& sms) = 0;
+    // A verified local copy can coexist with the original on the SIM.
+    virtual bool releaseStoredSlots() const { return true; }
 };
 
 struct SimDigest {
@@ -63,6 +69,12 @@ public:
     virtual ~SimIdentityStore() = default;
     virtual bool load(SimDigest& out) = 0;
     virtual bool save(const SimDigest& d) = 0;
+    // Independent of the owner's acknowledgement of SIM changes.
+    virtual bool loadPdpOwner(SimDigest&) { return false; }
+    virtual bool savePdpOwner(const SimDigest&) { return false; }
+    // Permission to keep an existing IPv4 PDP for one SIM, never to force it.
+    virtual bool loadPppPreference(SimDigest&) { return false; }
+    virtual bool savePppPreference(const SimDigest&) { return false; }
 };
 
 class ModemLogger {

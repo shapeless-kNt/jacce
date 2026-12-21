@@ -1,4 +1,4 @@
-#include "boards/tdeckpro/hal/KeyboardMap.h"
+#include "boards/tdeckmax/hal/KeyboardMap.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace jacce::hal::keymap;

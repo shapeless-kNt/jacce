@@ -335,6 +335,20 @@ TEST(split_never_breaks_escape_or_surrogate_pairs) {
     CHECK_EQ(p1.text, std::string(66, 'a'));
 }
 
+TEST(b15_gsm7_single_and_multipart_with_accented_letters) {
+    for (size_t length : {127u, 181u}) {
+        const auto text = std::string(length - 1, 'a') + "\xC3\xBC";
+        roundTrip(text, length == 127 ? 1 : 2, true);
+        std::vector<SubmitPart> parts;
+        CHECK(encodeSubmit("+490000000000", text, SubmitOptions{}, parts) == EncodeError::None);
+        for (const auto& part : parts) {
+            CHECK_EQ(part.hex.substr(0, 6), length == 127 ? "001100" : "005100");
+            CHECK_EQ(part.hex.substr(22, 6), "0000A7");
+            CHECK_EQ(part.tpdu_len, tpduLen(part.hex));
+        }
+    }
+}
+
 TEST(civil_time) {
     CHECK_EQ(unixFromCivil(1970, 1, 1, 0, 0, 0), static_cast<int64_t>(0));
     CHECK_EQ(unixFromCivil(2000, 3, 1, 0, 0, 0), static_cast<int64_t>(951868800));

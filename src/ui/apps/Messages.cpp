@@ -79,8 +79,13 @@ public:
     uint32_t badge() const override {uint32_t count=0;for(const auto& c:shell::model().conversations)if(c.kind==kind_)count+=c.unread;return count;}
 
     void openItem(uint32_t conv) override {
+        openMessage(conv, 0);
+    }
+
+    void openMessage(uint32_t conv, uint32_t message) override {
         reset(kList);
         push(kThread, conv);
+        focus_message_ = message;
     }
 
     void onChange(const Change& c) override {
@@ -90,6 +95,13 @@ public:
         if (page == kThread && c.what == Change::Message && c.conv == top().arg) {
             if (c.incoming) shell::backend().markRead(c.conv);
             refreshThread();
+        }
+        if (page == kThread && kind_ == Kind::Sms && link_ && c.what == Change::Status) {
+            const auto& m = shell::model();
+            if (const auto* cv = shell::model().conversation(thread_conv_)) {
+                const auto status = linkLine(*cv, m);
+                if (status != lv_label_get_text(link_)) lv_label_set_text(link_, status.c_str());
+            }
         }
         if (page == kInfo && (c.what == Change::Conversations || c.what == Change::Settings)) invalidate();
         if (page == kThread && c.what == Change::Memo) invalidate();
@@ -135,6 +147,10 @@ public:
     }
 
     bool onKey(uint32_t k) override {
+        if (top().kind == kNew && k == LV_KEY_ENTER && recipient_ && w::focused()==recipient_) {
+            startSms();
+            return true;
+        }
         if (top().kind == kThread && k == shell::kKeyMic) {
             const Conversation* c = shell::model().conversation(top().arg);
             if (c && c->kind == Kind::Lxmf) toggleMemo();
@@ -156,6 +172,10 @@ public:
     }
 
     bool onAction() override {
+        if (top().kind == kNew && recipient_ && w::focused()==recipient_) {
+            startSms();
+            return true;
+        }
         if (top().kind == kThread) {
             if (memoActiveHere()) shell::backend().stopMemo(true);
             else send();
@@ -171,6 +191,7 @@ public:
 protected:
     void build(lv_obj_t* root, const Page& p) override {
         compose_ = nullptr;
+        link_ = recipient_ = nullptr;
         thread_ = nullptr;
         counter_ = nullptr;
         contact_name_ = nullptr;
@@ -237,10 +258,11 @@ private:
             return;
         }
 
-        shell::backend().openConversation(c->kind, c->address, c->title);
+        if (c->kind == Kind::Lxmf) shell::backend().openConversation(c->kind, c->address, c->title);
         if (c->unread) shell::backend().markRead(c->id);
         w::header(pg, c->title, "Info", [this, conv_id] { push(kInfo, conv_id); });
         lv_obj_t* link = w::label(pg, linkLine(*c, m), theme::kFontSmall, false);
+        link_ = link;
         lv_obj_set_style_border_width(link, 1, 0);
         lv_obj_set_style_border_side(link, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_color(link, theme::ink(), 0);
@@ -250,6 +272,11 @@ private:
         lv_obj_set_style_pad_row(thread_, 6, 0);
         thread_conv_ = conv_id;
         fillThread();
+
+        if (c->kind == Kind::Sms && c->sms_sender_id) {
+            w::label(pg, TR("Sender ID only. Replies are unavailable."),theme::kFontSmall);
+            return;
+        }
 
         compose_ = nullptr;
         counter_ = nullptr;
@@ -295,13 +322,32 @@ private:
         if (!c) return;
         const int64_t now = shell::now();
 
-        const size_t first = c->messages.size() > 30 ? c->messages.size() - 30 : 0;
+        // Arrivals during authentication must not move the selected message
+        // outside the bounded thread window, even in a very busy conversation.
+        const uint32_t selected = focus_message_;
+        focus_message_ = 0;
+        const size_t count = c->messages.size();
+        size_t first = count > 30 ? count - 30 : 0;
+        if (selected) {
+            for (size_t i = 0; i < first; ++i) {
+                if (c->messages[i].id == selected) { first = i; break; }
+            }
+        }
         lv_obj_t* last = nullptr;
-        for (size_t i = first; i < c->messages.size(); ++i) last = bubble(thread_, c->messages[i], now);
+        lv_obj_t* target = nullptr;
+        for (size_t i = first; i < count && i < first + 30; ++i) {
+            last = bubble(thread_, c->messages[i], now);
+            if (selected && c->messages[i].id == selected) target = last;
+        }
         if (c->messages.empty()) w::label(thread_, TR("No messages yet."), theme::kFontSmall);
         if (last) {
             lv_obj_update_layout(thread_);
-            lv_obj_scroll_to_view(last, LV_ANIM_OFF);
+            if (target) {
+                auto* selectedBubble = lv_obj_get_child(target, 0);
+                lv_obj_set_style_border_width(selectedBubble, 2, 0);
+                lv_obj_update_layout(thread_);
+                lv_obj_scroll_to_y(thread_, lv_obj_get_y(target), LV_ANIM_OFF);
+            } else lv_obj_scroll_to_view(last, LV_ANIM_OFF);
         }
     }
 
@@ -342,7 +388,9 @@ private:
             w::onClick(b, [conv, id] { shell::backend().playMemo(conv, id); });
         }
         std::string meta = text::shortTime(msg.time, now) + " - " + viaText(msg.via);
-        if (msg.outgoing) meta += std::string(" ") + deliveryText(msg.state);
+        if (msg.outgoing) meta += std::string(" ") + (msg.sms_uncertain?TR("unconfirmed"):deliveryText(msg.state));
+        if (msg.outgoing && msg.state == Delivery::Failed && !msg.sms_error.empty())
+            meta += "\n" + text::foldForFont(msg.sms_error);
 
         lv_point_t sz;
         lv_txt_get_size(&sz, body.c_str(), theme::kFontBody, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
@@ -380,22 +428,24 @@ private:
         const uint32_t conv = top().arg;
         Conversation* c = shell::model().conversation(conv);
         if (!c) return;
-        if (c->kind == Kind::Sms && (!shell::model().settings.modemOn() ||
-                                    shell::model().status.modem != ModemState::Idle)) {
-            shell::toast(TR("SMS not sent"), TR("Enable the mobile modem and wait for registration."));
+        if (c->kind == Kind::Sms && (!shell::model().settings.modemOn() || !shell::model().status.onNetwork())) {
+            auto& model = shell::model();
+            model.status.sms_error = model.settings.radio_silence ? TR("Radio silence is active.") :
+                !model.settings.modemOn() ? TR("Modem disabled") : modemText(model.status);
+            shell::toast(TR("SMS not sent"), model.status.sms_error);
             return;
         }
         auto doSend = [this, conv, txt] {
-            shell::backend().sendMessage(conv, txt);
+            if (!isOpen() || !compose_ || top().kind!=kThread || top().arg!=conv) return;
+            if (!shell::backend().sendMessage(conv, txt)) return;
             drafts_.erase(conv);
             if (compose_) lv_textarea_set_text(compose_, "");
             updateCounter();
             refreshThread();
         };
 
-        if (c->kind == Kind::Sms && text::smsLength(txt).segments > 8) { shell::toast(TR("SMS too long"), TR("Up to eight segments per send.")); return; }
-
-        const auto len = text::smsLength(txt);
+        const auto len = c->kind == Kind::Sms ? text::smsLength(txt) : text::SmsLength{};
+        if (len.segments > 8) { shell::toast(TR("SMS too long"), TR("Up to eight segments per send.")); return; }
         if (c->kind == Kind::Sms && len.segments >= 3) {
             w::confirm(TR("Send ") + std::to_string(len.segments) + " SMS?",
                        TR("This message is long and goes out as ") + std::to_string(len.segments) + " SMS.", TR("Send"),
@@ -413,6 +463,11 @@ private:
         buildNewContacts(m);
     }
 
+    void startSms() {
+        const std::string n = lv_textarea_get_text(recipient_);
+        shell::compose(Kind::Sms, n, n);
+    }
+
     void buildNewSms() {
         w::section(body_, TR("SMS to a number"));
         lv_obj_t* r = lv_obj_create(body_);
@@ -423,14 +478,11 @@ private:
         lv_obj_set_style_pad_column(r, 4, 0);
         lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_t* num = w::textarea(r, "+39 ...", true);
+        recipient_ = num;
         lv_textarea_set_accepted_chars(num, "+0123456789 ");
         lv_obj_set_flex_grow(num, 1);
         lv_obj_set_width(num, 10);
-        w::button(r, "SMS", [num] {
-            std::string n = lv_textarea_get_text(num);
-            if (n.size() < 3) return;
-            shell::compose(Kind::Sms, n, n);
-        });
+        w::button(r, "SMS", [this] { startSms(); });
         lv_group_focus_obj(num);
     }
 
@@ -463,6 +515,11 @@ private:
         w::header(pg, c ? c->title : "Info");
         body_ = w::scrollBody(pg);
         if (!c) return;
+
+        if (c->kind == Kind::Sms && c->sms_sender_id) {
+            w::label(body_, TR("Sender ID only. Replies are unavailable."),theme::kFontSmall);
+            return;
+        }
 
         if (const Contact* ct = contactFor(*c)) {
             const uint32_t id = ct->id;
@@ -544,9 +601,12 @@ private:
     lv_obj_t* contact_name_ = nullptr;
     std::map<uint32_t, std::string> drafts_;
     lv_obj_t* compose_ = nullptr;
+    lv_obj_t* recipient_ = nullptr;
+    lv_obj_t* link_ = nullptr;
     lv_obj_t* thread_ = nullptr;
     lv_obj_t* counter_ = nullptr;
     uint32_t thread_conv_ = 0;
+    uint32_t focus_message_ = 0;
 };
 
 }

@@ -1,8 +1,9 @@
-name: jacceOS 0.5a
+name: jacceOS 0.5b T-Deck MAX
 on:
   workflow_dispatch:
   push:
-    tags: ['0.5a']
+    branches: [main]
+    tags: ['0.5b']
 
 permissions:
   contents: write
@@ -15,24 +16,44 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check USB setup, translations and display assets
+        run: |
+          node --test tests/usb_web/serial.test.cjs
+          python3 scripts/check-localizations.py
+          python3 scripts/check-pixel-icons.py
+          python3 scripts/check-packed-ink.py
       - name: Validate images
         run: |
-          cd release
-          sha256sum --check SHA256SUMS
-          python3 ../scripts/verify-release.py
-      - name: Publish 0.5a if missing
-        if: github.event_name == 'workflow_dispatch'
+          (cd release && sha256sum --check SHA256SUMS)
+          python3 scripts/verify-release.py
+          python3 tests/test_max_target.py
+          python3 tests/test_update_app.py
+          python3 tests/test_baseband_tool.py
+          for unit in package fota session; do
+            c++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc "tests/baseband/test_$unit.cpp" -o "/tmp/test_$unit"
+            "/tmp/test_$unit"
+          done
+      - name: Check the lock screen in English, Italian and Spanish
+        run: |
+          cmake -S sim -B build/sim -DJACCE_HEADLESS_ONLY=ON -DJACCE_TEST_PACKED_INK=ON
+          cmake --build build/sim --parallel 4
+          ctest --test-dir build/sim --output-on-failure
+          for lang in 0 1 2; do
+            JACCE_LOCK_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
+          done
+      - name: Publish 0.5b if missing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify --quiet refs/tags/0.5a >/dev/null; then
-            test "$(git rev-list -n1 refs/tags/0.5a)" = "$(git rev-parse HEAD)"
+          if git rev-parse --verify --quiet refs/tags/0.5b >/dev/null; then
+            test "$(git rev-list -n1 refs/tags/0.5b)" = "$(git rev-parse HEAD)"
           fi
-          if gh release view 0.5a --json tagName > /dev/null; then
-            echo "Release 0.5a already exists. Validation complete."
+          if gh release view 0.5b --json tagName > /dev/null; then
+            echo "Release 0.5b already exists. Validation complete."
             exit 0
           fi
-          git archive --format=zip --prefix=jacce-0.5a/ --output=jacce-0.5a.zip HEAD
-          gh release create 0.5a --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5a · T-Deck Pro' --prerelease \
-            --notes-file release/NOTES.md jacce-0.5a.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md
+          git archive --format=zip --prefix=jacce-0.5b/ --output=jacce-0.5b.zip HEAD
+          gh release create 0.5b --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b · T-Deck MAX' --latest \
+            --notes-file release/NOTES.md jacce-0.5b.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt

@@ -76,6 +76,39 @@ static void smsLengthUcs2() {
     CHECK(l.segments == 2 && l.per_segment == 67);
 }
 
+static void mobileBoundaryCases() {
+    CHECK(mobileNumber("+39 333-1234", true)=="+393331234");
+    CHECK(mobileNumber(u8"+39\u00a0333\u2011123\u202f4567",true)=="+393331234567");
+    CHECK(mobileNumber(u8"+39\u200b333",true).empty());
+    CHECK(mobileNumber("12\n34",true).empty());
+    CHECK(mobileNumber("12;34",false).empty());
+    CHECK(mobileNumber(" 1 1 2 ",false)=="112");
+    CHECK(mobileNumber("++39",true).empty());
+    CHECK(mobileNumber("*123#",false).empty());
+    CHECK(mobileNumber("Service",true).empty());
+    CHECK(mobileNumber("+"+std::string(20,'1'),true).size()==21);
+    CHECK(mobileNumber("+"+std::string(21,'1'),true).empty());
+    const auto gsm=smsLength(std::string(153,'^'));
+    CHECK(gsm.gsm7 && gsm.segments==3 && gsm.left==151);
+    std::string emoji;
+    for (int i=0;i<67;++i) emoji+="\xf0\x9f\x98\x80";
+    const auto unicode=smsLength(emoji);
+    CHECK(!unicode.gsm7 && unicode.segments==3 && unicode.left==65);
+    CHECK(smsLength(std::string(608,'^')).segments==8);
+    CHECK(smsLength(std::string(609,'^')).segments==9);
+}
+
+static void modemSummaries() {
+    CHECK(modemDetail("LTE / AUTO / 3.749V") == "LTE / AUTO / 3.749V");
+    CHECK(modemDetail("CMGS: CMS 330 after data") == "CMGS: CMS 330 after data");
+    CHECK(modemDetail("FDN=0 MO=1 SMS=3") == "FDN=0 MO=1 SMS=3");
+    CHECK(modemDetail("ATD +39 (333) 123-4567: CEER 21") == "ATD ***: CEER 21");
+    CHECK(modemDetail(u8"CEER: 39\u00a0333\u2011123\u202f4567") == "CEER: ***");
+    CHECK(modemDetail("sub 01234567890123") == "sub ***");
+    CHECK(modemDetail("+CMS ERROR: 304\r\n") == "+CMS ERROR: 304 ");
+    CHECK(modemDetail(std::string(500,'x')).size()==80);
+}
+
 static void formatting() {
     CHECK(duration(0) == "0:00");
     CHECK(duration(252) == "4:12");
@@ -96,6 +129,8 @@ int main() {
     foldKeepsTextReadable();
     smsLengthGsm7();
     smsLengthUcs2();
+    mobileBoundaryCases();
+    modemSummaries();
     formatting();
     std::printf("text: all tests passed\n");
     return 0;

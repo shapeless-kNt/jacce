@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib
 
 release = Path(__file__).resolve().parents[1] / 'release'
-prefix = 'jacce-0.5a-T-Deck-Pro-'
+prefix = 'jacce-0.5b-T-Deck-MAX-'
 full = (release / (prefix + 'full.bin')).read_bytes()
 app = (release / (prefix + 'app.bin')).read_bytes()
 
@@ -12,10 +12,12 @@ def check(condition, message):
         raise SystemExit(message)
 
 def verify(image):
-    check(image[0] == 0xe9 and image[12:14] == b'\x09\x00', 'Expected ESP32-S3')
+    check(len(image) >= 24 and image[0] == 0xe9 and image[12:14] == b'\x09\x00'
+          and 0 < image[1] <= 16, 'Expected ESP32-S3')
     pos = 24
     checksum = 0xef
     for _ in range(image[1]):
+        check(pos + 8 <= len(image), 'Truncated segment header')
         size = int.from_bytes(image[pos+4:pos+8], 'little')
         pos += 8
         check(pos + size <= len(image), 'Truncated segment')
@@ -23,16 +25,33 @@ def verify(image):
             checksum ^= octet
         pos += size
     pos = (pos // 16 + 1) * 16
-    check(image[pos - 1] == checksum, 'Image checksum mismatch')
+    check(pos + 32 <= len(image) and image[pos - 1] == checksum, 'Image checksum mismatch')
     check(image[23] == 1 and image[pos:pos+32] == hashlib.sha256(image[:pos]).digest(), 'Image digest mismatch')
     return pos + 32
 
 check(verify(app) == len(app) <= 0x400000, 'Unexpected application size')
 check(verify(full) <= 0x8000, 'Bootloader exceeds allocated space')
 check(full[0x10000:] == app, 'Wrong application at offset 0x10000')
-check(full[0x8000:0x8002] == b'\xaa\x50', 'Missing partition table')
-check(app[48:80].split(b'\0')[0] == b'0.5a-e2', 'Invalid release')
+check(hashlib.sha256(full[0x8000:0x8c00]).hexdigest() ==
+      '2d8ef36e2d9e195aa1b41dbeaafe0a10cbfdd6086a21071f6a2c3ce547989a9a',
+      'Unexpected partition layout')
+check(full[0x9000:0x10000] == b'\xff' * 0x7000, 'Unexpected NVS or OTA data')
+check(app[32:36] == b'2T\xcd\xab' and app[48:80].split(b'\0')[0] == b'0.5b', 'Invalid release')
 check(app[80:112].split(b'\0')[0] == b'jacce', 'Invalid project')
-check(b'jacceOS 0.5a-e2' in app, 'Wrong OS identification')
-check(b'T-Deck Pro' in app and b'JACCE-CONFIG/1 READY' in app, 'Wrong hardware or USB protocol')
-print('jacceOS 0.5a-e2 · ESP32-S3 · T-Deck Pro · %d bytes' % len(app))
+check(b'jacceOS 0.5b' in app, 'Wrong OS identification')
+check(b'JACCE:TDECKMAX:A7682E:V1' in app, 'Wrong MAX modem profile')
+check(b'T-Deck MAX' in app and b'JACCE-CONFIG/1 READY' in app, 'Wrong hardware or USB protocol')
+for command in (b"JACCE7 ", b"AT+SIMCOMATI", b"AT+LFOTA=?", b"AT+LFOTA=0,", b"AT+CRESET",
+                b"AT+CIREG?", b"AT+CAVIMS?", b"AT+CIREP?", b"AT+CEMODE?",
+                b"AT+CGDCONT?", b"AT+CGCONTRDP", b"AT+CFUN=0", b"AT+CFUN=1", b"IPV4V6"):
+    check(command in app, "Missing A7682E service in this release: " + command.decode())
+for feature in (b"MAX LTE RNDIS", b"MAX LTE ECM", b"JACCE_USB", b"PPP up", b"USB tethering",
+                b"/jacce/lfota.txt", b"/jacce/lfota-stage.bin", b"IMS without voice",
+                b"UART lost / warm probe"):
+    check(feature in app, "Missing 0.5b feature in application: " + feature.decode())
+lines = (release / 'SHA256SUMS').read_text(encoding='ascii').splitlines()
+for name in (prefix + 'app.bin', prefix + 'full.bin', 'jacce-0.5b-library-sources.tar.xz'):
+    sha = hashlib.sha256((release / name).read_bytes()).hexdigest()
+    check([s for s in lines if s.endswith('  ' + name)] == [f'{sha}  {name}'],
+          f'Manifest mismatch for {name}')
+print('jacceOS 0.5b · ESP32-S3 · T-Deck MAX · %d bytes' % len(app))

@@ -117,6 +117,13 @@ private:
         c.id = editing_;
         c.name = lv_textarea_get_text(name_);
         c.phone = lv_textarea_get_text(phone_);
+        if (!c.phone.empty()) {
+            c.phone = text::mobileNumber(c.phone, false);
+            if (c.phone.empty()) {
+                shell::toast(TR("Contact not saved"),TR("Check the phone number."));
+                return;
+            }
+        }
         c.lxmf = lv_textarea_get_text(lxmf_);
         for (auto& ch : c.lxmf) ch = char(std::tolower(static_cast<unsigned char>(ch)));
         if (c.name.empty() || (c.phone.empty() && c.lxmf.empty())) {
