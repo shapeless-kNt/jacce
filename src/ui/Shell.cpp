@@ -136,9 +136,9 @@ static constexpr Tile tiles[]={
  {"calc",nullptr,11,'c'},{"calendar",nullptr,12,'a'},{"tasks",nullptr,13,'t'},{"notes",nullptr,18,'n'},
  {"navigation",nullptr,20,'v'},{"rss",nullptr,22,'r'},{"alarm",nullptr,30,'w'},
  {"player",nullptr,16,'p'},{"stream",nullptr,17,'s'},{"library",nullptr,10,'l'},
- {"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},{"ssh",nullptr,21,'h'}
+ {"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},{"ssh",nullptr,21,'h'},{"ping",nullptr,31,'p'},{"traceroute",nullptr,32,'t'}
 };
-static constexpr unsigned starts[]={0,8,12,19,22,25};
+static constexpr unsigned starts[]={0,8,12,19,22,27};
 static const char* groupNames[]={"","Messaging","Utilities","Media","Tools"};
 void selectGroup(unsigned group){
     s.menu_group=group;s.menu_open=true;s.menu_dirty=true;

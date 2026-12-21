@@ -1,6 +1,7 @@
 #include "ui/FavoriteRecord.h"
 #include "ui/MasterVolume.h"
 #include "ui/IcyReader.h"
+#include "ui/ProbeReply.h"
 #include "ui/CalendarTasks.h"
 #include "ui/DataUsage.h"
 #include "boards/tdeckmax/app/BluetoothStartup.h"
@@ -11,6 +12,20 @@
 #define CHECK(v) do {if(!(v)){std::fprintf(stderr,"line %d: %s\n",__LINE__,#v);std::exit(1);}}while(0)
 using namespace jacce::utility;
 int main(){
+ using namespace jacce::probe;
+ for(auto h:{"example.org","a-b.test","192.0.2.1","localhost"})CHECK(validHost(h));
+ for(auto h:{"","-foo","a..b","a-","host:80","256.1.2.3","1.2.3","https://example.org","01.0.0.1"})CHECK(!validHost(h));
+ unsigned char ip[]={192,0,2,1},req[]={8,0,0,0,22,44,0,1},p[56]{};
+ p[0]=p[28]=0x45;p[9]=p[37]=1;
+ memcpy(p+12,ip,4);memcpy(p+24,req+4,4);
+ CHECK(match(p,28,ip,req)==Reply::Echo);
+ p[20]=11;memcpy(p+44,ip,4);memcpy(p+48,req,8);
+ for(unsigned n=0;n<56;n++)CHECK(match(p,n,ip,req)==Reply::Ignore);
+ CHECK(match(p,56,ip,req)==Reply::Hop);
+ p[20]=3;CHECK(match(p,56,ip,req)==Reply::Unreachable);
+ p[55]++;CHECK(match(p,56,ip,req)==Reply::Ignore);
+ p[55]--;p[44]++;CHECK(match(p,56,ip,req)==Reply::Ignore);
+ p[28]=0x4f;CHECK(match(p,56,ip,req)==Reply::Ignore);
  using namespace jacce::fw::btchat;
  for (unsigned v=0;v<=255;v++) {
     using namespace jacce::audio;

@@ -123,7 +123,18 @@ public:
     jacce::utility::DataUsage dataUsage{};
     jacce::utility::StreamInfo streamFixture{};
     int streamStatus=0;
-    bool utilityJob(unsigned mode,const std::string&) override{
+    std::string probeReport;
+    std::string utilityResult() override{return probeReport;}
+    bool utilityJob(unsigned mode,const std::string& host) override{
+        if(mode==6||mode==7){
+            if(!jacce::utility::validHost(host))return false;
+            streamStatus=2;
+            probeReport="192.0.2.8   IPv4\n";
+            probeReport+=mode==6?
+                "01  192.0.2.8  4.2 ms OK\n02  192.0.2.8  3.8 ms OK\n03  192.0.2.8  5.0 ms OK\n04  192.0.2.8  4.1 ms OK\n05  192.0.2.8  3.9 ms OK\nRX/TX 5/5   loss 0%\nmin/avg/max  3.8/4.2/5.0 ms\n":
+                "01  198.51.100.1  1.8 ms\n02  203.0.113.4  2.5 ms\n03   *\n04  192.0.2.8  4.2 ms OK\n";
+            return true;
+        }
         if(mode!=1)return false;streamStatus=1;streamFixture={};streamFixture.title="Bench track";streamFixture.station="Bench radio";streamFixture.bitrate="64";streamFixture.bytes=1024;return true;
     }
     void utilityStop() override{if(streamStatus)streamStatus=0;}

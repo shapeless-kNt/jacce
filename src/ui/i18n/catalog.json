@@ -383,6 +383,10 @@
     "es": "22 dBm (predet.)",
     "it": "22 dBm (predef.)"
   },
+  "30 hops max.  * Timeout  ! Unreachable": {
+    "es": "Máx. 30 saltos.  * Sin respuesta  ! Inaccesible",
+    "it": "Max 30 salti.  * Timeout  ! Irraggiungibile"
+  },
   "30 min": {
     "es": "30 min",
     "it": "30 min"
@@ -410,6 +414,10 @@
   "5 min": {
     "es": "5 min",
     "it": "5 min"
+  },
+  "5 packets  /  IPv4": {
+    "es": "5 paquetes  /  IPv4",
+    "it": "5 pacchetti  /  IPv4"
   },
   "6 digits or longer passphrase": {
     "es": "6 dígitos o frase más larga",
@@ -922,6 +930,10 @@
   "Cannot record": {
     "es": "No se puede grabar",
     "it": "Impossibile registrare"
+  },
+  "Cannot resolve host.": {
+    "es": "No se pudo resolver el host.",
+    "it": "Host non risolto."
   },
   "Cannot save code. Try again.": {
     "es": "No se pudo guardar. Reintenta.",
@@ -1688,8 +1700,8 @@
     "it": "Inserisci PIN SIM"
   },
   "Enter a hostname or IPv4 address.": {
-    "es": "Introduce nombre de host o IPv4.",
-    "it": "Inserisci nome host o IPv4."
+    "es": "Introduce un nombre de host o una dirección IPv4.",
+    "it": "Inserisci un nome host o un indirizzo IPv4."
   },
   "Enter a valid year and month.": {
     "es": "Introduce un año y un mes válidos.",
@@ -2070,6 +2082,10 @@
   "I/O expander": {
     "es": "Expansor I/O",
     "it": "Espansore I/O"
+  },
+  "ICMP unavailable.": {
+    "es": "ICMP no disponible.",
+    "it": "ICMP non disponibile."
   },
   "IMS ?": {
     "es": "IMS ?",

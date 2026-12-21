@@ -24,6 +24,8 @@ const char* utilityErrorText(Error e){
   case Error::NetworkDisabled:return TR("Enable Wi-Fi or LTE data in Connections.");
   case Error::NetworkTimeout:return TR("No usable IP connection, or connection lost.");
   case Error::Busy:return TR("Device busy. Try again.");
+  case Error::Dns:return TR("Cannot resolve host.");
+  case Error::ProbeSocket:return TR("ICMP unavailable.");
   case Error::NoMemory:return TR("Not enough memory to start this operation.");
   default:return TR("Connection or format error");
  }
@@ -186,6 +188,68 @@ protected:
   if(!tasks)w::row(body_,TR("Voice notes"),TR("Record or play local WAV files"),LV_SYMBOL_RIGHT,[this]{push(2);});
  }
 };
+class ProbeApp final:public PagedApp{
+ const bool trace;
+ std::string host,report;
+ bool active=false;
+ uint32_t last=0;
+ lv_obj_t* results=nullptr;
+ void stop(){
+  if(active)shell::backend().utilityStop();
+  active=false;
+ }
+ void start(){
+  if(!validHost(host)){w::notice(name(),TR("Enter a hostname or IPv4 address."));return;}
+  if(!shell::backend().utilityJob(trace?7:6,host)){utilityFailure();return;}
+  active=true;report=TR("Waiting for network");invalidate();
+ }
+public:
+ explicit ProbeApp(bool route):trace(route){}
+ const char* id()const override{return trace?"traceroute":"ping";}
+ const char* name()const override{return trace?"TRACEROUTE":"PING";}
+ const char* icon()const override{return LV_SYMBOL_WIFI;}
+ char shortcut()const override{return trace?'t':'p';}
+ void onStop()override{stop();results=nullptr;report.clear();PagedApp::onStop();}
+ void onPause()override{stop();report.clear();}
+ void tick(uint32_t now)override{
+  if(active&&now-last>=250){
+   last=now;
+   auto& b=shell::backend();
+   auto status=b.utilityStatus();
+   auto text=b.utilityWaitingNetwork()?std::string(TR("Waiting for network")):b.utilityResult();
+   if(status!=1){
+    if(status<0)text=utilityErrorText(b.utilityError());
+    active=false;invalidate();
+   }else if(text.empty())text="DNS...";
+   if(text!=report){
+    report=text;
+    if(results&&lv_obj_is_valid(results)){
+     lv_label_set_text(results,report.c_str());
+     lv_obj_update_layout(body_);
+     lv_obj_scroll_to_y(body_,LV_COORD_MAX,LV_ANIM_OFF);
+    }
+   }
+  }
+  PagedApp::tick(now);
+ }
+protected:
+ void build(lv_obj_t* root,const Page&)override{
+  auto* pg=w::page(root);
+  w::header(pg,name(),active?TR("Stop"):TR("Start"),[this]{
+   if(active){stop();invalidate();}else start();
+  });
+  body_=w::scrollBody(pg);
+  if(!active){
+   auto* input=w::textarea(body_,TR("Host"),true);
+   lv_textarea_set_max_length(input,253);
+   lv_textarea_set_text(input,host.c_str());
+   w::on(input,LV_EVENT_VALUE_CHANGED,[this,input]{host=lv_textarea_get_text(input);});
+   w::on(input,LV_EVENT_READY,[this]{if(!active)start();});
+  }else w::label(body_,host,theme::kFontSmall);
+  w::label(body_,trace?TR("30 hops max.  * Timeout  ! Unreachable"):TR("5 packets  /  IPv4"),theme::kFontSmall);
+  results=w::label(body_,report,theme::kFontSmall);
+ }
+};
 class SshApp final:public PagedApp{
  ssh::Config config;std::string port="22",line;ssh::Phase last=ssh::Phase::Idle;std::string lastOutput;uint32_t pollAt=0;lv_obj_t* terminal=nullptr;lv_obj_t* passwordField=nullptr;
  const char* status(ssh::Phase p){switch(p){
@@ -329,5 +393,5 @@ protected:
  }
 };
 }
-std::vector<App*> makeUtilities(){return {new AlarmApp,new Calculator,new Calendar,new ListApp(true),new ListApp(false),new FilesApp(Kind::Library),new FilesApp(Kind::Files),new FilesApp(Kind::Player),new FilesApp(Kind::Navigation),new FilesApp(Kind::Stream),new SshApp,new FilesApp(Kind::Rss)};}
+std::vector<App*> makeUtilities(){return {new AlarmApp,new Calculator,new Calendar,new ListApp(true),new ListApp(false),new FilesApp(Kind::Library),new FilesApp(Kind::Files),new FilesApp(Kind::Player),new FilesApp(Kind::Navigation),new FilesApp(Kind::Stream),new SshApp,new ProbeApp(false),new ProbeApp(true),new FilesApp(Kind::Rss)};}
 }

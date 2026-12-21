@@ -2515,13 +2515,14 @@ bool utilityNetworkAllowed(const model::Settings& set){
 bool FirmwareBackend::utilityJob(unsigned mode,const std::string& target){
  using utility::Error;
  utility_error_=Error::None;
- if(!model_||mode>3){utility_error_=Error::Invalid;return false;}
+ const bool probe=mode==6||mode==7;
+ if(!model_||(!probe&&mode>3)){utility_error_=Error::Invalid;return false;}
  if(model_->call.state!=model::CallState::Idle||jacceMemoForeground()||alertActive()||utilityworker::status()==1||!utility_pending_.empty()){utility_error_=Error::AudioBusy;return false;}
  if(mode==2&&(utility_error_=voiceAvailability())!=Error::None)return false;
  if((mode==0||mode==1)&&model_->settings.mute_audio){utility_error_=Error::AudioUnavailable;return false;}
  jacceGameMusic(0);jacceGameTone(0);
- if(mode==1||mode==3){
-  if(!utility::validFavoriteUrl(target)){utility_error_=Error::Invalid;return false;}
+ if(mode==1||mode==3||probe){
+  if(probe?!utility::validHost(target):!utility::validFavoriteUrl(target)){utility_error_=Error::Invalid;return false;}
   if(!utilityNetworkAllowed(model_->settings)){utility_error_=Error::NetworkDisabled;return false;}
   if(mode==1)utilityworker::resetStream();utility_pending_=target;utility_mode_=mode;utility_requested_=millis();utility_route_=model::Uplink::None;
 

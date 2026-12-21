@@ -56,7 +56,15 @@ endif()
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3/minimp3.h")
   message(FATAL_ERROR "Run scripts/fetch-minimp3.sh")
 endif()
-target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3")
+# Only the serialized utility worker calls minimp3. Keep its large scratch area
+# in external BSS instead of placing it on the internal FreeRTOS stack.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3/minimp3.h" mp3_header)
+if(NOT mp3_header MATCHES "mp3dec_scratch_t scratch;")
+  message(FATAL_ERROR "Unexpected minimp3 scratch layout")
+endif()
+string(REPLACE "mp3dec_scratch_t scratch;" "static EXT_RAM_BSS_ATTR mp3dec_scratch_t scratch;" mp3_header "${mp3_header}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/jacce_mp3.h" "${mp3_header}")
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3")
 
 # warning settings for legacy single-line UI sources, keep diagnostics visible
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=misleading-indentation)

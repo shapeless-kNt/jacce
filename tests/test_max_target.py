@@ -37,12 +37,12 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5b")
-        self.assertIn('PROJECT_VER "0.5b"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5b"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5b-1")
+        self.assertIn('PROJECT_VER "0.5b-1"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5b-1"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5b-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5b", text(".github/workflows/release.yml"))
+                         {"jacce-0.5b-1-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5b-1", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
         for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "CMakeLists.txt",
@@ -73,7 +73,7 @@ class CheckMax(unittest.TestCase):
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5b", web)
+        self.assertIn("0.5b-1", web)
 
 
 if __name__ == "__main__":

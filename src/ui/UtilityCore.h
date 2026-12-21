@@ -8,7 +8,24 @@
 #include <cstdint>
 #include <algorithm>
 namespace jacce::utility {
-enum class Error : uint8_t { None, MicrophoneOff, NoSd, SdFull, SdWrite, AudioBusy, AudioUnavailable, CaptureFailed, NetworkDisabled, NetworkTimeout, Busy, NoMemory, Invalid };
+enum class Error : uint8_t { None, MicrophoneOff, NoSd, SdFull, SdWrite, AudioBusy, AudioUnavailable, CaptureFailed, NetworkDisabled, NetworkTimeout, Busy, NoMemory, Invalid, Dns, ProbeSocket };
+inline bool validHost(const std::string& host){
+ if(host.empty()||host.size()>253)return false;
+ unsigned len=0,labels=0,value=0;bool numeric=true,ipv4=true;
+ char prev=0;
+ for(unsigned char c:host){
+  if(c=='.'){
+   if(!len||prev=='-')return false;
+   ++labels;len=value=0;
+  }else{
+   if(c>127||(!std::isalnum(c)&&c!='-')||(!len&&c=='-')||++len>63)return false;
+   if(!std::isdigit(c))numeric=false;
+   else if(len>3||(len==2&&prev=='0')||(value=value*10+c-'0')>255)ipv4=false;
+  }
+  prev=c;
+ }
+ return len&&prev!='-'&&(!numeric||(ipv4&&labels==3));
+}
 enum class SaveLocation : uint8_t { Flash, Sd, NoStorage, Invalid, Busy, Missing, NoSd, SdFull };
 
 struct Entry{std::string name;uint32_t size=0;bool directory=false;};

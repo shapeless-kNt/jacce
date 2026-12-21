@@ -1,9 +1,9 @@
-name: jacceOS 0.5b T-Deck MAX
+name: jacceOS 0.5b-1 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5b']
+    tags: ['0.5b-1']
 
 permissions:
   contents: write
@@ -41,19 +41,19 @@ jobs:
           for lang in 0 1 2; do
             JACCE_LOCK_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
           done
-      - name: Publish 0.5b if missing
+      - name: Publish 0.5b-1 if missing
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify --quiet refs/tags/0.5b >/dev/null; then
-            test "$(git rev-list -n1 refs/tags/0.5b)" = "$(git rev-parse HEAD)"
+          if git rev-parse --verify --quiet refs/tags/0.5b-1 >/dev/null; then
+            test "$(git rev-list -n1 refs/tags/0.5b-1)" = "$(git rev-parse HEAD)"
           fi
-          if gh release view 0.5b --json tagName > /dev/null; then
-            echo "Release 0.5b already exists. Validation complete."
+          if gh release view 0.5b-1 --json tagName > /dev/null; then
+            echo "Release 0.5b-1 already exists. Validation complete."
             exit 0
           fi
-          git archive --format=zip --prefix=jacce-0.5b/ --output=jacce-0.5b.zip HEAD
-          gh release create 0.5b --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b · T-Deck MAX' --latest \
-            --notes-file release/NOTES.md jacce-0.5b.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt
+          git archive --format=zip --prefix=jacce-0.5b-1/ --output=jacce-0.5b-1.zip HEAD
+          gh release create 0.5b-1 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-1 · T-Deck MAX' --latest \
+            --notes-file release/NOTES.md jacce-0.5b-1.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt

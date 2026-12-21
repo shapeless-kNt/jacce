@@ -1,14 +1,33 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-1) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-1 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-1 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
+
+## Novità della 0.5b-1
+
+- **PING** misura la latenza verso un host con cinque richieste ICMP. Mostra le risposte ricevute, la perdita di pacchetti e i tempi minimo, medio e massimo.
+- **TRACEROUTE** mostra il percorso verso una destinazione IPv4, con l’indirizzo e il tempo di risposta di ogni nodo che risponde, fino a 30 salti.
+- **Radio web** e lettore MP3 condividono i buffer in PSRAM. Lo spazio per il lavoro del decoder è riservato fin dall’avvio.
+
+Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le app usano la connessione Wi-Fi o LTE attiva.
+
+<table>
+<tr>
+<td align="center"><img src="docs/screens/tools.png" width="172" alt="Strumenti"><br>Strumenti</td>
+<td align="center"><img src="docs/screens/ping.png" width="172" alt="PING"><br>PING</td>
+<td align="center"><img src="docs/screens/traceroute.png" width="172" alt="TRACEROUTE"><br>TRACEROUTE</td>
+<td align="center"><img src="docs/screens/stream-icy.png" width="172" alt="Radio web"><br>Radio web</td>
+</tr>
+</table>
+
+### Notifiche e connettività
 
 <table>
 <tr>
@@ -19,25 +38,23 @@
 </tr>
 </table>
 
-## Novità della 0.5b
-
 - **Notifiche sulla schermata di blocco.** Lo sfondo resta libero finché non arriva un avviso. Tocca la scheda e inserisci il PIN per aprire il messaggio selezionato. In **Impostazioni → Avvisi e SOS → Notifiche → Home e blocco schermo** puoi nascondere le anteprime, vedere solo il conteggio o aggiungere il testo.
 - **Rete mobile.** Le barre seguono il segnale e la sigla indica la rete in uso. Il MAX distingue la ricerca della cella, l’assenza di segnale e il modem spento. La [scheda hardware](docs/T-Deck-MAX.md) descrive il profilo A7682E.
 - **SMS e dati.** I messaggi supportano accenti e testi in più parti. Puoi scegliere il [profilo Internet della SIM](docs/apn-directory.md), controllare i consumi e [condividere la connessione LTE via USB](docs/USB-LTE.md).
 - **Configurazione USB.** Scegli la porta, prepara i parametri e inviali quando il MAX è pronto. Il dispositivo mostra le modifiche prima di salvarle.
 
-## Scarica jacceOS 0.5b
+## Scarica jacceOS 0.5b-1
 
-Apri la [release 0.5b](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b) e scarica **jacce-0.5b.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
+Apri la [release 0.5b-1](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1) e scarica **jacce-0.5b-1.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Usa questi file solo su **LILYGO T-Deck MAX con SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello e i pin](src/boards/tdeckmax/config/BoardConfig.h). Lascia collegata la batteria anche quando alimenti il modem via USB. La disponibilità dei servizi voce dipende dalla SIM, dalla rete e dal profilo dell’operatore. Tieni a disposizione un telefono per le emergenze.
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-1-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-1-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-1-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -358,9 +375,17 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 </details>
 
 <details>
-<summary><strong>07 · File, movimento e SSH</strong></summary>
+<summary><strong>07 · File, movimento, PING, TRACEROUTE e SSH</strong></summary>
 
 <table>
+<tr>
+<td width="62%"><strong>PING</strong><br>Inserisci un nome host o un indirizzo IPv4 e tocca <code>Avvia</code>. Ogni riga indica il tempo di andata e ritorno in millisecondi. RX/TX confronta le risposte ricevute con le richieste inviate.</td>
+<td align="center"><img src="docs/screens/ping.png" width="148" alt="PING"></td>
+</tr>
+<tr>
+<td width="62%"><strong>TRACEROUTE</strong><br>Inserisci la destinazione e avvia la prova. Un asterisco indica un salto senza risposta entro il tempo previsto. Il percorso può proseguire anche dopo un asterisco. Il simbolo <code>!</code> indica una destinazione irraggiungibile.</td>
+<td align="center"><img src="docs/screens/traceroute.png" width="148" alt="TRACEROUTE"></td>
+</tr>
 <tr>
 <td width="62%"><strong>Sfoglia la microSD</strong><br>Dalla Home apri Strumenti → File. L’elenco mostra le cartelle e le dimensioni in byte, fino a 24 voci per pagina. Tocca una cartella per aprirla e <code>..</code> per risalire al livello superiore.</td>
 <td align="center"><img src="docs/screens/tools.png" width="122" alt="Strumenti"> <img src="docs/screens/files.png" width="122" alt="File"></td>
@@ -752,7 +777,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-1-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

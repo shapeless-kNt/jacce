@@ -917,7 +917,16 @@ int main() {
     CHECK(linkedCheck);lv_obj_add_state(linkedCheck,LV_STATE_CHECKED);lv_event_send(linkedCheck,LV_EVENT_VALUE_CHANGED,nullptr);tick();CHECK(jacce::utility::calendarEvent(jacce::utility::lines(backend.utilityLoad("calendar")).front()).task==2);
     shell::back();tick();click("Calendar");click("1");auto* storedFlag=findType(lv_scr_act(),&lv_checkbox_class);CHECK(storedFlag&&lv_obj_has_state(storedFlag,LV_STATE_CHECKED));lv_obj_clear_state(storedFlag,LV_STATE_CHECKED);lv_event_send(storedFlag,LV_EVENT_VALUE_CHANGED,nullptr);tick();click("Save");shell::back();tick();click("Tasks");CHECK(!findLabel(lv_scr_act(),"Linked event"));CHECK(jacce::utility::calendarEvent(jacce::utility::lines(backend.utilityLoad("calendar")).front()).title=="Linked event");shell::back();tick();shell::back();tick();
     click("Media");CHECK(findLabel(lv_scr_act(),"Player"));CHECK(findLabel(lv_scr_act(),"Stream"));CHECK(findLabel(lv_scr_act(),"Library"));CHECK(!findLabel(lv_scr_act(),"Notes"));snap("75-media");shell::back();tick();
-    click("Tools");CHECK(findLabel(lv_scr_act(),"Files"));CHECK(findLabel(lv_scr_act(),"Steps"));CHECK(!findLabel(lv_scr_act(),"Navigation"));CHECK(findLabel(lv_scr_act(),"SSH"));CHECK(!findLabel(lv_scr_act(),"RSS"));snap("76-tools");click("SSH");CHECK(findLabel(lv_scr_act(),"SHA256 host key"));CHECK(findLabel(lv_scr_act(),"Password"));snap("ssh");shell::back();tick();shell::back();tick();
+    click("Tools");CHECK(findLabel(lv_scr_act(),"Files"));CHECK(findLabel(lv_scr_act(),"Steps"));CHECK(!findLabel(lv_scr_act(),"Navigation"));CHECK(findLabel(lv_scr_act(),"SSH"));CHECK(!findLabel(lv_scr_act(),"RSS"));snap("76-tools");
+    for(auto app:{"PING","TRACEROUTE"}){
+        click(app);fill("example.test");click("Start");
+        for(int i=0;i<35;++i)tick();
+        CHECK(findLabel(lv_scr_act(),"Start"));
+        CHECK(backend.utilityResult().find(app[0]=='P'?"RX/TX":"203.0.113.4")!=std::string::npos);
+        snap(app[0]=='P'?"ping":"traceroute");
+        shell::back();tick();
+    }
+    click("SSH");CHECK(findLabel(lv_scr_act(),"SHA256 host key"));CHECK(findLabel(lv_scr_act(),"Password"));snap("ssh");shell::back();tick();shell::back();tick();
     shell::openApp("alarm");tick();CHECK(findLabel(lv_scr_act(),"No alarms"));click("New");snap("alarm-edit");click("Save");
     CHECK(backend.alarmBook.entries[0].used&&backend.alarmBook.entries[0].enabled);
     backend.alarmBook.entries[0].next=backend.now()-1;tick();CHECK(backend.alarmBook.ring());CHECK(findLabel(lv_scr_act(),"Snooze · 9 min"));snap("alarm-ringing");
