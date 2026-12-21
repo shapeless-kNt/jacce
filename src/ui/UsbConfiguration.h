@@ -21,6 +21,7 @@ struct Session {
  void start(uint32_t now){stop(Phase::Listening);began=now;}
  static bool secret(const std::string& k){return k.find("password")!=std::string::npos||k.find("passphrase")!=std::string::npos||k=="espnow_key";}
  bool validate(model::Settings& s,std::string& rrcHub)const {
+   rrcHub.clear();
    unsigned n=0;std::string ssid,pwd;bool hasSsid=false,hasPwd=false,hasIp=false;net::IPv4Config ip;
    for(const auto& [k,v]:fields){
     for(size_t at=0;at<v.size();){auto n=handheld::displayNameCodepoint(v.data()+at,v.size()-at);if(!n)return false;at+=n;}
@@ -29,7 +30,12 @@ struct Session {
      (k=="device_name"?s.display_name:k=="lxmf_name"?s.lxmf_name:k=="rrc_name"?s.rrc_name:k=="bt_name"?s.bt_name:s.espnow_name)=v;
     }else if(k=="hub_host"){if(!host(v))return false;s.hub_host=v;}
     else if(k=="hub_port"){if(!number(v,1,65535,n))return false;s.hub_port=n;}
-    else if(k=="rrc_hub"){if(!hex(v,32))return false;rrcHub=v;}
+    else if(k=="rrc_hub"){
+     if(!hex(v,32)||v.find_first_not_of('0')==std::string::npos)return false;
+     rrcHub=v;
+     for(char& c:rrcHub)if(c>='A'&&c<='F')c+='a'-'A';
+     s.rrc_hub=rrcHub;
+    }
     else if(k=="lora_ifac_name"||k=="lora_ifac_passphrase"||k=="hub_ifac_name"||k=="hub_ifac_passphrase"){
      if(v.size()>63)return false;
      (k=="lora_ifac_name"?s.lora_ifac.network:k=="lora_ifac_passphrase"?s.lora_ifac.passphrase:k=="hub_ifac_name"?s.hub_ifac.network:s.hub_ifac.passphrase)=v;

@@ -138,6 +138,8 @@ test('missing READY, session expiry, disconnect and unexpected confirmation clos
 test('validation runs before writing and handles UTF-8 byte limit',async()=>{
   const x=fixture(),done=x.start();await flush();x.input(ready);await flush();
   x.submit();assert.equal(x.nodes.host['aria-invalid'],'true');
+  x.fill();x.nodes.rrc.value='0'.repeat(32);x.submit();
+  assert.equal(x.nodes.rrc['aria-invalid'],'true');assert.equal(x.writes.length,0);
   x.fill();x.nodes.key.value='è'.repeat(32);x.submit();
   assert.equal(x.nodes.key['aria-invalid'],'true');assert.equal(x.writes.length,0);
   x.stop();await done;x.closed();

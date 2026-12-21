@@ -1188,14 +1188,28 @@ bool FirmwareBackend::usbConfigApply(){
     if(!model_||usb_config_.phase!=P::Review)return false;
     auto proposed=model_->settings;std::string hub;
     if(!usb_config_.validate(proposed,hub)){usb_config_.stop(P::Invalid);return false;}
+    if(!hub.empty()){
+        Preferences p;
+        if(!p.begin("jacce_ui",false)||p.putString("rrc_hub",hub.c_str())!=hub.size()){
+            usb_config_.stop(P::Invalid);return false;
+        }
+    }
     for(const auto& f:usb_config_.fields)if(f.first=="rrc_name")rrc_name_migrate_=false;
     model_->settings=std::move(proposed);
     ui::shell::settingsChanged();
-    if(!hub.empty()){rrc_provision_=hub;rrc_provision_attempts_=0;rrc_provision_at_=millis()-3000;}
+    if(!hub.empty())rrc_provision_.start(hub,millis());
     usb_config_.stop(P::Applied);Serial.println("JACCE-CONFIG/1 APPLY-REQUESTED");return true;
 }
-void FirmwareBackend::rrcConnect(const std::string& hub) { rrc_.connect(hub); }
-void FirmwareBackend::rrcSaveHub(const std::string& hub, bool saved) { rrc_.saveHub(hub, saved); }
+void FirmwareBackend::rrcConnect(const std::string& hub) { rrc_provision_.cancel(); rrc_.connect(hub); }
+void FirmwareBackend::rrcSaveHub(const std::string& hub, bool saved) {
+    if(!saved&&model_&&model_->settings.rrc_hub==hub){
+        Preferences p;
+        if(!p.begin("jacce_ui",false)||!p.remove("rrc_hub"))return;
+        model_->settings.rrc_hub.clear();
+        rrc_provision_.cancel();
+    }
+    rrc_.saveHub(hub, saved);
+}
 void FirmwareBackend::rrcNickname(const std::string& nick) {
     if(!model_||!ui::usbconfig::name(nick))return;
     rrc_name_migrate_=false;model_->settings.rrc_name=nick;ui::shell::settingsChanged();
@@ -1296,10 +1310,8 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         if(rrc_name_tried_!=desired){rrc_name_tried_=desired;rrc_name_attempts_=0;}
         if(m.rrc.nickname!=desired&&rrc_name_attempts_<3&&now_ms-rrc_name_at_>=3000){
             rrc_name_at_=now_ms;++rrc_name_attempts_;rrc_.nickname(desired);
-        }else if(!rrc_provision_.empty()&&!rrc_provision_busy_&&rrc_provision_attempts_<3&&now_ms-rrc_provision_at_>=3000){
-            rrc_provision_at_=now_ms;rrc_provision_busy_=true;++rrc_provision_attempts_;
-            auto hub=rrc_provision_;
-            rrc_.saveHub(hub,true,[this,hub](bool ok){rrc_provision_busy_=false;if(ok&&rrc_provision_==hub){rrc_provision_.clear();rrc_.connect(hub);}});
+        }else if(mesh::running()&&!mesh::client().status().rrc.busy){
+            rrc_provision_.poll(rrc_,now_ms,m.rrc.phase!=model::RrcPhase::Off&&m.rrc.hub==m.settings.rrc_hub);
         }
     }
 }
@@ -1920,6 +1932,8 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         hasDevice=p.isKey("dev_name");
         if(hasDevice)m.settings.display_name=p.getString("dev_name","jacceOS").c_str();
         m.settings.lxmf_name=p.getString("lxmf_name","").c_str();
+        m.settings.rrc_hub=p.getString("rrc_hub","").c_str();
+        if(!ui::usbconfig::hex(m.settings.rrc_hub,32))m.settings.rrc_hub.clear();
         rrc_name_migrate_=!p.isKey("rrc_name");m.settings.rrc_name=p.getString("rrc_name","").c_str();
         m.settings.bt_name=p.getString("bt_name","").c_str();
         m.settings.espnow_name=p.getString("espnow_name","").c_str();p.end();

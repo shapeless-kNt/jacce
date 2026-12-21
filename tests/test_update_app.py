@@ -108,7 +108,7 @@ class UpdateTest(unittest.TestCase):
     def test_same_app(self):
         self.run_update()
         self.api.write_flash.assert_not_called()
-        [saved] = self.folder.glob("jacce-backup-0.5b-1-*.bin")
+        [saved] = self.folder.glob("jacce-backup-0.5b-2-*.bin")
         self.assertEqual(saved.stat().st_size, u["FLASH"])
 
     def upgrade_fixture(self, revision):
@@ -136,7 +136,7 @@ class UpdateTest(unittest.TestCase):
             21: (3946656, "ace6120a8408259c89d704329f363bf152135d75b8620987028f4c90b4ce8080"),
             22: (3948880, "1be2706575a41f467dab1ea43bf3227443ac7f69375c238b230122e3d7585f9c"),
         }
-        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1")
+        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1", b"0.5b-2")
         self.assertEqual(u["VERSIONS"], versions)
         for i, version in enumerate(versions[:-1]):
             with self.subTest(version=version):

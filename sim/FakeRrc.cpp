@@ -145,6 +145,7 @@ void FakeBackend::rrcConnect(const std::string& hub) {
 }
 
 void FakeBackend::rrcSaveHub(const std::string& hub, bool saved) {
+    if(!saved && m_->settings.rrc_hub==hub)m_->settings.rrc_hub.clear();
     for (auto& h : m_->rrc.hubs)
         if (h.address == hub) h.saved = saved;
     emit(Change::Rrc);

@@ -11,6 +11,7 @@
 #include "net/DataPolicy.h"
 #include "net/LinkPolicy.h"
 #include "app/RrcBridge.h"
+#include "app/RrcProvision.h"
 #include "voice/MemoUi.h"
 
 namespace jacce::fw {
@@ -89,8 +90,7 @@ public:
     ui::usbconfig::Session usb_config_;
     bool rrc_name_migrate_=false;
     uint32_t rrc_name_at_=0;std::string rrc_name_tried_;uint8_t rrc_name_attempts_=0;
-    std::string rrc_provision_;
-    uint32_t rrc_provision_at_=0;uint8_t rrc_provision_attempts_=0;bool rrc_provision_busy_=false;
+    RrcProvision rrc_provision_;
     bool usbConfigStart() override;
     void usbConfigStop() override;
     ui::usbconfig::Phase usbConfigTick() override;

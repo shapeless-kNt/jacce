@@ -1,9 +1,32 @@
 #include "../../src/motion/MotionPolicy.h"
 #include "../../src/games/Arcade.h"
 #include "check.h"
+#include <functional>
+#include "../../src/boards/tdeckmax/app/RrcProvision.h"
 #include "../../src/ui/UsbConfiguration.h"
 #include "../../src/ui/EspNowChat.h"
 using namespace jacce;
+TEST(rrc_provision){
+ struct Bridge{
+  unsigned requests=0,saves=0;
+  std::function<void(bool)> reply;
+  void connect(const std::string&,std::function<void(bool)> cb){++requests;reply=cb;}
+  void saveHub(const std::string&,bool,std::function<void(bool)> cb){++saves;reply=cb;}
+ } bridge;
+ fw::RrcProvision job;
+ job.poll(bridge,0,false);CHECK(!bridge.requests);
+ job.start("first",10);job.poll(bridge,10,false);
+ job.poll(bridge,1510,false);CHECK(bridge.requests==1&&!bridge.saves);
+ bridge.reply(false);job.poll(bridge,1511,false);CHECK(bridge.requests==2);
+ auto stale=bridge.reply;
+ job.start("second",1512);stale(true);job.poll(bridge,1512,false);
+ CHECK(bridge.requests==3&&!bridge.saves);
+ bridge.reply(true);job.poll(bridge,3012,true);CHECK(bridge.saves==1);
+ bridge.reply(false);job.poll(bridge,4512,true);CHECK(bridge.saves==2&&bridge.requests==3);
+ job.cancel();bridge.reply(true);job.poll(bridge,6512,false);CHECK(bridge.requests==3);
+ job.start("active",6513);job.poll(bridge,6513,true);CHECK(bridge.saves==3&&bridge.requests==3);
+ bridge.reply(true);job.poll(bridge,9012,false);CHECK(bridge.requests==3);
+}
 TEST(motion_arcade){
  motion::MotionWake w;CHECK(!w.sample(0,0,4096));for(int i=1;i<200;++i)CHECK(!w.sample(i%31-15,i%37-18,4096));CHECK(w.sample(600,0,4060));CHECK(!w.sample(601,0,4060));w.reset();CHECK(!w.sample(0,0,4096));bool raised=false;for(int i=1;i<18;++i)raised|=w.sample(i*40,0,4096);CHECK(raised);
  motion::FallDetector d;
@@ -25,8 +48,10 @@ TEST(motion_arcade){
  usb.start(1);feed("JACCE-CONFIG/1\ndevice_name=Field\nlxmf_name=Alias\nhub_host=hub.example.org\nhub_port=4242\nrrc_hub=0123456789abcdef0123456789abcdef\n.\n");
  CHECK(usb.phase==ui::usbconfig::Phase::Review&&base.display_name=="jacceOS");
  auto copy=base;CHECK(usb.validate(copy,hub)&&copy.display_name=="Field"&&copy.nameFor(copy.lxmf_name)=="Alias"&&hub.size()==32);copy.display_name="New";CHECK(copy.nameFor(copy.lxmf_name)=="Alias");
+ CHECK(copy.rrc_hub==hub&&base.rrc_hub.empty());
+ usb.start(0);feed("JACCE-CONFIG/1\nrrc_hub=00000000000000000000000000000000\n.\n");CHECK(usb.phase==ui::usbconfig::Phase::Invalid);
  usb.start(0);feed("JACCE-CONFIG/1\naudio_volume=35\n.\n");CHECK(usb.phase==ui::usbconfig::Phase::Review);
- {auto proposed=base;CHECK(usb.validate(proposed,hub)&&proposed.audio_volume==35&&base.audio_volume==100);}
+ {auto proposed=copy;CHECK(usb.validate(proposed,hub)&&hub.empty()&&proposed.rrc_hub==copy.rrc_hub&&proposed.audio_volume==35&&base.audio_volume==100);}
  usb.start(0);feed("JACCE-CONFIG/1\naudio_volume=101\n.\n");CHECK(usb.phase==ui::usbconfig::Phase::Invalid);
  usb.start(0);feed("JACCE-CONFIG/1\nauto_lock_s=0\n.\n");CHECK(usb.phase==ui::usbconfig::Phase::Invalid);
  usb.start(0);feed("JACCE-CONFIG/1\nhub_port=0\n.\n");CHECK(usb.phase==ui::usbconfig::Phase::Invalid);

@@ -307,6 +307,7 @@ struct Settings {
     bool modem_power = false;
     LteData lte_data = LteData::Off;
     uint16_t lte_sync_min = 0;
+    std::string rrc_hub; // USB service destination, independent of TCP transport
     std::string hub_host;
     uint16_t hub_port = 4242;
 

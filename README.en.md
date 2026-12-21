@@ -1,16 +1,20 @@
-[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-1) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-2) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-1 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-2 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-1 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-2 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-1
+## New in 0.5b-2
+
+**USB setup for RRC Chat.** Confirm the settings on the MAX to save the RRC destination and start connecting. After a restart, select the saved hub or open **Connect by address** with the address already filled in.
+
+### Tools and web radio
 
 - **PING** sends five ICMP requests to a host. See the replies, packet loss and minimum, average and maximum round-trip times.
 - **TRACEROUTE** follows the route to an IPv4 destination, showing each responding router’s address and round-trip time for up to 30 hops.
@@ -43,18 +47,18 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 - **SMS and data.** SMS supports accents and multipart messages. Choose the [SIM Internet profile](docs/apn-directory.md), check data usage and [share LTE over USB](docs/USB-LTE.md).
 - **USB setup.** Select the port, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
 
-## Download jacceOS 0.5b-1
+## Download jacceOS 0.5b-2
 
-Open the [0.5b-1 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1) and download **jacce-0.5b-1.zip** for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
+Open the [0.5b-2 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2) and download **jacce-0.5b-2.zip** for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Use these images only on a **LILYGO T-Deck MAX with SIMCom A7682E**, ESP32-S3, 16 MiB flash and 8 MiB PSRAM. Check the [model and pin assignments](src/boards/tdeckmax/config/BoardConfig.h). Keep the battery connected when powering the modem over USB. Voice service depends on the SIM, network and operator profile. Keep a phone available for emergencies.
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-1-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-1-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-1-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-2-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-2-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-2-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
@@ -77,6 +81,7 @@ The [USB configurator](https://shapeless-knt.github.io/jacce/#en) sets up networ
 2. Enter the TCP hub host and port, IFAC details if required and the 32-digit hexadecimal RRC destination. **Enable LoRa without IFAC** enables the radio and clears IFAC settings for the LoRa interface only. Uncheck it to leave the radio unchanged.
 3. On the unlocked MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**. If already listening, cancel and tap Start again.
 4. When you see **MAX ready**, click **Send settings** in the browser. Review the values and tap **Apply** on the device within two minutes of tapping Start.
+5. Open **Messaging → LoRa → RRC Chat** to follow the connection. The RRC service address is stored separately from the TCP host.
 
 ## Illustrated guide
 
@@ -244,11 +249,11 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <table>
 <tr>
 <td width="62%"><strong>Discover an RRC hub</strong><br>Choose a hub announced on the mesh. The list shows transport, hop count and saved hubs. Tap an entry to connect, bookmark it or forget it.</td>
-<td align="center"><img src="docs/screens/rrc.png" width="138" alt="RRC hubs"></td>
+<td align="center"><img src="docs/screens/rrc-usb.png" width="138" alt="RRC hubs"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Connect by address</strong><br>If the hub is missing, ask its operator for the RRC service destination, a 32-digit hexadecimal value. Set the TCP transport host and port separately under Reticulum over IP.</td>
-<td align="center"><img src="docs/screens/rrc-address.png" width="138" alt="RRC service address"></td>
+<td align="center"><img src="docs/screens/rrc-usb-address.png" width="138" alt="RRC service address"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Nickname and connection</strong><br>Set the name people will see in the room. Use the hub panel to change destinations or disconnect. Disconnecting leaves all rooms until you connect again.</td>
@@ -777,7 +782,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-1-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-2-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 

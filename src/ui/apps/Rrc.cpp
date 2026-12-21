@@ -95,7 +95,7 @@ public:
             if (c.what == Change::Rrc) updateRoomStatus();
             return;
         }
-        if (c.what == Change::Rrc) invalidate();
+        if (c.what == Change::Rrc && page != kAddress) invalidate();
     }
 
     bool onKey(uint32_t k) override {
@@ -211,8 +211,8 @@ private:
         const Rrc& r = shell::model().rrc;
         w::row(body_, TR("Connect by address"), TR("32 hex characters"), LV_SYMBOL_RIGHT, [this] { push(kAddress); });
         w::section(body_, TR("Available hubs"));
-        for (const auto& h : r.hubs) {
-            const RrcHub hub = h;
+        const auto& configured = shell::model().settings.rrc_hub;
+        auto showHub = [this,connect_first](RrcHub hub) {
             std::string sub = hub.route.empty() ? std::string(TR("no path yet")) : hub.route + " · " +
                                                                                   std::to_string(hub.hops) + TR(" hops");
             if (hub.saved) sub += TR(" · saved");
@@ -228,8 +228,18 @@ private:
                                 [hub] { shell::backend().rrcSaveHub(hub.address, !hub.saved); }});
                 w::choose(name, opts);
             });
+        };
+        if (!configured.empty()) {
+            RrcHub pinned;
+            for (const auto& h : r.hubs) if (h.address == configured) pinned = h;
+            pinned.address = configured;
+            pinned.saved = true;
+            pinned.active = r.phase != RrcPhase::Off && r.hub == configured;
+            if (pinned.name.empty()) pinned.name = "USB · " + text::shortHash(configured);
+            showHub(pinned);
         }
-        if (r.hubs.empty())
+        for (const auto& h : r.hubs) if (h.address != configured) showHub(h);
+        if (configured.empty() && r.hubs.empty())
             w::label(body_, TR("No hub heard yet. Hubs announce themselves on the mesh; wait a few minutes."),
                      theme::kFontSmall);
     }
@@ -500,6 +510,16 @@ private:
         lv_obj_set_style_pad_all(body_, 6, 0);
         address_ = w::textarea(body_, TR("32 hex digits"), true);
         lv_textarea_set_max_length(address_, 32);
+        const auto& m = shell::model();
+        std::string destination = m.settings.rrc_hub;
+        // An older installation may have just one saved hub and no USB setting.
+        if (destination.empty()) {
+            for (const auto& hub : m.rrc.hubs) if (hub.saved) {
+                if (!destination.empty()) { destination.clear(); break; }
+                destination = hub.address;
+            }
+        }
+        lv_textarea_set_text(address_, destination.c_str());
         lv_textarea_set_accepted_chars(address_, "0123456789abcdefABCDEF");
         w::label(body_, TR("Use the RRC service destination from Cairn or the hub operator, not the TCP transport address."), theme::kFontSmall);
         lv_group_focus_obj(address_);
@@ -508,7 +528,7 @@ private:
     void connectTyped() {
         if (!address_) return;
         std::string hex = lv_textarea_get_text(address_);
-        if (hex.size() != 32 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+        if (hex.size() != 32 || hex.find_first_not_of('0') == std::string::npos || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
             shell::toast(TR("Invalid address"), TR("Enter exactly 32 hexadecimal characters."));
             return;
         }

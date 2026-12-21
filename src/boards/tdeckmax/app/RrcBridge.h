@@ -14,7 +14,7 @@ public:
     void begin();
     void poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
 
-    void connect(const std::string& hub);
+    void connect(const std::string& hub, std::function<void(bool)> done = {});
     void saveHub(const std::string& hub, bool saved,std::function<void(bool)> done={});
     void nickname(const std::string& nick);
     void directory();

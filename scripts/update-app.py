@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Aggiorna solo app0 alla 0.5b-1 sul T-Deck MAX con A7682E e flash da 16 MiB.
+"""Aggiorna solo app0 alla 0.5b-2 sul T-Deck MAX con A7682E e flash da 16 MiB.
 
 Chiudi il monitor seriale, salva la microSD e collega un solo dispositivo.
 Controlla il modello fisico. La porta USB identifica il chip e il software.
-Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b e 0.5b-1 per il T-Deck MAX.
+Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1 e 0.5b-2 per il T-Deck MAX.
 La procedura opera sulla flash dell'ESP32-S3. La baseband del modem è separata.
 La verifica riavvia la scheda e salva un backup privato della flash.
   py -m pip install esptool==5.7.0
   py scripts/update-app.py --port COM5
 Per verificare, salvare e scrivere in un'unica esecuzione aggiungi --write.
 Il ripristino richiede --write e la copia precedente da 16 MiB della scheda.
-Usa --restore-0.5b-from BACKUP o la variante corrispondente alla versione salvata.
+Usa --restore-0.5b-1-from BACKUP o la variante corrispondente alla versione salvata.
 """
 import argparse
 from functools import reduce
@@ -23,8 +23,8 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "jacce-0.5b-1-T-Deck-MAX-app.bin"
-TARGET = b"0.5b-1"
+APP = "jacce-0.5b-2-T-Deck-MAX-app.bin"
+TARGET = b"0.5b-2"
 BOARD_ID = b"JACCE:TDECKMAX:A7682E:V1"
 (E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12,
  E13, E14, E15, E16, E17, E18, E19, E20, E21, E22) = (
@@ -55,6 +55,7 @@ ORIGINALS = {
     E21: (3946656, "ace6120a8408259c89d704329f363bf152135d75b8620987028f4c90b4ce8080"),
     E22: (3948880, "1be2706575a41f467dab1ea43bf3227443ac7f69375c238b230122e3d7585f9c"),
     b"0.5b": (3954464, "0dc34831cc6d173d5ce8ca33e98882fce3733b6c255246b520e5825c13bc2749"),
+    b"0.5b-1": (3959712, "ff36c5414ca7216ec0a224e8d5913a6725bb4314bab186a8e4f007e810b08dab"),
 }
 VERSIONS = (*ORIGINALS, TARGET)
 RESTORE_FROM = {v: VERSIONS[i + 1:] for i, v in enumerate(ORIGINALS)}
@@ -91,13 +92,13 @@ def image(data, exact=False):
     version = bytes(data[48:80]).split(b"\0")[0]
     if version == TARGET:
         check(BOARD_ID in data[:end] and b"T-Deck MAX" in data[:end] and b"jacceOS " + TARGET in data[:end]
-              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5b-1 per T-Deck MAX")
+              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5b-2 per T-Deck MAX")
     else:
         check(version in ORIGINALS, "Versione precedente non supportata")
         # Ignora il resto dello slot, che può contenere dati di vecchie build.
         size = end + 32
         check(ORIGINALS[version] == (size, digest(data[:size])),
-              "App precedente non supportata. Richiesta una versione ufficiale dalla e2 alla e22 o la 0.5b")
+              "App precedente non supportata. Richiesta una versione ufficiale dalla e2 alla e22 o della serie 0.5b")
     return version
 
 
@@ -221,7 +222,7 @@ def main():
     parser.add_argument("--baud", type=int, choices=(115200, 460800), default=460800)
     parser.add_argument("--write", action="store_true", help="Scrivi solo app0 dopo il backup")
     restore = parser.add_mutually_exclusive_group()
-    revisions = {v.decode("ascii").split("-")[-1]: v for v in ORIGINALS}
+    revisions = {v.decode("ascii").removeprefix("0.5a-"): v for v in ORIGINALS}
     for rev in revisions:
         restore.add_argument(f"--restore-{rev}-from", type=Path, metavar="BACKUP",
                              help=f"Ripristina solo l'app {rev} originale da un backup di 16 MiB.")
@@ -231,7 +232,8 @@ def main():
         from esptool import cmds
         check(esptool.__version__ == "5.7.0", "Installa esptool==5.7.0")
         for rev, version in revisions.items():
-            source = getattr(args, f"restore_{rev}_from")
+            option = rev.replace("-", "_")
+            source = getattr(args, f"restore_{option}_from")
             if source:
                 app = previous_app(source, version)
                 break

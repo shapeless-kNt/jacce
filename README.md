@@ -1,16 +1,20 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-1) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-2) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-1 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-2 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-1 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-2 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-1
+## Novità della 0.5b-2
+
+**Chat RRC via USB.** Dopo la conferma sul MAX, jacceOS salva la destinazione RRC e avvia la connessione. Dopo un riavvio puoi scegliere l’hub salvato oppure aprire **Connetti per indirizzo** con il campo già compilato.
+
+### Strumenti e radio web
 
 - **PING** misura la latenza verso un host con cinque richieste ICMP. Mostra le risposte ricevute, la perdita di pacchetti e i tempi minimo, medio e massimo.
 - **TRACEROUTE** mostra il percorso verso una destinazione IPv4, con l’indirizzo e il tempo di risposta di ogni nodo che risponde, fino a 30 salti.
@@ -43,18 +47,18 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 - **SMS e dati.** I messaggi supportano accenti e testi in più parti. Puoi scegliere il [profilo Internet della SIM](docs/apn-directory.md), controllare i consumi e [condividere la connessione LTE via USB](docs/USB-LTE.md).
 - **Configurazione USB.** Scegli la porta, prepara i parametri e inviali quando il MAX è pronto. Il dispositivo mostra le modifiche prima di salvarle.
 
-## Scarica jacceOS 0.5b-1
+## Scarica jacceOS 0.5b-2
 
-Apri la [release 0.5b-1](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-1) e scarica **jacce-0.5b-1.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
+Apri la [release 0.5b-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-2) e scarica **jacce-0.5b-2.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Usa questi file solo su **LILYGO T-Deck MAX con SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello e i pin](src/boards/tdeckmax/config/BoardConfig.h). Lascia collegata la batteria anche quando alimenti il modem via USB. La disponibilità dei servizi voce dipende dalla SIM, dalla rete e dal profilo dell’operatore. Tieni a disposizione un telefono per le emergenze.
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-1-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-1-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-1-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-2-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-2-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-2-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -77,6 +81,7 @@ Il [configuratore](https://shapeless-knt.github.io/jacce/#it) imposta la rete vi
 2. Inserisci host e porta dell’hub TCP, i dati IFAC se richiesti e la destinazione RRC di 32 cifre esadecimali. **Attiva LoRa senza IFAC** abilita la radio e cancella i parametri IFAC della sola interfaccia LoRa. Deselezionala per lasciare la radio invariata.
 3. Sul MAX sbloccato apri **Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì**. Se era già in ascolto, annulla e premi di nuovo Avvia.
 4. Quando compare **MAX pronto**, premi **Invia configurazione** nel browser. Controlla i valori e tocca **Applica** sul dispositivo entro due minuti da Avvia.
+5. Apri **Messaggi → LoRa → Chat RRC** per seguire la connessione. La destinazione del servizio RRC resta salvata separatamente dall’host TCP.
 
 ## Guida illustrata
 
@@ -244,11 +249,11 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <table>
 <tr>
 <td width="62%"><strong>Scopri un hub RRC</strong><br>Scegli un hub annunciato sulla mesh. L’elenco indica il trasporto, il numero di hop e gli hub già salvati. Tocca una voce per connetterti, salvarla o rimuoverla dai preferiti.</td>
-<td align="center"><img src="docs/screens/rrc.png" width="138" alt="Chat RRC"></td>
+<td align="center"><img src="docs/screens/rrc-usb.png" width="138" alt="Chat RRC"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Connessione per indirizzo</strong><br>Se l’hub non appare, chiedi al gestore la destinazione del servizio RRC di 32 cifre esadecimali. L’host e la porta del nodo TCP si configurano a parte in Reticulum su IP.</td>
-<td align="center"><img src="docs/screens/rrc-address.png" width="138" alt="Indirizzo hub"></td>
+<td align="center"><img src="docs/screens/rrc-usb-address.png" width="138" alt="Indirizzo hub"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Nickname e connessione</strong><br>Imposta il nome che vedranno in stanza. Il pannello dell’hub permette di cambiare destinazione o disconnettersi. Disconnettersi interrompe la partecipazione alle stanze fino alla connessione successiva.</td>
@@ -777,7 +782,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-1-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-2-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

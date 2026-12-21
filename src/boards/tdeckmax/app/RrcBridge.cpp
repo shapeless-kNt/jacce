@@ -95,21 +95,25 @@ void RrcBridge::command(uint8_t action, const std::string& room, const std::stri
     }
 }
 
-void RrcBridge::connect(const std::string& hub) {
+void RrcBridge::connect(const std::string& hub, std::function<void(bool)> done) {
     if (hub.empty()) {
         command(uint8_t(core::Action::Disconnect), "", "");
         return;
     }
     uint8_t addr[16];
-    if (!parse16(hub, addr) || !mesh::running()) return;
+    if (!parse16(hub, addr) || !mesh::running()) { if(done)done(false); return; }
     core::Command c;
     c.action = core::Action::Connect;
     c.generation = client().status().rrc.generation;
     std::memcpy(c.hub, addr, 16);
-    client().rrcCommand(c, nullptr, 0, [this](const Result& r) {
-        if (r.outcome != Outcome::Ok) error_ = core::codeName(core::Code(r.next));
+    const auto request = client().rrcCommand(c, nullptr, 0, [this,done](const Result& r) {
+        if (done) done(r.outcome == Outcome::Ok);
+        else if (r.outcome != Outcome::Ok) error_ = core::codeName(core::Code(r.next));
     }, true);
-    Serial.printf("[rrc] connect %s\n", hub.c_str());
+    if (!request) {
+        if (done) done(false);
+        else error_ = "Busy; try again";
+    }
 }
 
 void RrcBridge::saveHub(const std::string& hub, bool saved,std::function<void(bool)> done) {
