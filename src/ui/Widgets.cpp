@@ -250,8 +250,13 @@ lv_obj_t* header(lv_obj_t* parent, const std::string& title, const char* action,
     if (action && *action && !customHelp) {
         auto* f=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
         auto width = [&]{ return int(lv_txt_get_width(action,std::strlen(action),f,0,LV_TEXT_FLAG_NONE)); };
-        if (width() > 78) f = theme::kFontStatus;
-        actionWidth = std::clamp(width()+12, 38, 90);
+        // A trailing count must survive even in wide typefaces.
+        if (width() > 78) {
+            const auto* small = f;
+            f = theme::kFontStatus;
+            if (width() > lv_txt_get_width(action, std::strlen(action), small, 0, LV_TEXT_FLAG_NONE)) f = small;
+        }
+        actionWidth = std::clamp(width() + (width() > 78 ? 6 : 12), 38, 108);
         auto* a = button(h, action, std::move(on_action));
         lv_obj_set_size(a,actionWidth,32);
         lv_obj_set_style_pad_all(a,0,0);
@@ -351,7 +356,7 @@ lv_obj_t* row(lv_obj_t* parent, const std::string& title, const std::string& sub
 }
 
 lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, const std::string& title, const std::string& sub,
-                  const std::string& right, Fn fn) {
+                  const std::string& right, Fn fn, uint32_t unread) {
     lv_obj_t* r = lv_btn_create(parent);
     styleClickable(r, &st_row);
     lv_obj_set_height(r, LV_SIZE_CONTENT);
@@ -397,6 +402,7 @@ lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, const std::string& title, co
     lv_obj_t* t = rawLabel(top, title, fn?theme::kFontEmphasis:theme::kFontBody);
     lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
     lv_obj_set_flex_grow(t, 1);
+    if (unread) tag(top, unread > 99 ? "99+" : std::to_string(unread).c_str());
     if (!right.empty()) {
         auto* value = rawLabel(top, right, theme::kFontSmall);
         lv_obj_set_style_max_width(value, 106, 0);

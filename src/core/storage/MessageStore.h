@@ -44,7 +44,8 @@ public:
     Submission requestStatus(const RecordKey&, LXMFStatus, uint32_t identityGeneration = 0, uint32_t peerGeneration = 0);
 
     Submission requestRetry(const RecordKey&, const uint8_t local[16], uint32_t revision);
-    Submission requestMarkRead(const std::string& peer, uint32_t identityGeneration = 0, uint32_t peerGeneration = 0);
+    Submission requestMarkRead(const std::string& peer, uint32_t identityGeneration = 0, uint32_t peerGeneration = 0,
+                               uint32_t first = 0, uint32_t last = 0);
     Submission requestDeleteRecord(const handheld::storage::RecordKey&, const uint8_t local[16], uint32_t revision);
     Submission requestDelete(const std::string& peer, uint32_t identityGeneration = 0, uint32_t peerGeneration = 0);
     Submission requestRecord(const RecordKey&, uint32_t offset = 0, uint16_t capacity = 4096);

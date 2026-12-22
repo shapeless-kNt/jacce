@@ -53,7 +53,7 @@ inline bool start(const std::string& hex,const std::string& name){
 }
 inline void add(std::string name,std::string text,bool own){
  if(state.lines.size()==12)state.lines.erase(state.lines.begin());
- state.lines.push_back({std::move(name),std::move(text),own});++state.revision;
+ ++state.revision;state.lines.push_back({std::move(name),std::move(text),own,own?0:state.revision});
 }
 inline bool send(const std::string& text){
  if(!state.active||text.empty()||text.size()>LimitText)return false;

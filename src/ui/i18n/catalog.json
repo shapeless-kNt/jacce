@@ -467,6 +467,10 @@
     "es": "Una contraseña WPA tiene al menos 8 caracteres",
     "it": "Una password WPA ha almeno 8 caratteri"
   },
+  "A missed call counts as seen when its row is visible. Tap a number to copy it to the keypad.": {
+    "es": "Una llamada perdida se marca como vista al aparecer en pantalla. Toca el número para copiarlo al teclado.",
+    "it": "Una chiamata persa risulta vista quando compare sullo schermo. Tocca il numero per copiarlo sul tastierino."
+  },
   "ABC": {
     "es": "ABC",
     "it": "ABC"
@@ -1007,6 +1011,10 @@
     "es": "No se puede entrar",
     "it": "Impossibile entrare"
   },
+  "Cannot read file.": {
+    "es": "No se puede leer el archivo.",
+    "it": "Impossibile leggere il file."
+  },
   "Cannot record": {
     "es": "No se puede grabar",
     "it": "Impossibile registrare"
@@ -1239,9 +1247,9 @@
     "es": "Elige RNDIS o ECM según el controlador de red USB del ordenador. Si no aparece un adaptador de red, reinicia el MAX y prueba el otro modo. El tráfico de datos puede tener un coste.",
     "it": "Scegli RNDIS o ECM in base al driver di rete USB del computer. Se non compare una scheda di rete, riavvia il MAX e prova l’altra modalità. Il traffico dati può avere un costo."
   },
-  "Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.": {
-    "es": "Elige un contacto o escribe un destino LXMF. Abre una conversación para responder. Si los mensajes siguen en cola, comprueba el nodo y las interfaces.",
-    "it": "Scegli un contatto o inserisci una destinazione LXMF. Apri una conversazione per rispondere. Se i messaggi restano in coda, controlla il nodo e le interfacce."
+  "Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.": {
+    "es": "Elige un contacto o introduce una dirección LXMF. Desplázate por la conversación para leer los mensajes anteriores o posteriores. Toca Mensaje completo para los textos largos.",
+    "it": "Scegli un contatto o inserisci un indirizzo LXMF. Scorri la conversazione per leggere i messaggi precedenti o successivi. Tocca Messaggio completo per i testi lunghi."
   },
   "Choose a day to see or add events. Save the event before leaving. Today returns to the current date.": {
     "es": "Elige un día para consultar o añadir eventos. Guarda el evento antes de salir. Hoy vuelve a la fecha actual.",
@@ -1254,10 +1262,6 @@
   "Choose a hub or enter its address.": {
     "es": "Elige un hub o introduce su dirección.",
     "it": "Scegli un hub o inserisci il suo indirizzo."
-  },
-  "Choose a hub, connect and join a room. Tap a room to read and reply. Use the hub page to disconnect.": {
-    "es": "Elige un servidor, conéctate y entra en una sala. Toca la sala para leer y responder. Abre la página del servidor para desconectarte.",
-    "it": "Scegli un hub, collegati ed entra in una stanza. Tocca la stanza per leggere e rispondere. Per disconnetterti apri la pagina dell'hub."
   },
   "Choose a mode with data to see Mobile data. On demand and fewer syncs save battery. To turn off data and keep calls and SMS, choose LTE voice.": {
     "es": "Elige un modo con datos para ver Datos móviles. Bajo demanda y las sincronizaciones menos frecuentes ahorran batería. Para desactivar los datos y mantener llamadas y SMS elige LTE voz.",
@@ -1278,10 +1282,6 @@
   "Choose a radio to adjust its settings. Reticulum over IP uses a hub over Wi-Fi or mobile data.": {
     "es": "Elige una radio para configurarla. Reticulum por IP usa un servidor a través de Wi-Fi o datos móviles.",
     "it": "Scegli una radio per configurarla. Reticulum su IP usa un hub tramite Wi-Fi o dati mobili."
-  },
-  "Choose a recent number to act on it. Opening this list marks missed calls as seen.": {
-    "es": "Elige un número reciente para ver las acciones. Abrir la lista marca las llamadas perdidas como vistas.",
-    "it": "Scegli un numero recente per vedere le azioni. Aprendo questo elenco segni le chiamate perse come viste."
   },
   "Choose a section or use Find to locate a setting. Tap a switch to change it. For editable fields, use Save before going back.": {
     "es": "Elige una sección o usa Buscar para localizar un ajuste. Toca un interruptor para cambiarlo. En los formularios, toca Guardar antes de volver atrás.",
@@ -1386,6 +1386,10 @@
   "Compact": {
     "es": "Compacto",
     "it": "Compatto"
+  },
+  "Compare the pairing codes before connecting. Tap the unread count to see new messages. Disconnecting clears the chat.": {
+    "es": "Compara los códigos de emparejamiento antes de conectarte. Toca el número de mensajes sin leer para verlos. Al desconectarte se borra el chat.",
+    "it": "Confronta i codici di abbinamento prima di connetterti. Tocca il numero dei non letti per vedere i nuovi messaggi. La disconnessione cancella la chat."
   },
   "Completed": {
     "es": "Completado",
@@ -1851,6 +1855,10 @@
     "es": "Emergencia • móvil",
     "it": "Emergenza • cellulare"
   },
+  "Empty file.": {
+    "es": "Archivo vacío.",
+    "it": "File vuoto."
+  },
   "Enable": {
     "es": "Activar",
     "it": "Attiva"
@@ -1862,10 +1870,6 @@
   "Enable Wi-Fi": {
     "es": "Activar Wi-Fi",
     "it": "Attiva Wi-Fi"
-  },
-  "Enable Wi-Fi and use the same group key on nearby devices. Start the session to exchange messages.": {
-    "es": "Activa Wi-Fi y usa la misma clave de grupo en los dispositivos cercanos. Inicia la sesión para intercambiar mensajes.",
-    "it": "Attiva il Wi-Fi e usa la stessa chiave di gruppo sui dispositivi vicini. Avvia la sessione per scambiare messaggi."
   },
   "Enable Wi-Fi or LTE data and check SSH settings.": {
     "es": "Activa Wi-Fi o datos LTE y revisa los ajustes SSH.",
@@ -1902,14 +1906,6 @@
   "Encrypted room": {
     "es": "Sala cifrada",
     "it": "Stanza cifrata"
-  },
-  "End-to-end encrypted by Reticulum. Sent over LoRa; a propagation node keeps messages ": {
-    "es": "Cifrado de extremo a extremo de Reticulum. Envío por LoRa; un nodo de propagación guarda los mensajes ",
-    "it": "Cifratura end-to-end Reticulum. Invio via LoRa; un nodo di propagazione conserva i messaggi "
-  },
-  "End-to-end encrypted by Reticulum. Sent over LoRa; a propagation node keeps messages while the other side is away.": {
-    "es": "Cifrado de extremo a extremo de Reticulum. Envío por LoRa; un nodo de propagación guarda los mensajes cuando el destinatario no está disponible.",
-    "it": "Cifratura end-to-end Reticulum. Invio via LoRa; un nodo di propagazione conserva i messaggi quando il destinatario non è raggiungibile."
   },
   "Energy management": {
     "es": "Gestión de energía",
@@ -2155,6 +2151,10 @@
     "es": "Olvidar hub",
     "it": "Dimentica hub"
   },
+  "Forget network?": {
+    "es": "¿Olvidar la red?",
+    "it": "Dimenticare la rete?"
+  },
   "Format": {
     "es": "Formato",
     "it": "Formato"
@@ -2182,6 +2182,10 @@
   "Front light": {
     "es": "Luz frontal",
     "it": "Luce schermo"
+  },
+  "Full message": {
+    "es": "Mensaje completo",
+    "it": "Messaggio completo"
   },
   "GBP": {
     "es": "GBP",
@@ -2302,6 +2306,10 @@
   "High scores": {
     "es": "Clasificación",
     "it": "Classifica"
+  },
+  "History unavailable": {
+    "es": "Historial no disponible",
+    "it": "Cronologia non disponibile"
   },
   "Hold the power button\nto turn it on.": {
     "es": "Mantén pulsado el botón\nde encendido.",
@@ -2707,6 +2715,10 @@
     "es": "Unirse a sala por nombre",
     "it": "Entra in una stanza per nome"
   },
+  "Join a room to receive messages. Tap a room to read its saved messages even while reconnecting. Scroll to the bottom or top for other pages. If loading fails, tap Try again.": {
+    "es": "Entra en una sala para recibir mensajes. Toca la sala para leer los mensajes guardados incluso durante la reconexión. Desplázate al final o al inicio para cambiar de página. Si falla la carga, toca Reintentar.",
+    "it": "Entra in una stanza per ricevere messaggi. Tocca la stanza per leggere quelli salvati anche durante la riconnessione. Scorri fino in fondo o in cima per cambiare pagina. Se il caricamento fallisce, tocca Riprova."
+  },
   "Join this channel first": {
     "es": "Únete primero a este canal",
     "it": "Entra prima nel canale"
@@ -2991,6 +3003,10 @@
     "es": "Código de acceso LoRa",
     "it": "Codice di accesso LoRa"
   },
+  "Loading messages...": {
+    "es": "Cargando mensajes...",
+    "it": "Caricamento messaggi..."
+  },
   "Loading...": {
     "es": "Cargando...",
     "it": "Caricamento..."
@@ -3102,6 +3118,10 @@
   "Message too long or link busy.": {
     "es": "Mensaje largo o enlace ocupado.",
     "it": "Messaggio troppo lungo o collegamento occupato."
+  },
+  "Message unavailable": {
+    "es": "Mensaje no disponible",
+    "it": "Messaggio non disponibile"
   },
   "Messages": {
     "es": "Mensajes",
@@ -3251,6 +3271,14 @@
     "es": "Silenciar",
     "it": "Muto"
   },
+  "Muted": {
+    "es": "Silenciada",
+    "it": "Silenziata"
+  },
+  "Muted in RRC Chat": {
+    "es": "Silenciado en Chat RRC",
+    "it": "Silenziato in Chat RRC"
+  },
   "NEXT": {
     "es": "SIGUIENTE",
     "it": "PROSSIMO"
@@ -3359,6 +3387,18 @@
     "es": "Mensajes nuevos",
     "it": "Nuovi messaggi"
   },
+  "Newer messages": {
+    "es": "Mensajes posteriores",
+    "it": "Messaggi successivi"
+  },
+  "Next": {
+    "es": "Siguiente",
+    "it": "Avanti"
+  },
+  "Next part": {
+    "es": "Parte siguiente",
+    "it": "Parte successiva"
+  },
   "Nickname": {
     "es": "Apodo",
     "it": "Nickname"
@@ -3438,6 +3478,10 @@
   "No icons": {
     "es": "Sin iconos",
     "it": "Nessuna icona"
+  },
+  "No matching files on this page.": {
+    "es": "No hay archivos compatibles en esta página.",
+    "it": "Nessun file compatibile in questa pagina."
   },
   "No matching settings.": {
     "es": "No hay resultados.",
@@ -3627,6 +3671,10 @@
     "es": "Mapas sin conexión no disponibles en esta versión.",
     "it": "Mappe offline non disponibili in questa versione."
   },
+  "Older messages": {
+    "es": "Mensajes anteriores",
+    "it": "Messaggi precedenti"
+  },
   "On": {
     "es": "Sí",
     "it": "Sì"
@@ -3678,6 +3726,10 @@
   "Open Sans": {
     "es": "Open Sans",
     "it": "Open Sans"
+  },
+  "Open a conversation to see unread SMS. Scroll up or down for other pages. To send, choose LTE voice or LTE v+d and check network service.": {
+    "es": "Abre una conversación para ver los SMS sin leer. Desplázate hacia arriba o abajo para cambiar de página. Para enviar, elige LTE voz o LTE v+d y comprueba la cobertura.",
+    "it": "Apri una conversazione per vedere gli SMS non letti. Scorri in alto o in basso per cambiare pagina. Per inviare scegli LTE voce o LTE v+d e verifica la copertura."
   },
   "Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.": {
     "es": "Abre una carpeta y elige un documento. Usa las flechas para cambiar de página. Vuelve atrás para ver la lista.",
@@ -3914,6 +3966,14 @@
   "Press the power button to turn it on.": {
     "es": "Pulsa el botón de encendido para iniciarlo.",
     "it": "Premi il tasto di accensione per avviarlo."
+  },
+  "Previous": {
+    "es": "Anterior",
+    "it": "Indietro"
+  },
+  "Previous part": {
+    "es": "Parte anterior",
+    "it": "Parte precedente"
   },
   "Privacy": {
     "es": "Privacidad",
@@ -4330,6 +4390,10 @@
   "Reticulum advanced": {
     "es": "Reticulum avanzado",
     "it": "Reticulum avanzato"
+  },
+  "Reticulum encrypts messages end to end. Routes can use Wi-Fi, LTE or LoRa. A propagation node can keep messages for an offline recipient.": {
+    "es": "Reticulum cifra los mensajes de extremo a extremo. Las rutas pueden usar Wi-Fi, LTE o LoRa. Un nodo de propagación puede guardar mensajes para quien esté sin conexión.",
+    "it": "Reticulum cifra i messaggi da un estremo all'altro. I percorsi possono usare Wi-Fi, LTE o LoRa. Un nodo di propagazione può custodire i messaggi per chi è offline."
   },
   "Reticulum hub": {
     "es": "Nodo Reticulum",
@@ -4955,10 +5019,6 @@
     "es": "Ejecuta jacce-baseband.py en el PC.",
     "it": "Avvia jacce-baseband.py sul PC."
   },
-  "Start with a number or contact. Open a conversation to reply. To send SMS choose LTE voice or LTE v+d and check network service.": {
-    "es": "Introduce un número o elige un contacto. Abre una conversación para responder. Para enviar SMS elige LTE voz o LTE v+d y comprueba la cobertura de red.",
-    "it": "Inserisci un numero o scegli un contatto. Apri una conversazione per rispondere. Per inviare SMS seleziona LTE voce o LTE v+d e verifica la copertura di rete."
-  },
   "Start with a pulse.": {
     "es": "Empieza con un pulso.",
     "it": "Inizia con un impulso."
@@ -5231,6 +5291,10 @@
     "es": "El nombre de red tiene 1-32 caracteres",
     "it": "Il nome rete ha 1-32 caratteri"
   },
+  "The numbers show unread messages. Open LXMF Direct for private messages or RRC Chat for rooms. LXMF node shows your network connections.": {
+    "es": "Los números indican los mensajes sin leer. Abre LXMF directo para los mensajes privados o Chat RRC para las salas. En Nodo LXMF puedes ver las conexiones de red.",
+    "it": "I numeri indicano i messaggi non letti. Apri LXMF diretto per i messaggi privati o Chat RRC per le stanze. In Nodo LXMF trovi le connessioni di rete."
+  },
   "The passcode protects local UI access. New phone records on SD are encrypted; flash and other files are not. USB/JTAG and physical extraction are not blocked.": {
     "es": "El código protege el acceso local. Los nuevos registros telefónicos en SD están cifrados; la flash y otros archivos no. USB/JTAG y extracción física no están bloqueados.",
     "it": "Il codice protegge l'accesso locale. I nuovi registri telefonici su SD sono cifrati; flash e altri file no. USB/JTAG ed estrazione fisica non sono bloccati."
@@ -5423,10 +5487,6 @@
     "es": "¿Desactivar la vibración?",
     "it": "Disattivare la vibrazione?"
   },
-  "Turn on Bluetooth, choose a nearby device and compare pairing codes. Once connected, send a message or a small file.": {
-    "es": "Activa Bluetooth, elige un dispositivo cercano y compara los códigos de vinculación. Una vez conectado puedes enviar mensajes o archivos pequeños.",
-    "it": "Attiva il Bluetooth, scegli un dispositivo vicino e confronta i codici di abbinamento. Dopo la connessione puoi inviare messaggi o piccoli file."
-  },
   "Turn the modem off?": {
     "es": "¿Apagar el módem?",
     "it": "Spegnere il modem?"
@@ -5511,6 +5571,10 @@
     "es": "Activar audio",
     "it": "Riattiva audio"
   },
+  "Unread": {
+    "es": "Sin leer",
+    "it": "Da leggere"
+  },
   "Unsupported audio": {
     "es": "Audio no admitido",
     "it": "Audio non supportato"
@@ -5571,10 +5635,6 @@
     "es": "¿Usar IPv4 en el APN guardado? La radio se reinicia. IPv6 y VoLTE podrían dejar de funcionar. Revisar APN restaura IPv4 e IPv6.",
     "it": "Usare IPv4 sull’APN salvato? La radio si riavvia. IPv6 e VoLTE potrebbero fermarsi. Ricontrolla APN ripristina IPv4 e IPv6."
   },
-  "Use LXMF for direct messages and RRC for rooms. Open the LXMF node to announce your identity or inspect connections.": {
-    "es": "Usa LXMF para mensajes directos y RRC para salas. Abre el nodo LXMF para anunciar tu identidad o revisar las conexiones.",
-    "it": "Usa LXMF per i messaggi diretti e RRC per le stanze. Apri il nodo LXMF per annunciare la tua identità o controllare le connessioni."
-  },
   "Use SD wallpaper": {
     "es": "Usar fondo de SD",
     "it": "Usa sfondo da SD"
@@ -5586,6 +5646,10 @@
   "Use SMS for phone numbers. Open LoRa for LXMF and RRC. BT Chat and ESP-NOW work with nearby devices.": {
     "es": "Usa SMS para números de teléfono. Abre LoRa para LXMF y RRC. BT Chat y ESP-NOW se comunican con dispositivos cercanos.",
     "it": "Usa SMS per i numeri di telefono. Apri LoRa per LXMF e RRC. BT Chat ed ESP-NOW comunicano con dispositivi vicini."
+  },
+  "Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving or locking clears the session.": {
+    "es": "Activa el Wi-Fi y usa la misma clave en ambos dispositivos. Toca el número de mensajes sin leer para verlos. Al salir o bloquear el MAX se borra la sesión.",
+    "it": "Attiva il Wi-Fi e usa la stessa chiave su entrambi i dispositivi. Tocca il numero dei non letti per vedere i nuovi messaggi. Se esci o blocchi il MAX, la sessione viene cancellata."
   },
   "Use a 240 × 320, 1-bit BMP at /jacce/lockscreen.bmp.": {
     "es": "Usa un BMP de 240 × 320, 1 bit, en /jacce/lockscreen.bmp.",

@@ -62,6 +62,7 @@ void openConversation(uint32_t conv);
 void openContact(uint32_t contact);
 void compose(model::Kind kind, const std::string& address, const std::string& title);
 void dial(const std::string& number);
+bool canReadMessages();
 void toast(const std::string& title, const std::string& text);
 void sync();
 const char* version();

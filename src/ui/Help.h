@@ -28,7 +28,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
     }
     if (app == "phone") {
         if (page("Recent calls"))
-            return TR("Choose a recent number to act on it. Opening this list marks missed calls as seen.");
+            return TR("A missed call counts as seen when its row is visible. Tap a number to copy it to the keypad.");
         if (page("Emergency call"))
             return TR("Use 112 only in a real emergency. If a call fails, use another working phone.");
         return TR("Enter the number and tap Call. Recent shows your call history. Ordinary calls need LTE voice or LTE v+d and network service.");
@@ -37,22 +37,22 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.");
     }
     if (app == "sms") {
-        return TR("Start with a number or contact. Open a conversation to reply. To send SMS choose LTE voice or LTE v+d and check network service.");
+        return TR("Open a conversation to see unread SMS. Scroll up or down for other pages. To send, choose LTE voice or LTE v+d and check network service.");
     }
     if (app == "lxmf") {
-        return TR("Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.");
+        return TR("Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.");
     }
     if (app == "lora") {
         if (page("LXMF name"))
             return TR("Set the name shown on LXMF. Leave it empty to use the device name.");
-        return TR("Use LXMF for direct messages and RRC for rooms. Open the LXMF node to announce your identity or inspect connections.");
+        return TR("The numbers show unread messages. Open LXMF Direct for private messages or RRC Chat for rooms. LXMF node shows your network connections.");
     }
     if (app == "rrc") {
         if (page("Hub") || page("Available hubs") || page("RRC hub address"))
             return TR("Choose an available hub or enter its address. Disconnect from the current hub before switching.");
         if (page("All rooms") || page("Join a room"))
             return TR("Refresh the list or enter the room name. If the room is private, ask its host for the key.");
-        return TR("Choose a hub, connect and join a room. Tap a room to read and reply. Use the hub page to disconnect.");
+        return TR("Join a room to receive messages. Tap a room to read its saved messages even while reconnecting. Scroll to the bottom or top for other pages. If loading fails, tap Try again.");
     }
     if (app == "mesh") {
         if (page("Advanced"))
@@ -68,12 +68,12 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
         if (page("Advanced"))
             return TR("Review paired devices. Remove a pairing if you no longer want to use that device.");
-        return TR("Turn on Bluetooth, choose a nearby device and compare pairing codes. Once connected, send a message or a small file.");
+        return TR("Compare the pairing codes before connecting. Tap the unread count to see new messages. Disconnecting clears the chat.");
     }
     if (app == "espnow") {
         if (page("Name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
-        return TR("Enable Wi-Fi and use the same group key on nearby devices. Start the session to exchange messages.");
+        return TR("Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving or locking clears the session.");
     }
     if (app == "steps") {
         if (page("Advanced"))

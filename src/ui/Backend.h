@@ -163,6 +163,28 @@ public:
     virtual uint32_t openConversation(model::Kind kind, const std::string& address, const std::string& title) = 0;
     virtual bool sendMessage(uint32_t conv, const std::string& text) = 0;
     virtual void markRead(uint32_t conv) = 0;
+    // In-memory threads can have gaps when opened from a specific notification.
+    // Commit the displayed rows only, preserving earlier and later unread rows.
+    virtual bool markVisible(model::Conversation& conv, uint32_t first, uint32_t last) {
+        size_t begin = conv.messages.size(), end = begin;
+        for (size_t i = 0; i < conv.messages.size(); ++i) {
+            if (conv.messages[i].id == first) begin = i;
+            if (conv.messages[i].id == last) end = i;
+        }
+        if (begin > end || end == conv.messages.size()) return false;
+        unsigned seen = 0;
+        for (size_t i = begin; i <= end; ++i) {
+            auto& msg = conv.messages[i];
+            if (msg.outgoing || msg.direct_read || msg.lxmf_preview || msg.lxmf_unavailable || msg.lxmf_more) continue;
+            msg.direct_read = true;
+            ++seen;
+        }
+        if (seen >= conv.unread) markRead(conv.id);
+        else conv.unread -= seen;
+        return seen != 0;
+    }
+    enum class HistoryAction { Older, Newer, Latest, Full, Back, Close };
+    virtual bool messageHistory(uint32_t, HistoryAction, uint32_t = 0) { return false; }
 
     virtual void dial(const std::string& number) = 0;
     virtual void emergencyContactCall() = 0;
@@ -173,7 +195,7 @@ public:
     virtual void setMute(bool mute) = 0;
     virtual void setVolume(uint8_t step) = 0;
     virtual void setMasterVolume(uint8_t percent) = 0;
-    virtual void markCallsSeen() = 0;
+    virtual void markCallSeen(size_t index) = 0;
 
     virtual void startMemo(uint32_t conv) = 0;
     virtual void stopMemo(bool send) = 0;
@@ -191,6 +213,8 @@ public:
     virtual void rrcJoin(const std::string& room, bool join) = 0;
 
     virtual void rrcOpenRoom(const std::string& room) = 0;
+    virtual void rrcPage(bool older) = 0;
+    virtual void rrcRead(const std::string& room, uint32_t line_id) = 0;
 
     virtual void rrcClearHistory(const std::string& room) = 0;
     virtual void rrcSend(const std::string& text) = 0;

@@ -378,7 +378,12 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         for (const auto& entry : *all) {
             if (!entry.counter || entry.counter <= deleted) continue;
             ++result.total;
-            if (entry.status == rrc::Status::Received && !entry.flags && entry.counter > readThrough) ++result.unreadDelta;
+            if (entry.status == rrc::Status::Received && !entry.flags && entry.counter > readThrough) {
+                ++result.unreadDelta;
+                // RrcPage uses key.counter for paging. Report the first unread
+                // in the entire room, even if it is outside this page.
+                if (!result.nextOffset || entry.counter < result.nextOffset) result.nextOffset = entry.counter;
+            }
             if (request.key.counter && (before ? entry.counter >= request.key.counter :
                 entry.counter <= request.key.counter)) continue;
             ++eligible; const rrc::Selector row = entry;

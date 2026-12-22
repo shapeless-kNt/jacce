@@ -669,7 +669,10 @@ void MessageTransactions::markRead(const Request& request, Result& result) {
     Cursor cursor; beginRecords(cursor, request.key.peer); RecordKey key;
     MessageDocument document; StoredRecordHeader header; Error failure = Error::None;
     while (nextRecord(cursor, key)) {
-        if (!key.incoming || (request.key.counter && key.counter > request.key.counter)) continue;
+        // A displayed page may have both older unread records and newer arrivals.
+        // Zero bounds keep the legacy whole-conversation and migration semantics.
+        if (!key.incoming || key.counter < request.offset ||
+            (request.key.counter && key.counter > request.key.counter)) continue;
         uint8_t selectedMedium;
         const auto error = load(key, document, header, &selectedMedium);
         if (error == Error::InvalidRecord) continue;

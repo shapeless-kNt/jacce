@@ -39,7 +39,7 @@ lv_obj_t* section(lv_obj_t* parent, const std::string& text);
 lv_obj_t* row(lv_obj_t* parent, const std::string& title, const std::string& sub, const std::string& right, Fn fn);
 
 lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, const std::string& title, const std::string& sub,
-                  const std::string& right, Fn fn);
+                  const std::string& right, Fn fn, uint32_t unread = 0);
 
 lv_obj_t* valueRow(lv_obj_t* parent, const std::string& label, const std::string& value, Fn fn);
 

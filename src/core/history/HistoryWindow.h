@@ -57,7 +57,7 @@ public:
     };
     static_assert(sizeof(Span) == 32, "History span metadata budget changed");
 
-    void open(const uint8_t peer[16], uint32_t identityGeneration);
+    void open(const uint8_t peer[16], uint32_t identityGeneration, bool startAtUnread = false);
 
     void resume(const uint8_t peer[16], uint32_t identityGeneration);
     void close();
@@ -119,6 +119,7 @@ public:
     const Span* span(size_t index) const;
     const char* text(size_t index) const;
     uint32_t total() const;
+    uint32_t firstUnread() const { return visible() ? livePage().info.firstUnread : 0; }
 
     bool status(storage::HistoryEntry key, uint8_t desired, uint8_t durable,
                 bool pending, storage::Error error, bool suppressed);
@@ -145,7 +146,7 @@ private:
 
         bool awaiting:1, copied:1, publish:1, publicationHeld:1;
         bool newBelow:1, followNewest:1, previousSlice:1;
-        bool statusDirty:1, statusFailed:1, statusReady:1;
+        bool statusDirty:1, statusFailed:1, statusReady:1, seekUnread:1;
         uint32_t observedStatusRevision = 0, sampledStatusRevision = 0, statusPublication = 0;
         int8_t selectEdge = 0;
         uint8_t queuedAudioDuration = 0;
@@ -153,7 +154,7 @@ private:
         uint32_t queuedAudioCounter = 0;
         Control() : awaiting(false), copied(false), publish(false), publicationHeld(false),
             newBelow(false), followNewest(true), previousSlice(false),
-            statusDirty(false), statusFailed(false), statusReady(false) {}
+            statusDirty(false), statusFailed(false), statusReady(false), seekUnread(false) {}
     };
     static_assert(sizeof(Control) <= 128, "History control exceeds its row-arena allocation");
     union ControlBank {
@@ -166,6 +167,7 @@ private:
         uint32_t identity = 0;
         storage::HistoryEntry bound;
         uint32_t total = 0;
+        uint32_t firstUnread = 0;
         uint32_t sourceRevision = UINT32_MAX;
         uint8_t count = 0, first = 0, last = 0, spans = 0;
         storage::HistoryDirection direction = storage::HistoryDirection::Before;

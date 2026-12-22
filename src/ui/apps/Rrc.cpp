@@ -20,7 +20,6 @@ using namespace jacce::model;
 enum PageKind { kHome, kRoom, kDirectory, kJoin, kHub, kAddress, kHubs };
 
 constexpr lv_coord_t kBubbleTextW = 172;
-constexpr size_t kShownLines = 30;
 
 const char* phaseText(RrcPhase p) {
     switch (p) {
@@ -98,6 +97,50 @@ public:
         if (c.what == Change::Rrc && page != kAddress) invalidate();
     }
 
+    void tick(uint32_t now) override {
+        PagedApp::tick(now);
+        // The keyboard switch is attached by the shell after page layout.
+        // Adjust once more if it reduced the available height.
+        if (lines_ && position_) {
+            lv_obj_update_layout(lines_);
+            if (lv_obj_get_height(lines_) != position_height_) positionRows();
+            if (!--position_ticks_) position_ = nullptr;
+        }
+        // Only the foreground app gets a tick. Require a rendered frame at
+        // the same scroll position, with no banner, help or modal in front.
+        if (!isOpen() || top().kind != kRoom || !lines_ || rows_.empty() ||
+            !shell::canReadMessages() || lv_obj_is_scrolling(lines_)) {
+            candidate_ = 0;
+            return;
+        }
+        const Rrc& r = shell::model().rrc;
+        if (r.open_room != room_ || r.history_loading || r.history_error) return;
+        const auto* rm = r.room(room_);
+        if (!rm || !rm->unread) return;
+        lv_area_t view;
+        lv_obj_get_content_coords(lines_, &view);
+        uint32_t last = 0;
+        for (const auto& row : rows_) {
+            if (!row.unread || row.id <= acknowledged_) continue;
+            if (!row.complete || !lv_obj_is_visible(row.object)) break;
+            lv_area_t box;
+            lv_obj_get_coords(row.object, &box);
+            if (box.y2 > view.y2 + 1) break;
+            if (box.y1 < view.y1 - 1 && lv_area_get_height(&box) <= lv_area_get_height(&view)) break;
+            last = row.id;
+        }
+        const lv_coord_t y = lv_obj_get_scroll_y(lines_);
+        if (last != candidate_ || y != candidate_y_) {
+            candidate_ = last;
+            candidate_y_ = y;
+            candidate_since_ = now;
+        } else if (last && now - candidate_since_ >= 180) {
+            acknowledged_ = last;
+            candidate_ = 0;
+            shell::backend().rrcRead(room_, last);
+        }
+    }
+
     bool onKey(uint32_t k) override {
         if (top().kind == kAddress && address_ && k == LV_KEY_ENTER) { connectTyped(); return true; }
         if (top().kind == kJoin && join_name_ && k == LV_KEY_ENTER) {
@@ -139,7 +182,9 @@ public:
 protected:
     void build(lv_obj_t* root, const Page& p) override {
         compose_ = nullptr;
-        lines_ = nullptr;
+        lines_ = position_ = nullptr;
+        rows_.clear();
+        candidate_ = acknowledged_ = 0;
         status_ = nullptr;
         join_name_ = nullptr;
         nick_ = nullptr;
@@ -183,7 +228,7 @@ private:
         else w::header(pg, TR("RRC Chat"));
         body_ = w::scrollBody(pg);
 
-        if (r.phase == RrcPhase::Off) {
+        if (r.phase == RrcPhase::Off && r.rooms.empty()) {
             w::label(body_, TR("Choose a hub or enter its address."), theme::kFontSmall);
             buildHubRows(true);
             return;
@@ -192,21 +237,21 @@ private:
         w::row(body_, hubTitle(r), sub, LV_SYMBOL_SETTINGS, [this] { push(kHub); });
         if (!r.notice.empty() && !r.online()) w::label(body_, TR(r.notice.c_str()), theme::kFontSmall);
 
-        if (r.online()) w::row(body_, TR("Join a room by name"), "", LV_SYMBOL_PLUS, [this] { push(kJoin); });
         w::section(body_, TR("Your rooms"));
-        int n = 0;
-        for (const auto& rm : r.rooms) {
+        // Keep the hub's order within each group. A room with an active
+        // unread badge should be reachable without scrolling past idle rooms.
+        auto showRoom = [this](const RrcRoom& rm) {
             const std::string name = rm.name;
             std::string sub2 = rm.problem.empty() ? std::string(roomStateText(rm.state)) : TR(rm.problem.c_str());
             if (sub2.empty()) sub2 = rm.topic;
-            lv_obj_t* row = w::row(body_, "#" + name, sub2, LV_SYMBOL_RIGHT, [this, name] { openRoom(name); });
-            if (rm.unread && !rm.muted) {
-                lv_obj_t* top_line = lv_obj_get_child(row, 0);
-                w::tag(top_line, (std::to_string(rm.unread) + TR(" new")).c_str());
-            }
-            ++n;
-        }
-        if (!n)
+            if (rm.muted) sub2 = std::string(TR("Muted")) + (sub2.empty() ? "" : " · " + sub2);
+            w::iconRow(body_, 0, "#" + name, sub2, LV_SYMBOL_RIGHT,
+                       [this, name] { openRoom(name); }, rm.unread);
+        };
+        for (const auto& rm : r.rooms) if (rm.unread && !rm.muted) showRoom(rm);
+        for (const auto& rm : r.rooms) if (!rm.unread || rm.muted) showRoom(rm);
+        if (r.online()) w::row(body_, TR("Join a room by name"), "", LV_SYMBOL_PLUS, [this] { push(kJoin); });
+        if (r.rooms.empty())
             w::label(body_, r.online() ? TR("No rooms yet: open All rooms, or join one by name.")
                                        : TR("Rooms come back when the hub answers."),
                      theme::kFontSmall);
@@ -277,7 +322,6 @@ private:
         lines_ = w::scrollBody(pg);
         lv_obj_set_style_pad_all(lines_, 4, 0);
         lv_obj_set_style_pad_row(lines_, 6, 0);
-        fillLines();
 
         lv_obj_t* bar = lv_obj_create(pg);
         lv_obj_remove_style_all(bar);
@@ -298,7 +342,9 @@ private:
         lv_textarea_set_text(compose_, drafts_[room_].c_str());
         w::on(compose_, LV_EVENT_VALUE_CHANGED, [this] { updateRoomStatus(); });
         w::button(bar, LV_SYMBOL_RIGHT, [this] { send(); }, true);
-        updateRoomStatus();
+        // The composer takes space from the scroll area. Position the
+        // unread boundary only once the final viewport is known.
+        fillLines();
         lv_group_focus_obj(compose_);
     }
 
@@ -321,20 +367,83 @@ private:
 
     void fillLines() {
         if (!lines_) return;
-        lv_obj_clean(lines_);
         const Rrc& r = shell::model().rrc;
-        const int64_t now = shell::now();
-        lv_obj_t* last = nullptr;
-        if (r.open_room == room_) {
-            const size_t first = r.lines.size() > kShownLines ? r.lines.size() - kShownLines : 0;
-            for (size_t i = first; i < r.lines.size(); ++i) last = bubble(lines_, r.lines[i], now);
+        const auto* rm = r.room(room_);
+        const bool same = r.open_room == room_;
+        // Preserve the reader's place on asynchronous refresh. If a
+        // different page replaces this one, start at its unread boundary.
+        lv_obj_update_layout(lines_);
+        const bool atEnd = lv_obj_get_scroll_bottom(lines_) <= 2;
+        uint32_t anchor = 0;
+        lv_coord_t offset = 0;
+        lv_area_t view;
+        lv_obj_get_content_coords(lines_, &view);
+        if (!position_ && !atEnd) for (const auto& row : rows_) {
+            lv_area_t box;
+            lv_obj_get_coords(row.object, &box);
+            if (box.y2 < view.y1) continue;
+            anchor = row.id;
+            offset = box.y1 - view.y1;
+            break;
         }
-        if (!last) w::label(lines_, TR("No messages here yet."), theme::kFontSmall);
-        if (last) {
-            lv_obj_update_layout(lines_);
-            lv_obj_scroll_to_view(last, LV_ANIM_OFF);
+        rows_.clear();
+        candidate_ = acknowledged_ = 0;
+        lv_obj_clean(lines_);
+        auto retry = [this] {
+            w::button(w::buttonRow(lines_), TR("Try again"), [this] {
+                shell::backend().rrcOpenRoom(room_);
+            });
+        };
+        auto page = [this](bool older) {
+            w::row(lines_, older ? TR("Older messages") : TR("Newer messages"), "",
+                   older ? LV_SYMBOL_UP : LV_SYMBOL_DOWN, [older] { shell::backend().rrcPage(older); });
+        };
+        lv_obj_t* keep = nullptr;
+        lv_obj_t* firstUnread = nullptr;
+        const int64_t now = shell::now();
+        if (same && r.history_older) page(true);
+        if (same) for (const auto& line : r.lines) {
+            if (line.unread && !line.system && !firstUnread)
+                firstUnread = w::tag(lines_, TR("Unread"));
+            auto* row = bubble(lines_, line, now);
+            if (anchor && line.id == anchor) keep = row;
+            rows_.push_back({row, line.id, line.unread && !line.outgoing && !line.system,
+                             !line.truncated && !line.unavailable && !line.text.empty()});
+        }
+        if (same && r.history_newer) page(false);
+        if (!same || r.history_loading) {
+            w::label(lines_, TR("Loading messages..."), theme::kFontSmall);
+        } else if (r.history_error || (r.lines.empty() && rm && rm->unread)) {
+            w::label(lines_, TR("History unavailable"), theme::kFontSmall);
+            retry();
+        } else if (r.lines.empty()) {
+            w::label(lines_, TR("No messages here yet."), theme::kFontSmall);
+        } else if (std::any_of(r.lines.begin(), r.lines.end(), [](const RrcLine& line) {
+                       return line.unavailable || line.truncated;
+                   })) {
+            retry();
         }
         updateRoomStatus();
+        lv_obj_update_layout(lines_);
+        position_ = keep ? keep : firstUnread;
+        position_offset_ = keep ? offset : 0;
+        position_height_ = lv_obj_get_height(lines_);
+        position_ticks_ = 2;
+        bottom_ = !position_ && !rows_.empty();
+        if (bottom_) position_ = rows_.back().object;
+        positionRows();
+    }
+
+    void positionRows() {
+        if (!position_) lv_obj_scroll_to_y(lines_, 0, LV_ANIM_OFF);
+        else if (bottom_) lv_obj_scroll_to_view(position_, LV_ANIM_OFF);
+        else {
+            lv_area_t view, box;
+            lv_obj_get_content_coords(lines_, &view);
+            lv_obj_get_coords(position_, &box);
+            lv_obj_scroll_to_y(lines_, lv_obj_get_scroll_y(lines_) + box.y1 - view.y1 - position_offset_,
+                               LV_ANIM_OFF);
+        }
     }
 
     lv_obj_t* bubble(lv_obj_t* parent, const RrcLine& l, int64_t now) {
@@ -358,7 +467,8 @@ private:
         lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
         const std::string nick = l.outgoing ? std::string() : text::foldForFont(shortNick(l.nick));
-        const std::string body = text::foldForFont(l.text);
+        const std::string body = l.unavailable || l.text.empty() ? TR("Message unavailable") :
+                                 l.truncated ? TR("Loading messages...") : text::foldForFont(l.text);
         std::string meta = text::shortTime(l.time, now);
         if (l.outgoing) meta += std::string(" ") + lineStateText(l.state);
 
@@ -441,10 +551,10 @@ private:
             const std::string name = t.name;
             const RrcRoom* mine = r.room(name);
             const bool joined = mine && mine->state == RrcRoomState::Joined;
-            w::row(body_, "#" + name, t.topic, joined ? LV_SYMBOL_OK : LV_SYMBOL_PLUS, [this, name, joined] {
+            w::iconRow(body_, 0, "#" + name, t.topic, joined ? LV_SYMBOL_OK : LV_SYMBOL_PLUS, [this, name, joined] {
                 if (!joined) shell::backend().rrcJoin(name, true);
                 openRoom(name);
-            });
+            }, mine ? mine->unread : 0);
         }
         if (r.directory.empty() && !r.directory_pending)
             w::label(body_, TR("The hub has not listed its rooms. Tap Refresh, or join one by name."), theme::kFontSmall);
@@ -555,12 +665,24 @@ private:
         shell::toast(TR("Nickname"), shell::model().settings.nameFor(n));
     }
 
+    struct RenderedRow {
+        lv_obj_t* object;
+        uint32_t id;
+        bool unread, complete;
+    };
+    std::vector<RenderedRow> rows_;
+    uint32_t candidate_ = 0, candidate_since_ = 0, acknowledged_ = 0;
+    lv_coord_t candidate_y_ = 0;
     std::string room_;
     std::map<std::string, std::string> drafts_;
     std::string nick_draft_, join_draft_;
     bool nick_editing_ = false;
     lv_obj_t* compose_ = nullptr;
     lv_obj_t* lines_ = nullptr;
+    lv_obj_t* position_ = nullptr;
+    lv_coord_t position_height_ = 0, position_offset_ = 0;
+    bool bottom_ = false;
+    unsigned position_ticks_ = 0;
     lv_obj_t* status_ = nullptr;
     lv_obj_t* join_name_ = nullptr;
     lv_obj_t* nick_ = nullptr;

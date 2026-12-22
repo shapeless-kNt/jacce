@@ -69,12 +69,25 @@ public:
     void sendFallAlert() override {++fallAlerts_;if(m_)m_->motion.result="Mock queued";}
     void mockMotion(bool fall){if(m_){if(fall)++m_->motion.fall_event;else ++m_->motion.wake_event;pending_.push_back({jacce::ui::Change::Motion});}}
     unsigned fallAlerts()const{return fallAlerts_;}
-    void btSession(bool on) override {bt_={};bt_.revision=++btRevision_;if(on){bt_.phase=jacce::bt::Phase::Discovering;bt_.nearby={{"01:02:03:04:05:06","Bench peer",-48,false}};}}
+    void btSession(bool on) override {
+        if (on && bt_.phase == jacce::bt::Phase::Connected) return;
+        const auto incoming = bt_.incoming;
+        bt_={};bt_.incoming=incoming;bt_.revision=++btRevision_;
+        if(on){bt_.phase=jacce::bt::Phase::Discovering;bt_.nearby={{"01:02:03:04:05:06","Bench peer",-48,false}};}
+    }
+    void btBackground() override {if(bt_.phase!=jacce::bt::Phase::Connected)btSession(false);}
+    bool btReceive(const std::string& msg) {
+        if(bt_.phase!=jacce::bt::Phase::Connected||msg.empty())return false;
+        if(bt_.lines.size()>=24)bt_.lines.erase(bt_.lines.begin());
+        bt_.lines.push_back({msg,false,++bt_.incoming});bt_.revision=++btRevision_;
+        pending_.push_back({jacce::ui::Change::Conversations});
+        return true;
+    }
     jacce::bt::Snapshot btSnapshot() const override{return bt_;}
     void btConnect(const std::string&) override {bt_.phase=jacce::bt::Phase::Pairing;bt_.compare=543210;bt_.revision=++btRevision_;}
     void btConfirm(bool yes) override {if(!yes){btSession(true);return;}bt_.phase=jacce::bt::Phase::Connected;bt_.compare=-1;bt_.maxText=120;bt_.peer="Bench peer";bt_.revision=++btRevision_;}
-    void btDisconnect() override {btSession(true);}
-    bool btSend(const std::string& msg) override {if(bt_.phase!=jacce::bt::Phase::Connected||msg.empty())return false;bt_.lines.push_back({msg,true});bt_.revision=++btRevision_;return true;}
+    void btDisconnect() override {btSession(false);btSession(true);}
+    bool btSend(const std::string& msg) override {if(bt_.phase!=jacce::bt::Phase::Connected||msg.empty())return false;if(bt_.lines.size()>=24)bt_.lines.erase(bt_.lines.begin());bt_.lines.push_back({msg,true});bt_.revision=++btRevision_;return true;}
     bool simService(jacce::modem::SimAction a,const std::string& code,const std::string& extra) override {
       if(!m_)return false;auto& st=m_->status;
       if(a==jacce::modem::SimAction::Info){
@@ -173,7 +186,7 @@ public:
     void setMute(bool mute) override;
     void setVolume(uint8_t step) override;
     void setMasterVolume(uint8_t percent) override;
-    void markCallsSeen() override;
+    void markCallSeen(size_t index) override;
     void acknowledgeWarning(uint32_t id) override;
     void startMemo(uint32_t conv) override;
     void stopMemo(bool send) override;
@@ -188,6 +201,11 @@ public:
     void rrcDirectory() override;
     void rrcJoin(const std::string& room, bool join) override;
     void rrcOpenRoom(const std::string& room) override;
+    void rrcPage(bool older) override;
+    void rrcRead(const std::string& room, uint32_t line_id) override;
+    void receiveRoomLine(const std::string& name, const std::string& text);
+    bool failRoomHistory = false;
+    uint32_t roomDelay = 0;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
     void wifiScan() override;
@@ -279,6 +297,7 @@ private:
     };
     std::vector<RrcRoomLines> rrc_lines_;
     uint32_t rrc_gen_ = 0;
-    uint32_t rrc_next_line_ = 1;
+    uint32_t rrc_next_line_ = 1, rrc_request_ = 0;
+    size_t rrc_start_ = 0;
     int rrc_rot_ = 0;
 };

@@ -5,7 +5,7 @@
 #include <vector>
 namespace jacce::espchat {
 constexpr size_t LimitText=160,LimitName=32,LimitPacket=240;
-struct Line{std::string name,text;bool outgoing=false;};
+struct Line{std::string name,text;bool outgoing=false;uint32_t incoming=0;};
 struct Snapshot{bool active=false;uint32_t revision=0;uint8_t channel=0;std::vector<Line> lines;};
 inline bool key(const std::string& hex,std::array<uint8_t,16>& out){
  if(hex.size()!=32)return false;

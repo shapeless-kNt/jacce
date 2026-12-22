@@ -22,15 +22,21 @@ public:
     char shortcut() const override { return 'p'; }
 
     bool available() const override { return shell::model().features.phone(); }
-    uint32_t badge() const override {
-        const auto& m = shell::model();
-        return m.settings.lteMode() == LteMode::Data ? 0 : m.missedCalls();
+    uint32_t badge() const override { return shell::model().missedCalls(); }
+    void openItem(uint32_t) override { reset(kPad); openRecent(); }
+
+    void tick(uint32_t now) override {
+        PagedApp::tick(now);
+        if (first_unseen_ && top().kind == kRecent && shell::canReadMessages()) {
+            lv_obj_update_layout(body_);
+            lv_obj_scroll_to_view(first_unseen_, LV_ANIM_OFF);
+            first_unseen_ = nullptr;
+        }
     }
-    void openItem(uint32_t) override { reset(kPad); push(kRecent); }
 
     void onChange(const Change& c) override {
         if (!isOpen()) return;
-        if (c.what == Change::CallLog && top().kind == kRecent) invalidate();
+        if (c.what == Change::CallLog) invalidate();
         if ((c.what == Change::Status || c.what == Change::Settings) && top().kind == kPad && status_) {
             lv_label_set_text(status_, statusLine().c_str());
         }
@@ -52,6 +58,7 @@ protected:
     void build(lv_obj_t* root, const Page& p) override {
         number_ = nullptr;
         status_ = nullptr;
+        first_unseen_ = nullptr;
         lv_obj_t* pg = w::page(root);
         if (p.kind == kPad) buildPad(pg);
         else buildRecent(pg);
@@ -62,7 +69,7 @@ protected:
 
 private:
     static std::string statusLine() {
-        if (shell::model().settings.lteMode() == LteMode::Data) return TR("Data only · Voice and SMS off");
+        if (shell::model().settings.lteMode() == LteMode::Data) return TR("Voice and SMS off");
         const Status& st = shell::model().status;
         return std::string(TR(LV_SYMBOL_VOLUME_MAX " Speakerphone · ")) +
                (st.modem == ModemState::Idle ? modemText(st) : TR("modem ") + modemText(st));
@@ -71,7 +78,11 @@ private:
     void call() {
         if (!number_) return;
         const std::string n = lv_textarea_get_text(number_);
-        if (n.empty()) return;
+        if (n.empty()) {
+            shell::toast(TR("Number"), TR("Check the phone number."));
+            lv_group_focus_obj(number_);
+            return;
+        }
         shell::dial(n);
     }
 
@@ -91,7 +102,9 @@ private:
     void buildPad(lv_obj_t* pg) {
         if (!shell::model().features.cellular) return buildEmergency(pg);
         const uint32_t missed = shell::model().missedCalls();
-        w::header(pg, TR("Phone"), missed ? TR("Recent !") : TR("Recent"), [this] { push(kRecent); });
+        std::string recent = TR("Recent");
+        if (missed) recent += " " + std::to_string(missed);
+        w::header(pg, TR("Phone"), recent.c_str(), [this] { openRecent(); });
         number_ = w::textarea(pg, TR("Number"), true);
         lv_obj_set_style_text_font(number_, theme::kFontTitle, 0);
         lv_obj_set_style_text_align(number_, LV_TEXT_ALIGN_CENTER, 0);
@@ -126,32 +139,68 @@ private:
         lv_group_focus_obj(number_);
     }
 
+    void openRecent() {
+        show_unseen_ = true;
+        push(kRecent);
+    }
+
     void buildRecent(lv_obj_t* pg) {
         Model& m = shell::model();
-        if (m.missedCalls()) shell::backend().markCallsSeen();
         w::header(pg, TR("Recent calls"));
         body_ = w::scrollBody(pg);
         const int64_t now = shell::now();
         if (!m.call_log.empty())
             w::label(body_, TR("Choose a number to put it on the keypad."), theme::kFontSmall);
-        for (const auto& e : m.call_log) {
-            const char* dir = e.dir == CallDir::Missed ? TR("Missed") : e.dir == CallDir::Incoming ? TR("Incoming") : TR("Outgoing");
-            std::string sub = dir;
-            if (e.dir != CallDir::Missed) sub += " · " + text::duration(e.duration_s);
+        for (size_t i = 0; i < m.call_log.size(); ++i) {
+            const auto& e = m.call_log[i];
+            const bool missed = e.dir == CallDir::Missed;
+            const bool unseen = missed && !e.seen;
             const std::string number = e.number;
-            if (number.empty()) {
-                w::row(body_, TR("Unknown caller"), sub, text::shortTime(e.time, now), {});
-                continue;
+            const std::string title = number.empty() ? TR("Unknown caller") : e.name.empty() ? number : e.name;
+            std::string sub;
+            if (!e.name.empty() && !number.empty()) sub = number + " · ";
+            if (missed) {
+                if (!unseen) sub += TR("Missed");
+            } else {
+                sub += e.dir == CallDir::Incoming ? TR("Incoming") : TR("Outgoing");
+                sub += " · " + text::duration(e.duration_s);
             }
-            if (!e.name.empty()) sub = number + " · " + sub;
-            w::row(body_, e.name.empty() ? e.number : e.name, sub, text::shortTime(e.time, now), [this, number] {
+            if (unseen) sub += text::shortTime(e.time, now);
+            w::Fn choose;
+            if (!number.empty()) choose = [this, number] {
                 draft_ = number;
                 onBack();
-            });
+            };
+            auto* row = w::row(body_, title, sub, unseen ? "" : text::shortTime(e.time, now), std::move(choose));
+            if (!sub.empty()) {
+                auto* detail = lv_obj_get_child(row, 1);
+                lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
+                lv_obj_set_height(detail, LV_SIZE_CONTENT);
+            }
+            if (unseen) {
+                if (show_unseen_ && !first_unseen_) first_unseen_ = row;
+                auto* line = lv_obj_get_child(row, 0);
+                auto* tag = w::tag(line, TR("Missed"));
+                // Only acknowledge the exact caller whose row has reached the display.
+                w::on(tag, LV_EVENT_DRAW_POST_END, [this, i, number, time = e.time, line] {
+                    if (!isOpen() || !shell::canReadMessages() || top().kind != kRecent) return;
+                    lv_area_t view, title;
+                    lv_obj_get_coords(body_, &view);
+                    lv_obj_get_coords(line, &title);
+                    if (title.y1 < view.y1 || title.y2 > view.y2) return;
+                    const auto& calls = shell::model().call_log;
+                    if (i < calls.size() && !calls[i].seen && calls[i].dir == CallDir::Missed &&
+                        calls[i].time == time && calls[i].number == number)
+                        shell::backend().markCallSeen(i);
+                });
+            }
         }
+        show_unseen_ = false;
         if (m.call_log.empty()) w::label(body_, TR("No calls yet."), theme::kFontSmall);
     }
 
+    bool show_unseen_ = false;
+    lv_obj_t* first_unseen_ = nullptr;
     lv_obj_t* number_ = nullptr;
     lv_obj_t* status_ = nullptr;
     std::string draft_;

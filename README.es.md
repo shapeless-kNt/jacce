@@ -1,24 +1,40 @@
 [Italiano](README.md) · [English](README.en.md) · [**Español**](README.es.md) &nbsp; | &nbsp; [Descarga](#descargar-jacceos) · [Configuración USB](#configuración-usb) · [Guía ilustrada](#guía-ilustrada) · [Compilar](#compilación) · [Licencia](#licencia-y-créditos)
 
-![jacceOS 0.5b-9 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-10 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-9 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-10 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** es un proyecto independiente basado en [Bothy](https://github.com/Metro-Olografix/bothy) para el **LILYGO T-Deck MAX**. Su sistema operativo, **jacceOS**, permite intercambiar mensajes y notas de voz por Reticulum y LXMF, participar en salas RRC y gestionar SMS con el módem A7682E. Escribe con el teclado físico o en la pantalla táctil de tinta electrónica. Puedes usar la interfaz en español, italiano o inglés.
 
 [![Configura jacceOS por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
-## Novedades de 0.5b-9
+## Novedades de 0.5b-10
+
+En **Mensajes → LoRa** verás por separado cuántos mensajes tienes sin leer en **LXMF directo** y en **Chat RRC**. Abre **Chat RRC** y elige una sala con un número junto al nombre. La marca **Sin leer** señala dónde retomar la lectura.
+
+<table>
+<tr>
+<td align="center"><img src="docs/screens/ux-es-lora.png" width="172" alt="Menú LoRa con los contadores de LXMF y RRC"><br>Sin leer por servicio</td>
+<td align="center"><img src="docs/screens/ux-es-rooms.png" width="172" alt="Lista de salas con mensajes sin leer"><br>Sin leer por sala</td>
+<td align="center"><img src="docs/screens/ux-es-room.png" width="172" alt="Historial de la sala con la marca Sin leer"><br>Primer mensaje sin leer</td>
+</tr>
+</table>
+
+El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura.
+
+Pulsa **Mensajes anteriores** arriba o **Mensajes posteriores** abajo para cambiar de página. Si aparece **Historial no disponible**, pulsa **Reintentar**. El historial muestra los mensajes que el MAX ha recibido y guardado. Pueden faltar los que se enviaron durante una interrupción.
+
+En **SMS** y **LXMF directo** puedes pasar de página con los mismos controles. Para leer un mensaje LXMF largo, pulsa **Mensaje completo** y después **Parte siguiente** o **Parte anterior**.
+
+## Guía de funciones
 
 **Wi-Fi en la barra de estado.** En Inicio, en la pantalla de bloqueo, en los menús y en las aplicaciones, el icono aparece tachado si el Wi-Fi está apagado y en gris si está encendido sin conexión. Parpadea como el de LTE mientras se conecta. Las barras usan los mismos umbrales que **Ajustes → Conexiones → Wi-Fi**, sin buscar redes de nuevo.
 
 | Barras | 4 | 3 | 2 | 1 | 0 |
 | --- | --- | --- | --- | --- | --- |
 | Señal (dBm) | ≥ −55 | −65…−56 | −75…−66 | −85…−76 | < −85 o desconocida |
-
-## Guía de funciones
 
 ### LTE en los controles rápidos
 
@@ -113,13 +129,13 @@ Descarga el [archivo de la rama principal](https://github.com/shapeless-kNt/jacc
 
 | Archivo | Dirección | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-9-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
-| [Aplicación](release/jacce-0.5b-9-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
-| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-9-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
+| [Firmware completo](release/jacce-0.5b-10-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
+| [Aplicación](release/jacce-0.5b-10-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
+| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-10-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
 
 ### Actualizar por USB
 
-Puedes actualizar directamente desde **0.5b-7** o **0.5b-8** por USB. Usa el archivo de la **0.5b-9** para que el actualizador y la aplicación sean de la misma versión.
+Desde la **0.5b-7**, **0.5b-8** o **0.5b-9** puedes actualizar solo la aplicación por USB. Usa el script y la imagen de la aplicación del mismo paquete **0.5b-10** para conservar los ajustes y el historial de RRC en la memoria interna.
 
 Descomprime el archivo, guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
 
@@ -841,7 +857,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-La imagen completa queda en `../jacce-build/jacce-0.5b-9-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
+La imagen completa queda en `../jacce-build/jacce-0.5b-10-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
 
 ### Simulador y pruebas
 

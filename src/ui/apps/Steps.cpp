@@ -13,6 +13,8 @@ void toggleFallDetection();
 namespace {
 class Steps final : public PagedApp {
     unsigned goal_ = 6000;
+    bool fall_ready_ = false;
+    std::string result_;
     enum { Summary, Advanced };
 
     void chooseGoal() {
@@ -42,8 +44,10 @@ public:
     }
 
     void onChange(const Change& c) override {
-        if (c.what == Change::Settings || (c.what == Change::Motion && isOpen() && top().kind == Summary))
-            invalidate();
+        if (!isOpen()) return;
+        const auto& motion = shell::model().motion;
+        const bool changed = top().kind == Summary || fall_ready_ != motion.fall_ready || result_ != motion.result;
+        if (c.what == Change::Settings || (c.what == Change::Motion && changed)) invalidate();
     }
 
 protected:
@@ -55,6 +59,8 @@ protected:
         body_ = w::scrollBody(pg);
 
         if (page.kind == Advanced) {
+            fall_ready_ = m.motion.fall_ready;
+            result_ = m.motion.result;
             w::valueRow(body_, TR("Motion wake"), s.motion_wake ? TR("On") : TR("Off"), [] {
                 auto& settings = shell::model().settings;
                 settings.motion_wake = !settings.motion_wake;
@@ -71,7 +77,11 @@ protected:
             return;
         }
 
-        auto* big = w::label(body_, std::to_string(m.motion.steps), theme::kFontHuge, false);
+        const auto count = std::to_string(m.motion.steps);
+        auto* font = theme::kFontHuge;
+        if (lv_txt_get_width(count.c_str(), count.size(), font, 0, LV_TEXT_FLAG_NONE) > 208)
+            font = theme::kFontTitle;
+        auto* big = w::label(body_, count, font, false);
         lv_obj_set_width(big, 220);
         lv_obj_set_style_text_align(big, LV_TEXT_ALIGN_CENTER, 0);
         const char* status = !s.step_counter ? TR("Counting disabled") :

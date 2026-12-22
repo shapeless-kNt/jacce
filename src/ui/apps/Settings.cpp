@@ -245,10 +245,12 @@ public:
         const int k = top().kind;
         if (fields_[0] || k == kWifiAdd || k == kFind) return;
 
-        const bool live = k == kTime || k == kNtp || k == kInterfaces || k == kLora || k == kLte || k == kSim || k == kHub || k == kAbout ||
+        const bool live = k == kTime || k == kNtp || k == kInterfaces || k == kLora || k == kLte || k == kSim || k == kUplink || k == kHub || k == kAbout ||
                           k == kMobileAdvanced || k == kLoraAdvanced || k == kEnergyAdvanced ||
                           k == kReticulum || k == kWifi || k == kWifiScan || k == kPropagation || k == kModemDiagnostics;
         if (c.what == Change::Settings || (k == kWifi && c.what == Change::WifiSignal) ||
+            (c.what == Change::Rrc && k == kNotificationRooms) ||
+            (c.what == Change::Motion && k == kFallAlerts && displayed_result_ != shell::model().motion.result) ||
             (live && (c.what == Change::Status || (c.what == Change::Mesh && k != kModemDiagnostics))))
             invalidate();
     }
@@ -369,8 +371,11 @@ private:
     void link(lv_obj_t* body, const std::string& title, const std::string& sub, int page, uint32_t arg = 0) {
         lv_obj_t* r = w::row(body, title, sub, LV_SYMBOL_RIGHT, [this, page, arg] { push(page, arg); });
 
-        if (!sub.empty())
-            lv_obj_set_height(lv_obj_get_child(r, lv_obj_get_child_cnt(r) - 1), lv_font_get_line_height(theme::kFontSmall));
+        if (!sub.empty()) {
+            auto* detail = lv_obj_get_child(r, -1);
+            lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
+            lv_obj_set_height(detail, LV_SIZE_CONTENT);
+        }
     }
     lv_obj_t* field(const char* hint, const std::string& value, uint32_t max_len, bool password = false) {
         lv_obj_t* f = w::textarea(body_, hint, true);
@@ -383,6 +388,7 @@ private:
         return f;
     }
     std::vector<lv_obj_t*> notes_;
+    std::string search_, displayed_result_;
     std::string fieldText(int i) const { return fields_[i] ? lv_textarea_get_text(fields_[i]) : ""; }
     void save_() {
         if (!on_save_) return;
@@ -394,7 +400,7 @@ private:
     }
 
     void buildRoot(lv_obj_t* pg) {
-        w::header(pg,TR("Settings"),TR("Find"),[this]{push(kFind);});
+        w::header(pg,TR("Settings"),TR("Find"),[this]{search_.clear();push(kFind);});
         body_=w::scrollBody(pg);
         lv_obj_set_style_pad_top(body_,1,0);
 
@@ -586,11 +592,14 @@ private:
             {TR("Bluetooth"),TR("bluetooth ble pairing devices"),kBluetooth},
             {TR("Keys"),TR("keyboard buttons controls shortcut key touch remap side haptic vibration"),kKeys},
             {TR("Network time"),TR("ntp sntp automatic clock pool server time network"),kNtp},
+            {TR("GNSS"),"GPS",kTime},
             {TR("Emergency"),TR("sos contact emergency 112 power off"),kEmergency},
             {"LoRa",TR("Radio"),kLora},
             {TR("Radio profile"),TR("radio antenna power transmit rx tx transmission frequency potenza antenna frequenza"),kLoraAdvanced},
             {"Wi-Fi",TR("wifi wireless internet ssid password network"),kWifi},
             {TR("Mobile network"),TR("lte 4g calls sms sim modem mobile data apn"),kLte},
+            {TR("Data usage"),"LTE",kTraffic},
+            {TR("Wi-Fi IP"),"WiFi DHCP DNS IPv4",kWifi},
             {TR("LTE mode"),TR("voice calls sms data only"),kLte},
             {TR("USB tethering"),TR("Mobile network"),kMobileAdvanced},
             {"Reticulum",TR("Announce every"),kReticulum},
@@ -606,6 +615,10 @@ private:
             {TR("Change passcode"),TR("pin passcode password unlock change security"),kPasscode},
             {TR("Privacy"),TR("radio silence airplane microphone mic privacy off"),kPrivacy},
             {TR("Notifications"),TR("alert vibration sound message preview notification home"),kNotifications},
+            {TR("Calls & messages"),TR("Notifications"),kNotificationEvents},
+            {TR("Device alerts"),TR("Notifications"),kNotificationDevice},
+            {TR("RRC channels"),TR("Notifications"),kNotificationRooms},
+            {TR("Home & lock screen"),TR("Notifications"),kNotifications},
             {TR("About"),TR("version firmware storage battery device about"),kAbout},
         };
         return all;
@@ -625,14 +638,15 @@ private:
         body_=w::scrollBody(pg);
         auto* query=w::textarea(body_,TR("Search settings"),true);
         lv_textarea_set_max_length(query,64);
+        lv_textarea_set_text(query,search_.c_str());
         auto* result=lv_obj_create(body_);lv_obj_remove_style_all(result);
         lv_obj_set_size(result,LV_PCT(100),LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(result,LV_FLEX_FLOW_COLUMN);
         lv_obj_clear_flag(result,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_CLICKABLE);
         auto update=[this,query,result]{
             lv_obj_clean(result);
-            std::string q=lv_textarea_get_text(query);
-            q=i18n::searchFold(q);
+            search_=lv_textarea_get_text(query);
+            const auto q=i18n::searchFold(search_);
             std::vector<std::string> tokens;std::istringstream input(q);std::string word;
             while(input>>word)tokens.push_back(word);
             if(tokens.empty()){w::label(result,TR("Try font, clock, LoRa or PIN."),theme::kFontSmall);return;}
@@ -746,7 +760,7 @@ private:
         link(body_, TR("Mobile network"), lteState(), kLte);
         link(body_, "SIM", "", kSim);
         link(body_, "Reticulum", "", kReticulum);
-        if (cfg().radio_silence) note(body_, TR("Radio silence is active. Change it in Privacy."));
+        if (cfg().radio_silence) w::label(body_, TR("Radio silence is active. Change it in Privacy."),theme::kFontSmall);
     }
 
     void buildUplink(lv_obj_t* pg) {
@@ -1247,8 +1261,8 @@ private:
         const Settings& s = cfg();
         lteModeOption();
         info(body_, TR("Network"), modemText(m.status));
-        if (s.radio_silence) note(body_, TR("Radio silence is active. Change it in Privacy."));
-        else if (s.lteMode() == LteMode::Data) note(body_, TR("Data only · Voice and SMS off"));
+        if (s.radio_silence) w::label(body_, TR("Radio silence is active. Change it in Privacy."),theme::kFontSmall);
+        else if (s.lteMode() == LteMode::Data) w::label(body_, TR("Data only · Voice and SMS off"),theme::kFontSmall);
 
         w::section(body_, TR("Data"));
         mobileDataOption();
@@ -1326,15 +1340,21 @@ private:
                                                if (i < n.size()) std::rotate(n.begin(), n.begin() + long(i), n.begin() + long(i) + 1);
                                                changed();
                                            }});
-                       opts.push_back({TR("Forget"), [i] {
-                                           auto& n = cfg().wifi_networks;
-                                           if (i < n.size()) n.erase(n.begin() + long(i));
-                                           changed();
-                                       }});
+                       opts.push_back({TR("Forget"), [ssid] {
+                           w::confirm(TR("Forget network?"), ssid, TR("Forget"), [ssid] {
+                               auto& n = cfg().wifi_networks;
+                               const auto match = std::find_if(n.begin(), n.end(), [&ssid](const auto& network) {
+                                   return network.ssid == ssid;
+                               });
+                               if (match == n.end()) return;
+                               n.erase(match);
+                               changed();
+                           });
+                       }});
                        w::choose(ssid, opts);
                    });
         }
-        if (s.wifi_networks.empty()) note(body_, TR("No saved networks yet."));
+        if (s.wifi_networks.empty()) w::label(body_, TR("No saved networks yet."),theme::kFontSmall);
         w::button(w::buttonRow(body_), TR(LV_SYMBOL_PLUS " Add network"), [this] {
             if (cfg().radio_silence) { shell::toast(TR("Radio silence"), TR("Disable it before scanning.")); return; }
             shell::backend().wifiScan();
@@ -1375,15 +1395,20 @@ private:
     }
     void buildWifiScan(lv_obj_t* pg) {
         const Model& m = shell::model();
-        w::header(pg, TR("Add network"), TR("Scan"), [] { shell::backend().wifiScan(); });
+        w::header(pg, TR("Add network"), TR("Scan"), [this] {
+            if (cfg().radio_silence) { shell::toast(TR("Radio silence"), TR("Disable it before scanning.")); return; }
+            if (shell::model().wifi_scanning) return;
+            shell::backend().wifiScan();
+            invalidate();
+        });
         body_ = w::scrollBody(pg);
-        if (m.wifi_scanning) note(body_, TR("Scanning..."));
+        if (m.wifi_scanning) w::label(body_, TR("Scanning..."),theme::kFontSmall);
         for (size_t i = 0; i < m.wifi_scan.size(); ++i) {
             const auto& r = m.wifi_scan[i];
             w::row(body_, (r.secure ? LV_SYMBOL_EYE_CLOSE " " : "") + r.ssid, rssiText(r.rssi), LV_SYMBOL_RIGHT,
                    [this, i] { push(kWifiAdd, uint32_t(i)); });
         }
-        if (!m.wifi_scanning && m.wifi_scan.empty()) note(body_, TR("No networks found. Scan again, or type the name."));
+        if (!m.wifi_scanning && m.wifi_scan.empty()) w::label(body_, TR("No networks found. Scan again, or type the name."),theme::kFontSmall);
         link(body_, TR("Other network"), TR("type the name (hidden networks)"), kWifiAdd, kManual);
     }
 
@@ -1440,8 +1465,7 @@ private:
         const Settings& s = cfg();
         link(body_, TR("Reticulum over IP"), hubText(), kUplink);
         option(body_, TR("LXMF name"), s.nameFor(s.lxmf_name), [this] { push(kName,1); });
-        w::row(body_, TR("LXMF address"), m.mesh.identity_hash.empty() ? std::string(TR("(starting)")) : m.mesh.identity_hash,
-               "", {});
+        info(body_, TR("LXMF address"), m.mesh.identity_hash.empty() ? std::string(TR("(starting)")) : m.mesh.identity_hash);
         meshOptions::announceInterval(body_);
         note(body_, TR("Announces let other nodes find you. Off: only when you announce from the Mesh app."));
 
@@ -1658,7 +1682,8 @@ private:
         w::header(pg, TR("Fall alerts"));
         body_ = w::scrollBody(pg);
         link(body_, TR("Emergency contact"), cfg().emergency_contact.empty() ? TR("Not set") : cfg().emergency_contact, kEmergencyNumber);
-        if(!shell::model().motion.result.empty())note(body_,TR(shell::model().motion.result.c_str()));
+        displayed_result_ = shell::model().motion.result;
+        if(!displayed_result_.empty())w::label(body_,TR(displayed_result_.c_str()),theme::kFontSmall);
         fallDetectionOption();
         option(body_,TR("Send SMS"),onOff(cfg().fall_sms),[]{cfg().fall_sms=!cfg().fall_sms;changed();});
         option(body_,TR("Send LXMF"),onOff(cfg().fall_lxmf),[]{cfg().fall_lxmf=!cfg().fall_lxmf;changed();});
@@ -1752,10 +1777,11 @@ private:
     }
     void buildNotificationRooms(lv_obj_t* pg){
         w::header(pg,TR("RRC channels"));body_=w::scrollBody(pg);
-        w::row(body_,TR("Default"),"",LV_SYMBOL_RIGHT,[this]{openProfile(unsigned(notify::Event::Rrc));});
+        w::row(body_,TR("Default"),alertMode(shell::backend().notificationProfiles().get(notify::Event::Rrc).mode),
+               LV_SYMBOL_RIGHT,[this]{openProfile(unsigned(notify::Event::Rrc));});
         const auto& r=shell::model().rrc;
         for(auto& room:r.rooms)if(notify::validRoomKey(r.hub.c_str(),room.name.c_str()))
-            w::row(body_,room.name,alertMode(shell::backend().notificationProfiles().get(notify::Event::Rrc,r.hub,room.name).mode),LV_SYMBOL_RIGHT,[this,h=r.hub,n=room.name]{openProfile(unsigned(notify::Event::Rrc),h,n);});
+            w::row(body_,room.name,room.muted?TR("Muted in RRC Chat"):alertMode(shell::backend().notificationProfiles().get(notify::Event::Rrc,r.hub,room.name).mode),LV_SYMBOL_RIGHT,[this,h=r.hub,n=room.name]{openProfile(unsigned(notify::Event::Rrc),h,n);});
         for(auto& room:shell::backend().notificationProfiles().rooms)if(room.hub[0]&&(r.hub!=room.hub||!r.room(room.name)))
             w::row(body_,room.name,std::string(room.hub).substr(0,8),LV_SYMBOL_RIGHT,[this,h=std::string(room.hub),n=std::string(room.name)]{openProfile(unsigned(notify::Event::Rrc),h,n);});
         note(body_,TR("Join a channel to personalize it. Existing overrides stay saved."));
@@ -1768,6 +1794,9 @@ private:
     void buildNotificationProfile(lv_obj_t* pg){
         w::header(pg,alert_room_.empty()?alertName(event_):alert_room_.c_str(),TR("Test"),[this]{shell::backend().previewAlert(currentProfile(),static_cast<notify::Event>(event_));});
         body_=w::scrollBody(pg);auto p=currentProfile();
+        const auto& rrc = shell::model().rrc;
+        const auto* room = alert_hub_ == rrc.hub ? rrc.room(alert_room_) : nullptr;
+        if (room && room->muted) w::label(body_,TR("Muted in RRC Chat"),theme::kFontSmall);
         option(body_,TR("Alert mode"),alertMode(p.mode),[this]{
             std::vector<std::pair<std::string,w::Fn>> choices;
             for(unsigned i=0;i<4;i++)choices.emplace_back(alertMode(i),[this,i]{auto p=currentProfile();p.mode=i;commitProfile(p);});

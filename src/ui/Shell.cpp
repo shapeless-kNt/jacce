@@ -305,7 +305,10 @@ void hideToast() {
     s.toast = nullptr;
 }
 
-void showToast(const std::string& title, const std::string& body, uint32_t conv) {
+void followNotice(const locknotice::Target& target, bool fromBanner = false);
+bool bannersAllowed();
+void showToast(const std::string& title, const std::string& body, uint32_t conv,
+               locknotice::Target room = {}) {
     hideToast();
     s.toast = lv_btn_create(lv_layer_top());
     lv_obj_remove_style_all(s.toast);
@@ -336,10 +339,11 @@ void showToast(const std::string& title, const std::string& body, uint32_t conv)
         lv_obj_set_height(b, lv_font_get_line_height(theme::kFontSmall));
         lv_label_set_text(b, text::foldForFont(body).c_str());
     }
-    w::onClick(s.toast, [conv] {
-        defer([conv] {
+    w::onClick(s.toast, [conv, room] {
+        defer([conv, room] {
             hideToast();
             if (conv) openConversation(conv);
+            else if (room.type == locknotice::Type::Room) followNotice(room, true);
         });
     });
     s.toast_until = s.now_ms + kToastMs;
@@ -401,14 +405,20 @@ bool noticeAllowed() {
            locknotice::enabled(s.m);
 }
 
-void followNotice(const locknotice::Target& target) {
+void followNotice(const locknotice::Target& target, bool fromBanner) {
     using locknotice::Type;
-    if (s.locked || s.auth_active || !noticeAllowed()) return;
+    if (s.locked || s.auth_active || (fromBanner ? !bannersAllowed() : !noticeAllowed())) return;
     if (target.type == Type::Sms || target.type == Type::Lxmf) {
         const auto* cv = s.m.conversation(target.conv);
         if (!cv || !cv->unread) return;
         auto* app = findApp(target.type == Type::Sms ? "sms" : "lxmf");
         if (!app || !app->available()) return;
+        if (!target.msg) {
+            if ((cv->kind == Kind::Sms) != (target.type == Type::Sms)) return;
+            app->openItem(target.conv);
+            showApp(app);
+            return;
+        }
         // A second LXMF arrival can replace the one-row summary while the
         // PIN is being verified. Request its history only after unlocking.
         // Do not open the thread (which would mark it read) from a snippet.
@@ -445,7 +455,12 @@ void checkNoticeHistory() {
     if (s.awaiting_history.type == locknotice::Type::None) return;
     const auto* cv = s.m.conversation(s.awaiting_history.conv);
     if (!cv || !cv->unread || cv->kind != Kind::Lxmf || s.locked || s.app || !s.menu_open || s.menu_group ||
-        !noticeAllowed() || s.now_ms - s.history_requested_at >= 5000) {
+        !noticeAllowed()) {
+        s.awaiting_history = {};
+        return;
+    }
+    if (cv->history_failed || s.now_ms - s.history_requested_at >= 5000) {
+        showToast(TR("History unavailable"), TR("Try again"), cv->id);
         s.awaiting_history = {};
         return;
     }
@@ -1357,8 +1372,15 @@ void handle(const Change& c) {
             if (c.incoming) {
                 const auto room=c.room.empty()?s.m.rrc.open_room:c.room;
                 const auto* r=s.m.rrc.room(room);
-                if(!r||!r->muted)s.be->alertRoom(s.m.rrc.hub,room);
-                if (c.what == Change::Rrc && bannersAllowed()) showToast(TR(LV_SYMBOL_COPY " Rooms"), TR("New messages"), 0);
+                if (r && r->muted) break;
+                s.be->alertRoom(s.m.rrc.hub, room);
+                if (r && c.what == Change::Rrc && bannersAllowed() && room != s.m.rrc.open_room) {
+                    locknotice::Target target;
+                    target.type = locknotice::Type::Room;
+                    target.room = room;
+                    target.hub = s.m.rrc.hub;
+                    showToast(TR("RRC Chat"), "#" + room, 0, target);
+                }
             }
             break;
         case Change::Warning:
@@ -1870,6 +1892,11 @@ void dial(const std::string& number) {
         return;
     }
     s.be->dial(digits);
+}
+
+bool canReadMessages() {
+    return s.app && s.shown == Screen::App && !s.locked && !s.off && !s.toast &&
+           !w::modalOpen() && !w::helpOpen();
 }
 
 void toast(const std::string& title, const std::string& text) { showToast(title, text, 0); }

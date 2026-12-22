@@ -869,12 +869,21 @@ static void checkLockPopups(FakeBackend::Config config) {
     m.conversation(sms)->address="DEMO";
     enterLockCode(config.pin.c_str());
     CHECK(shell::ownerUnlocked() && findField(lv_scr_act(),"SMS"));
-    CHECK(!m.conversation(sms)->unread && m.conversation(other)->unread==1);
+    CHECK(m.conversation(sms)->unread && m.conversation(other)->unread==1);
     CHECK(m.conversation(sms)->messages.front().id==selected);
     auto* target=findLabel(lv_scr_act(),text);
     CHECK(target && lv_obj_is_visible(target));
     CHECK(lv_obj_get_style_border_width(lv_obj_get_parent(target),LV_PART_MAIN)==2);
     snap("lock-opened");
+    tick(); tick();
+    for (int i = 0; i < 50 && m.conversation(sms)->unread; ++i) {
+        auto* msg = findLabel(lv_scr_act(), text);
+        CHECK(msg);
+        auto* list = lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(msg)));
+        lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + 24, LV_ANIM_OFF);
+        tick(); tick();
+    }
+    CHECK(!m.conversation(sms)->unread && m.conversation(other)->unread == 1);
     m.conversation(sms)->address=address;
     absent("Leo");
     shell::lock(); tick();
@@ -882,7 +891,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     CHECK(hasLabelText(card,"Leo") && hasLabelText(card,"12:00"));
     tapLockCard(); enterLockCode(config.pin.c_str());
     CHECK(findField(lv_scr_act(),"Message") && findLabel(lv_scr_act(),"12:00"));
-    CHECK(!m.unreadTotal());
+    tick(); tick(); CHECK(!m.unreadTotal());
     shell::lock(); tick();
     checkLockFrame("lock-read",false);
 
@@ -910,6 +919,7 @@ static void checkLockPopups(FakeBackend::Config config) {
             CHECK(findLabel(lv_scr_act(),"Settings") && cv->unread==1);
             backend.markRead(other);
         } else {
+            tick(); tick();
             auto* exact=findLabel(lv_scr_act(),"14:15 - Porto");
             CHECK(!cv->unread && exact && lv_obj_is_visible(exact));
             CHECK(lv_obj_get_style_border_width(lv_obj_get_parent(exact),LV_PART_MAIN)==2);
@@ -953,7 +963,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     CHECK(findLabel(lv_scr_act(),"Settings") && m.conversation(sms)->unread==2);
     shell::lock(); tick();
     tapLockCard(); enterLockCode(config.pin.c_str());
-    CHECK(findField(lv_scr_act(),"SMS") && !m.unreadTotal());
+    tick(); tick(); CHECK(findField(lv_scr_act(),"SMS") && !m.unreadTotal());
     shell::lock(); tick();
     checkLockFrame(nullptr,false);
     m.settings.custom_wallpaper=false;
@@ -990,6 +1000,112 @@ static void checkLockPopups(FakeBackend::Config config) {
     shell::stop();
 }
 
+// Exercise the real launcher, menus, viewport and read path, including
+// asynchronous history and the skin/font selected for this run.
+static void checkMessagePath(FakeBackend::Config config) {
+    using namespace jacce;
+    config.seed = false;
+    config.pin = "392581";
+    FakeBackend backend(config, {});
+    shell::Options options;
+    options.start_locked = false;
+    options.auto_lock = false;
+    shell::start(backend, nullptr, {}, options);
+    auto& m = shell::model();
+    m.settings.banners = false;
+    m.settings.lock_preview = model::LockPreview::Count;
+    m.rrc.phase = model::RrcPhase::Online;
+    m.rrc.hub = "7039005a0c3de945a5e6be383cdc3c60";
+    m.rrc.hub_name = "Base camp";
+    shell::settingsChanged();
+    auto badge = [](const char* title, const char* number) {
+        auto* label = findLabel(lv_scr_act(), title);
+        CHECK(label);
+        auto* cap = findLabel(lv_obj_get_parent(label), number);
+        CHECK(cap && lv_obj_is_visible(cap));
+        lv_area_t a, b;
+        lv_obj_get_coords(cap, &a);
+        lv_obj_get_coords(label, &b);
+        CHECK(a.x1 >= 0 && a.x2 < 240 && a.y2 < 320);
+        CHECK(a.x1 > b.x2 || a.y2 < b.y1);
+    };
+    auto back = [] { shell::back(); tick(); };
+    shell::openApp("lora"); tick(); back(); back();
+    const char* messages[][3] = {
+        {"Hello!", "See you at the hut?", "At ten."},
+        {"Ciao!", "Ci vediamo al rifugio?", "Alle dieci."},
+        {"¡Hola!", "¿Nos vemos en el refugio?", "A las diez."}
+    };
+    const auto& sample = messages[unsigned(config.language)];
+    for (const char* body : sample) backend.receiveRoomLine("ridge", body);
+    tick();
+    badge("Messaging", "3"); snap("ux-home");
+    click("Messaging"); badge("LoRa", "3"); snap("ux-messaging");
+    click("LoRa"); badge("RRC Chat", "3"); snap("ux-lora");
+    CHECK(!findLabel(lv_obj_get_parent(findLabel(lv_scr_act(), "LXMF Direct")), "3"));
+    click("RRC Chat"); badge("#ridge", "3"); snap("ux-rooms");
+    backend.roomDelay = 700;
+    click("#ridge");
+    CHECK(findLabel(lv_scr_act(), "Loading messages...") && !findLabel(lv_scr_act(), "No messages here yet."));
+    snap("ux-loading");
+    back();
+    for (int i = 0; i < 5; ++i) tick();
+    CHECK(m.rrc.open_room.empty() && m.rrc.unreadTotal() == 3);
+    backend.roomDelay = 0;
+    backend.failRoomHistory = true;
+    click("#ridge"); tick();
+    CHECK(findLabel(lv_scr_act(), "History unavailable") && m.rrc.unreadTotal() == 3);
+    snap("ux-retry");
+    backend.failRoomHistory = false;
+    backend.roomDelay = 650;
+    click("Try again");
+    click("?"); tick(); tick();
+    CHECK(w::helpOpen() && m.rrc.unreadTotal() == 3);
+    shell::key(LV_KEY_ESC); tick(); tick();
+    for (const char* body : sample) CHECK(findLabel(lv_scr_act(), body));
+    CHECK(lv_obj_is_visible(findLabel(lv_scr_act(), sample[0])));
+    CHECK(!findLabel(lv_scr_act(), "No messages here yet."));
+    snap("ux-room");
+    CHECK(m.rrc.unreadTotal() < 3);
+    auto* last = findLabel(lv_scr_act(), sample[2]);
+    auto* list = lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(last)));
+    for (int i = 0; i < 10 && m.rrc.unreadTotal(); ++i) {
+        lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + 32, LV_ANIM_OFF);
+        tick(); tick();
+    }
+    CHECK(!m.rrc.unreadTotal() && lv_obj_is_visible(last));
+    snap("ux-room-end");
+    back(); back();
+    CHECK(!findLabel(lv_obj_get_parent(findLabel(lv_scr_act(), "RRC Chat")), "3"));
+    backend.roomDelay = 0;
+    m.rrc.phase = model::RrcPhase::Recovering;
+    backend.receiveRoomLine("ridge", "10:00"); tick();
+    badge("RRC Chat", "1");
+    CHECK(backend.inject("lxmf","")); tick();
+    badge("LXMF Direct", "1"); badge("RRC Chat", "1");
+    CHECK(locknotice::current(m).count == 2);
+    snap("ux-combined");
+    click("RRC Chat"); click("#ridge");
+    CHECK(findLabel(lv_scr_act(), "10:00"));
+    tick(); tick(); snap("ux-offline");
+    CHECK(!m.rrc.unreadTotal());
+    for (int i = 0; i < 10; ++i) backend.receiveRoomLine("ridge", "11:" + std::to_string(i + 10));
+    tick();
+    CHECK(findLabel(lv_scr_act(), "Newer messages"));
+    click("Newer messages");
+    CHECK(findLabel(lv_scr_act(), "Older messages") && findLabel(lv_scr_act(), "11:19"));
+    click("Older messages"); CHECK(findLabel(lv_scr_act(), "11:10"));
+    shell::lock(); tick();
+    backend.receiveRoomLine("ridge", "12:00");
+    auto before = m.rrc.unreadTotal();
+    tick(); tick();
+    CHECK(before && m.rrc.unreadTotal() == before);
+    shell::stop();
+}
+
+#include "direct_path.inc"
+#include "nearby_path.inc"
+
 int main() {
     using namespace jacce;
     CHECK(jacce_ink_assets_init());
@@ -1013,6 +1129,12 @@ int main() {
     if (const char* pack=std::getenv("JACCE_FONT_PACK_TEST")) config.font_pack=uint8_t(std::atoi(pack));
     if (const char* size=std::getenv("JACCE_FONT_SIZE_TEST")) config.font_size=uint8_t(std::atoi(size));
     if (const char* lang=std::getenv("JACCE_LANGUAGE_TEST")) config.language=i18n::valid(uint8_t(std::atoi(lang)));
+    if (!std::getenv("JACCE_LOCK_ONLY") && !std::getenv("JACCE_HELP_ONLY")) {
+        checkMessagePath(config);
+        checkDirectPath(config);
+        checkNearbyPath(config);
+        if (std::getenv("JACCE_MESSAGES_ONLY")) return 0;
+    }
     if (std::getenv("JACCE_LOCK_ONLY")) {
         captureReleaseTour(config);
         checkLockPopups(config);

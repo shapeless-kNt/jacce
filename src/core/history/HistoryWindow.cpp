@@ -26,11 +26,15 @@ bool HistoryWindow::changeView() {
     c.error = Error::None; c.storageError = storage::Error::None;
     return true;
 }
-void HistoryWindow::open(const uint8_t peer[16], uint32_t identity) {
+void HistoryWindow::open(const uint8_t peer[16], uint32_t identity, bool startAtUnread) {
     if (!peer || !identity || !changeView()) return;
     auto& c = control();
 
     _pages[c.active].value.info.identity = 0;
+    // An abandoned publication cannot be acknowledged by the new viewer.
+    // Keep an outstanding ticket owned until its old response is released.
+    c.publicationHeld = false;
+    c.seekUnread = startAtUnread;
     memcpy(c.peer, peer, 16); c.identity = identity;
     c.mode = Mode::Chat; c.state = State::Loading; c.intent = Intent::Newest;
     c.queuedAudioCounter=0;c.queuedAudioDuration=0;
@@ -58,6 +62,8 @@ void HistoryWindow::resume(const uint8_t peer[16], uint32_t identity) {
 void HistoryWindow::close() {
     changeView();
     auto& c = control();
+    c.publicationHeld = false;
+    c.seekUnread = false;
     c.mode = Mode::Closed; c.state = State::Closed; c.intent = Intent::None;
     c.queuedAudioCounter=0;c.queuedAudioDuration=0;
     c.focus = VisibleSpans; c.selectEdge = 0;
@@ -164,7 +170,7 @@ bool HistoryWindow::moveSelection(int direction) {
     } else if(direction<0) {
         if(c.focus) --c.focus;
         else if(older()) c.selectEdge=-1;
-    } else if(c.focus+1<spanCount()) ++c.focus;
+    } else if(size_t(c.focus)+1<spanCount()) ++c.focus;
     else if(canNewer()) {if(newer()) c.selectEdge=1;}
     else c.focus=VisibleSpans;
     if(!c.selectEdge) setViewportAtNewest(c.focus==VisibleSpans);
@@ -440,9 +446,26 @@ bool HistoryWindow::pageResult(const storage::Result& result, const uint8_t* byt
     }
     if (!c.followNewest && result.total > livePage().info.total) c.newBelow = true;
     info.count = count; info.total = result.total;
+    info.firstUnread = result.nextOffset;
     info.moreOlder = count && (info.direction == storage::HistoryDirection::Before ? result.more : info.bound.counter != 0);
     info.moreNewer = count && (info.direction == storage::HistoryDirection::After ? result.more : info.bound.counter != 0);
     info.first = info.direction == storage::HistoryDirection::After ? 0 : count > VisibleSpans ? count - VisibleSpans : 0;
+    if (c.seekUnread) {
+        // Walk selector pages only. Reading the text of every later page
+        // would delay the first unread message in a busy room.
+        if (count && info.firstUnread && info.firstUnread < page.entries[0].counter && info.moreOlder) {
+            info.bound = page.entries[0];
+            info.direction = storage::HistoryDirection::Before;
+            c.phase = Phase::Page;
+            return true;
+        }
+        c.seekUnread = false;
+        if (info.firstUnread) {
+            const auto* at = std::lower_bound(page.entries, page.entries + count,
+                storage::HistoryEntry{info.firstUnread, true}, less);
+            if (at < page.entries + info.first) info.first = uint8_t(at - page.entries);
+        }
+    }
     if (c.restoreKey.counter && count) {
         const auto* at = std::lower_bound(page.entries, page.entries + count, c.restoreKey, less);
         info.first = at == page.entries + count ? count - 1 : size_t(at - page.entries);

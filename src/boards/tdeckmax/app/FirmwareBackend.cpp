@@ -263,24 +263,42 @@ void FirmwareBackend::pollMesh(model::Model& m, std::vector<ui::Change>& out) {
 }
 
 void FirmwareBackend::pollConversationList(model::Model& m, std::vector<ui::Change>& out) {
+    constexpr size_t kRecentPeers = 16;
+    using Window = handheld::history::ConversationList;
     auto& c = mesh::client();
     auto& w = c.conversationWindow();
-    if (w.state() == handheld::history::ConversationList::State::Closed) {
+    if (w.state() == Window::State::Closed) {
+        list_scan_total_ = 0;
+        list_scanning_ = false;
         c.watchConversations();
         return;
     }
     if (!w.visible() || !w.statusReady() || w.revision() == list_revision_) return;
     list_revision_ = w.revision();
+    const auto& status = c.status();
+    // Visit one published page per poll. Return to the live first page as
+    // soon as an arrival supersedes a background scan.
+    if (w.canPrevious() && incoming_revision_ != status.incomingRevision) {
+        w.acknowledgePublication(list_revision_);
+        list_scanning_ = false;
+        w.first();
+        return;
+    }
+    const bool recent = (w.pageNumber() - 1) < kRecentPeers / Window::PageSize;
+    bool changed = false;
     uint32_t newestIncomingConv=0;
     for (size_t i = 0; i < w.count(); ++i) {
         const auto* row = w.row(i);
-        if (!row) continue;
+        if (!row || (row->flags & handheld::storage::ConversationView::Unavailable)) continue;
         const std::string hex = peerHex(row->peer);
+        if (!recent && !row->unreadCount && std::none_of(m.conversations.begin(), m.conversations.end(),
+                [&](const model::Conversation& conv) { return conv.kind == model::Kind::Lxmf && conv.address == hex; })) continue;
         auto& conv = lxmfConversation(hex, nameFor(hex));
+        changed = true;
         if(!newestIncomingConv && row->unreadCount>conv.unread && (row->flags & handheld::storage::ConversationView::LastIncoming))newestIncomingConv=conv.id;
-        conv.unread = uint16_t(row->unreadCount);
+        conv.unread = uint16_t(std::min<uint32_t>(UINT16_MAX, row->unreadCount));
 
-        if (conv.id != open_conv_ && row->previewLength) {
+        if (row->previewLength || w.previewCounter(i)) {
             model::Message msg;
             msg.outgoing = !(row->flags & handheld::storage::ConversationView::LastIncoming);
             // Same peer-local key as pollHistory(). A list publication alone
@@ -292,36 +310,89 @@ void FirmwareBackend::pollConversationList(model::Model& m, std::vector<ui::Chan
             if (row->flags & handheld::storage::ConversationView::PreviewTruncated) msg.text += "...";
             msg.time = int64_t(row->timestamp);
             msg.state = msg.outgoing ? delivery(row->status) : model::Delivery::Received;
-            conv.messages.assign(1, std::move(msg));
+            if (conv.id == open_conv_) latest_preview_ = std::move(msg);
+            else conv.messages.assign(1, std::move(msg));
         }
     }
     w.acknowledgePublication(list_revision_);
-    out.push_back({ui::Change::Conversations});
+    if (changed) out.push_back({ui::Change::Conversations});
 
-    const uint32_t incoming = c.status().incomingRevision;
-    if (incoming_revision_ != UINT32_MAX && incoming != incoming_revision_) {
+    const uint32_t incoming = status.incomingRevision;
+    if (newestIncomingConv && incoming_revision_ != UINT32_MAX && incoming != incoming_revision_) {
         auto* conv=m.conversation(newestIncomingConv);
-        out.push_back({ui::Change::Message,newestIncomingConv,conv&&!conv->messages.empty()?conv->messages.back().id:0,true});
+        const auto id = newestIncomingConv == open_conv_ ? latest_preview_.id :
+                        conv && !conv->messages.empty() ? conv->messages.back().id : 0;
+        out.push_back({ui::Change::Message, newestIncomingConv, id, true});
     }
     incoming_revision_ = incoming;
+    // ConversationList has only two rows. Keep a bounded recent list plus
+    // unread peers, and never rescan an unchanged store on returning to page 1.
+    const bool missing = status.unread >= 0 && m.unread(model::Kind::Lxmf) != uint32_t(status.unread);
+    if (!w.canPrevious() && (list_scan_revision_ != status.storeRevision || list_scan_total_ != w.total())) {
+        list_scanning_ = list_scan_total_ != w.total() || missing;
+        list_scan_total_ = w.total();
+        list_scan_revision_ = status.storeRevision;
+    }
+    if (list_scanning_ && w.canNext() && (w.pageNumber() * Window::PageSize < kRecentPeers || missing) &&
+        w.nextPage()) return;
+    list_scanning_ = false;
+    if (w.canPrevious()) w.first();
 }
 
 void FirmwareBackend::pollHistory(std::vector<ui::Change>& out) {
     if (!open_conv_ || rrc_.roomOpen()) return;
+    using Window = handheld::history::HistoryWindow;
     auto& h = mesh::client().historyWindow();
-    if (!h.visible() || h.revision() == history_revision_) return;
     model::Conversation* conv = find(open_conv_);
     if (!conv) return;
+    uint8_t peer[16];
+    if (h.state() == Window::State::Closed || !handheld::storage::decodeHex(conv->address.data(), conv->address.size(), peer, 16) ||
+        memcmp(h.peer(), peer, 16) || h.state() == Window::State::Retrying || h.state() == Window::State::Exhausted) {
+        if (!conv->history_failed) {
+            conv->history_failed = true;
+            conv->history_loading = false;
+            out.push_back({ui::Change::Message, conv->id, 0, false});
+        }
+        return;
+    }
+    // A newer refresh can be queued before this poll consumes a publication.
+    // Release the obsolete frame so it cannot block the next read.
+    if (h.visible() && h.state() == Window::State::Loading) h.acknowledgePublication(h.revision());
+    if (!h.visible() || h.state() != Window::State::Ready ||
+        (h.revision() == history_revision_ && h.statusRevision() == history_status_revision_)) return;
     history_revision_ = h.revision();
-    conv->messages.clear();
+    history_status_revision_ = h.statusRevision();
+    if (seek_unread_ && conv->unread && h.canOlder()) {
+        bool found = false;
+        for (size_t i = 0; i < h.spanCount(); ++i) {
+            const auto* span = h.span(i);
+            if (span && span->incoming() && !(span->flags & Window::Span::Read)) { found = true; break; }
+        }
+        if (!found) {
+            h.acknowledgePublication(history_revision_);
+            if (h.older()) return;
+        }
+    }
+    seek_unread_ = false;
+    conv->history_loading = false;
+    conv->history_failed = !h.spanCount() && conv->unread;
+    conv->history_older = h.canOlder();
+    conv->history_newer = h.canNewer();
+    conv->history_full = h.mode() == Window::Mode::Full;
+    // Keep the list preview usable during a failed or incomplete read.
+    if (!conv->history_failed) conv->messages.clear();
     for (size_t i = 0; i < h.spanCount(); ++i) {
         const auto* sp = h.span(i);
         if (!sp) continue;
         model::Message msg;
         msg.id = sp->counter * 2 + (sp->incoming() ? 1 : 0);
         msg.outgoing = !sp->incoming();
+        msg.lxmf_counter = sp->counter;
+        msg.lxmf_unread = sp->incoming() && !(sp->flags & Window::Span::Read);
+        msg.lxmf_unavailable = sp->unavailable();
+        msg.lxmf_more = sp->more();
         const char* t = h.text(i);
-        msg.text = sp->unavailable() ? std::string("(unavailable)")
+        msg.text = sp->unavailable() ? std::string(TR("Message unavailable"))
                    : sp->hasAudio()  ? std::string(sp->audioLabel())
                                      : text::sanitizeUntrusted(t ? std::string(t, sp->textLength) : std::string());
         msg.audio_ms = sp->nativeAudio() ? uint16_t(sp->audioSeconds() * 1000) : 0;
@@ -330,6 +401,7 @@ void FirmwareBackend::pollHistory(std::vector<ui::Change>& out) {
         conv->messages.push_back(std::move(msg));
     }
     h.acknowledgePublication(history_revision_);
+    if (!conv->history_full && !conv->history_newer && !h.newBelow()) h.setViewportAtNewest(true);
     out.push_back({ui::Change::Message, conv->id, conv->messages.empty() ? 0 : conv->messages.back().id, false});
 }
 
@@ -370,8 +442,17 @@ template<class Fn> void readPhoneTail(const char* path, Fn fn) {
 }
 void limitPhoneMessages(model::Conversation& c) {
     while (c.messages.size() > kPhoneRecords) {
-        auto it = std::find_if(c.messages.begin(), c.messages.end(),
-            [](const model::Message& m) { return m.state != model::Delivery::Sending; });
+        auto it = c.messages.end();
+        for (auto row = c.messages.begin(); row != c.messages.end(); ++row) {
+            if (row->state == model::Delivery::Sending || (!row->outgoing && !row->direct_read)) continue;
+            if (it == c.messages.end() || row->time < it->time) it = row;
+        }
+        // Preserve the newest unread arrivals if the entire RAM tail is unread.
+        if (it == c.messages.end()) {
+            it = std::find_if(c.messages.begin(), c.messages.end(),
+                [](const model::Message& row) { return !row.outgoing; });
+            if (it != c.messages.end() && c.unread) --c.unread;
+        }
         if (it == c.messages.end()) break;
         c.messages.erase(it);
     }
@@ -395,6 +476,7 @@ void FirmwareBackend::loadPhoneHistory() {
         model::Message msg;
         msg.id = 0x80000000u | next_msg_id_++;
         msg.outgoing = outgoing;
+        msg.direct_read = !outgoing;
         msg.via = model::Via::Cellular;
         msg.time = doc["t"] | int64_t(0);
         msg.text = text::sanitizeUntrusted(doc["text"] | "", 4096);
@@ -1307,6 +1389,8 @@ void FirmwareBackend::rrcOpenRoom(const std::string& room) {
     }
     rrc_.openRoom(room);
 }
+void FirmwareBackend::rrcPage(bool older) { rrc_.page(older); }
+void FirmwareBackend::rrcRead(const std::string& room, uint32_t line_id) { rrc_.read(room, line_id); }
 void FirmwareBackend::rrcClearHistory(const std::string& room) { rrc_.clearHistory(room); }
 void FirmwareBackend::rrcSend(const std::string& text) { rrc_.send(text); }
 
@@ -1355,7 +1439,11 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     auto phase=btchat::currentPhase();
     pm::hold(pm::Hold::Bluetooth,btchat::initializing()||(phase!=bt::Phase::Off&&phase!=bt::Phase::Error&&phase!=bt::Phase::Connected));
     auto incoming=btchat::incomingCount();
-    if(incoming!=bt_incoming_){bt_incoming_=incoming;alert(ui::Alert::Bluetooth);}
+    if(incoming!=bt_incoming_){
+        bt_incoming_=incoming;
+        alert(ui::Alert::Bluetooth);
+        out.push_back({ui::Change::Conversations});
+    }
     jacceMotionEnabled(power::motionRequired(m.settings.step_counter, m.settings.motion_wake, m.settings.fall_detection));
     hal::motion::configure(m.settings.step_counter,m.settings.motion_wake,m.settings.fall_detection);
     hal::motion::poll(now_ms);
@@ -1379,7 +1467,12 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if(m.call.state!=model::CallState::Incoming&&ringing_){stopAlert(false);ringing_=ring_silenced_=false;}
     pollAlert(now_ms);
     pollData(m, now_ms, out);
-    if (!mesh::running()) return;
+    if (!mesh::running()) {
+        // Finish a pending room transition even when Reticulum is unavailable.
+        // The bridge reports a retryable history error without starting a radio.
+        rrc_.poll(m, now_ms, out);
+        return;
+    }
     pollMesh(m, out);
     pollConversationList(m, out);
     pollHistory(out);
@@ -1557,21 +1650,71 @@ uint32_t FirmwareBackend::openConversation(model::Kind kind, const std::string& 
         if (!title.empty() && c.title == c.address) c.title = title;
         return c.id;
     }
-    if (!mesh::running()) {
-        stub("lxmf", "openConversation");
-        return next_conv_id_++;
-    }
     std::string hex;
     for (char ch : address)
         if (isxdigit(uint8_t(ch))) hex += char(tolower(uint8_t(ch)));
-    auto& conv = lxmfConversation(hex, title.empty() ? nameFor(hex) : title);
-    if (hex.size() == 32 && (open_conv_ != conv.id || rrc_.roomOpen())) {
+    auto& conv = lxmfConversation(hex, title.empty() && mesh::running() ? nameFor(hex) : title);
+    if (!mesh::running() || hex.size() != 32) {
+        conv.history_failed = true;
+        conv.history_loading = false;
+        return conv.id;
+    }
+    if (open_conv_ != conv.id || rrc_.roomOpen() ||
+        mesh::client().historyWindow().mode() == handheld::history::HistoryWindow::Mode::Closed) {
+        if (open_conv_ && open_conv_ != conv.id) messageHistory(open_conv_, HistoryAction::Close);
         rrc_.closeRoom();
         open_conv_ = conv.id;
-        history_revision_ = UINT32_MAX;
+        latest_preview_ = conv.messages.empty() ? model::Message{} : conv.messages.back();
+        history_revision_ = history_status_revision_ = UINT32_MAX;
+        seek_unread_ = conv.unread != 0;
+        conv.history_loading = true;
+        conv.history_failed = conv.history_older = conv.history_newer = conv.history_full = false;
         mesh::client().watchHistory(hex);
     }
     return conv.id;
+}
+
+bool FirmwareBackend::messageHistory(uint32_t id, HistoryAction action, uint32_t msg) {
+    auto* conv = find(id);
+    if (!conv || conv->kind != model::Kind::Lxmf) return false;
+    if (action == HistoryAction::Close) {
+        if (id != open_conv_) return false;
+        if (mesh::running() && !mesh::client().rrcHistory()) mesh::client().closeHistory();
+        if ((conv->history_newer || conv->history_full) && latest_preview_.id)
+            conv->messages.assign(1, std::move(latest_preview_));
+        latest_preview_ = {};
+        conv->history_loading = conv->history_full = conv->history_newer = conv->history_older = false;
+        open_conv_ = 0;
+        return true;
+    }
+    if (!mesh::running()) return false;
+    if (action == HistoryAction::Latest) openConversation(conv->kind, conv->address, conv->title);
+    if (id != open_conv_ || mesh::client().rrcHistory()) return false;
+    auto& h = mesh::client().historyWindow();
+    bool ok = false;
+    switch (action) {
+        case HistoryAction::Older: ok = h.older(); break;
+        case HistoryAction::Newer: ok = h.newer(); break;
+        case HistoryAction::Latest: ok = h.newest(); break;
+        case HistoryAction::Back: ok = h.backToChat(); break;
+        case HistoryAction::Full:
+            for (size_t i = 0; i < h.spanCount(); ++i) {
+                const auto* sp = h.span(i);
+                if (sp && sp->counter * 2 + unsigned(sp->incoming()) == msg) {
+                    ok = h.openFull(i);
+                    break;
+                }
+            }
+            break;
+        case HistoryAction::Close: break;
+    }
+    if (ok) {
+        seek_unread_ = false;
+        conv->history_loading = true;
+        conv->history_failed = false;
+        conv->history_full = h.mode() == handheld::history::HistoryWindow::Mode::Full;
+    }
+    return ok;
 }
 
 bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
@@ -1604,10 +1747,19 @@ bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
         return true;
     }
     if (!conv || conv->kind != model::Kind::Lxmf || !mesh::running()) {
-        stub(conv && conv->kind == model::Kind::Sms ? "modem" : "lxmf", "sendMessage");
+        ui::shell::toast(TR("Message not sent."), TR("Mesh or recipient unavailable."));
         return false;
     }
 
+    const auto accepted = mesh::client().action(handheld::Operation::Send, conv->address, text, 0,
+        [](const handheld::Result& r) {
+            if (r.outcome != handheld::Outcome::Ok)
+                ui::shell::toast(TR("Message not sent."), TR("Try again"));
+        });
+    if (!accepted) {
+        ui::shell::toast(TR("Message not sent."), TR("Message too long or link busy."));
+        return false;
+    }
     model::Message msg;
     msg.id = 0x80000000u | next_msg_id_++;
     msg.outgoing = true;
@@ -1616,18 +1768,37 @@ bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
     msg.state = model::Delivery::Queued;
     conv->messages.push_back(std::move(msg));
     data_.request(net::DataPolicy::Reason::Send, millis());
-    mesh::client().action(handheld::Operation::Send, conv->address, text, 0, [](const handheld::Result& r) {
-        Serial.printf("[lxmf] send: outcome %d\n", int(r.outcome));
-    });
     return true;
 }
 
 void FirmwareBackend::markRead(uint32_t id) {
     model::Conversation* conv = find(id);
     if (conv && conv->kind == model::Kind::Sms) conv->unread = 0;
-    if (!conv || conv->kind != model::Kind::Lxmf || !mesh::running()) return;
-    conv->unread = 0;
-    mesh::client().action(handheld::Operation::MarkRead, conv->address);
+}
+
+bool FirmwareBackend::markVisible(model::Conversation& conv, uint32_t firstId, uint32_t lastId) {
+    if (conv.kind == model::Kind::Sms) return ui::Backend::markVisible(conv, firstId, lastId);
+    if (!conv.unread || conv.history_loading || conv.history_failed ||
+        conv.id != open_conv_ || !mesh::running() || read_pending_) return false;
+    uint32_t first = 0, last = 0;
+    for (const auto& msg : conv.messages) {
+        if (msg.outgoing) continue;
+        if (!first && msg.id != firstId) continue;
+        if (msg.lxmf_preview || !msg.lxmf_counter || msg.lxmf_unavailable || msg.lxmf_more) return false;
+        if (msg.id == firstId && msg.lxmf_unread) first = msg.lxmf_counter;
+        if (msg.id == lastId && msg.lxmf_unread) { last = msg.lxmf_counter; break; }
+    }
+    if (!first || last < first) return false;
+    // The conversation list remains authoritative until the write commits.
+    read_pending_ = mesh::client().markReadRange(conv.address, first, last, [this](const handheld::Result& r) {
+        read_pending_ = 0;
+        if (r.outcome != handheld::Outcome::Ok || r.storageError != handheld::storage::Error::None) {
+            history_status_revision_ = UINT32_MAX;
+            ui::shell::toast(TR("Unread"), TR("Try again"));
+        }
+    });
+    if (!read_pending_) ui::shell::toast(TR("Unread"), TR("Try again"));
+    return read_pending_ != 0;
 }
 
 bool FirmwareBackend::desiredModem(const model::Settings& s) const {
@@ -1843,9 +2014,8 @@ void FirmwareBackend::setMute(bool mute) {
 void FirmwareBackend::setVolume(uint8_t step) {
     if (!phone::setVolume(step)) ui::shell::toast(TR("Volume unchanged"), TR("Modem queue busy. Try again."));
 }
-void FirmwareBackend::markCallsSeen() {
-    if (!model_) return;
-    for (auto& e : model_->call_log) e.seen = true;
+void FirmwareBackend::markCallSeen(size_t index) {
+    if (model_ && index < model_->call_log.size()) model_->call_log[index].seen = true;
 }
 void FirmwareBackend::acknowledgeWarning(uint32_t id) {
     if (!model_) return;

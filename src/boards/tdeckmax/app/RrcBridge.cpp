@@ -8,6 +8,7 @@
 
 #include "Text.h"
 #include "app/Mesh.h"
+#include "protocol/RrcReadCursor.h"
 #include "protocol/RrcTypes.h"
 #include "runtime/ServiceClient.h"
 #include "storage/Hex.h"
@@ -22,6 +23,9 @@ using handheld::Result;
 
 constexpr const char* kNs = "jacce_rrc";
 constexpr uint32_t kHubsEveryMs = 5000;
+constexpr uint8_t kMaxAttempts = 3;
+
+bool due(uint32_t now, uint32_t deadline) { return !deadline || int32_t(now - deadline) >= 0; }
 
 std::string hex16(const uint8_t id[16]) {
     char out[33];
@@ -137,9 +141,20 @@ void RrcBridge::join(const std::string& room, bool j) {
 }
 
 void RrcBridge::openRoom(const std::string& room) {
-    if (room == room_) return;
+    if (room.empty() && room_.empty()) return;
     room_ = room;
     room_changed_ = true;
+}
+
+void RrcBridge::page(bool older) {
+    if (!mesh::running() || !watching_ || !client().rrcHistory() || room_changed_ || page_pending_) return;
+    auto& h = client().historyWindow();
+    page_pending_ = older ? h.older() : h.newer();
+}
+
+void RrcBridge::read(const std::string& room, uint32_t line_id) {
+    if (room.empty() || room_changed_ || room != room_ || !watching_) return;
+    displayed_ = line_id;
 }
 
 void RrcBridge::clearHistory(const std::string& room) {
@@ -157,9 +172,8 @@ void RrcBridge::send(const std::string& body) {
 }
 
 void RrcBridge::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
-    if (!mesh::running()) return;
-    pollStatus(m, now_ms, out);
-    pollLines(m, out);
+    if (mesh::running()) pollStatus(m, now_ms, out);
+    pollLines(m, now_ms, out);
 }
 
 void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
@@ -168,11 +182,18 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     auto& r = m.rrc;
     bool changed = false;
 
-    if (s.revision != status_rev_ || s.generation != generation_) {
-        if (s.generation != generation_) {
+    if (s.revision != status_rev_ || s.generation != generation_ || c.status().generation != identity_) {
+        if (s.generation != generation_ || c.status().generation != identity_) {
+            if (identity_ != c.status().generation || r.hub != hex16(s.hub)) {
+                r.rooms.clear();
+                r.directory.clear();
+            }
+            identity_ = c.status().generation;
             generation_ = s.generation;
-            watching_ = false;
-            history_rev_ = UINT32_MAX;
+            alert_rev_ = s.alertRevision;
+            rooms_retry_ = 0;
+            rooms_ready_ = dir_ready_ = false;
+            if (!room_.empty()) room_changed_ = true;
         }
         status_rev_ = s.revision;
         r.phase = model::RrcPhase(uint8_t(s.phase) <= uint8_t(model::RrcPhase::Recovering) ? uint8_t(s.phase) : 0);
@@ -217,13 +238,17 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             }))
             hubs_busy_ = false;
     }
-    if (rooms_wanted_ && !rooms_busy_ && s.generation) {
+    if (rooms_wanted_ && !rooms_busy_ && s.generation && due(now_ms, rooms_retry_)) {
         rooms_wanted_ = false;
         rooms_busy_ = true;
         if (!c.requestRrcRooms([this](const Result& res, const core::RoomView* rows, size_t n) {
                 rooms_busy_ = false;
-                if (res.outcome == Outcome::Stale) rooms_wanted_ = true;
-                if (res.outcome != Outcome::Ok) return;
+                if (res.outcome != Outcome::Ok || res.revision != client().status().rrc.generation) {
+                    rooms_wanted_ = true;
+                    rooms_retry_ = millis() + 500;
+                    return;
+                }
+                rooms_retry_ = 0;
                 rooms_.clear();
                 for (size_t i = 0; i < n; ++i) {
                     model::RrcRoom rm;
@@ -239,8 +264,11 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
                     rooms_.push_back(std::move(rm));
                 }
                 rooms_ready_ = true;
-            }))
+            })) {
             rooms_busy_ = false;
+            rooms_wanted_ = true;
+            rooms_retry_ = now_ms + 500;
+        }
     }
 
     if (s.directoryKnown && !s.directoryPending && !dir_busy_ &&
@@ -292,15 +320,15 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if (rooms_ready_) {
         rooms_ready_ = false;
 
-        bool incoming = false;
-        for (const auto& now_room : rooms_) {
-            if (now_room.name == r.open_room || now_room.muted) continue;
+        if (s.alertRevision != alert_rev_) for (const auto& now_room : rooms_) {
+            if (now_room.muted) continue;
             const auto* before = r.room(now_room.name);
             if (now_room.unread > (before ? before->unread : 0)) out.push_back({ui::Change::Rrc,0,0,true,now_room.name});
         }
+        alert_rev_ = s.alertRevision;
         r.rooms = std::move(rooms_);
         rooms_.clear();
-        out.push_back({ui::Change::Rrc, 0, 0, incoming});
+        out.push_back({ui::Change::Rrc});
         changed = false;
     }
     if (dir_ready_) {
@@ -321,92 +349,215 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if (changed) out.push_back({ui::Change::Rrc});
 }
 
-void RrcBridge::pollLines(model::Model& m, std::vector<ui::Change>& out) {
+void RrcBridge::pollRead(uint32_t now_ms) {
+    if (read_pending_ || read_through_ <= read_sent_ || read_failures_ >= kMaxAttempts || !due(now_ms, read_retry_)) return;
     auto& c = client();
-    auto& r = m.rrc;
     const auto& s = c.status().rrc;
+    core::Command cmd;
+    cmd.action = core::Action::MarkRead;
+    cmd.generation = s.generation;
+    cmd.counter = read_through_;
+    std::memcpy(cmd.hub, s.hub, 16);
+    std::strncpy(cmd.room, room_.c_str(), sizeof cmd.room - 1);
+    read_pending_ = c.rrcCommand(cmd, nullptr, 0,
+        [this, view = view_, through = cmd.counter](const Result& result) {
+            if (view != view_) return;
+            read_pending_ = false;
+            if (result.outcome == Outcome::Ok) {
+                read_sent_ = through;
+                read_failures_ = 0;
+                read_retry_ = 0;
+                rooms_wanted_ = true;
+            } else {
+                ++read_failures_;
+                read_retry_ = millis() + 1000;
+            }
+        }, true) != 0;
+    if (!read_pending_) {
+        ++read_failures_;
+        read_retry_ = now_ms + 1000;
+    }
+}
+
+void RrcBridge::pollDetail(model::Rrc& room, uint32_t now_ms) {
+    if (detail_pending_ || detail_failed_ || !due(now_ms, detail_retry_)) return;
+    auto& c = client();
+    auto& h = c.historyWindow();
+    if (h.loading() || c.conversationWindow().ownerTicket().valid()) return;
+    for (const auto& line : room.lines) {
+        if (!line.truncated) continue;
+        core::Conversation binding;
+        std::memcpy(binding.hub, c.status().rrc.hub, 16);
+        std::strncpy(binding.room, room_.c_str(), sizeof binding.room - 1);
+        detail_pending_ = c.requestRrcDetail(binding, h.peer(), line.id,
+            [this, view = view_, revision = history_rev_, id = line.id](
+                const Result& result, const core::MessageDetail* rows, size_t count) {
+                if (view != view_) return;
+                detail_pending_ = false;
+                if (revision != history_rev_) return;
+                if (result.outcome == Outcome::Ok && count == 1 && rows[0].counter == id &&
+                    rows[0].length && rows[0].length <= core::PacketCapacity) {
+                    detail_text_ = text::sanitizeUntrusted(std::string(rows[0].text, rows[0].length));
+                    detail_id_ = id;
+                    detail_failures_ = 0;
+                    detail_retry_ = 0;
+                } else {
+                    detail_failed_ = ++detail_failures_ >= kMaxAttempts;
+                    detail_retry_ = millis() + 1000;
+                }
+            }) != 0;
+        if (!detail_pending_) {
+            detail_failed_ = ++detail_failures_ >= kMaxAttempts;
+            detail_retry_ = now_ms + 1000;
+        }
+        break;
+    }
+}
+
+void RrcBridge::pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
+    auto& r = m.rrc;
+    bool changed = false;
+    auto publish = [&](bool loading, bool failed) {
+        if (!changed && loading == r.history_loading && failed == r.history_error) return;
+        r.history_loading = loading;
+        r.history_error = failed;
+        out.push_back({ui::Change::RrcLines, 0, r.lines.empty() ? 0 : r.lines.back().id, false, r.open_room});
+    };
 
     if (room_changed_) {
         room_changed_ = false;
-        watching_ = false;
+        ++view_;
+        watching_ = read_pending_ = page_pending_ = detail_pending_ = detail_failed_ = false;
+        watch_failures_ = detail_failures_ = read_failures_ = 0;
+        watch_retry_ = failure_query_ = detail_retry_ = read_retry_ = 0;
         history_rev_ = UINT32_MAX;
-        read_through_ = read_sent_ = newest_incoming_ = 0;
-        if (room_.empty() && c.rrcHistory()) c.closeHistory();
+        displayed_ = read_through_ = read_sent_ = detail_id_ = 0;
+        detail_text_.clear();
+        if (mesh::running() && client().rrcHistory()) client().closeHistory();
         r.open_room = room_;
         r.lines.clear();
-        out.push_back({ui::Change::RrcLines});
-
-        opened_at_ = millis();
+        r.history_older = r.history_newer = false;
+        opened_at_ = now_ms;
         first_lines_ = false;
+        changed = true;
         if (!room_.empty()) Serial.println("[rrc] room opened");
     }
-    if (room_.empty()) return;
+    if (room_.empty()) return publish(false, false);
+    if (!mesh::running() || r.hub.empty() || watch_failures_ >= kMaxAttempts) return publish(false, true);
 
-    bool any = false;
-    for (auto b : s.hub) any |= b != 0;
-    if ((!watching_ || !c.rrcHistory()) && any && int32_t(millis() - watch_retry_) >= 0) {
+    auto& c = client();
+    const auto& s = c.status().rrc;
+    if ((!watching_ || !c.rrcHistory()) && due(now_ms, watch_retry_)) {
         core::Conversation binding;
         std::memcpy(binding.hub, s.hub, 16);
         std::strncpy(binding.room, room_.c_str(), sizeof binding.room - 1);
-        watching_ = c.watchRrcHistory(binding, [this](const Result& res) {
+        watching_ = c.watchRrcHistory(binding, [this, view = view_](const Result& res) {
+            if (view != view_) return;
             if (res.outcome != Outcome::Ok) {
+                ++watch_failures_;
                 watching_ = false;
                 watch_retry_ = millis() + 1000;
             }
         }) != 0;
-        if (!watching_) watch_retry_ = millis() + 1000;
+        if (!watching_) {
+            ++watch_failures_;
+            watch_retry_ = now_ms + 1000;
+        }
         history_rev_ = UINT32_MAX;
     }
-    if (!watching_ || !c.rrcHistory()) return;
+    if (!watching_ || !c.rrcHistory()) return publish(true, false);
 
     auto& h = c.historyWindow();
-    if (!h.visible() || h.revision() == history_rev_) return;
-    const bool previouslyLoaded=history_rev_!=UINT32_MAX;
-    history_rev_ = h.revision();
-    const uint32_t newest_before = newest_incoming_;
-    r.lines.clear();
-    for (size_t i = 0; i < h.spanCount(); ++i) {
-        const auto* sp = h.span(i);
-        if (!sp) continue;
-        model::RrcLine line;
-        line.id = sp->counter * 2 + (sp->incoming() ? 1 : 0);
-        line.outgoing = !sp->incoming();
-        line.time = int64_t(sp->timestamp);
-        line.state = line.outgoing ? lineState(sp->status) : model::Delivery::Received;
-        const char* t = h.text(i);
-        std::string all = t ? std::string(t, sp->textLength) : std::string();
+    using State = handheld::history::HistoryWindow::State;
+    if (h.state() == State::Retrying && !h.ownerTicket().valid() && failure_query_ != h.pendingNonce()) {
+        failure_query_ = h.pendingNonce();
+        ++watch_failures_;
+        Serial.printf("[rrc] history retry %u error %u storage %u\n", unsigned(watch_failures_),
+                      unsigned(h.error()), unsigned(h.storageError()));
+    }
+    if (watch_failures_ >= kMaxAttempts || h.state() == State::Exhausted) {
+        watch_failures_ = kMaxAttempts;
+        watching_ = false;
+        c.closeHistory();
+        return publish(false, true);
+    }
+    if (!h.visible()) return publish(true, false);
 
-        if (sp->titleLength && sp->sourceOffset == 0) {
-            const size_t nl = all.find('\n');
-            line.nick = text::sanitizeUntrusted(all.substr(0, nl), 64);
-            all = nl == std::string::npos ? std::string() : all.substr(nl + 1);
+    if (history_rev_ != h.revision()) {
+        history_rev_ = h.revision();
+        page_pending_ = false;
+        watch_failures_ = 0;
+        watch_retry_ = 0;
+        std::vector<model::RrcLine> lines;
+        lines.reserve(h.spanCount());
+        for (size_t i = 0; i < h.spanCount(); ++i) {
+            const auto* sp = h.span(i);
+            if (!sp) continue;
+            model::RrcLine line;
+            line.id = sp->counter;
+            line.outgoing = !sp->incoming();
+            line.time = int64_t(sp->timestamp);
+            line.state = line.outgoing ? lineState(sp->status) : model::Delivery::Received;
+            line.system = (sp->flags & handheld::history::HistoryWindow::Span::Read) != 0;
+            line.unavailable = sp->unavailable();
+            line.truncated = sp->more();
+            line.unread = sp->incoming() && !line.system && h.firstUnread() && line.id >= h.firstUnread() &&
+                          line.id > read_sent_;
+            const char* t = h.text(i);
+            std::string all = t ? std::string(t, sp->textLength) : std::string();
+            if (sp->titleLength && sp->sourceOffset == 0) {
+                const size_t nl = all.find('\n');
+                line.nick = text::sanitizeUntrusted(all.substr(0, nl), 64);
+                all = nl == std::string::npos ? std::string() : all.substr(nl + 1);
+            }
+            line.text = text::sanitizeUntrusted(all);
+            if (line.truncated) {
+                // A receipt or a reconnect may refresh the same page. Reuse an
+                // already expanded message only within this room and identity.
+                for (const auto& old : r.lines) {
+                    if (old.id == line.id && !old.truncated && !old.unavailable) {
+                        line.text = old.text;
+                        line.truncated = false;
+                        break;
+                    }
+                }
+            }
+            lines.push_back(std::move(line));
         }
-        line.text = sp->unavailable() ? std::string("(unavailable)") : text::sanitizeUntrusted(all);
-        if (sp->incoming()) {
-            if (sp->counter > read_through_) read_through_ = sp->counter;
-            if (sp->counter > newest_incoming_) newest_incoming_ = sp->counter;
+        h.acknowledgePublication(history_rev_);
+        r.history_older = h.canOlder();
+        r.history_newer = h.canNewer();
+        if (!r.history_newer && !h.followsNewest()) h.setViewportAtNewest(true);
+        r.lines = std::move(lines);
+        changed = true;
+        if (!first_lines_ && !r.lines.empty()) {
+            first_lines_ = true;
+            Serial.printf("[rrc] room shown %lu ms after it was opened: %u lines\n",
+                          (unsigned long)(now_ms - opened_at_), unsigned(r.lines.size()));
         }
-        r.lines.push_back(std::move(line));
     }
-    h.acknowledgePublication(history_rev_);
-    if (!first_lines_ && !r.lines.empty()) {
-        first_lines_ = true;
-        Serial.printf("[rrc] room shown %lu ms after it was opened: %u lines\n", (unsigned long)(millis() - opened_at_),
-                      unsigned(r.lines.size()));
-    }
-    out.push_back({ui::Change::RrcLines, 0, r.lines.empty() ? 0 : r.lines.back().id,
-                   previouslyLoaded && newest_incoming_ > newest_before,r.open_room});
 
-    if (read_through_ > read_sent_) {
-        read_sent_ = read_through_;
-        core::Command cmd;
-        cmd.action = core::Action::MarkRead;
-        cmd.generation = s.generation;
-        cmd.counter = read_through_;
-        std::memcpy(cmd.hub, s.hub, 16);
-        std::strncpy(cmd.room, room_.c_str(), sizeof cmd.room - 1);
-        c.rrcCommand(cmd, nullptr, 0, [this](const Result&) { rooms_wanted_ = true; }, true);
+    if (detail_id_) {
+        for (auto& line : r.lines) if (line.id == detail_id_ && line.truncated) {
+            line.text = std::move(detail_text_);
+            line.truncated = false;
+            changed = true;
+            break;
+        }
+        detail_id_ = 0;
+        detail_text_.clear();
     }
+    pollDetail(r, now_ms);
+    if (displayed_) {
+        const auto through = core::readableThrough(r.lines, h.firstUnread(), displayed_);
+        if (through > read_through_) {
+            read_through_ = through;
+            read_failures_ = 0;
+        }
+        displayed_ = 0;
+    }
+    pollRead(now_ms);
+    publish(page_pending_, detail_failed_ || read_failures_ >= kMaxAttempts);
 }
 
 }

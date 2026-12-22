@@ -3,6 +3,7 @@
 #include "../Theme.h"
 #include "../Widgets.h"
 #include "Apps.h"
+#include <algorithm>
 #include <cstdio>
 
 namespace jacce::ui::apps {
@@ -13,21 +14,155 @@ public:
  const char* name() const override{return "LoRa";}
  const char* icon() const override{return LV_SYMBOL_WIFI;}
  char shortcut() const override{return 'r';}
- uint32_t badge()const override{uint32_t n=shell::model().rrc.unreadTotal();for(auto& c:shell::model().conversations)if(c.kind==model::Kind::Lxmf)n+=c.unread;return n;}
+ uint32_t badge() const override {
+  const auto& m = shell::model();
+  return m.unread(model::Kind::Lxmf) + m.rrc.unreadTotal();
+ }
+ void onChange(const Change& c) override {
+  if (!isOpen() || top().kind != 0) return;
+  if (c.what == Change::Rrc || c.what == Change::RrcLines ||
+      c.what == Change::Message || c.what == Change::Conversations) {
+   const auto& m = shell::model();
+   if (direct_ != m.unread(model::Kind::Lxmf) || rooms_ != m.rrc.unreadTotal()) invalidate();
+  }
+ }
+private:
+ uint32_t direct_ = 0, rooms_ = 0;
 protected:
  void build(lv_obj_t* root,const Page& page)override{
   auto* pg=w::page(root);w::header(pg,page.kind==1?TR("LXMF name"):"LoRa");body_=w::scrollBody(pg);
   if(page.kind==1){auto* field=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(field,16);lv_textarea_set_text(field,shell::model().settings.lxmf_name.c_str());w::label(body_,TR("Leave blank to use the device name."));
    w::button(w::buttonRow(body_),TR("Save"),[this,field]{std::string value=lv_textarea_get_text(field);if(!usbconfig::name(value)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.lxmf_name=value;shell::settingsChanged();onBack();});return;}
 
-  w::iconRow(body_,0xE118,TR("LXMF Direct"),TR("Private messages"),LV_SYMBOL_RIGHT,[]{shell::openApp("lxmf");});
-  w::iconRow(body_,0xE119,TR("RRC Chat"),TR("Chat rooms"),LV_SYMBOL_RIGHT,[]{shell::openApp("rrc");});
+  direct_ = shell::model().unread(model::Kind::Lxmf);
+  rooms_ = shell::model().rrc.unreadTotal();
+  w::iconRow(body_,0xE118,TR("LXMF Direct"),TR("Private messages"),LV_SYMBOL_RIGHT,[]{shell::openApp("lxmf");}, direct_);
+  w::iconRow(body_,0xE119,TR("RRC Chat"),TR("Chat rooms"),LV_SYMBOL_RIGHT,[]{shell::openApp("rrc");}, rooms_);
   w::section(body_,TR("Device & controls"));
   w::iconRow(body_,0xE11A,TR("LXMF node"),TR("Announce and network status"),LV_SYMBOL_RIGHT,[]{shell::openApp("mesh");});
   w::row(body_,TR("LXMF name"),shell::model().settings.nameFor(shell::model().settings.lxmf_name),LV_SYMBOL_RIGHT,[this]{push(1);});
  }
 };
+// Bluetooth and ESP-NOW keep a bounded, session-local transcript. Track only
+// the ids still present in it, without retaining a second copy of the text.
+class LiveChat {
+    struct Item {
+        uint32_t id;
+        lv_obj_t* start;
+        lv_obj_t* text;
+    };
+    std::vector<Item> items_;
+    std::vector<uint32_t> seen_;
+    lv_obj_t* next_ = nullptr;
+    bool follow_ = true, jump_ = false, painted_ = false;
+
+    bool unread(uint32_t id) const {
+        return id && std::find(seen_.begin(), seen_.end(), id) == seen_.end();
+    }
+
+    void updateButton() {
+        unsigned n = 0;
+        for (const auto& item : items_) n += unread(item.id);
+        if (!n) {
+            lv_obj_add_flag(next_, LV_OBJ_FLAG_HIDDEN);
+            return;
+        }
+        lv_obj_clear_flag(next_, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(lv_obj_get_child(next_, 0), (std::string(TR("Unread")) + " " + std::to_string(n)).c_str());
+    }
+
+    void jump(lv_obj_t* body) {
+        lv_obj_update_layout(body);
+        const int offset = lv_obj_get_scroll_y(body);
+        int target = offset + lv_obj_get_scroll_bottom(body);
+        for (const auto& item : items_) {
+            if (!unread(item.id)) continue;
+            lv_area_t view, start, end;
+            lv_obj_get_content_coords(body, &view);
+            lv_obj_get_coords(item.start, &start);
+            lv_obj_get_coords(item.text, &end);
+            const int top = offset + start.y1 - view.y1;
+            const int bottom = offset + end.y2 + 1 - view.y1;
+            // A long message may need a second tap to reveal its last line.
+            target = offset == top ? bottom - lv_obj_get_content_height(body) : top;
+            if (top >= offset && bottom <= offset + lv_obj_get_content_height(body)) return;
+            break;
+        }
+        lv_obj_scroll_to_y(body, target > 0 ? target : 0, LV_ANIM_OFF);
+    }
+
+public:
+    uint32_t badge(const bt::Snapshot& state) const {
+        if (state.phase != bt::Phase::Connected) return 0;
+        uint32_t n = state.fileReady && unread(state.fileIncoming);
+        for (const auto& line : state.lines) n += unread(line.incoming);
+        return n;
+    }
+
+    void resume() { follow_ = true; }
+    void beforeRefresh(lv_obj_t* body) {
+        if (next_ && body && lv_obj_get_scroll_bottom(body) <= 4) follow_ = true;
+    }
+    void begin(bool active) {
+        items_.clear();
+        next_ = nullptr;
+        painted_ = false;
+        jump_ = false;
+        if (!active) {
+            seen_.clear();
+            follow_ = true;
+        }
+    }
+    void file(lv_obj_t* row, uint32_t id) {
+        if (id) items_.push_back({id, row, row});
+    }
+    void line(lv_obj_t* body, const std::string& sender, const std::string& text, uint32_t id) {
+        auto* name = w::label(body, sender, theme::kFontSmall);
+        lv_obj_set_style_pad_top(name, 5, 0);
+        auto* content = w::label(body, text, theme::kFontBody);
+        lv_obj_set_style_border_side(content, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(content, 1, 0);
+        lv_obj_set_style_border_color(content, theme::ink(), 0);
+        lv_obj_set_style_pad_bottom(content, 5, 0);
+        if (id) items_.push_back({id, name, content});
+    }
+    void finish(lv_obj_t* body, lv_obj_t* controls) {
+        seen_.erase(std::remove_if(seen_.begin(), seen_.end(), [this](uint32_t id) {
+            return std::none_of(items_.begin(), items_.end(), [id](const Item& i) { return i.id == id; });
+        }), seen_.end());
+        next_ = w::button(controls, "", [this, body] { jump(body); });
+        lv_obj_set_style_text_font(next_, theme::kFontSmall, 0);
+        updateButton();
+        w::on(body, LV_EVENT_DRAW_POST_END, [this] { painted_ = true; });
+        jump_ = follow_;
+        follow_ = false;
+    }
+    void tick(lv_obj_t* body) {
+        if (!next_ || !body || !shell::canReadMessages()) return;
+        if (jump_) {
+            jump_ = false;
+            painted_ = false;
+            jump(body);
+            lv_obj_invalidate(body);
+        }
+        if (!painted_) return;
+        painted_ = false;
+        lv_area_t view;
+        lv_obj_get_coords(body, &view);
+        const auto count = seen_.size();
+        for (const auto& item : items_) {
+            if (!unread(item.id)) continue;
+            lv_area_t area;
+            lv_obj_get_coords(item.text, &area);
+            if (area.y2 <= view.y2 && area.y2 - view.y1 >= lv_font_get_line_height(theme::kFontSmall))
+                seen_.push_back(item.id);
+        }
+        if (seen_.size() != count) updateButton();
+    }
+};
+
 class Nearby final:public PagedApp {
+ LiveChat chat_;
  uint32_t revision_=~0u;std::string draft_;
  void start(){auto& s=shell::model().settings;if(s.radio_silence||!s.bluetooth_on)return;shell::backend().btSession(true);}
 public:
@@ -35,19 +170,26 @@ public:
  const char* name()const override{return TR("BT Chat");}
  const char* icon()const override{return LV_SYMBOL_BLUETOOTH;}
  char shortcut()const override{return 'b';}
+ uint32_t badge()const override{
+  return shell::backend().btPhase()==bt::Phase::Connected?chat_.badge(shell::backend().btSnapshot()):0;
+ }
  void onStart(lv_obj_t* root)override{PagedApp::onStart(root);shell::defer([this]{if(isOpen())start();});}
  void onPause()override{shell::backend().btBackground();draft_.clear();}
- void onResume()override{if(isOpen())start();PagedApp::onResume();}
+ void onResume()override{chat_.resume();if(isOpen())start();PagedApp::onResume();}
  void onStop()override{shell::backend().btBackground();draft_.clear();PagedApp::onStop();}
  void tick(uint32_t now)override{auto s=shell::backend().btSnapshot();if(top().kind!=1&&revision_!=s.revision&&!w::modalOpen()){
    if(top().kind==2&&(s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting||s.phase==bt::Phase::Connected))
     PagedApp::onBack();
+   chat_.beforeRefresh(body_);
    revision_=s.revision;invalidate();
-  }PagedApp::tick(now);}
+  }PagedApp::tick(now);chat_.tick(body_);}
  bool onBack()override{if(top().kind==2)return PagedApp::onBack();if(top().kind==1){auto r=PagedApp::onBack();start();return r;}auto s=shell::backend().btSnapshot();if(s.phase==bt::Phase::Connected||s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting){shell::backend().btDisconnect();draft_.clear();return true;}return false;}
 protected:
  void build(lv_obj_t* root,const Page& page)override{
   auto s=shell::backend().btSnapshot();auto* pg=w::page(root);
+  revision_=s.revision;
+  chat_.begin(s.phase==bt::Phase::Connected);
+  if(s.phase!=bt::Phase::Connected)draft_.clear();
   const bool canRename=s.phase==bt::Phase::Off||s.phase==bt::Phase::Discovering;
   w::header(pg,page.kind==2?TR("Advanced"):page.kind==1?TR("Name"):TR("BT Chat"),page.kind==0&&canRename?TR("Name"):nullptr,[this]{shell::backend().btBackground();push(1);});body_=w::scrollBody(pg);
   if(page.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,shell::model().settings.bt_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{std::string name=lv_textarea_get_text(f);if(!usbconfig::name(name)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.bt_name=name;shell::settingsChanged();onBack();});return;}
@@ -63,13 +205,16 @@ protected:
   }
   if(s.phase==bt::Phase::Connected){
    w::row(body_,TR("Connected securely"),s.peer,TR("Disconnect"),[]{shell::backend().btDisconnect();});
-   if(s.fileReady){w::row(body_,s.fileName,std::to_string(s.fileSize)+" B","",{});auto* actions=w::buttonRow(body_);w::button(actions,TR("Discard"),[]{shell::backend().btDiscardFile();});w::button(actions,TR("Save to SD"),[]{if(!shell::backend().btSaveFile())shell::toast(TR("Cannot save file"),TR("Check SD card or existing filename."));});}
+   if(s.fileReady){chat_.file(w::row(body_,s.fileName,std::to_string(s.fileSize)+" B","",{}),s.fileIncoming);auto* actions=w::buttonRow(body_);w::button(actions,TR("Discard"),[]{shell::backend().btDiscardFile();});w::button(actions,TR("Save to SD"),[]{if(!shell::backend().btSaveFile())shell::toast(TR("Cannot save file"),TR("Check SD card or existing filename."));else shell::toast(TR("Saved to microSD"),"");});}
    if(s.fileSending)w::label(body_,TR("Sending file…"),theme::kFontSmall);
    else w::button(w::buttonRow(body_),TR("Send file"),[]{auto files=shell::backend().btFiles();if(files.empty()){shell::toast(TR("No files"),TR("Put a file up to 4 KB in /jacce/bt-outbox."));return;}std::vector<std::pair<std::string,w::Fn>> choices;for(auto& file:files)choices.emplace_back(file,[file]{if(!shell::backend().btSendFile(file))shell::toast(TR("Try again"),TR("File or link unavailable."));});w::choose(TR("Send file"),choices);});
-   for(auto& line:s.lines)w::row(body_,line.outgoing?TR("You"):TR("Peer"),line.text,"",{});
+   if(s.lines.empty()&&!s.fileReady)w::label(body_,TR("No messages yet."),theme::kFontSmall);
+   for(const auto& line:s.lines)chat_.line(body_,line.outgoing?TR("You"):TR("Peer"),line.text,line.incoming);
    auto* entry=w::textarea(pg,TR("Message"),false);lv_obj_set_height(entry,49);lv_textarea_set_max_length(entry,s.maxText);lv_textarea_set_text(entry,draft_.c_str());
    w::on(entry,LV_EVENT_VALUE_CHANGED,[this,entry]{draft_=lv_textarea_get_text(entry);});
-   w::button(w::buttonRow(pg),TR("Send"),[this,entry]{if(shell::backend().btSend(lv_textarea_get_text(entry))){draft_.clear();lv_textarea_set_text(entry,"");}else shell::toast(TR("Try again"),TR("Message too long or link busy."));},true);return;
+   auto* controls=w::buttonRow(pg);
+   w::button(controls,TR("Send"),[this,entry]{if(shell::backend().btSend(lv_textarea_get_text(entry))){draft_.clear();lv_textarea_set_text(entry,"");chat_.resume();}else shell::toast(TR("Try again"),TR("Message too long or link busy."));},true);
+   chat_.finish(body_,controls);return;
   }
   if(s.phase==bt::Phase::Pairing&&s.compare>=0){
    char code[8];std::snprintf(code,sizeof code,"%06lu",static_cast<unsigned long>(s.compare%1000000));
@@ -94,7 +239,9 @@ protected:
  }
 };
 class EspNow final:public PagedApp {
+ LiveChat chat_;
  uint32_t rev=~0u;std::string draft;
+ bool hadWifi_=false;
 public:
  const char* id()const override{return "espnow";}
  const char* name()const override{return "ESP-NOW";}
@@ -103,11 +250,25 @@ public:
  void onStop()override{shell::backend().espNowStop();draft.clear();PagedApp::onStop();}
  void onPause()override{shell::backend().espNowStop();draft.clear();}
  void onResume()override{invalidate();}
- void tick(uint32_t now)override{auto s=shell::backend().espNowSnapshot();if(top().kind==0&&s.revision!=rev){rev=s.revision;invalidate();}PagedApp::tick(now);}
+ void onChange(const Change& c) override {
+  if(c.what==Change::Settings&&isOpen()&&top().kind==0&&hadWifi_!=shell::model().settings.wifiOn())
+   invalidate();
+ }
+ void tick(uint32_t now)override{
+  auto s=shell::backend().espNowSnapshot();
+  if(top().kind==0&&s.revision!=rev&&!w::modalOpen()){
+   chat_.beforeRefresh(body_);rev=s.revision;invalidate();
+  }
+  PagedApp::tick(now);chat_.tick(body_);
+ }
 protected:
  void build(lv_obj_t* root,const Page& p)override{
-  auto* pg=w::page(root);auto state=shell::backend().espNowSnapshot();w::header(pg,p.kind==1?TR("Name"):"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
+  auto* pg=w::page(root);auto state=shell::backend().espNowSnapshot();
+  rev=state.revision;chat_.begin(state.active);
+  if(!state.active)draft.clear();
+  w::header(pg,p.kind==1?TR("Name"):"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
   auto& cfg=shell::model().settings;
+  hadWifi_=cfg.wifiOn();
   if(p.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,cfg.espnow_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{auto v=std::string(lv_textarea_get_text(f));if(!usbconfig::name(v)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.espnow_name=v;shell::settingsChanged();onBack();});return;}
   if(cfg.radio_silence){w::label(body_,TR("Radio silence is active."));return;}
   if(!cfg.wifiOn()){w::label(body_,TR("Enable Wi-Fi to use ESP-NOW."));w::button(w::buttonRow(body_),TR("Enable Wi-Fi"),[this]{shell::model().settings.wifi_on=true;shell::settingsChanged();invalidate();});return;}
@@ -117,9 +278,12 @@ protected:
    w::button(w::buttonRow(body_),TR("Join"),[this,f]{auto key=std::string(lv_textarea_get_text(f));bool ok=shell::backend().espNowStart(key);std::fill(key.begin(),key.end(),0);lv_textarea_set_text(f,"");if(!ok)shell::toast(TR("Cannot join room"),TR("Check the key and Wi-Fi radio."));invalidate();},true);return;
   }
   w::row(body_,TR("Encrypted room"),TR("Channel ")+std::to_string(state.channel),TR("Leave"),[this]{shell::backend().espNowStop();draft.clear();invalidate();});
-  for(auto& line:state.lines)w::row(body_,line.outgoing?TR("You"):line.name,line.text,"",{});
+  if(state.lines.empty())w::label(body_,TR("No messages yet."),theme::kFontSmall);
+  for(const auto& line:state.lines)chat_.line(body_,line.outgoing?TR("You"):line.name,line.text,line.incoming);
   auto* f=w::textarea(pg,TR("Message"),false);lv_obj_set_height(f,49);lv_textarea_set_max_length(f,espchat::LimitText);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});
-  w::button(w::buttonRow(pg),TR("Send"),[this,f]{if(shell::backend().espNowSend(lv_textarea_get_text(f))){draft.clear();invalidate();}else shell::toast(TR("Try again"),TR("Message not sent."));},true);
+  auto* controls=w::buttonRow(pg);
+  w::button(controls,TR("Send"),[this,f]{if(shell::backend().espNowSend(lv_textarea_get_text(f))){draft.clear();chat_.resume();invalidate();}else shell::toast(TR("Try again"),TR("Message not sent."));},true);
+  chat_.finish(body_,controls);
  }
 };
 }

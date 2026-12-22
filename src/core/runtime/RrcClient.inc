@@ -74,10 +74,17 @@ uint32_t ServiceClient::requestRrcDraft(const rrc::Conversation& binding, RrcCom
 }
 uint32_t ServiceClient::requestRrcDetail(const rrc::Conversation& binding, const uint8_t key[16], uint32_t counter,
                                        RrcCompletion<rrc::MessageDetail> completion) {
-    if (!key || !counter) return 0;
+    if (!key || !counter || !completion || _rrcDetailPending || _history.ownerTicket().valid() ||
+        _conversationWindow.ownerTicket().valid()) return 0;
     Request request; request.operation = Operation::RrcDetail; request.argument = counter;
     storage::encodeHex(key, 16, request.peer);
-    return rrcQuery<rrc::MessageDetail, 1>(request, &binding, sizeof binding, std::move(completion));
+    auto id = rrcQuery<rrc::MessageDetail, 1>(request, &binding, sizeof binding,
+        [this, completion = std::move(completion)](const Result& result, const rrc::MessageDetail* rows, size_t count) {
+            _rrcDetailPending = false;
+            completion(result, rows, count);
+        });
+    _rrcDetailPending = id != 0;
+    return id;
 }
 uint32_t ServiceClient::watchRrcHistory(const rrc::Conversation& binding, Completion completion) {
     closeHistory();
@@ -90,7 +97,7 @@ uint32_t ServiceClient::watchRrcHistory(const rrc::Conversation& binding, Comple
             if (revision != _rrcViewRevision || !_rrcHistory) return;
             Result checked = result;
             if (result.outcome == Outcome::Ok && result.length == 16) {
-                _history.open(reinterpret_cast<const uint8_t*>(data), _status.generation);
+                _history.open(reinterpret_cast<const uint8_t*>(data), _status.generation, true);
                 _history.observeStatusRevision(_status.rrc.revision);
                 _history.observeHistoryRevision(_status.rrc.revision);
             } else { checked.outcome = Outcome::Failed; _rrcHistory = false; }

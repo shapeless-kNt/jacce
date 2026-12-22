@@ -19,6 +19,8 @@ using namespace jacce::model;
 enum PageKind { kList, kThread, kNew, kInfo, kAddContact };
 
 constexpr lv_coord_t kBubbleTextW = 172;
+constexpr size_t kThreadPageSize = 30;
+using HistoryAction = Backend::HistoryAction;
 
 const char* deliveryText(Delivery d) {
     switch (d) {
@@ -44,20 +46,30 @@ const char* viaText(Via v) {
 
 int64_t lastTime(const Conversation& c) { return c.messages.empty() ? 0 : c.messages.back().time; }
 
+size_t firstUnread(const Conversation& c) {
+    size_t first = c.messages.size();
+    unsigned remaining = c.unread;
+    for (size_t i = c.messages.size(); i && remaining; --i) {
+        const auto& msg = c.messages[i - 1];
+        if (msg.outgoing || msg.direct_read || (msg.lxmf_counter && !msg.lxmf_unread)) continue;
+        first = i - 1;
+        --remaining;
+    }
+    return first;
+}
+
 std::string linkLine(const Conversation& c, const Model& m) {
     switch (c.kind) {
         case Kind::Lxmf: {
 
             const Settings& set = m.settings;
             std::string via;
-            if (m.status.lora_ok) via = m.loraTransmits() ? "LoRa" : TR("LoRa RX only");
-            if (!set.hub_host.empty()) {
+            if (m.status.lora_ok && set.lora_power && !set.radio_silence)
+                via = m.loraTransmits() ? "LoRa" : TR("LoRa RX only");
+            if (m.status.hub_up && !set.radio_silence) {
                 const char* ipLink = m.status.uplink == Uplink::Wifi ? "Wi-Fi"
                                      : m.status.uplink == Uplink::Lte ? "LTE"
-                                     : (set.lteData() != LteData::Off && set.uplink_priority != UplinkPriority::WifiOnly &&
-                                        m.status.modem != ModemState::Off)
-                                         ? "LTE"
-                                         : nullptr;
+                                     : nullptr;
                 if (ipLink) via += std::string(via.empty() ? "" : " + ") + ipLink;
             }
             return "LXMF " + text::shortHash(c.address) + " · " + (via.empty() ? TR("no link: sends wait") : via);
@@ -77,13 +89,7 @@ public:
     const char* icon() const override { return LV_SYMBOL_ENVELOPE; }
     char shortcut() const override { return kind_==Kind::Sms?'x':'m'; }
     bool available() const override {return kind_==Kind::Lxmf || shell::model().features.cellular;}
-    uint32_t badge() const override {
-        const auto& m = shell::model();
-        if (kind_ == Kind::Sms && m.settings.lteMode() == LteMode::Data) return 0;
-        uint32_t count = 0;
-        for (const auto& c : m.conversations) if (c.kind == kind_) count += c.unread;
-        return count;
-    }
+    uint32_t badge() const override { return shell::model().unread(kind_); }
 
     void openItem(uint32_t conv) override {
         openMessage(conv, 0);
@@ -91,19 +97,86 @@ public:
 
     void openMessage(uint32_t conv, uint32_t message) override {
         reset(kList);
-        push(kThread, conv);
-        focus_message_ = message;
+        enterThread(conv, message);
+    }
+
+    void onStop() override {
+        if (compose_) drafts_[thread_conv_] = lv_textarea_get_text(compose_);
+        closeThread();
+        compose_ = thread_ = nullptr;
+        PagedApp::onStop();
+    }
+
+    bool onBack() override {
+        if (top().kind == kThread) {
+            const auto* cv = shell::model().conversation(top().arg);
+            if (cv && cv->history_full && requestPage(HistoryAction::Back)) return true;
+            closeThread();
+        }
+        return PagedApp::onBack();
+    }
+
+    void tick(uint32_t now_ms) override {
+        PagedApp::tick(now_ms);
+        if (!isOpen() || !thread_ || top().kind != kThread || top().arg != thread_conv_) return;
+        if (refresh_) fillThread();
+        else if (position_) {
+            // The keyboard switch is attached after the first page layout.
+            lv_obj_update_layout(thread_);
+            if (lv_obj_get_height(thread_) != position_height_) positionThread();
+            position_ = nullptr;
+        }
+        if (rows_.empty() || !shell::canReadMessages() || lv_obj_is_scrolling(thread_)) {
+            candidate_first_ = 0;
+            return;
+        }
+        auto* cv = shell::model().conversation(thread_conv_);
+        if (!cv || !cv->unread || cv->history_loading || cv->history_failed) return;
+        lv_obj_update_layout(thread_);
+        lv_area_t view;
+        lv_obj_get_content_coords(thread_, &view);
+        uint32_t first = 0, last = 0;
+        for (const auto& row : rows_) {
+            if (!row.unread) continue;
+            lv_area_t box;
+            lv_obj_get_coords(row.object, &box);
+            // A long bubble is complete once the user reaches its bottom.
+            if (!row.complete || box.y2 > view.y2 + 1 || !lv_obj_is_visible(row.object) ||
+                (box.y1 < view.y1 - 1 && lv_area_get_height(&box) <= lv_area_get_height(&view))) {
+                if (first) break;
+                continue;
+            }
+            if (!first) first = row.id;
+            last = row.id;
+        }
+        const auto y = lv_obj_get_scroll_y(thread_);
+        if (first != candidate_first_ || last != candidate_last_ || y != candidate_y_) {
+            candidate_first_ = first;
+            candidate_last_ = last;
+            candidate_since_ = now_ms;
+            candidate_y_ = y;
+        } else if (first && now_ms - candidate_since_ >= 180) {
+            candidate_first_ = 0;
+            if (!shell::backend().markVisible(*cv, first, last)) return;
+            bool inside = false;
+            for (auto& row : rows_) {
+                if (row.id == first) inside = true;
+                if (inside) row.unread = false;
+                if (row.id == last) break;
+            }
+        }
     }
 
     void onChange(const Change& c) override {
         if (!isOpen()) return;
         const int page = top().kind;
         if (page == kList && (c.what == Change::Conversations || c.what == Change::Message)) invalidate();
-        if (page == kThread && c.what == Change::Message && c.conv == top().arg) {
-            if (c.incoming) shell::backend().markRead(c.conv);
-            refreshThread();
+        if (page == kThread && thread_ && thread_conv_ == top().arg) {
+            const auto* cv = shell::model().conversation(thread_conv_);
+            if (c.what == Change::Message && c.conv == thread_conv_) refresh_ = true;
+            if (c.what == Change::Conversations && cv && cv->unread != shown_unread_) refresh_ = true;
         }
-        if (page == kThread && kind_ == Kind::Sms && link_ && (c.what == Change::Status || c.what == Change::Settings)) {
+        if (page == kThread && link_ && (c.what == Change::Status || c.what == Change::Settings || c.what == Change::Mesh)) {
             const auto& m = shell::model();
             if (const auto* cv = shell::model().conversation(thread_conv_)) {
                 const auto status = linkLine(*cv, m);
@@ -197,6 +270,9 @@ public:
 
 protected:
     void build(lv_obj_t* root, const Page& p) override {
+        rows_.clear();
+        position_ = nullptr;
+        candidate_first_ = 0;
         compose_ = nullptr;
         link_ = recipient_ = nullptr;
         thread_ = nullptr;
@@ -219,39 +295,56 @@ protected:
 private:
     Kind kind_;
 
+    void enterThread(uint32_t conv, uint32_t message = 0) {
+        if (thread_conv_ && thread_conv_ != conv) closeThread();
+        focus_message_ = message;
+        highlight_message_ = message;
+        full_message_ = 0;
+        window_first_ = SIZE_MAX;
+        push(kThread, conv);
+    }
+
+    void closeThread() {
+        if (kind_ == Kind::Lxmf && thread_conv_) shell::backend().messageHistory(thread_conv_, HistoryAction::Close);
+        thread_conv_ = 0;
+        rows_.clear();
+        position_ = nullptr;
+        candidate_first_ = 0;
+        refresh_ = false;
+    }
+
     void buildList(lv_obj_t* pg) {
         w::header(pg, name(), TR("+ New"), [this] { push(kNew); });
         body_ = w::scrollBody(pg);
         Model& m = shell::model();
-        if (kind_ == Kind::Lxmf)
-            w::row(body_, TR("LXMF node"), TR("Announce and network status"), LV_SYMBOL_RIGHT,
-                   [] { shell::openApp("mesh"); });
         std::vector<const Conversation*> convs;
         for (const auto& c : m.conversations)
             if (c.kind == kind_) convs.push_back(&c);
-        std::stable_sort(convs.begin(), convs.end(),
-                         [](const Conversation* a, const Conversation* b) { return lastTime(*a) > lastTime(*b); });
+        std::stable_sort(convs.begin(), convs.end(), [](const Conversation* a, const Conversation* b) {
+            if (!!a->unread != !!b->unread) return a->unread != 0;
+            return lastTime(*a) > lastTime(*b);
+        });
         const int64_t now = shell::now();
         for (const Conversation* c : convs) {
             std::string preview;
+            std::string time;
             if (!c->messages.empty()) {
-                const Message& last = c->messages.back();
+                const size_t unread = firstUnread(*c);
+                const Message& last = unread < c->messages.size() ? c->messages[unread] : c->messages.back();
+                if (last.time) time = text::shortTime(last.time, now);
                 preview = (last.outgoing ? TR("You: ") : "") + last.text;
+                if (last.audio_ms) preview = TR("Voice note");
                 for (auto& ch : preview)
                     if (ch == '\n') ch = ' ';
             }
             const uint32_t id = c->id;
-            lv_obj_t* r = w::row(body_, c->title, preview, text::shortTime(lastTime(*c), now),
-                                 [this, id] { push(kThread, id); });
-            lv_obj_t* top_line = lv_obj_get_child(r, 0);
-            lv_obj_t* t = w::tag(top_line, kindTag(*c));
-            lv_obj_move_to_index(t, 0);
-            if (c->unread) {
-                lv_obj_t* u = w::tag(top_line, (std::to_string(c->unread) + TR(" new")).c_str());
-                lv_obj_move_to_index(u, lv_obj_get_child_cnt(top_line) - 2);
-            }
+            if (c->unread && !time.empty()) preview = time + " · " + preview;
+            w::iconRow(body_, 0, c->title, preview, c->unread ? "" : time, [this, id] { enterThread(id); }, c->unread);
         }
         if (convs.empty()) w::label(body_, TR("No conversations yet. Tap + New."), theme::kFontSmall);
+        if (kind_ == Kind::Lxmf)
+            w::row(body_, TR("LXMF node"), TR("Announce and network status"), LV_SYMBOL_RIGHT,
+                   [] { shell::openApp("mesh"); });
     }
 
     void buildThread(lv_obj_t* pg, uint32_t conv_id) {
@@ -264,7 +357,6 @@ private:
         }
 
         if (c->kind == Kind::Lxmf) shell::backend().openConversation(c->kind, c->address, c->title);
-        if (c->unread) shell::backend().markRead(c->id);
         w::header(pg, c->title, TR("Info"), [this, conv_id] { push(kInfo, conv_id); });
         lv_obj_t* link = w::label(pg, linkLine(*c, m), theme::kFontSmall, false);
         link_ = link;
@@ -276,7 +368,8 @@ private:
         lv_obj_set_style_pad_all(thread_, 4, 0);
         lv_obj_set_style_pad_row(thread_, 6, 0);
         thread_conv_ = conv_id;
-        fillThread();
+        refresh_ = true;
+        if (c->history_full) return;
 
         if (c->kind == Kind::Sms && c->sms_sender_id) {
             w::label(pg, TR("Sender ID only. Replies are unavailable."),theme::kFontSmall);
@@ -320,44 +413,137 @@ private:
         lv_group_focus_obj(compose_);
     }
 
-    void fillThread() {
-        if (!thread_) return;
-        lv_obj_clean(thread_);
-        Conversation* c = shell::model().conversation(thread_conv_);
-        if (!c) return;
-        const int64_t now = shell::now();
-
-        // Arrivals during authentication must not move the selected message
-        // outside the bounded thread window, even in a very busy conversation.
-        const uint32_t selected = focus_message_;
-        focus_message_ = 0;
-        const size_t count = c->messages.size();
-        size_t first = count > 30 ? count - 30 : 0;
-        if (selected) {
-            for (size_t i = 0; i < first; ++i) {
-                if (c->messages[i].id == selected) { first = i; break; }
-            }
+    bool requestPage(HistoryAction action, uint32_t msg = 0) {
+        if (!thread_ || !isOpen() || top().kind != kThread || top().arg != thread_conv_) return false;
+        if (!shell::backend().messageHistory(thread_conv_, action, msg)) {
+            shell::toast(TR("History unavailable"), TR("Try again"));
+            return false;
         }
-        lv_obj_t* last = nullptr;
-        lv_obj_t* target = nullptr;
-        for (size_t i = first; i < count && i < first + 30; ++i) {
-            last = bubble(thread_, c->messages[i], now);
-            if (selected && c->messages[i].id == selected) target = last;
-        }
-        if (c->messages.empty()) w::label(thread_, TR("No messages yet."), theme::kFontSmall);
-        if (last) {
-            lv_obj_update_layout(thread_);
-            if (target) {
-                auto* selectedBubble = lv_obj_get_child(target, 0);
-                lv_obj_set_style_border_width(selectedBubble, 2, 0);
-                lv_obj_update_layout(thread_);
-                lv_obj_scroll_to_y(thread_, lv_obj_get_y(target), LV_ANIM_OFF);
-            } else lv_obj_scroll_to_view(last, LV_ANIM_OFF);
-        }
+        if (action == HistoryAction::Full) full_message_ = msg;
+        focus_message_ = action == HistoryAction::Back ? full_message_ : 0;
+        window_first_ = SIZE_MAX;
+        rows_.clear();
+        refresh_ = true;
+        if (action == HistoryAction::Back || action == HistoryAction::Full || action == HistoryAction::Latest)
+            invalidate();
+        return true;
     }
 
-    void refreshThread() {
-        fillThread();
+    void pageControl(const char* label, HistoryAction action, uint32_t msg = 0) {
+        w::row(thread_, label, "", action == HistoryAction::Older ? LV_SYMBOL_UP :
+                                    action == HistoryAction::Newer ? LV_SYMBOL_DOWN : LV_SYMBOL_RIGHT,
+               [this, action, msg] { requestPage(action, msg); });
+    }
+
+    void localPage(const char* label, size_t first, bool older) {
+        w::row(thread_, label, "", older ? LV_SYMBOL_UP : LV_SYMBOL_DOWN, [this, first] {
+            window_first_ = first;
+            focus_message_ = 0;
+            rows_.clear();
+            refresh_ = true;
+        });
+    }
+
+    void fillThread() {
+        refresh_ = false;
+        position_ = nullptr;
+        candidate_first_ = 0;
+        const auto* c = shell::model().conversation(thread_conv_);
+        lv_obj_update_layout(thread_);
+        lv_area_t view;
+        lv_obj_get_content_coords(thread_, &view);
+        uint32_t anchor = 0;
+        lv_coord_t offset = 0;
+        const bool redraw = !rows_.empty();
+        if (!focus_message_ && lv_obj_get_scroll_bottom(thread_) > 1) {
+            for (const auto& row : rows_) {
+                lv_area_t box;
+                lv_obj_get_coords(row.object, &box);
+                if (box.y2 < view.y1) continue;
+                anchor = row.id;
+                offset = box.y1 - view.y1;
+                break;
+            }
+        }
+        rows_.clear();
+        lv_obj_clean(thread_);
+        if (!c) { w::label(thread_, TR("Conversation not found.")); return; }
+        const size_t count = c->messages.size();
+        const bool preview = std::any_of(c->messages.begin(), c->messages.end(),
+                                         [](const Message& msg) { return msg.lxmf_preview; });
+        const bool loading = !c->history_failed && (preview || c->history_loading);
+        shown_unread_ = c->unread;
+        if (loading || c->history_failed || (!count && c->unread)) {
+            w::label(thread_, loading ? TR("Loading messages...") : TR("History unavailable"), theme::kFontSmall);
+            if (!loading) pageControl(TR("Try again"), HistoryAction::Latest);
+            // A snippet can help identify the thread, but never consumes the unread marker.
+            if (preview) for (const auto& msg : c->messages)
+                if (msg.lxmf_preview && !msg.text.empty()) bubble(thread_, msg, shell::now());
+            lv_obj_scroll_to_y(thread_, 0, LV_ANIM_OFF);
+            return;
+        }
+        if (!count) { w::label(thread_, TR("No messages yet."), theme::kFontSmall); return; }
+
+        const size_t unread = firstUnread(*c);
+        size_t selected = unread;
+        if (focus_message_) {
+            for (size_t i = 0; i < count; ++i)
+                if (c->messages[i].id == focus_message_) { selected = i; break; }
+        }
+        const size_t latest = count > kThreadPageSize ? count - kThreadPageSize : 0;
+        const bool manual = window_first_ != SIZE_MAX;
+        const size_t first = std::min(latest, anchor ? rendered_first_ : manual ? window_first_ : selected);
+        rendered_first_ = first;
+        const size_t end = std::min(count, first + kThreadPageSize);
+        if (first) localPage(TR("Older messages"), first > kThreadPageSize ? first - kThreadPageSize : 0, true);
+        else if (c->history_older) pageControl(c->history_full ? TR("Previous part") : TR("Older messages"), HistoryAction::Older);
+
+        const auto now = shell::now();
+        lv_obj_t* target = nullptr;
+        lv_obj_t* unreadTag = nullptr;
+        lv_obj_t* keep = nullptr;
+        lv_obj_t* last = nullptr;
+        for (size_t i = first; i < end; ++i) {
+            const auto& msg = c->messages[i];
+            const bool incomingUnread = i >= unread && !msg.outgoing && !msg.direct_read &&
+                                        (!msg.lxmf_counter || msg.lxmf_unread);
+            if (i == unread && !c->history_full) unreadTag = w::tag(thread_, TR("Unread"));
+            last = bubble(thread_, msg, now);
+            if (anchor && msg.id == anchor) keep = last;
+            rows_.push_back({last, msg.id, incomingUnread,
+                             !msg.lxmf_more && !msg.lxmf_unavailable && (!msg.text.empty() || msg.audio_ms)});
+            if (i == selected) target = last;
+            // The one-shot jump and the persistent lock-screen selection are
+            // separate. A read receipt must not reset either the border or scroll.
+            if (highlight_message_ ? msg.id == highlight_message_ : i == selected)
+                lv_obj_set_style_border_width(lv_obj_get_child(last, 0), 2, 0);
+            if (msg.lxmf_more && !c->history_full) pageControl(TR("Full message"), HistoryAction::Full, msg.id);
+        }
+        if (end < count) localPage(TR("Newer messages"), end, false);
+        else if (c->history_newer) pageControl(c->history_full ? TR("Next part") : TR("Newer messages"), HistoryAction::Newer);
+
+        lv_obj_update_layout(thread_);
+        if (unreadTag && target && selected == unread && !focus_message_ &&
+            lv_obj_get_height(unreadTag) + lv_obj_get_height(target) + 8 < lv_obj_get_content_height(thread_))
+            target = unreadTag;
+        position_ = keep ? keep : target;
+        position_offset_ = keep ? offset : 0;
+        position_height_ = lv_obj_get_height(thread_);
+        bottom_ = !position_ && (redraw || (!manual && !c->history_full && !c->history_newer));
+        if (bottom_) position_ = last;
+        positionThread();
+        focus_message_ = 0;
+    }
+
+    void positionThread() {
+        if (!position_) lv_obj_scroll_to_y(thread_, 0, LV_ANIM_OFF);
+        else if (bottom_) lv_obj_scroll_to_view(position_, LV_ANIM_OFF);
+        else {
+            lv_area_t box, view;
+            lv_obj_get_content_coords(thread_, &view);
+            lv_obj_get_coords(position_, &box);
+            lv_obj_scroll_to_y(thread_, lv_obj_get_scroll_y(thread_) + box.y1 - view.y1 - position_offset_, LV_ANIM_OFF);
+        }
     }
 
     lv_obj_t* bubble(lv_obj_t* parent, const Message& msg, int64_t now) {
@@ -392,7 +578,9 @@ private:
             const uint32_t conv = thread_conv_, id = msg.id;
             w::onClick(b, [conv, id] { shell::backend().playMemo(conv, id); });
         }
-        std::string meta = text::shortTime(msg.time, now) + " - " + viaText(msg.via);
+        // The persisted record carries the protocol, not the physical carrier.
+        std::string meta = text::shortTime(msg.time, now) + " - " +
+                           (kind_ == Kind::Lxmf && msg.via == Via::LoRa ? "LXMF" : viaText(msg.via));
         if (msg.outgoing) meta += std::string(" ") + (msg.sms_uncertain?TR("unconfirmed"):deliveryText(msg.state));
         if (msg.outgoing && msg.state == Delivery::Failed && !msg.sms_error.empty())
             meta += "\n" + text::foldForFont(msg.sms_error);
@@ -446,7 +634,9 @@ private:
             drafts_.erase(conv);
             if (compose_) lv_textarea_set_text(compose_, "");
             updateCounter();
-            refreshThread();
+            window_first_ = SIZE_MAX;
+            rows_.clear();
+            refresh_ = true;
         };
 
         const auto len = c->kind == Kind::Sms ? text::smsLength(txt) : text::SmsLength{};
@@ -544,8 +734,7 @@ private:
                 w::section(body_, TR("LXMF destination"));
                 w::label(body_, c->address, theme::kFontSmall);
                 w::label(body_,
-                         TR("End-to-end encrypted by Reticulum. Sent over LoRa; a propagation node keeps messages "
-                         "while the other side is away."),
+                         TR("Reticulum encrypts messages end to end. Routes can use Wi-Fi, LTE or LoRa. A propagation node can keep messages for an offline recipient."),
                          theme::kFontSmall);
                 break;
             case Kind::Sms:
@@ -618,6 +807,19 @@ private:
     lv_obj_t* counter_ = nullptr;
     uint32_t thread_conv_ = 0;
     uint32_t focus_message_ = 0;
+    uint32_t highlight_message_ = 0;
+    uint32_t full_message_ = 0;
+    size_t window_first_ = SIZE_MAX;
+    size_t rendered_first_ = 0;
+    uint16_t shown_unread_ = 0;
+    struct Row { lv_obj_t* object; uint32_t id; bool unread, complete; };
+    std::vector<Row> rows_;
+    lv_obj_t* position_ = nullptr;
+    lv_coord_t position_offset_ = 0, position_height_ = 0;
+    bool bottom_ = false;
+    uint32_t candidate_first_ = 0, candidate_last_ = 0, candidate_since_ = 0;
+    lv_coord_t candidate_y_ = 0;
+    bool refresh_ = false;
 };
 
 }

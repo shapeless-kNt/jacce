@@ -62,6 +62,18 @@ uint32_t ServiceClient::submit(Request request, const void* body, size_t length,
     return id;
 }
 
+uint32_t ServiceClient::markReadRange(const std::string& peer, uint32_t first, uint32_t last, Completion completion) {
+    if (peer.size() != 32 || !first || first > last) return 0;
+    Request request;
+    request.operation = Operation::MarkRead;
+    request.offset = first;
+    request.argument = last;
+    strlcpy(request.peer, peer.c_str(), sizeof(request.peer));
+    return submit(request, nullptr, 0, 0, [completion = std::move(completion)](const Result& result, const char*) {
+        if (completion) completion(result);
+    });
+}
+
 uint32_t ServiceClient::deleteRecord(const storage::RecordKey& key,uint32_t revision,Completion completion) {
     Request request;request.operation=Operation::DeleteRecord;request.argument=key.counter;request.incoming=key.incoming;request.revision=revision;
     storage::encodeHex(key.peer,16,request.peer);
@@ -286,8 +298,9 @@ void ServiceClient::closeHistory() {
 }
 
 void ServiceClient::requestHistory() {
-    if (_conversationWindow.state() == history::ConversationList::State::Closed &&
-        _conversationWindow.ownerTicket().valid()) return;
+    // The device service owns one storage reader. Racing the conversation
+    // list with the open chat causes repeated one-second busy retries.
+    if (_rrcDetailPending || _conversationWindow.ownerTicket().valid()) return;
     const auto query = _history.next(millis());
     using Window = history::HistoryWindow;
     if (query.kind == Window::Kind::None) return;
@@ -311,7 +324,7 @@ void ServiceClient::closeConversations() { _conversationWindow.close(); }
 
 void ServiceClient::requestConversationWindow() {
 
-    if (_history.state() == history::HistoryWindow::State::Closed && _history.ownerTicket().valid()) return;
+    if (_rrcDetailPending || _history.ownerTicket().valid()) return;
     using Window = history::ConversationList;
     const auto query = _conversationWindow.next(millis());
     if (query.kind == Window::Kind::None) return;

@@ -43,6 +43,11 @@ struct Message {
     std::string sms_error;
     // A conversation-list snippet is not a fetched history record.
     bool lxmf_preview = false;
+    bool lxmf_unread = false;
+    bool lxmf_unavailable = false;
+    bool lxmf_more = false;
+    bool direct_read = false;
+    uint32_t lxmf_counter = 0;
 };
 
 struct Conversation {
@@ -53,6 +58,11 @@ struct Conversation {
     uint16_t unread = 0;
     std::vector<Message> messages;
     bool sms_sender_id = false;
+    bool history_loading = false;
+    bool history_failed = false;
+    bool history_older = false;
+    bool history_newer = false;
+    bool history_full = false;
 };
 
 struct Contact {
@@ -214,6 +224,7 @@ struct RrcLine {
     std::string text;
     int64_t time = 0;
     Delivery state = Delivery::Received;
+    bool system = false, unavailable = false, truncated = false, unread = false;
 };
 
 struct RrcTopic {
@@ -233,6 +244,8 @@ struct Rrc {
     bool directory_pending = false;
     std::string open_room;
     std::vector<RrcLine> lines;
+    bool history_loading = false, history_error = false;
+    bool history_older = false, history_newer = false;
     bool sending = false;
 
     bool online() const { return phase == RrcPhase::Online; }
@@ -442,6 +455,12 @@ struct Model {
     uint32_t unreadTotal() const {
         uint32_t n = 0;
         for (const auto& c : conversations) n += c.unread;
+        return n;
+    }
+
+    uint32_t unread(Kind kind) const {
+        uint32_t n = 0;
+        for (const auto& c : conversations) if (c.kind == kind) n += c.unread;
         return n;
     }
 

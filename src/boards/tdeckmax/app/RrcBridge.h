@@ -20,19 +20,23 @@ public:
     void directory();
     void join(const std::string& room, bool join);
     void openRoom(const std::string& room);
+    void page(bool older);
+    void read(const std::string& room, uint32_t line_id);
     void clearHistory(const std::string& room);
     void send(const std::string& text);
 
     bool roomOpen() const { return !room_.empty(); }
-    void closeRoom() { room_.clear(); room_changed_ = true; }
+    void closeRoom() { openRoom(""); }
 
 private:
     void command(uint8_t action, const std::string& room, const std::string& body, bool track_send = false);
     void pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
-    void pollLines(model::Model& m, std::vector<ui::Change>& out);
+    void pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
+    void pollRead(uint32_t now_ms);
+    void pollDetail(model::Rrc& room, uint32_t now_ms);
 
-    uint32_t status_rev_ = UINT32_MAX, generation_ = UINT32_MAX;
-    uint32_t hubs_at_ = 0, rooms_at_ = 0;
+    uint32_t status_rev_ = UINT32_MAX, generation_ = UINT32_MAX, alert_rev_ = 0;
+    uint32_t hubs_at_ = 0, rooms_retry_ = 0;
     bool hubs_wanted_ = true, rooms_wanted_ = true;
     bool hubs_busy_ = false, rooms_busy_ = false, dir_busy_ = false;
     uint8_t dir_count_ = 0xff;
@@ -48,9 +52,15 @@ private:
     bool room_changed_ = false;
     bool watching_ = false;
     uint32_t watch_retry_ = 0;
+    uint32_t failure_query_ = 0;
+    uint8_t watch_failures_ = 0, detail_failures_ = 0, read_failures_ = 0;
     uint32_t history_rev_ = UINT32_MAX;
-    uint32_t read_through_ = 0, read_sent_ = 0;
-    uint32_t newest_incoming_ = 0;
+    uint32_t view_ = 0, identity_ = 0;
+    uint32_t displayed_ = 0, read_through_ = 0, read_sent_ = 0, read_retry_ = 0;
+    bool read_pending_ = false, page_pending_ = false;
+    bool detail_pending_ = false, detail_failed_ = false;
+    uint32_t detail_id_ = 0, detail_retry_ = 0;
+    std::string detail_text_;
     uint32_t opened_at_ = 0;
     bool first_lines_ = false;
 

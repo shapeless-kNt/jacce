@@ -37,12 +37,12 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5b-9")
-        self.assertIn('PROJECT_VER "0.5b-9"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5b-9"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5b-10")
+        self.assertIn('PROJECT_VER "0.5b-10"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5b-10"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5b-9-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5b-9", text(".github/workflows/release.yml"))
+                         {"jacce-0.5b-10-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5b-10", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
         for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "README.es.md", "CMakeLists.txt",
@@ -64,7 +64,7 @@ class CheckMax(unittest.TestCase):
             data = text(doc)
             self.assertIn("T-Deck MAX", data)
             if name.startswith("README"):
-                self.assertIn("0.5b-9", data)
+                self.assertIn("0.5b-10", data)
                 for home in ("README.md", "README.en.md", "README.es.md"):
                     self.assertIn(f"]({home})", data.splitlines()[0])
                 sections = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
@@ -79,12 +79,12 @@ class CheckMax(unittest.TestCase):
                     continue
                 self.assertTrue((doc.parent / path).exists(), (name, path))
         notices = text("THIRD_PARTY_NOTICES.md")
-        self.assertIn("release/jacce-0.5b-9-library-sources.tar.xz", notices)
+        self.assertIn("release/jacce-0.5b-10-library-sources.tar.xz", notices)
         self.assertTrue((ROOT / "web/configure-es.svg").is_file())
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5b-9", web)
+        self.assertIn("0.5b-10", web)
 
 
 if __name__ == "__main__":

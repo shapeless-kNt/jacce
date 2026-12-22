@@ -1,5 +1,6 @@
 #include "FakeBackend.h"
 
+#include <algorithm>
 #include <cstdio>
 
 using namespace jacce::model;
@@ -63,9 +64,21 @@ void FakeBackend::rrcPhase(RrcPhase p, const char* notice) {
 void FakeBackend::rrcShowRoom() {
     Rrc& r = m_->rrc;
     r.lines.clear();
-    for (const auto& rl : rrc_lines_)
-        if (rl.room == r.open_room) r.lines = rl.lines;
-    if (RrcRoom* room = rrcRoom(r.open_room)) room->unread = 0;
+    r.history_older = r.history_newer = false;
+    r.history_loading = false;
+    r.history_error = failRoomHistory && !r.open_room.empty();
+    if (r.history_error) return;
+    for (const auto& rl : rrc_lines_) {
+        if (rl.room != r.open_room || rl.lines.empty()) continue;
+        if (rrc_start_ >= rl.lines.size()) {
+            auto unread = std::find_if(rl.lines.begin(), rl.lines.end(), [](const auto& l) { return l.unread; });
+            rrc_start_ = size_t((unread == rl.lines.end() ? unread - 1 : unread) - rl.lines.begin()) / 8 * 8;
+        }
+        const size_t end = std::min(rrc_start_ + 8, rl.lines.size());
+        r.history_older = rrc_start_ > 0;
+        r.history_newer = end != rl.lines.size();
+        r.lines.assign(rl.lines.begin() + rrc_start_, rl.lines.begin() + end);
+    }
 }
 
 void FakeBackend::rrcAdd(const std::string& room, RrcLine line, bool incoming) {
@@ -77,14 +90,15 @@ void FakeBackend::rrcAdd(const std::string& room, RrcLine line, bool incoming) {
         rrc_lines_.push_back({room, {}});
         target = &rrc_lines_.back();
     }
+    line.unread = incoming;
     target->lines.push_back(line);
-    Rrc& r = m_->rrc;
-    if (room == r.open_room) {
-        r.lines = target->lines;
-        emit(Change::RrcLines, 0, line.id, incoming);
-    } else if (incoming) {
+    if (incoming) {
         if (RrcRoom* rm = rrcRoom(room)) ++rm->unread;
-        emit(Change::Rrc, 0, 0, true);
+        pending_.push_back({Change::Rrc, 0, 0, true, room});
+    }
+    if (room == m_->rrc.open_room && !m_->rrc.history_loading) {
+        rrcShowRoom();
+        emit(Change::RrcLines, 0, line.id);
     }
 }
 
@@ -217,9 +231,61 @@ void FakeBackend::rrcJoin(const std::string& room, bool join) {
 
 void FakeBackend::rrcOpenRoom(const std::string& room) {
     if (room != m_->rrc.open_room) std::printf("[rrc] %u ms: open room '%s'\n", unsigned(now_ms_), room.c_str());
-    m_->rrc.open_room = room;
+    auto& r = m_->rrc;
+    if (room == r.open_room && !r.history_error) return;
+    r.open_room = room;
+    rrc_start_ = SIZE_MAX;
+    const auto request = ++rrc_request_;
+    if (!room.empty() && roomDelay) {
+        r.history_loading = true;
+        r.history_error = r.history_older = r.history_newer = false;
+        r.lines.clear();
+        after(roomDelay, [this, request] {
+            if (request != rrc_request_) return;
+            rrcShowRoom();
+            emit(Change::RrcLines);
+        });
+    } else rrcShowRoom();
+    emit(Change::RrcLines);
+}
+
+void FakeBackend::receiveRoomLine(const std::string& name, const std::string& text) {
+    auto& r = m_->rrc;
+    if (!rrcRoom(name)) {
+        RrcRoom room;
+        room.name = name;
+        room.state = RrcRoomState::Joined;
+        r.rooms.push_back(room);
+    }
+    RrcLine line;
+    line.nick = "Leo";
+    line.text = text;
+    line.time = now();
+    rrcAdd(name, line, true);
+}
+
+void FakeBackend::rrcPage(bool older) {
+    const auto& r = m_->rrc;
+    if (older ? !r.history_older : !r.history_newer) return;
+    rrc_start_ = older ? rrc_start_ - 8 : rrc_start_ + 8;
     rrcShowRoom();
     emit(Change::RrcLines);
+}
+
+void FakeBackend::rrcRead(const std::string& name, uint32_t last) {
+    auto& r = m_->rrc;
+    auto* room = rrcRoom(name);
+    if (!room || name != r.open_room) return;
+    for (auto& rl : rrc_lines_) {
+        if (rl.room != name) continue;
+        for (auto& line : rl.lines) {
+            if (!line.unread || line.id > last) continue;
+            if (r.lines.empty() || line.id < r.lines.front().id) return;
+            line.unread = false;
+            if (room->unread) --room->unread;
+        }
+    }
+    for (auto& line : r.lines) if (line.id <= last) line.unread = false;
     emit(Change::Rrc);
 }
 
@@ -227,6 +293,7 @@ void FakeBackend::rrcClearHistory(const std::string& room) {
     std::printf("[rrc] %u ms: clear history of '%s'\n", unsigned(now_ms_), room.c_str());
     for (auto& rl : rrc_lines_)
         if (rl.room == room) rl.lines.clear();
+    if (auto* rm = rrcRoom(room)) rm->unread = 0;
     if (m_->rrc.open_room == room) {
         rrcShowRoom();
         emit(Change::RrcLines);

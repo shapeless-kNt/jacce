@@ -437,9 +437,8 @@ void FakeBackend::setVolume(uint8_t step) {
     emit(Change::Call);
 }
 
-void FakeBackend::markCallsSeen() {
-    for (auto& e : m_->call_log) e.seen = true;
-    emit(Change::CallLog);
+void FakeBackend::markCallSeen(size_t index) {
+    if (m_ && index < m_->call_log.size()) m_->call_log[index].seen = true;
 }
 
 void FakeBackend::startMemo(uint32_t conv) {

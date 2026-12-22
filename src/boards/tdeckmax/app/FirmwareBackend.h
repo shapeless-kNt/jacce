@@ -62,6 +62,8 @@ public:
     uint32_t openConversation(model::Kind kind, const std::string& address, const std::string& title) override;
     bool sendMessage(uint32_t conv, const std::string& text) override;
     void markRead(uint32_t conv) override;
+    bool markVisible(model::Conversation& conv, uint32_t first, uint32_t last) override;
+    bool messageHistory(uint32_t conv, HistoryAction action, uint32_t msg = 0) override;
 
     void dial(const std::string& number) override;
     void emergencyCall() override;
@@ -72,7 +74,7 @@ public:
     void setMute(bool mute) override;
     void setVolume(uint8_t step) override;
     void setMasterVolume(uint8_t percent) override;
-    void markCallsSeen() override;
+    void markCallSeen(size_t index) override;
     void acknowledgeWarning(uint32_t id) override;
     void startMemo(uint32_t conv) override;
     void stopMemo(bool send) override;
@@ -103,6 +105,8 @@ public:
     void rrcDirectory() override;
     void rrcJoin(const std::string& room, bool join) override;
     void rrcOpenRoom(const std::string& room) override;
+    void rrcPage(bool older) override;
+    void rrcRead(const std::string& room, uint32_t line_id) override;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
 
@@ -244,6 +248,11 @@ private:
     uint32_t next_msg_id_ = 1;
 
     uint32_t open_conv_ = 0;
+    model::Message latest_preview_;
+    uint32_t history_status_revision_ = UINT32_MAX;
+    uint32_t list_scan_revision_ = UINT32_MAX, list_scan_total_ = 0;
+    bool list_scanning_ = false, seek_unread_ = false;
+    uint32_t read_pending_ = 0;
     uint32_t list_revision_ = UINT32_MAX, history_revision_ = UINT32_MAX, node_revision_ = UINT32_MAX;
     uint32_t incoming_revision_ = UINT32_MAX;
     uint32_t paths_ = UINT32_MAX;

@@ -28,6 +28,17 @@ public:
         reset(kList);
         push(kDetail, id);
     }
+    void onPause() override {
+        if (!isOpen() || top().kind != kEdit || !name_ || !phone_ || !lxmf_) return;
+        draft_ = {editing_, lv_textarea_get_text(name_), lv_textarea_get_text(phone_), lv_textarea_get_text(lxmf_)};
+        resume_edit_ = true;
+    }
+    void onStop() override {
+        draft_ = {};
+        resume_edit_ = false;
+        PagedApp::onStop();
+    }
+
     bool onAction() override {
         if (top().kind == kList) push(kEdit, 0);
         else if (top().kind == kDetail) push(kEdit, top().arg);
@@ -66,6 +77,8 @@ private:
         const Contact* c = shell::model().contact(id);
         if (!c) {
             w::header(pg, TR("Contact"));
+            body_ = w::scrollBody(pg);
+            w::label(body_,TR("Unavailable"));
             return;
         }
         w::header(pg, c->name, TR("Edit"), [this, id] { push(kEdit, id); });
@@ -105,11 +118,14 @@ private:
         lxmf_ = w::textarea(body_, TR("32 hex digits"), true);
         lv_textarea_set_accepted_chars(lxmf_, "0123456789abcdefABCDEF");
         lv_textarea_set_max_length(lxmf_, 32);
+        if (resume_edit_ && draft_.id == id) c = &draft_;
         if (c) {
             lv_textarea_set_text(name_, c->name.c_str());
             lv_textarea_set_text(phone_, c->phone.c_str());
             lv_textarea_set_text(lxmf_, c->lxmf.c_str());
         }
+        draft_ = {};
+        resume_edit_ = false;
         lv_group_focus_obj(name_);
     }
 
@@ -155,6 +171,8 @@ private:
     lv_obj_t* phone_ = nullptr;
     lv_obj_t* lxmf_ = nullptr;
     uint32_t editing_ = 0;
+    Contact draft_;
+    bool resume_edit_ = false;
 };
 
 }

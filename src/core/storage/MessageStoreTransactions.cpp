@@ -78,10 +78,13 @@ MessageStore::Submission MessageStore::requestStatus(const RecordKey& key, LXMFS
 }
 
 MessageStore::Submission MessageStore::requestMarkRead(const std::string& peer,
-                                                      uint32_t identityGeneration, uint32_t peerGeneration) {
+                                                      uint32_t identityGeneration, uint32_t peerGeneration,
+                                                      uint32_t first, uint32_t last) {
     Request request; request.operation = Operation::MarkRead;
-    if (!decodeHex(peer.data(), peer.size(), request.key.peer, 16)) return {{}, Rejection::Invalid};
+    if (first > last || !decodeHex(peer.data(), peer.size(), request.key.peer, 16)) return {{}, Rejection::Invalid};
     request.identityGeneration = identityGeneration; request.peerGeneration = peerGeneration;
+    request.offset = first;
+    request.key.counter = last;
     return submit(request);
 }
 
@@ -366,7 +369,8 @@ void MessageStore::settle(const Request& request, const Result& result) noexcept
 
     if ((request.operation == Operation::CreateIncoming || request.operation == Operation::CreateOutgoing ||
          request.operation == Operation::DeleteConversation || request.operation == Operation::DeleteRecord || request.operation == Operation::Trim ||
-         request.operation == Operation::MemoPromote || request.operation==Operation::RetainAudio ||
+         request.operation == Operation::MemoPromote || request.operation == Operation::MarkRead ||
+         request.operation==Operation::RetainAudio ||
          request.operation == Operation::Reclaim) &&
         _historyRevision < UINT32_MAX) ++_historyRevision;
 

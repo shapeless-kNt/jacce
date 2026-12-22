@@ -54,14 +54,14 @@ std::string id(const ble_addr_t& a){
 bool auth(uint16_t c){ble_gap_conn_desc d{};return ble_gap_conn_find(c,&d)==0&&d.sec_state.encrypted&&d.sec_state.authenticated&&d.sec_state.key_size==16;}
 void append(std::string msg,bool out){
  if(state.lines.size()>=maxLines)state.lines.erase(state.lines.begin());
- state.lines.push_back({jacce::text::sanitizeUntrusted(msg,maxPayload),out});if(!out)++state.incoming;bump();
+ state.lines.push_back({jacce::text::sanitizeUntrusted(msg,maxPayload),out,out?0:++state.incoming});bump();
 }
 void bonds(){
  std::array<ble_addr_t,12> a{};int n=0;if(ble_store_util_bonded_peers(a.data(),&n,a.size()))return;
  std::lock_guard<std::mutex> l(guard);state.bonds.clear();for(int i=0;i<n;++i)state.bonds.push_back({id(a[i]),id(a[i]),0,true});bump();
 }
 void fileStatus(){bool sending=!outgoing.empty();if(state.fileReady!=received.ready||state.fileSending!=sending){state.fileReady=received.ready;state.fileName=received.ready?received.name:"";state.fileSize=received.ready?received.data.size():0;state.fileSending=sending;bump();}}
-bool receive(const std::string& f){if(f.empty())return false;if(uint8_t(f[0])==1&&f.size()>1){append(f.substr(1),false);return true;}bool was=received.ready;bool ok=received.accept(f);if(ok&&received.ready&&!was)++state.incoming;fileStatus();return ok;}
+bool receive(const std::string& f){if(f.empty())return false;if(uint8_t(f[0])==1&&f.size()>1){append(f.substr(1),false);return true;}bool was=received.ready;bool ok=received.accept(f);if(ok&&received.ready&&!was)state.fileIncoming=++state.incoming;fileStatus();return ok;}
 void sent(){if(!pending.empty()&&uint8_t(pending[0])==1)append(pending.substr(1),true);else if(!outgoing.empty()){outgoing.pop_front();fileStatus();}pending.clear();}
 void clearLink(){
  conn=BLE_HS_CONN_HANDLE_NONE;remote=0;secure=central=reading=writing=connecting=false;

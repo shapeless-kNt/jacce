@@ -145,6 +145,8 @@ inline bool project(const disk::Context& context, const HistoryWindow::Query& qu
     std::memcpy(header.source, context.conversation, 16); std::memcpy(header.destination, context.conversation, 16);
     header.counter = record.counter(); header.revision = record.revision(); header.timestamp = timestamp(view.meta.timestamp_ms);
     header.incoming = query.cursor.incoming; header.status = displayedStatus(record.status());
+    // Local observation boundaries have no unread state and are never receipts.
+    header.read = boundary;
     header.titleLength = std::strlen(title); header.contentLength = boundary?sizeof ObservationText-1:
         unsupported?sizeof(handheld::rrc::UnsupportedResourceText)-1:view.text.length;
     const size_t total = header.titleLength + header.contentLength;

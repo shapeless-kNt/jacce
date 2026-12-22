@@ -22,7 +22,8 @@ inline bool enabled(const model::Model& m) {
 }
 
 inline bool incoming(const model::Message& msg) {
-    return msg.id && !msg.outgoing && msg.state == model::Delivery::Received;
+    return msg.id && !msg.direct_read && !msg.outgoing && msg.state == model::Delivery::Received &&
+           (!msg.lxmf_counter || msg.lxmf_unread);
 }
 
 inline const model::Message* unread(const model::Conversation& conv, const Target& target) {
@@ -50,9 +51,15 @@ inline Notice current(const model::Model& m) {
     const bool showPhone = m.features.cellular && m.settings.lteMode() != model::LteMode::Data;
     for (const auto& c : m.conversations) {
         if (!c.id || !c.unread || (c.kind == model::Kind::Sms && !showPhone)) continue;
+        result.count += c.unread;
+        // A list preview can be outgoing even if earlier messages await
+        // reading. Keep a conversation target but never preview that reply.
+        if (t.type == Type::None) {
+            t.type = c.kind == model::Kind::Sms ? Type::Sms : Type::Lxmf;
+            t.conv = c.id;
+        }
         for (auto it = c.messages.rbegin(); it != c.messages.rend(); ++it) {
             if (!incoming(*it)) continue;
-            result.count += c.unread;
             if (!result.message || it->time > t.time || (it->time == t.time && it->id > t.msg)) {
                 t.type = c.kind == model::Kind::Sms ? Type::Sms : Type::Lxmf;
                 t.conv = c.id;
@@ -65,7 +72,6 @@ inline Notice current(const model::Model& m) {
             break;
         }
     }
-    if (result.message) return result;
     for (const auto& room : m.rrc.rooms) {
         if (room.muted || !room.unread || room.name.empty()) continue;
         result.count += room.unread;

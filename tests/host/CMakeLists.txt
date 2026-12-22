@@ -125,6 +125,12 @@ target_compile_options(test_rrc_hub_store PRIVATE ${WARN} $<$<BOOL:${JACCE_SANIT
 target_link_options(test_rrc_hub_store PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME rrc_hub_store COMMAND test_rrc_hub_store)
 
+add_executable(test_rrc_history test_rrc_history.cpp ${JACCE_ROOT}/src/core/history/HistoryWindow.cpp)
+target_include_directories(test_rrc_history PRIVATE ${JACCE_ROOT}/src/core ${JACCE_ROOT}/protocol/include)
+target_compile_options(test_rrc_history PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_rrc_history PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME rrc_history COMMAND test_rrc_history)
+
 add_executable(test_propagation_nodes test_propagation_nodes.cpp)
 target_include_directories(test_propagation_nodes PRIVATE ${JACCE_ROOT}/src/core ${JACCE_ROOT}/protocol/include)
 target_compile_options(test_propagation_nodes PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)

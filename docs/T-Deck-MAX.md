@@ -1,4 +1,4 @@
-# jacceOS 0.5b-9 su LILYGO T-Deck MAX
+# jacceOS 0.5b-10 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -30,6 +30,14 @@ Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica
 | Voce IMS e VoLTE disponibile | Descrivono le capacità rilevate. Un’indicazione LTE e IMS durante una chiamata, da sola, lascia incerto il trasporto effettivo della voce. |
 | Supporto invio SMS e SMSC presente | Indicano le capacità dichiarate e la presenza del centro servizi. Se l’esito di un invio è incerto, controlla prima la ricezione per evitare duplicati. |
 | Modem rilevato e Baseband | Il firmware legge il modello con `AT+CGMM` e identifica la revisione tramite `AT+CGMR`, `AT+SIMCOMATI` o `ATI`. |
+
+## Leggere i messaggi salvati
+
+In **Messaggi → LoRa** il numero accanto a **LXMF diretto** riguarda le conversazioni private. Quello di **Chat RRC** somma i messaggi da leggere nelle stanze con le notifiche attive. Il totale esclude le stanze silenziate.
+
+Apri **Chat RRC** e scegli una stanza. Il MAX cerca il primo messaggio da leggere nella memoria interna, anche se sta ancora cercando il collegamento al server. Puoi usare **Messaggi precedenti** e **Messaggi successivi** per sfogliare le pagine. Se il caricamento fallisce, tocca **Riprova**. Gli avvisi di riconnessione indicano una possibile interruzione nella cronologia.
+
+La memoria riservata a RRC conserva fino a 100 voci per stanza, inclusi gli avvisi di riconnessione. Quando lo spazio si esaurisce, le voci più vecchie possono essere eliminate. L’[aggiornamento della sola applicazione](../README.md#aggiornamento-da-usb) lascia intatto il volume dati.
 
 ## APN Internet e registrazione IMS
 

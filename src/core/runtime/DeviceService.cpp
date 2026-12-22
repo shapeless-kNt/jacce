@@ -537,7 +537,8 @@ void DeviceService::execute(uint8_t slot) {
         break;
     }
     case Operation::MarkRead: {
-        const auto submitted = _messages.requestMarkRead(request.peer, request.generation);
+        const auto submitted = _messages.requestMarkRead(request.peer, request.generation, 0,
+                                                         request.offset, request.argument);
         if (submitted.accepted()) _storageWrites[slot] = submitted.ticket;
         else complete(slot, Outcome::Failed, "Couldn't mark messages as read");
         break;

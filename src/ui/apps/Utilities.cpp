@@ -44,6 +44,35 @@ void favoriteFeedback(bool ok){
   default:w::notice(TR("Unavailable"),TR("Could not write to internal flash or microSD. Check storage."));break;
  }
 }
+std::string extension(const std::string& path) {
+ const auto dot = path.rfind('.');
+ if(dot == std::string::npos) return {};
+ auto ext = path.substr(dot);
+ for(auto& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+ return ext;
+}
+
+void pageButtons(lv_obj_t* body, w::Fn previous, w::Fn next) {
+ if(!previous && !next) return;
+ auto* controls = w::buttonRow(body);
+ auto add = [controls](const std::string& title, w::Fn fn) {
+  if(!fn) return;
+  auto* button = w::button(controls,title,std::move(fn));
+  lv_obj_set_style_pad_hor(button,5,0);
+  lv_obj_set_style_text_font(button,theme::kFontStatus,0);
+ };
+ add(std::string(LV_SYMBOL_LEFT " ") + TR("Previous"),std::move(previous));
+ add(std::string(TR("Next")) + " " LV_SYMBOL_RIGHT,std::move(next));
+}
+
+// The storage backend enumerates at most 24 entries, before filtering by format.
+void directoryPages(lv_obj_t* body, unsigned offset, size_t count, std::function<void(unsigned)> go) {
+ w::Fn previous, next;
+ if(offset) previous = [offset,go]{go(offset >= 24 ? offset - 24 : 0);};
+ if(count == 24) next = [offset,go]{go(offset + 24);};
+ pageButtons(body,std::move(previous),std::move(next));
+}
+
 class AlarmApp final:public PagedApp{
  alarm::Entry draft;unsigned index=0,offset=0;std::string hour,minute,folder="/";
  const char* toneName(unsigned n)const{return n==1?TR("Daybreak"):n==2?TR("Signal"):TR("Morning");}
@@ -65,11 +94,21 @@ class AlarmApp final:public PagedApp{
   });body_=w::scrollBody(pg);
   if(p.kind==2){
    w::label(body_,folder,theme::kFontSmall);
-   if(folder!="/")w::row(body_,TR("Up one folder"),"",LV_SYMBOL_LEFT,[this]{auto pos=folder.rfind('/');folder=pos?folder.substr(0,pos):"/";offset=0;invalidate();});
+   if(folder!="/")w::row(body_,TR("Up one folder"),"",LV_SYMBOL_LEFT,[this]{auto pos=folder.rfind('/');folder=pos?folder.substr(0,pos):"/";offset=0;replace(2);});
    std::vector<utility::Entry> items;if(!shell::backend().userList(folder,offset,items)){w::label(body_,TR("microSD unavailable"));return;}
-   for(auto& e:items){auto path=folder=="/"?"/"+e.name:folder+"/"+e.name;if(e.directory)w::row(body_,e.name,"",LV_SYMBOL_DIRECTORY,[this,path]{folder=path;offset=0;invalidate();});
-     else if(alarm::audioPath(path))w::row(body_,e.name,"",LV_SYMBOL_AUDIO,[this,path]{std::memset(draft.path,0,sizeof draft.path);std::memcpy(draft.path,path.data(),path.size());PagedApp::onBack();});}
-   auto* r=w::buttonRow(body_);if(offset)w::button(r,"<",[this]{offset=offset>=24?offset-24:0;invalidate();});if(items.size()>=24)w::button(r,">",[this]{offset+=24;invalidate();});return;
+   bool matched=false;
+   for(const auto& e:items){
+    auto path=folder=="/"?"/"+e.name:folder+"/"+e.name;
+    if(e.directory)w::row(body_,e.name,"",LV_SYMBOL_DIRECTORY,[this,path]{folder=path;offset=0;replace(2);});
+    else if(alarm::audioPath(path))w::row(body_,e.name,"",LV_SYMBOL_AUDIO,[this,path]{
+     std::memset(draft.path,0,sizeof draft.path);std::memcpy(draft.path,path.data(),path.size());PagedApp::onBack();
+    });
+    else continue;
+    matched=true;
+   }
+   if(!matched)w::label(body_,TR("No matching files on this page."),theme::kFontSmall);
+   directoryPages(body_,offset,items.size(),[this](unsigned start){offset=start;replace(2);});
+   return;
   }
   if(p.kind==3){
    w::valueRow(body_,draft.path[0]?TR("Fallback tone"):TR("Internal tone"),toneName(draft.tone),[this]{std::vector<std::pair<std::string,w::Fn>> choices;for(unsigned i=0;i<3;i++)choices.push_back({toneName(i),[this,i]{draft.tone=i;invalidate();}});w::choose(TR("Ringtone"),choices);});
@@ -138,7 +177,33 @@ class Calendar final:public PagedApp{
  std::vector<std::string> events;unsigned taskFlag=0;
  std::string dateKey()const{char b[16];snprintf(b,sizeof b,"%04d-%02d-%02d",year,month,selected);return b;}
  void move(int delta){int m=month+delta;if(m<1){if(year<=1)return;--year;m=12;}if(m>12){if(year>=9999)return;++year;m=1;}month=m;selected=std::min(selected,days(year,month));invalidate();}
- void saveEvent(){auto next=events;auto date=dateKey();next.erase(std::remove_if(next.begin(),next.end(),[&](const std::string& e){return calendarEvent(e).date==date;}),next.end());if(!draft.empty()){if(next.size()>=64){failed();return;}std::replace(draft.begin(),draft.end(),'\n',' ');next.push_back(calendarRecord({date,draft,taskFlag}));}if(!shell::backend().utilitySave("calendar",join(next))){failed();return;}events=std::move(next);PagedApp::onBack();}
+ bool hasEvent() const {
+  const auto date=dateKey();
+  return std::any_of(events.begin(),events.end(),[&date](const auto& event){return calendarEvent(event).date==date;});
+ }
+ void deleteEvent(){
+  w::confirm(TR("Delete"),TR("Delete this item?"),TR("Delete"),[this]{
+   saveEvent(true);
+  });
+ }
+ void saveEvent(bool remove=false){
+  if(!remove&&draft.empty()){
+   if(hasEvent())deleteEvent();
+   else w::notice(TR("Event"),TR("Enter some text before saving."));
+   return;
+  }
+  auto next=events;
+  const auto date=dateKey();
+  next.erase(std::remove_if(next.begin(),next.end(),[&](const std::string& e){return calendarEvent(e).date==date;}),next.end());
+  if(!remove){
+   if(next.size()>=64){failed();return;}
+   std::replace(draft.begin(),draft.end(),'\n',' ');
+   next.push_back(calendarRecord({date,draft,taskFlag}));
+  }
+  if(!shell::backend().utilitySave("calendar",join(next))){failed();return;}
+  events=std::move(next);
+  PagedApp::onBack();
+ }
 
 public:
  const char* id()const override{return "calendar";}const char* name()const override{return TR("Calendar");}const char* icon()const override{return LV_SYMBOL_LIST;}char shortcut()const override{return 'a';}
@@ -150,15 +215,40 @@ protected:
     w::label(body_,TR("Year"));auto* y=w::textarea(body_,"",true);lv_textarea_set_accepted_chars(y,"0123456789");lv_textarea_set_max_length(y,4);lv_textarea_set_text(y,jumpYear.c_str());w::on(y,LV_EVENT_VALUE_CHANGED,[this,y]{jumpYear=lv_textarea_get_text(y);});
     w::label(body_,TR("Month"));auto* m=w::textarea(body_,"",true);lv_textarea_set_accepted_chars(m,"0123456789");lv_textarea_set_max_length(m,2);lv_textarea_set_text(m,jumpMonth.c_str());w::on(m,LV_EVENT_VALUE_CHANGED,[this,m]{jumpMonth=lv_textarea_get_text(m);});return;
   }
-  if(p.kind){w::label(body_,dateKey());auto* f=w::textarea(body_,TR("Event"),true);lv_textarea_set_max_length(f,96);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});auto* cb=lv_checkbox_create(body_);lv_checkbox_set_text(cb,TR("Also show in Tasks"));lv_obj_set_style_text_font(cb,theme::kFontBody,0);if(taskFlag)lv_obj_add_state(cb,LV_STATE_CHECKED);w::on(cb,LV_EVENT_VALUE_CHANGED,[this,cb]{taskFlag=lv_obj_has_state(cb,LV_STATE_CHECKED)?(taskFlag?taskFlag:1):0;});return;}
+  if(p.kind){w::label(body_,dateKey());auto* f=w::textarea(body_,TR("Event"),true);lv_textarea_set_max_length(f,96);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});auto* cb=lv_checkbox_create(body_);lv_checkbox_set_text(cb,TR("Also show in Tasks"));lv_obj_set_style_text_font(cb,theme::kFontBody,0);if(taskFlag)lv_obj_add_state(cb,LV_STATE_CHECKED);w::on(cb,LV_EVENT_VALUE_CHANGED,[this,cb]{taskFlag=lv_obj_has_state(cb,LV_STATE_CHECKED)?(taskFlag?taskFlag:1):0;});
+   if(hasEvent())w::button(w::buttonRow(body_),TR("Delete"),[this]{deleteEvent();});
+   return;
+  }
   auto* row=w::buttonRow(body_);w::button(row,"<",[this]{move(-1);});w::button(row,std::string(i18n::month(month-1))+" "+std::to_string(year),[this]{jumpYear=std::to_string(year);jumpMonth=std::to_string(month);push(2);});w::button(row,">",[this]{move(1);});
   auto* grid=lv_obj_create(body_);lv_obj_remove_style_all(grid);lv_obj_set_size(grid,224,LV_SIZE_CONTENT);lv_obj_set_flex_flow(grid,LV_FLEX_FLOW_ROW_WRAP);lv_obj_set_style_pad_column(grid,0,0);lv_obj_set_style_pad_row(grid,1,0);lv_obj_clear_flag(grid,LV_OBJ_FLAG_SCROLLABLE);
   for(int d=0;d<7;d++){auto* x=w::label(grid,i18n::weekday((d+1)%7,true),theme::kFontSmall,false);lv_obj_set_width(x,32);lv_obj_set_style_text_align(x,LV_TEXT_ALIGN_CENTER,0);}
-  int start=(weekday(year,month,1)+6)%7;int cells=((start+days(year,month)+6)/7)*7;for(int i=0;i<cells;i++){int d=i-start+1;if(d<1||d>days(year,month)){auto* x=w::label(grid," ");lv_obj_set_size(x,32,25);}else{auto* x=w::button(grid,std::to_string(d),[this,d]{selected=d;draft.clear();taskFlag=0;for(auto& line:events){auto e=calendarEvent(line);if(e.date==dateKey()){draft=e.title;taskFlag=e.task;break;}}push(1);},d==selected);lv_obj_set_size(x,32,25);}}
+  bool marked[32]={};
+  const auto prefix=dateKey().substr(0,8);
+  for(const auto& line:events){
+   const auto e=calendarEvent(line);
+   if(e.date.size()!=10||e.date.compare(0,8,prefix)!=0)continue;
+   const int d=std::atoi(e.date.c_str()+8);
+   if(d>=1&&d<=31)marked[d]=true;
+  }
+  const int start=(weekday(year,month,1)+6)%7, count=days(year,month);
+  const int cells=((start+count+6)/7)*7;
+  for(int i=0;i<cells;i++){
+   const int d=i-start+1;
+   if(d<1||d>count){auto* x=w::label(grid," ");lv_obj_set_size(x,32,25);continue;}
+   auto* x=w::button(grid,std::to_string(d),[this,d]{
+    selected=d;draft.clear();taskFlag=0;
+    for(const auto& line:events){auto e=calendarEvent(line);if(e.date==dateKey()){draft=e.title;taskFlag=e.task;break;}}
+    push(1);
+   },d==selected);
+   lv_obj_set_size(x,32,25);
+   lv_obj_set_style_pad_all(x,0,0);
+   if(marked[d])lv_obj_set_style_text_decor(lv_obj_get_child(x,0),LV_TEXT_DECOR_UNDERLINE,0);
+  }
   auto* r=w::buttonRow(body_);w::button(r,TR("-1 year"),[this]{if(year>1){--year;selected=std::min(selected,days(year,month));invalidate();}});w::button(r,TR("+1 year"),[this]{if(year<9999){++year;selected=std::min(selected,days(year,month));invalidate();}});
  }
 };
 class ListApp final:public PagedApp{
+ unsigned voiceOffset=0;
  bool tasks;bool voiceJob=false;std::vector<std::string> data;std::string draft;int edit=-1;int lastStatus=0;
  bool persist(std::vector<std::string> next){if(!shell::backend().utilitySave(id(),join(next))){failed();return false;}data=std::move(next);invalidate();return true;}
  void commit(){if(draft.empty()){w::notice(name(),TR("Enter some text before saving."));return;}auto n=data;std::replace(draft.begin(),draft.end(),'\n',' ');std::string line=(tasks?(edit>=0?data[edit].substr(0,1):"0"):"")+draft;if(edit>=0)n[edit]=line;else if(n.size()<64)n.push_back(line);else{failed();return;}if(persist(std::move(n)))PagedApp::onBack();}
@@ -197,8 +287,20 @@ protected:
        voiceJob=shell::backend().utilityJob(2,path);if(!voiceJob)utilityFailure();invalidate();
       });
 
-      std::vector<Entry> entries;if(shell::backend().userList("/Voice",0,entries))for(auto& e:entries)
-       if(!e.directory&&e.name.size()>4&&e.name.substr(e.name.size()-4)==".wav")w::row(body_,e.name,std::to_string(e.size)+" B",LV_SYMBOL_PLAY,[this,e]{voiceJob=shell::backend().utilityJob(0,"/Voice/"+e.name);if(!voiceJob)utilityFailure();invalidate();});
+      std::vector<Entry> entries;
+      if(shell::backend().userList("/Voice",voiceOffset,entries)){
+       bool matched=false;
+       for(const auto& e:entries)if(!e.directory&&extension(e.name)==".wav"){
+        matched=true;
+        w::row(body_,e.name,std::to_string(e.size)+" B",LV_SYMBOL_PLAY,[this,e]{
+         voiceJob=shell::backend().utilityJob(0,"/Voice/"+e.name);
+         if(!voiceJob)utilityFailure();
+         invalidate();
+        });
+       }
+       if(!matched)w::label(body_,TR("No WAV files"),theme::kFontSmall);
+       directoryPages(body_,voiceOffset,entries.size(),[this](unsigned start){voiceOffset=start;replace(2);});
+      }else if(availability==Error::None)w::label(body_,TR("No WAV files"),theme::kFontSmall);
     }return;
   }
   if(p.kind==1){
@@ -217,7 +319,7 @@ protected:
    lv_group_focus_obj(f);
    return;
   }
-  if(!tasks)w::row(body_,TR("Voice notes"),TR("Record or play local WAV files"),LV_SYMBOL_RIGHT,[this]{push(2);});
+  if(!tasks)w::row(body_,TR("Voice notes"),TR("Record or play local WAV files"),LV_SYMBOL_RIGHT,[this]{voiceOffset=0;push(2);});
   auto linked=tasks?lines(shell::backend().utilityLoad("calendar")):std::vector<std::string>{};
   bool anyLinked=false;for(auto& line:linked)if(calendarEvent(line).task)anyLinked=true;
   if(data.empty()&&!anyLinked)w::label(body_,tasks?TR("No tasks"):TR("No notes"),theme::kFontSmall);
@@ -397,15 +499,48 @@ class SshApp final:public PagedApp{
 };
 enum class Kind{Library,Files,Player,Navigation,Stream,Rss};
 class FilesApp final:public PagedApp{
- Kind kind;std::string path="/",file,buffer,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
+ Kind kind;std::string path="/",file,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
  std::string streamText(){auto q=shell::backend().streamInfo();std::string info;
   auto add=[&](const char* key,const std::string& value){if(!value.empty()){if(!info.empty())info+='\n';info+=std::string(key)+": "+value;}};
   add(TR("Now playing"),q.title);add(TR("Station"),q.station);add(TR("Genre"),q.genre);add(TR("Description"),q.description);add(TR("Bitrate"),q.bitrate.empty()?"":q.bitrate+" kb/s");add(TR("Sample rate"),q.sampleRate.empty()?"":q.sampleRate+" Hz");add(TR("Format"),q.contentType);add(TR("Website"),q.url);add(TR("Session received"),byteCount(q.bytes));return info;
  }
  std::string itemPath(const std::string& n)const{return (path=="/"?"":path)+"/"+n;}
- void open(const Entry& e){if(e.directory){path=itemPath(e.name);offset=0;invalidate();return;}file=itemPath(e.name);pos=0;pages.clear();jobStarted=false;push(1);}
- void browseUp(){auto slash=path.rfind('/');path=slash?path.substr(0,slash):"/";offset=0;invalidate();}
- void pageText(){buffer.clear();if(!shell::backend().userRead(file,pos,640,buffer)){failed();return;}auto safe=jacce::text::sanitizeUntrusted(buffer,640);buffer=std::move(safe);}
+ void open(const Entry& e){if(e.directory){path=itemPath(e.name);offset=0;replace(0);return;}file=itemPath(e.name);pos=0;pages.clear();jobStarted=false;push(1);}
+ void browseUp(){auto slash=path.rfind('/');path=slash?path.substr(0,slash):"/";offset=0;replace(0);}
+ bool accepts(const Entry& e) const {
+  if(e.directory || kind==Kind::Files) return true;
+  if(kind==Kind::Player) return alarm::audioPath(itemPath(e.name));
+  const auto ext=extension(e.name);
+  if(kind==Kind::Navigation) return ext==".pbm";
+  return ext==".txt"||ext==".md"||ext==".csv"||ext==".log"||ext==".epub"||ext==".zip";
+ }
+
+ void pageText(bool archive) {
+  // Look ahead one byte. Exact multiples do not get a phantom next page,
+  // and a multibyte character straddling a boundary starts the next page.
+  constexpr size_t limit=480;
+  std::string raw;
+  if(archive && pos<=archiveText.size())raw=archiveText.substr(pos,limit+1);
+  else if(archive || !shell::backend().userRead(file,pos,limit+1,raw)){
+   w::label(body_,TR("Cannot read file."));
+   w::button(w::buttonRow(body_),TR("Retry"),[this]{invalidate();});
+   return;
+  }
+  const bool more=raw.size()>limit;
+  size_t advance=more?limit:raw.size();
+  if(more){
+   while(advance>0 && (static_cast<unsigned char>(raw[advance])&0xc0)==0x80)--advance;
+   if(!advance)advance=limit;
+   raw.resize(advance);
+  }
+  const auto text=jacce::text::sanitizeUntrusted(raw,limit);
+  if(text.empty())w::label(body_,raw.empty()?TR("Empty file."):TR("Cannot read file."));
+  else w::label(body_,text);
+  w::Fn previous,next;
+  if(!pages.empty())previous=[this,archive]{pos=pages.back();pages.pop_back();replace(archive?7:1);};
+  if(more)next=[this,archive,advance]{pages.push_back(pos);pos+=advance;replace(archive?7:1);};
+  pageButtons(body_,std::move(previous),std::move(next));
+ }
 public:
  explicit FilesApp(Kind k):kind(k){}
  const char* id()const override{switch(kind){case Kind::Library:return "library";case Kind::Files:return "files";case Kind::Player:return "player";case Kind::Navigation:return "navigation";case Kind::Stream:return "stream";default:return "rss";}}
@@ -415,6 +550,15 @@ public:
  void onPause()override{if(kind==Kind::Navigation){shell::backend().navigation(false);fix={};}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss)shell::backend().utilityStop();}
  void onStop()override{onPause();streamLabel=nullptr;location=false;PagedApp::onStop();}
  void onResume()override{if(kind==Kind::Navigation&&location)shell::backend().navigation(true);PagedApp::onResume();}
+ void onChange(const Change& c) override {
+  if(kind!=Kind::Navigation || c.what!=Change::Settings) return;
+  if(!shell::model().settings.gnss_on){
+   shell::backend().navigation(false);
+   location=false;
+   fix={};
+  }
+  invalidate();
+ }
  void tick(uint32_t n)override{if(kind==Kind::Stream&&isOpen()&&streamLabel&&lv_obj_is_valid(streamLabel)&&n-streamTick>=3000){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=shell::backend().utilityStatus();bool waiting=shell::backend().utilityWaitingNetwork();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
  bool onBack()override{if(kind!=Kind::Navigation)onPause();if(top().kind==0&&path!="/"){browseUp();return true;}return PagedApp::onBack();}
 protected:
@@ -474,7 +618,8 @@ protected:
   if(p.kind==9){auto st=shell::backend().utilityStatus();w::label(body_,st==1?TR("Copying…"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Cancelled"));if(st==1)w::button(w::buttonRow(body_),TR("Cancel"),[]{shell::backend().utilityStop();});return;}
   if(p.kind==7){w::label(body_,member,theme::kFontSmall);
    if(kind==Kind::Files){w::button(w::buttonRow(body_),TR("Extract"),[this]{draft="/extracted-file";push(8);});}
-   if(kind==Kind::Library){w::label(body_,jacce::text::sanitizeUntrusted(utility::stripMarkup(archiveText.substr(pos,480)),480));auto* r=w::buttonRow(body_);if(pos)w::button(r,"<",[this]{pos=pos>=480?pos-480:0;invalidate();});if(pos+480<archiveText.size())w::button(r,">",[this]{pos+=480;invalidate();});}return;
+   if(kind==Kind::Library)pageText(true);
+   return;
   }
   if(p.kind==8){auto* f=w::textarea(body_,TR("Destination path"),true);lv_textarea_set_max_length(f,240);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});w::button(w::buttonRow(body_),TR("Extract"),[this]{if(!shell::backend().userWrite(draft,archiveText))failed();else PagedApp::onBack();});return;}
   if(p.kind==5||p.kind==6){
@@ -501,7 +646,7 @@ protected:
   if(p.kind==1){
    w::label(body_,file,theme::kFontSmall);
    if(kind==Kind::Player){int st=jobStarted?shell::backend().utilityStatus():0;w::label(body_,st==1?TR("Playing"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Ready"));w::button(w::buttonRow(body_),st==1?TR("Stop"):TR("Play"),[this,st]{if(st==1)shell::backend().utilityStop();else if(!shell::backend().utilityJob(0,file))failed();else {jobStarted=true;invalidate();}});return;}
-   if(kind==Kind::Navigation||(file.size()>4&&file.substr(file.size()-4)==".pbm")){
+   if(kind==Kind::Navigation||extension(file)==".pbm"){
     std::string raw;if(!shell::backend().userRead(file,0,8192,raw)||!utility::pbm(raw,mapWidth,mapHeight,map)){w::label(body_,TR("Use a monochrome P4 PBM map up to 224 × 240 pixels."));return;}
 
     std::vector<uint8_t> pixels(8+map.size());pixels[0]=255;pixels[1]=255;pixels[2]=255;pixels[3]=255;pixels[7]=255;std::copy(map.begin(),map.end(),pixels.begin()+8);map.swap(pixels);
@@ -517,25 +662,62 @@ protected:
     }
     desc={};desc.header.cf=LV_IMG_CF_INDEXED_1BIT;desc.header.w=mapWidth;desc.header.h=mapHeight;desc.data=map.data();desc.data_size=map.size();auto* img=lv_img_create(body_);lv_img_set_src(img,&desc);return;
    }
-   auto ext=file.substr(file.find_last_of('.')==std::string::npos?file.size():file.find_last_of('.'));for(auto& c:ext)c=char(std::tolower((unsigned char)c));
-   if(ext==".zip"||ext==".epub"){std::vector<utility::ZipEntry> entries;if(!shell::backend().userArchive(file,entries)){failed();return;}for(auto& e:entries){if(kind==Kind::Library&&e.name.find(".html")==std::string::npos&&e.name.find(".xhtml")==std::string::npos&&e.name.find(".txt")==std::string::npos)continue;w::row(body_,e.name,std::to_string(e.size)+" B",LV_SYMBOL_RIGHT,[this,e]{if(shell::backend().userArchiveRead(file,e.name,archiveText)){member=e.name;pos=0;push(7);}else failed();});}w::label(body_,TR("ZIP members up to 8 KiB; no encrypted archives."),theme::kFontSmall);return;}
+   const auto ext=extension(file);
+   if(ext==".zip"||ext==".epub"){
+    std::vector<utility::ZipEntry> entries;
+    if(!shell::backend().userArchive(file,entries)){
+     w::label(body_,TR("Cannot read file."));
+     w::button(w::buttonRow(body_),TR("Retry"),[this]{invalidate();});
+     return;
+    }
+    bool matched=false;
+    for(const auto& e:entries){
+     const auto type=extension(e.name);
+     if(kind==Kind::Library&&type!=".html"&&type!=".htm"&&type!=".xhtml"&&type!=".txt")continue;
+     matched=true;
+     w::row(body_,e.name,std::to_string(e.size)+" B",LV_SYMBOL_RIGHT,[this,e]{
+      if(!shell::backend().userArchiveRead(file,e.name,archiveText)){failed();return;}
+      if(kind==Kind::Library&&extension(e.name)!=".txt")archiveText=utility::stripMarkup(archiveText);
+      member=e.name;pos=0;pages.clear();push(7);
+     });
+    }
+    if(!matched)w::label(body_,TR("No matching files on this page."));
+    w::label(body_,TR("ZIP members up to 8 KiB; no encrypted archives."),theme::kFontSmall);return;
+   }
    if(ext!=".txt"&&ext!=".md"&&ext!=".csv"&&ext!=".log"){w::label(body_,TR("Unsupported document format"));return;}
-   std::string raw;if(!shell::backend().userRead(file,pos,480,raw)){failed();return;}size_t advance=raw.size();
-   if(advance==480){while(advance>0&&(static_cast<unsigned char>(raw[advance-1])&0xc0)==0x80)--advance;if(advance&&static_cast<unsigned char>(raw[advance-1])>=0xc0)--advance;if(!advance)advance=480;}
-   raw.resize(advance);w::label(body_,jacce::text::sanitizeUntrusted(raw,480));
-   auto* r=w::buttonRow(body_);if(!pages.empty())w::button(r,"<",[this]{pos=pages.back();pages.pop_back();invalidate();});if(advance>=476)w::button(r,">",[this,advance]{pages.push_back(pos);pos+=advance;invalidate();});return;
+   pageText(false);return;
   }
-  if(kind==Kind::Navigation){w::valueRow(body_,TR("Local GPS"),location?TR("On"):TR("Off"),[this]{location=!location;shell::backend().navigation(location);fix={};invalidate();});if(location){char b[70];if(fix.valid){snprintf(b,sizeof b,"%.5f, %.5f",fix.lat,fix.lon);w::label(body_,b,theme::kFontSmall);}else w::label(body_,TR("Waiting for GPS fix"),theme::kFontSmall);}}
+  if(kind==Kind::Navigation){
+   const bool enabled=shell::model().settings.gnss_on;
+   w::valueRow(body_,TR("GNSS"),enabled?TR("On"):TR("Off"),[]{
+    auto& settings=shell::model().settings;
+    settings.gnss_on=!settings.gnss_on;
+    shell::settingsChanged();
+   });
+   if(enabled)w::valueRow(body_,TR("Local GPS"),location?TR("On"):TR("Off"),[this]{
+    location=!location;shell::backend().navigation(location);fix={};invalidate();
+   });
+   if(enabled&&location){
+    if(fix.valid){
+     char b[70];snprintf(b,sizeof b,"%.5f, %.5f",fix.lat,fix.lon);
+     w::label(body_,b,theme::kFontSmall);
+    }else w::label(body_,TR("Waiting for GPS fix"),theme::kFontSmall);
+   }
+  }
   w::label(body_,path,theme::kFontSmall);
   if(path!="/"||kind==Kind::Files){
    auto* r=w::buttonRow(body_);
-   if(path!="/")w::button(r,LV_SYMBOL_UP,[this]{browseUp();});
+   if(path!="/")w::button(r,TR("Up one folder"),[this]{browseUp();});
    if(kind==Kind::Files)w::button(r,TR("New folder"),[this]{draft.clear();push(2);});
   }
   if(!shell::backend().userList(path,offset,list)){w::label(body_,TR("SD card unavailable"));return;}
-  for(auto& e:list)w::row(body_,e.name,e.directory?TR("Folder"):std::to_string(e.size)+" B",LV_SYMBOL_RIGHT,[this,e]{open(e);});
-  if(offset||list.size()==24){auto* bar=w::buttonRow(body_);if(offset)w::button(bar,"<",[this]{offset=offset>=24?offset-24:0;invalidate();});if(list.size()==24)w::button(bar,">",[this]{offset+=24;invalidate();});}
-  if(list.empty())w::label(body_,TR("No files"),theme::kFontSmall);
+  bool matched=false;
+  for(const auto& e:list)if(accepts(e)){
+   matched=true;
+   w::row(body_,e.name,e.directory?TR("Folder"):std::to_string(e.size)+" B",LV_SYMBOL_RIGHT,[this,e]{open(e);});
+  }
+  if(!matched)w::label(body_,list.empty()?TR("No files"):TR("No matching files on this page."),theme::kFontSmall);
+  directoryPages(body_,offset,list.size(),[this](unsigned start){offset=start;replace(0);});
  }
 };
 }
