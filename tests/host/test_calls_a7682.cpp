@@ -350,6 +350,64 @@ TEST(ambiguous_packet_disconnect_on_cmux_is_checked_against_voice) {
     CHECK(r.m->state() == ModemState::Idle && !r.board.audio);
 }
 
+TEST(cmux_packet_disconnect_before_incoming_voice_index_checks_clcc) {
+    for (const char* first : {"RING", "+CLIP: \"390000000000\",145,,,,0"}) {
+        Rig r;
+        CHECK(r.bootToIdle());
+        CHECK(r.m->requestMux());
+        r.step(500);
+        CHECK(r.m->muxReady());
+        const auto polls = sent(r, "AT+CLCC");
+        r.resp["AT+CLCC"] = L(mt) + L("OK");
+        r.feed(L(first) + L("NO CARRIER") + L("NO CARRIER"));
+        CHECK(r.m->state() == ModemState::Incoming);
+        r.step(100);
+        CHECK_EQ(sent(r, "AT+CLCC"), polls + 1);
+        CHECK_EQ(latest(r).number, std::string(number));
+        CHECK(r.m->answer());
+        r.step(100);
+        CHECK(r.m->state() == ModemState::Active && r.board.audio);
+        CHECK_EQ(sent(r, "ATA"), 1);
+    }
+}
+
+TEST(cmux_data_disconnect_while_answer_pending_requires_voice_confirmation) {
+    for (bool connected : {true,false}) {
+        ModemConfig cfg;
+        cfg.managed_standby = true;
+        Rig r(nullptr,cfg);
+        CHECK(r.bootToIdle());
+        CHECK(r.m->requestMux());
+        r.step(2000);
+        r.m->setStandby(true);
+        r.feed(L("RING"));
+        r.resp["ATA"] = L("NO CARRIER");
+        r.resp["AT+CLCC"] = connected ? L("+CLCC: 2,1,0,0,0,\"390000000000\",145,\"\"") + L("OK") : L("OK");
+        CHECK(r.m->answer());
+        r.step(5000);
+        CHECK_EQ(sent(r,"ATA"),1);
+        CHECK_EQ(sent(r,"AT+CMUX=0"),1);
+        CHECK(r.board.rail && !r.uart.dtr);
+        if (connected) CHECK(r.m->state()==ModemState::Active && r.board.audio);
+        else CHECK(r.m->state()==ModemState::Idle && !r.board.audio);
+    }
+}
+
+TEST(cmux_packet_disconnect_confirmation_can_also_find_a_real_release) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    CHECK(r.m->requestMux());
+    r.step(500);
+    CHECK(r.m->muxReady());
+    r.feed(L("RING") + L("NO CARRIER"));
+    r.step(500);
+    CHECK(r.m->state() == ModemState::Incoming);
+    r.step(4000);
+    CHECK(r.m->state() == ModemState::Idle);
+    CHECK(latest(r).end_reason == CallEndReason::Missed);
+    CHECK_EQ(sent(r, "ATA"), 0);
+}
+
 TEST(clcc_incoming_row_does_not_wait_for_final_result) {
     Rig r;
     CHECK(r.bootToIdle());

@@ -869,7 +869,13 @@ void FirmwareBackend::pollPowerLog(const model::Model& m, uint32_t now_ms) {
                          !attached && !lighting_awake_ &&
                          m.call.state == model::CallState::Idle && !alertActive();
     const power::EnergyPolicy policy{m.settings.energy_profile, standby};
-    phone::setStandby(policy.maximum() && pm::lightSleep());
+    phone::setStandby(policy.maximum());
+    // On the MAX, UART1 uses XTAL, independent of the APB frequency. Keep
+    // RX clocked, lower the idle floor only between data sessions.
+    const bool mobileIdle = m.status.data != model::DataLink::Starting &&
+                            m.status.data != model::DataLink::Up &&
+                            !phone::dataStarting() && !datalink::closing();
+    pm::setStandbyFloor(policy.maximum() && mobileIdle && !::jacceMemoForeground());
     mesh::setEnergyPolicy({policy.profile, standby && !utilityworker::networkActive() && !sshworker::active() &&
                      m.rrc.phase == model::RrcPhase::Off && baseband::ota::state() != baseband::ota::State::Downloading});
     wifi::setEnergyPolicy({policy.profile, standby && !espnowchat::state.active});

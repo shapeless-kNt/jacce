@@ -27,6 +27,8 @@ const char* stateName(ModemState s) {
 namespace {
 
 constexpr size_t kLimitResponseLines = 8;
+constexpr uint32_t kSmsRescanDelayMs = 750;
+constexpr uint32_t kRiRescanIntervalMs = 15000;
 constexpr char kCtrlZ = 0x1A;
 constexpr char kEsc = 0x1B;
 
@@ -81,7 +83,15 @@ std::string callerNumber(const char* number, int32_t type) {
 
 }
 
-Modem::Modem(const ModemDeps& deps, const ModemConfig& cfg) : d_(deps), cfg_(cfg), concat_(cfg.concat), cb_(cfg.cb) {}
+Modem::Modem(const ModemDeps& deps, const ModemConfig& cfg) : d_(deps), cfg_(cfg), concat_(cfg.concat), cb_(cfg.cb) {
+    // Managed profiles on the MAX must never rely on RI to wake a sleeping
+    // UART. Clamp even a mismatched caller configuration to continuous RX.
+    if (cfg_.managed_standby) {
+        cfg_.allow_sleep = false;
+        cfg_.probe_after_sleep = false;
+        if (!cfg_.idle_clcc_ms || cfg_.idle_clcc_ms > 3000) cfg_.idle_clcc_ms = 3000;
+    }
+}
 
 #include "ModemPdp.inc"
 
@@ -217,6 +227,7 @@ bool Modem::queued(Cmd k) const {
 
 bool Modem::deferDuringCall(const Command& c) {
     switch (c.kind) {
+        case Cmd::Cmgl: // A background SIM listing can wait until the voice leg ends.
         case Cmd::CopsFormat: case Cmd::CopsQuery: case Cmd::NumericFormat: case Cmd::NumericQuery:
         case Cmd::ImsReg: case Cmd::ImsConfig: case Cmd::ImsProfile: case Cmd::ImsReport:
         case Cmd::ImsNetwork: case Cmd::ImsAvailable: case Cmd::EpsMode:
@@ -282,7 +293,10 @@ void Modem::pump() {
                 case Cmd::MarkSimCheck: simCheck(); break;
                 case Cmd::MarkInitDone: initDone(); break;
                 case Cmd::MarkSweep: startSweep(); break;
-                case Cmd::MarkMuxReady: mux_ready_ = mux_active_; break;
+                case Cmd::MarkMuxReady:
+                    mux_ready_ = mux_active_;
+                    if (mux_ready_) requestSmsRescan();
+                    break;
                 default: break;
             }
             continue;
@@ -430,6 +444,8 @@ void Modem::start() {
     cbm_expect_ = -1;
     reads_.clear();
     deletes_.clear();
+    ri_scan_pending_ = ri_scan_sent_ = false;
+    sweep_failures_ = 0;
     registered_ = false;
     creg_ = cereg_ = 4;
     reported_creg_ = reported_cereg_ = -1;
@@ -458,7 +474,6 @@ void Modem::start() {
     nosim_before_call_ = false;
     error_before_call_ = ErrorReason::None;
     csclk_ok_ = false;
-    awaiting_sleep_ri_ = false;
     clvl_known_ = false;
     use_outgain_ = false;
     cpms_known_ = false;
@@ -683,7 +698,6 @@ void Modem::onBytes(const uint8_t* data, size_t len) {
 }
 
 void Modem::onRingIndicator() {
-    awaiting_sleep_ri_ = false;
     now_ = d_.clock.nowMs();
     last_activity_ = now_;
     if (static_cast<uint32_t>(now_ - ri_window_start_) >= cfg_.ri_window_ms) {
@@ -691,6 +705,16 @@ void Modem::onRingIndicator() {
         ri_count_ = 0;
     }
     if (++ri_count_ == cfg_.ri_storm_threshold) warn(Warning::RiStorm, ri_count_);
+    // Let RING, CLCC or CMTI explain the edge first. A burst of unexplained
+    // edges gets one bounded fallback, without postponing the first read.
+    if (!powering_off_ && state_ == ModemState::Idle && !ri_scan_pending_ &&
+        ri_count_ <= cfg_.ri_storm_threshold && !queued(Cmd::Cmgl)) {
+        const uint32_t elapsed = now_ - last_ri_scan_;
+        const uint32_t delay = ri_scan_sent_ && elapsed < kRiRescanIntervalMs
+            ? std::max(kSmsRescanDelayMs, kRiRescanIntervalMs - elapsed) : kSmsRescanDelayMs;
+        ri_scan_at_ = now_ + delay;
+        ri_scan_pending_ = true;
+    }
     // RI can also mean SMS or another URC. Wake the UART promptly and obtain
     // a real call list instead of guessing that a call is ringing.
     if (!powering_off_ && (state_ == ModemState::Idle || state_ == ModemState::Registering) &&
@@ -911,8 +935,9 @@ void Modem::tick() {
             break;
         case ModemState::Idle:
             if ((!urc_route_ok_ || cfg_.idle_clcc_ms) && due(next_idle_clcc_)) {
-                if (!queued(Cmd::Clcc)) push(make(Cmd::Clcc));
-                next_idle_clcc_ = now_ + idleCallInterval();
+                // A failed enqueue must not cost another full polling interval.
+                const bool admitted = queued(Cmd::Clcc) || push(make(Cmd::Clcc), cfg_.managed_standby);
+                next_idle_clcc_ = now_ + (admitted ? idleCallInterval() : 100u);
             }
             if (ims_reads_left_ && due(next_ims_read_)) {
                 if (queued(Cmd::ImsReg)) next_ims_read_ = now_ + 750;
@@ -928,10 +953,15 @@ void Modem::tick() {
                 }
             }
             if (due(next_csq_) && !queued(Cmd::Csq)) {
-                refreshNetwork();
+                if (standby_ && registered_ && urc_route_ok_) {
+                    // Preserve registration reconciliation. Skip signal, serving
+                    // cell and IMS diagnostics until the next active refresh.
+                    for (Cmd k : {Cmd::CregQuery, Cmd::CeregQuery})
+                        if (!queued(k)) push(make(k));
+                } else refreshNetwork();
                 next_csq_ = now_ + cfg_.csq_poll_ms;
             }
-            if (due(next_sweep_) && !queued(Cmd::Cmgl)) {
+            if ((due(next_sweep_) || (ri_scan_pending_ && due(ri_scan_at_))) && !queued(Cmd::Cmgl)) {
                 startSweep();
             }
             // CLCC, IMS, SMS and all other queued work take precedence.
@@ -996,33 +1026,26 @@ bool Modem::holdAwake(bool hold) {
     return true;
 }
 
-// The modem task owns this state. Do not mix the policy with the data DLCI hold.
 bool Modem::standbySleepReady() const {
-    return cfg_.allow_sleep && csclk_ok_ && !hold_awake_ &&
-        (!cfg_.managed_standby || (standby_ && !mux_active_ && !powering_off_ &&
-         !supply_alarm_ && !pdp_.busy && !consecutive_timeouts_ && registered_ &&
-         state_ == ModemState::Idle));
+    return cfg_.allow_sleep && csclk_ok_ && !hold_awake_ && !mux_active_;
 }
 
 uint32_t Modem::idleCallInterval() const {
-    if (cfg_.managed_standby && standbySleepReady()) return 12000;
     return cfg_.idle_clcc_ms ? cfg_.idle_clcc_ms : cfg_.clcc_poll_ms;
+}
+
+void Modem::reconcileAfterData() {
+    if (!mux_ready_ || powering_off_) return;
+    if (state_ == ModemState::Idle) next_idle_clcc_ = d_.clock.nowMs();
+    requestSmsRescan();
 }
 
 void Modem::setStandby(bool enabled) {
     if (!cfg_.managed_standby || standby_ == enabled) return;
     standby_ = enabled;
-    awaiting_sleep_ri_ = false;
-    now_ = d_.clock.nowMs();
-    if (!enabled) {
-        next_idle_clcc_ = next_signal_ = now_;
-        if (dtr_high_) {
-            d_.uart.setDtr(false);
-            dtr_high_ = false;
-            waking_ = true;
-            wake_at_ = now_ + cfg_.dtr_wake_ms;
-        }
-    }
+    // Only the optional serving-cell read changes. Never defer CLCC, a SIM
+    // sweep or the unsolicited receive path when the screen goes dark.
+    if (!enabled) next_signal_ = d_.clock.nowMs();
 }
 
 bool Modem::canSampleSignal() const {
@@ -1037,7 +1060,6 @@ void Modem::maybeSleep() {
     if (!standbySleepReady() || dtr_high_ || pending_.active || !queue_.empty() || waking_) return;
     if (state_ != ModemState::Idle && state_ != ModemState::NoSim) return;
     if (static_cast<uint32_t>(now_ - last_activity_) < cfg_.idle_before_sleep_ms) return;
-    awaiting_sleep_ri_ = cfg_.managed_standby;
     d_.uart.setDtr(true);
     dtr_high_ = true;
 }
@@ -1071,7 +1093,10 @@ uint32_t Modem::msUntilNextWork() {
         case ModemState::Idle:
             until(next_csq_);
             if (canSampleSignal()) until(next_signal_);
-            until(next_sweep_);
+            if (!queued(Cmd::Cmgl)) {
+                until(next_sweep_);
+                if (ri_scan_pending_) until(ri_scan_at_);
+            }
             if (!urc_route_ok_ || cfg_.idle_clcc_ms) until(next_idle_clcc_);
             if (ims_reads_left_) until(next_ims_read_);
             break;
@@ -1309,9 +1334,9 @@ void Modem::handleUrc(std::string_view line) {
     if (line == "NO CARRIER" || line == "BUSY" || line == "NO ANSWER" ||
         line == "NO DIALTONE" || line == "NO DIAL TONE") {
         if (!inCall() || (state_ == ModemState::Outgoing && !call_.setup_sent)) return;
-        // NO CARRIER is also used for packet data. With an identified
-        // voice call on a multiplexed UART, verify the voice leg first.
-        if (line == "NO CARRIER" && mux_active_ && call_.id && !call_.local_hangup) {
+        // Packet data can disconnect between RING/CLIP and the first CLCC
+        // row. The incoming voice leg has no index yet in that interval.
+        if (line == "NO CARRIER" && mux_active_ && (call_.incoming || call_.id) && !call_.local_hangup) {
             if (!queued(Cmd::Clcc)) push(make(Cmd::Clcc), true);
             return;
         }
@@ -1358,12 +1383,14 @@ void Modem::handleUrc(std::string_view line) {
             if (!queued(Cmd::Cmgl) && !inCall()) startSweep();
             return;
         }
+        ri_scan_pending_ = false;
         const uint16_t idx = static_cast<uint16_t>(m.index);
         if (std::find(reads_.begin(), reads_.end(), idx) != reads_.end() || concat_.holdsIndex(idx)) return;
         Command c = make(Cmd::Cmgr);
         c.text = "AT+CMGR=" + std::to_string(idx);
         c.arg = idx;
         if (push(c)) reads_.push_back(idx);
+        else requestSmsRescan();
         return;
     }
 
@@ -1477,10 +1504,10 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
             }
             return;
         case Cmd::WakeProbe:
-            if (cfg_.managed_standby && !r.ok()) {
+            if (!r.ok()) {
                 csclk_ok_ = false;
                 next_idle_clcc_ = now_;
-                diagnostic(0, "Wake AT failed / standby disabled");
+                diagnostic(0, "Wake AT failed / sleep disabled");
                 if (r.final == at::Final::None && c.arg && !queue_.empty() &&
                     consecutive_timeouts_ < cfg_.max_consecutive_timeouts) {
                     healthCheck();
@@ -1875,7 +1902,7 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
             log(r.ok() ? "URC delay 100 ms set" : "URC delay refused (URCs may follow RI at once)");
             return;
         case Cmd::Csclk:
-            awaiting_sleep_ri_ = false;
+            if (cfg_.managed_standby && !r.ok()) diagnostic(0, "CSCLK off unconfirmed / DTR low");
             csclk_ok_ = cfg_.allow_sleep && urc_route_ok_ && ri_enabled_ && urc_delay_ && r.ok();
             return;
         case Cmd::CpmsQuery: {
@@ -2055,19 +2082,26 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
         case Cmd::Cmgr: {
             const uint16_t idx = static_cast<uint16_t>(c.arg);
             reads_.erase(std::remove(reads_.begin(), reads_.end(), idx), reads_.end());
-            if (!r.ok()) {
+            if (!r.ok() || p.sms.empty() || p.sms.front().pdu.empty()) {
                 warn(Warning::SmsReadFailed, r.code);
+                requestSmsRescan();
                 return;
             }
             for (const SmsEntry& e : p.sms)
-                if (!e.pdu.empty() && (e.hdr.stat == 0 || e.hdr.stat == 1)) handleSms(idx, e);
+                if (!e.pdu.empty() && (e.hdr.stat == 0 || e.hdr.stat == 1)) handleSms(idx, e, true);
             return;
         }
         case Cmd::Cmgl: {
             if (!r.ok()) {
                 warn(Warning::SmsReadFailed, r.code);
+                // A SIM can still be busy when recovering a missed CMTI.
+                // Bound retries even when the SIM permanently rejects CMGL.
+                constexpr uint32_t delays[] = {3000, 15000, 60000};
+                if (sweep_failures_ < 3)
+                    next_sweep_ = now_ + std::min(delays[sweep_failures_++], cfg_.sms_sweep_ms);
                 return;
             }
+            sweep_failures_ = 0;
             for (const SmsEntry& e : p.sms) {
                 if (e.pdu.empty() || e.hdr.index < 1) continue;
                 if (e.hdr.stat != 0 && e.hdr.stat != 1) continue;
@@ -2149,6 +2183,13 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
                     }
                     callAudio(true);
                 }
+                return;
+            }
+            if (mux_active_ && c.kind == Cmd::Answer && r.final == at::Final::NoCarrier) {
+                // PPP may have closed while ATA was pending. A matching
+                // active CLCC row confirms the answer. Never send ATA twice.
+                diagnostic(2, "ATA / verify voice after data close");
+                if (!queued(Cmd::Clcc)) push(make(Cmd::Clcc), true);
                 return;
             }
             if (r.final == at::Final::None) {
@@ -2678,13 +2719,27 @@ void Modem::onRegistration() {
     }
 }
 
-void Modem::startSweep() {
-    next_sweep_ = now_ + cfg_.sms_sweep_ms;
-    if (state_ != ModemState::Idle || queued(Cmd::Cmgl)) return;
-    push(make(Cmd::Cmgl));
+void Modem::requestSmsRescan() {
+    // Registration and call release already arrange their own sweep. Advance
+    // only a later deadline, including across a millisecond counter wrap.
+    if (powering_off_ || state_ != ModemState::Idle || queued(Cmd::Cmgl)) return;
+    const uint32_t now = d_.clock.nowMs();
+    if (int32_t(next_sweep_ - now) > int32_t(kSmsRescanDelayMs))
+        next_sweep_ = now + kSmsRescanDelayMs;
 }
 
-void Modem::handleSms(uint16_t index, const SmsEntry& e) {
+void Modem::startSweep() {
+    if (state_ != ModemState::Idle || queued(Cmd::Cmgl)) return;
+    if (ri_scan_pending_) {
+        last_ri_scan_ = now_;
+        ri_scan_sent_ = true;
+        ri_scan_pending_ = false;
+    }
+    // A full queue must not turn a missed CMTI into a ten-minute delay.
+    next_sweep_ = now_ + (push(make(Cmd::Cmgl)) ? cfg_.sms_sweep_ms : kSmsRescanDelayMs);
+}
+
+void Modem::handleSms(uint16_t index, const SmsEntry& e, bool direct) {
     const uint64_t hash = fnv1a64(reinterpret_cast<const uint8_t*>(e.pdu.data()), e.pdu.size());
     if (concat_.holdsIndex(index)) return;
 
@@ -2696,6 +2751,7 @@ void Modem::handleSms(uint16_t index, const SmsEntry& e) {
     if (err == PduError::LengthMismatch || err == PduError::Truncated || err == PduError::BadHex ||
         err == PduError::TooLong || err == PduError::BadSmscLength) {
         warn(Warning::SmsReadFailed, index);
+        if (direct) requestSmsRescan();
         return;
     }
     if (err != PduError::None || pdu.type != SmsPdu::Type::Deliver) {
@@ -3016,6 +3072,7 @@ bool Modem::canTakeIncoming() const {
 }
 
 void Modem::startIncoming() {
+    ri_scan_pending_ = false;
     if (pdp_.busy && !pdp_.cycling) pdpInterrupt();
     if (powering_off_) return;
     call_ = Call{};
@@ -3036,12 +3093,6 @@ void Modem::startIncoming() {
     call_.since = now_;
     diagnostic(11, "");
     diagnostic(2, "MT ringing");
-    // If polling found an incoming call without RI, stop sleeping for this session.
-    if (awaiting_sleep_ri_ && csclk_ok_) {
-        awaiting_sleep_ri_ = false;
-        csclk_ok_ = false;
-        diagnostic(0, "No RI / standby disabled");
-    }
     setState(ModemState::Incoming);
     next_clcc_ = now_ + cfg_.clcc_poll_ms;
     setCallPhase(CallPhase::Incoming);
@@ -3144,7 +3195,8 @@ void Modem::endCall(CallEndReason why, int32_t seconds, int32_t cme, bool lost) 
             push(std::move(ceer), true);
         }
     }
-    next_sweep_ = now_;
+    // A listing deferred behind this call will already see the current SIM.
+    if (!queued(Cmd::Cmgl)) next_sweep_ = now_;
 }
 
 bool Modem::isEmergencyNumber(std::string_view n) { return n == "112"; }

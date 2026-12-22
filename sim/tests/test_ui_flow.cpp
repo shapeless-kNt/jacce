@@ -1190,10 +1190,16 @@ int main() {
         click("Power profile");
         snap("energy-profiles");
         CHECK(initial.energy_profile == Profile::Balanced);
-        click("Maximum savings"); click("Cancel");
+        click("?");
+        CHECK(findLabel(lv_layer_top(), "Help"));
+        CHECK(hasLabelText(lv_layer_top(), TR("Maximum savings")) && hasLabelText(lv_layer_top(), "SMS"));
+        snap("energy-profiles-help");
+        click("Close");
         CHECK(shell::model().settings.energy_profile == Profile::Balanced);
-        click("Maximum savings"); click("Enable");
+        click("Maximum savings");
+        CHECK(!w::modalOpen() && shell::model().settings.energy_profile == Profile::Maximum);
         CHECK(backend.savedSettings().energy_profile == Profile::Maximum);
+        CHECK(backend.savedSettings().modem_power == initial.modem_power && backend.savedSettings().lte_data == initial.lte_data);
         click("Performance");
         CHECK(backend.savedSettings().energy_profile == Profile::Performance);
         click("Balanced");

@@ -32,6 +32,8 @@ esp_pm_lock_handle_t locks[kCount] = {};
 std::atomic<uint16_t> held{0}, seen{0};
 bool sleepWanted = true;
 bool sleepOn = false;
+bool standbyFloor = false;
+bool locksReady = true;
 uint16_t floorMhz = 240;
 
 volatile uint32_t sleptTotalMs = 0, sleepCount = 0, sleepTries = 0;
@@ -53,15 +55,15 @@ esp_err_t IRAM_ATTR onSleepExit(int64_t slept_us, void*) {
 bool configure(bool light_sleep) {
     esp_pm_config_t cfg = {};
     cfg.max_freq_mhz = kLimitMhz;
-    cfg.min_freq_mhz = wantedFloorMhz;
-    cfg.light_sleep_enable = light_sleep;
+    cfg.min_freq_mhz = standbyFloor ? 40 : wantedFloorMhz;
+    cfg.light_sleep_enable = light_sleep && locksReady;
     const esp_err_t err = esp_pm_configure(&cfg);
     if (err != ESP_OK) {
-        Serial.printf("[pwr] esp_pm_configure failed (%d): no clock scaling, no light sleep\n", int(err));
+        Serial.printf("[pwr] esp_pm_configure failed (%d), clock policy unchanged\n", int(err));
         return false;
     }
-    floorMhz = uint16_t(wantedFloorMhz);
-    sleepOn = light_sleep;
+    floorMhz = uint16_t(cfg.min_freq_mhz);
+    sleepOn = cfg.light_sleep_enable;
     return true;
 }
 
@@ -69,7 +71,11 @@ bool configure(bool light_sleep) {
 
 void init() {
     for (int i = 0; i < kCount; ++i)
-        if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, kNames[i], &locks[i]) != ESP_OK) locks[i] = nullptr;
+        if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, kNames[i], &locks[i]) != ESP_OK) {
+            locks[i] = nullptr;
+            locksReady = false;
+            Serial.printf("[pwr] %s lock unavailable, disabling light sleep\n", kNames[i]);
+        }
     Preferences p;
     if (p.begin("jacce_pwr", false)) {
         sleepWanted = p.getBool("sleep", true);
@@ -145,6 +151,19 @@ void setCpuFloor(uint16_t mhz) {
     wantedFloorMhz = mhz == 80 ? 80 : 40;
     configure(sleepWanted);
 }
+
+void setStandbyFloor(bool enabled) {
+    static bool unsupported = false;
+    if (standbyFloor == enabled || unsupported) return;
+    standbyFloor = enabled;
+    if (!configure(sleepWanted)) {
+        // Preserve the last accepted policy without retrying every UI pass.
+        standbyFloor = false;
+        wantedFloorMhz = 80;
+        configure(sleepWanted);
+        unsupported = true;
+    }
+}
 uint32_t sleptMs() { return sleptTotalMs; }
 uint32_t sleeps() { return sleepCount; }
 
@@ -199,6 +218,10 @@ void printTasks(uint32_t window_ms) {
 }
 
 void trySleep(uint32_t ms) {
+    if (holds() & (1u << unsigned(Hold::Modem))) {
+        Serial.println("[pwr] manual sleep blocked while modem RX is active");
+        return;
+    }
     Serial.printf("[pwr] forcing one light sleep of %lu ms\n", (unsigned long)ms);
     Serial.flush();
     esp_sleep_enable_timer_wakeup(uint64_t(ms) * 1000);

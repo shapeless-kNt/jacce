@@ -46,7 +46,7 @@ public:
     static constexpr uint8_t maxAttempts = 3;
 
     int next(uint32_t now) {
-        if (failed_ || channel_ > data) return -1;
+        if (parked_ || failed_ || channel_ > data) return -1;
         if (attempts_ && uint32_t(now - sentAt_) < retryMs) return -1;
         if (attempts_ >= maxAttempts) {
             failed_ = true;
@@ -56,6 +56,56 @@ public:
         sentAt_ = now;
         return channel_;
     }
+
+    // TS 27.010 DISC on DLCI 2 only. Never close DLCI 0 (the whole
+    // multiplexer) or 1 (AT, including voice and SMS indications).
+    static constexpr uint32_t closeWaitMs = 2000;
+    bool parkData(uint32_t now, bool idle, bool safeToSend, uint32_t idleMs) {
+        if (!idle || !hasData()) {
+            timingIdle_ = false;
+            return false;
+        }
+        if (!timingIdle_) { timingIdle_ = true; idleAt_ = now; }
+        // Periodic CLCC queries on DLCI 1 must not restart the idle
+        // timer on DLCI 2, but let in-flight commands finish before DISC.
+        if (!safeToSend || uint32_t(now - idleAt_) < idleMs) return false;
+        timingIdle_ = false;
+        parked_ = closing_ = true;
+        sentAt_ = now;
+        channel_ = data;
+        attempts_ = 0;
+        return true;
+    }
+
+    bool closedData(uint8_t dlci) {
+        if (dlci != data || !closing_) return false;
+        closing_ = false;
+        return true;
+    }
+
+    bool expireClose(uint32_t now) {
+        if (!closing_ || uint32_t(now - sentAt_) < closeWaitMs) return false;
+        // A missing UA does not prove that the DLC is open. Do not retry
+        // DISC or restart the modem. Require a fresh SABM/UA on demand.
+        closing_ = false;
+        return true;
+    }
+
+    bool resumeData() {
+        if (!parked_ || closing_) return false;
+        parked_ = false;
+        return true;
+    }
+    void deferDataRetry() {
+        // An unsuccessful data-only SABM ends this request. A future
+        // request can retry without rebuilding the AT or control channels.
+        if (!failed_ || !hasAt()) return;
+        failed_ = false;
+        attempts_ = 0;
+        parked_ = true;
+    }
+    bool parked() const { return parked_; }
+    bool closing() const { return closing_; }
 
     bool acknowledge(uint8_t dlci) {
         if (failed_ || !attempts_ || dlci != channel_) return false;
@@ -70,7 +120,8 @@ public:
     uint8_t mask() const { return uint8_t((1u << channel_) - 1); }
 
 private:
-    uint32_t sentAt_ = 0;
+    uint32_t sentAt_ = 0, idleAt_ = 0;
+    bool timingIdle_ = false, parked_ = false, closing_ = false;
     uint8_t channel_ = 0, attempts_ = 0;
     bool failed_ = false;
 };

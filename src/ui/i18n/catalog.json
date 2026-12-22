@@ -595,10 +595,6 @@
     "es": "¿Permitir la configuración durante dos minutos?",
     "it": "Consentire la configurazione per due minuti?"
   },
-  "Allow modem sleep and fewer checks. Calls or SMS may be missed.": {
-    "es": "Menos comprobaciones y módem en reposo. Puedes perder llamadas o SMS.",
-    "it": "Meno controlli e modem a riposo. Possibili chiamate o SMS persi."
-  },
   "Allow voice-note recordings? The microphone will only start when you press Record.": {
     "es": "¿Permitir notas de voz? El micrófono se activará solo al pulsar Grabar.",
     "it": "Consentire le note vocali? Il microfono si attiverà solo premendo Registra."
@@ -622,6 +618,14 @@
   "Always on": {
     "es": "Siempre activo",
     "it": "Sempre attivo"
+  },
+  "Always on keeps the data connection open when possible and uses more battery. Choose On demand to connect only when needed.": {
+    "es": "Siempre activo mantiene la conexión de datos abierta cuando es posible y consume más batería. Elige Bajo demanda para conectarte solo cuando sea necesario.",
+    "it": "Sempre attivo mantiene aperta la connessione dati quando possibile e consuma più batteria. Scegli Su richiesta per connetterti solo quando serve."
+  },
+  "Always on uses more battery. Choose On demand and space out syncs to save power. Turning off mobile data leaves the modem setting unchanged.": {
+    "es": "Siempre activo consume más batería. Para ahorrar, elige Bajo demanda y espacia las sincronizaciones. Desactivar los datos móviles no cambia el estado del módem.",
+    "it": "Sempre attivo consuma più batteria. Per risparmiare, scegli Su richiesta e distanzia le sincronizzazioni. Disattivare i dati mobili non modifica lo stato del modem."
   },
   "An LXMF address has 32 hex digits": {
     "es": "Una dirección LXMF tiene 32 dígitos hex",
@@ -674,6 +678,10 @@
   "Apply": {
     "es": "Aplicar",
     "it": "Applica"
+  },
+  "Apps, syncs and messages still queued after 15 seconds can start a mobile data session. The data link closes after use. This leaves your modem setting unchanged.": {
+    "es": "Las aplicaciones, las sincronizaciones y los mensajes en cola tras 15 segundos pueden activar los datos móviles. La conexión de datos se cierra tras su uso sin cambiar el estado del módem.",
+    "it": "Le app, le sincronizzazioni e i messaggi ancora in coda dopo 15 secondi possono attivare i dati mobili. La connessione dati si chiude dopo l’uso senza modificare lo stato del modem."
   },
   "Apr": {
     "es": "Abr",
@@ -1218,6 +1226,10 @@
   "Choose LXMF contact": {
     "es": "Elegir contacto LXMF",
     "it": "Scegli contatto LXMF"
+  },
+  "Choose On demand for timed sync. Always on uses more battery.": {
+    "es": "Elige Bajo demanda para la sincronización periódica. Siempre activo consume más batería.",
+    "it": "Scegli Su richiesta per il sync periodico. Sempre attivo consuma più batteria."
   },
   "Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.": {
     "es": "Elige un contacto o escribe un destino LXMF. Abre una conversación para responder. Si los mensajes siguen en cola, comprueba el nodo y las interfaces.",
@@ -1987,10 +1999,6 @@
     "es": "¿Salir del juego?",
     "it": "Uscire dal gioco?"
   },
-  "Experimental modem sleep may delay or miss calls and SMS in standby. Enable it?": {
-    "es": "El reposo experimental del módem puede retrasar o hacer que se pierdan llamadas y SMS en espera. ¿Activarlo?",
-    "it": "Il riposo sperimentale del modem può ritardare o far perdere chiamate e SMS in standby. Attivarlo?"
-  },
   "Expression": {
     "es": "Expresión",
     "it": "Espressione"
@@ -2395,10 +2403,6 @@
     "es": "Dirección IP",
     "it": "Indirizzo IP"
   },
-  "IP data is off; calls, SMS and 112 remain available if the modem is registered.": {
-    "es": "Datos IP desactivados; llamadas, SMS y 112 disponibles si el módem está registrado.",
-    "it": "Dati IP spenti; chiamate, SMS e 112 disponibili se il modem è registrato."
-  },
   "IP settings": {
     "es": "Ajustes IP",
     "it": "Impostazioni IP"
@@ -2734,14 +2738,6 @@
   "LTE can carry Reticulum over IP. Check the Internet APN in Modem diagnostics.": {
     "es": "Puedes usar Reticulum sobre IP por LTE. Revisa el APN de Internet en Diagnóstico del módem.",
     "it": "Puoi usare Reticulum su IP tramite LTE. Verifica l'APN Internet in Diagnostica modem."
-  },
-  "LTE comes up when a message has not left over LoRa within 15 s, for Sync now, and on the timed ": {
-    "es": "LTE se activa cuando un mensaje no sale por LoRa en 15 s, con Sinc. ahora y en la sinc. ",
-    "it": "LTE si attiva quando un messaggio non esce via LoRa entro 15 s, con Sync ora e durante il sync "
-  },
-  "LTE comes up when a message has not left over LoRa within 15 s, for Sync now, and on the timed sync; it goes down a minute after the last use (at most 5 min per session). Messages sent to you while you are out of LoRa range wait on the propagation node until the next sync.": {
-    "es": "LTE se activa cuando un mensaje no sale por LoRa en 15 s, con Sinc. ahora y en la sinc. periódica; se desactiva un minuto tras el último uso (máx. 5 min por sesión). Los mensajes que recibas fuera del alcance LoRa esperan en el nodo de propagación hasta la próxima sinc.",
-    "it": "LTE si attiva quando un messaggio non esce via LoRa entro 15 s, con Sync ora e durante il sync periodico; si spegne un minuto dopo l'ultimo uso (max 5 min per sessione). I messaggi inviati fuori copertura LoRa attendono sul nodo di propagazione fino al prossimo sync."
   },
   "LTE off": {
     "es": "LTE apagado",
@@ -3086,6 +3082,10 @@
   "Mobile data": {
     "es": "Datos móviles",
     "it": "Dati mobili"
+  },
+  "Mobile data is off. Calls, SMS and 112 depend on the modem and network service.": {
+    "es": "Datos móviles desactivados. Las llamadas, los SMS y el 112 dependen del módem y del servicio de red.",
+    "it": "Dati mobili disattivati. Chiamate, SMS e 112 dipendono dal modem e dal servizio di rete."
   },
   "Mobile network": {
     "es": "Red móvil",
@@ -3743,9 +3743,9 @@
     "es": "Rendimiento",
     "it": "Prestazioni"
   },
-  "Performance checks more often. Balanced groups tasks. Maximum savings keeps your radio choices but allows experimental modem sleep. You may miss calls or SMS.": {
-    "es": "Rendimiento comprueba la red más a menudo. Equilibrado agrupa las tareas. El ahorro máximo mantiene las radios elegidas y permite el reposo experimental del módem. Podrías perder llamadas o SMS.",
-    "it": "Prestazioni controlla la rete più spesso. Bilanciato raggruppa le attività. Il risparmio massimo mantiene le radio scelte e consente il riposo sperimentale del modem. Potresti perdere chiamate o SMS."
+  "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.": {
+    "es": "Rendimiento realiza controles más frecuentes. Equilibrado agrupa las tareas. Ahorro máximo reduce la actividad en segundo plano y los controles opcionales. Con el módem encendido, todos los perfiles mantienen activa la recepción de llamadas y SMS. El servicio depende de la red.",
+    "it": "Prestazioni esegue controlli più frequenti. Bilanciato raggruppa le attività. Massimo risparmio riduce il lavoro in background e i controlli facoltativi. Con il modem acceso, tutti i profili mantengono attiva la ricezione di chiamate e SMS. Il servizio dipende dalla rete."
   },
   "Phone": {
     "es": "Teléfono",
@@ -4082,6 +4082,10 @@
   "Recording stopped": {
     "es": "Grabación detenida",
     "it": "Registrazione fermata"
+  },
+  "Reduce background activity and optional checks when locked.": {
+    "es": "Al bloquear, reduce tareas y controles opcionales.",
+    "it": "In blocco riduce attività e controlli facoltativi."
   },
   "Refresh": {
     "es": "Actualizar",
@@ -4546,14 +4550,6 @@
   "Saved networks": {
     "es": "Redes guardadas",
     "it": "Reti salvate"
-  },
-  "Saved networks are tried in this order. Passwords are stored unencrypted on the device until storage ": {
-    "es": "Se prueban las redes guardadas en este orden. Las contraseñas se guardan sin cifrar hasta que ",
-    "it": "Le reti salvate sono provate in quest'ordine. Le password sono in chiaro sul dispositivo finché "
-  },
-  "Saved networks are tried in this order. Passwords are stored unencrypted on the device until storage encryption comes (after testing). Wi-Fi stays connected while it is on: a few mA, far below LTE data.": {
-    "es": "Se prueban las redes guardadas en este orden. Las contraseñas se guardan sin cifrar hasta que llegue el cifrado (tras las pruebas). Wi-Fi sigue conectado si está activo: pocos mA, menos que LTE.",
-    "it": "Le reti salvate sono provate in quest'ordine. Le password sono in chiaro sul dispositivo finché non arriverà la cifratura (dopo i test). Wi-Fi resta connesso se attivo: pochi mA, meno di LTE."
   },
   "Saved time zone": {
     "es": "Zona horaria guardada",
@@ -5099,17 +5095,13 @@
     "es": "El conteo vuelve a cero.",
     "it": "Il conteggio riparte da zero."
   },
-  "The data link stays up while the modem is registered, so the modem never reaches its 2 mA ": {
-    "es": "El enlace de datos permanece activo mientras el módem está registrado, así que nunca entra en reposo a 2 mA. ",
-    "it": "Il link dati resta attivo mentre il modem è registrato, quindi non raggiunge mai il riposo a 2 mA. "
-  },
-  "The data link stays up while the modem is registered, so the modem never reaches its 2 mA sleep. The cost while connected and idle is not measured yet; expect hours, not days.": {
-    "es": "El enlace de datos permanece activo mientras el módem está registrado, así que nunca entra en reposo a 2 mA. El consumo con conexión en reposo aún no se ha medido; espera horas, no días.",
-    "it": "Il link dati resta attivo mentre il modem è registrato, quindi non raggiunge mai il riposo a 2 mA. Il consumo a link attivo e inattivo non è ancora misurato; prevedi ore, non giorni."
-  },
   "The device name is the default for communication apps. Leave an app's name blank to reuse the default.": {
     "es": "El nombre del dispositivo es el predeterminado para las aplicaciones de comunicación. Deja vacío el nombre de la aplicación para usarlo.",
     "it": "Il nome del dispositivo è quello predefinito per le app di comunicazione. Lascia vuoto il nome dell'app per usarlo."
+  },
+  "The device tries saved networks in this order and stores passwords without encryption. Turn off Wi-Fi in Quick controls to stop connection attempts.": {
+    "es": "El dispositivo prueba las redes guardadas en este orden y almacena las contraseñas sin cifrar. Desactiva el Wi-Fi en los controles rápidos para detener los intentos de conexión.",
+    "it": "Il dispositivo prova le reti salvate in questo ordine e conserva le password in chiaro. Disattiva il Wi-Fi nei comandi rapidi per interrompere i tentativi di connessione."
   },
   "The hub has not listed its rooms. Tap Refresh, or join one by name.": {
     "es": "El hub no ha listado las salas. Pulsa Actualizar o únete por nombre.",
@@ -5206,10 +5198,6 @@
   "Timed sync every": {
     "es": "Sinc. periódica cada",
     "it": "Sync periodico ogni"
-  },
-  "Timed sync is available with on-demand mobile data. An active data link keeps the modem awake.": {
-    "es": "La sincronización periódica requiere datos móviles bajo demanda. Una conexión de datos activa mantiene despierto el módem.",
-    "it": "La sincronizzazione periodica richiede dati mobili su richiesta. Una connessione dati attiva tiene sveglio il modem."
   },
   "Today": {
     "es": "Hoy",
@@ -5542,10 +5530,6 @@
   "Use internal tone": {
     "es": "Usar tono interno",
     "it": "Usa suoneria interna"
-  },
-  "Use on-demand data and space out syncs to reduce wakeups. Keeping a data connection open can prevent modem sleep.": {
-    "es": "Usa los datos bajo demanda y espacia las sincronizaciones. Una conexión de datos activa puede impedir el reposo del módem.",
-    "it": "Usa i dati su richiesta e distanzia le sincronizzazioni per ridurre i risvegli. Una connessione dati attiva può impedire il riposo del modem."
   },
   "Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.": {
     "es": "Usa solo el PIN, PUK o códigos de servicio de esta SIM. Comprueba los intentos restantes antes de enviar el código.",
@@ -5971,10 +5955,6 @@
     "es": "p. ej., refugio",
     "it": "es. rifugio"
   },
-  "encryption comes (after testing). Wi-Fi stays connected while it is on: a few mA, far below LTE data.": {
-    "es": "llegue el cifrado (tras las pruebas). Wi-Fi sigue conectado si está activo: pocos mA, menos que LTE.",
-    "it": "non arriverà la cifratura (dopo i test). Wi-Fi resta connesso se attivo: pochi mA, meno di LTE."
-  },
   "error": {
     "es": "error",
     "it": "errore"
@@ -6303,10 +6283,6 @@
     "es": "en silencio",
     "it": "in silenzio"
   },
-  "sleep. The cost while connected and idle is not measured yet; expect hours, not days.": {
-    "es": "El consumo con conexión en reposo aún no se ha medido; espera horas, no días.",
-    "it": "Il consumo a link attivo e inattivo non è ancora misurato; prevedi ore, non giorni."
-  },
   "sos contact emergency 112 power off": {
     "es": "sos contacto emergencia 112 apagar",
     "it": "sos contatto emergenza 112 spegnimento"
@@ -6330,10 +6306,6 @@
   "sync complete": {
     "es": "sinc. completada",
     "it": "sync completato"
-  },
-  "sync; it goes down a minute after the last use (at most 5 min per session). Messages sent to ": {
-    "es": "periódica; se desactiva un minuto tras el último uso (máx. 5 min por sesión). Los mensajes que recibas ",
-    "it": "periodico; si spegne un minuto dopo l'ultimo uso (max 5 min per sessione). I messaggi inviati "
   },
   "tcp hub ip transport uplink wifi lte priority reticulum": {
     "es": "tcp hub ip transporte enlace wifi lte prioridad reticulum",
@@ -6394,10 +6366,6 @@
   "wifi wireless internet ssid password network": {
     "es": "wifi inalámbrico internet ssid contraseña red",
     "it": "wifi wireless internet ssid password rete"
-  },
-  "you while you are out of LoRa range wait on the propagation node until the next sync.": {
-    "es": "fuera del alcance LoRa esperan en el nodo de propagación hasta la próxima sinc.",
-    "it": "fuori copertura LoRa attendono sul nodo di propagazione fino al prossimo sync."
   },
   " Recording voice note (max ": {
     "es": " Grabando nota de voz (máx. ",

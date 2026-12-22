@@ -463,14 +463,8 @@ private:
             auto* row = w::row(body_, profileName(value), detail,
                                cfg().energy_profile == value ? LV_SYMBOL_OK : "", [value] {
                 if (cfg().energy_profile == value) return;
-                auto select = [value] { cfg().energy_profile = value; changed(); };
-                if (value == EnergyProfile::Maximum) {
-                    w::confirm(TR("Maximum savings"),
-                        TR("Experimental modem sleep may delay or miss calls and SMS in standby. Enable it?"),
-                        TR("Enable"), select, TR("Cancel"));
-                } else {
-                    select();
-                }
+                cfg().energy_profile = value;
+                changed();
             });
             auto* caption = lv_obj_get_child(row, 1);
             lv_label_set_long_mode(caption, LV_LABEL_LONG_WRAP);
@@ -478,7 +472,7 @@ private:
         };
         profile(EnergyProfile::Performance, TR("Keep checking the network frequently when locked."));
         profile(EnergyProfile::Balanced, TR("Group background tasks and space out Wi-Fi retries when locked."));
-        profile(EnergyProfile::Maximum, TR("Allow modem sleep and fewer checks. Calls or SMS may be missed."));
+        profile(EnergyProfile::Maximum, TR("Reduce background activity and optional checks when locked."));
         note(body_, TR("Profiles keep your chosen radios on. Change radios and lights in Quick controls."));
     }
 
@@ -530,7 +524,7 @@ private:
         toggleOption(TR("Automatic NTP"), &Settings::ntp_enabled);
         meshOptions::announceInterval(body_);
         meshOptions::propagation(body_);
-        note(body_, TR("Timed sync is available with on-demand mobile data. An active data link keeps the modem awake."));
+        note(body_, TR("Choose On demand for timed sync. Always on uses more battery."));
         note(body_, TR("Announces let other nodes find you. Off: only when you announce from the Mesh app."));
     }
 
@@ -1232,19 +1226,14 @@ private:
         info(body_, TR("Data link"), s.lteData() == LteData::Off ? TR("off") : kLink[uint8_t(m.status.data) & 3]);
         switch (s.lte_data) {
             case LteData::OnDemand:
-                note(body_,
-                     TR("LTE comes up when a message has not left over LoRa within 15 s, for Sync now, and on the timed "
-                     "sync; it goes down a minute after the last use (at most 5 min per session). Messages sent to "
-                     "you while you are out of LoRa range wait on the propagation node until the next sync."));
+                note(body_, TR("Apps, syncs and messages still queued after 15 seconds can start a mobile data session. The data link closes after use. This leaves your modem setting unchanged."));
                 break;
             case LteData::Always:
-                note(body_,
-                     TR("The data link stays up while the modem is registered, so the modem never reaches its 2 mA "
-                     "sleep. The cost while connected and idle is not measured yet; expect hours, not days."));
+                note(body_, TR("Always on keeps the data connection open when possible and uses more battery. Choose On demand to connect only when needed."));
                 break;
             case LteData::Off:
                 note(body_, shell::model().features.emergency_call
-                                ? TR("IP data is off; calls, SMS and 112 remain available if the modem is registered.")
+                                ? TR("Mobile data is off. Calls, SMS and 112 depend on the modem and network service.")
                                 : TR("Reticulum over LTE is off. Calls and SMS can still work while the modem is registered."));
                 break;
         }
@@ -1336,9 +1325,7 @@ private:
             shell::backend().wifiScan();
             push(kWifiScan);
         }, true);
-        note(body_,
-             TR("Saved networks are tried in this order. Passwords are stored unencrypted on the device until storage "
-             "encryption comes (after testing). Wi-Fi stays connected while it is on: a few mA, far below LTE data."));
+        note(body_, TR("The device tries saved networks in this order and stores passwords without encryption. Turn off Wi-Fi in Quick controls to stop connection attempts."));
     }
 
     void buildWifiIp(lv_obj_t* pg,uint32_t i) {

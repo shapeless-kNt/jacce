@@ -1,15 +1,29 @@
-name: jacceOS 0.5b-4 T-Deck MAX
+name: jacceOS 0.5b-5 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5b-4']
+    tags: ['0.5b-5']
 
 permissions:
   contents: write
 
 jobs:
+  telephony:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check call, SMS, CMUX and data channel transitions
+        run: |
+          cmake -S tests/host -B build/phone -DJACCE_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/phone --parallel 4 --target test_core test_calls_a7682 test_sim_network test_sms_a7682 test_sms_stress test_cmux test_phone_transport
+          ctest --test-dir build/phone --output-on-failure -R '^(core|calls_a7682|sim_network|sms_a7682|sms_stress|cmux|phone_transport)$'
   release:
+    needs: telephony
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,19 +62,19 @@ jobs:
             JACCE_HELP_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
             JACCE_LOCK_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
           done
-      - name: Publish 0.5b-4 if missing
+      - name: Publish 0.5b-5 if missing
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify --quiet refs/tags/0.5b-4 >/dev/null; then
-            test "$(git rev-list -n1 refs/tags/0.5b-4)" = "$(git rev-parse HEAD)"
+          if git rev-parse --verify --quiet refs/tags/0.5b-5 >/dev/null; then
+            test "$(git rev-list -n1 refs/tags/0.5b-5)" = "$(git rev-parse HEAD)"
           fi
-          if gh release view 0.5b-4 --json tagName > /dev/null; then
-            echo "Release 0.5b-4 already exists. Validation complete."
+          if gh release view 0.5b-5 --json tagName > /dev/null; then
+            echo "Release 0.5b-5 already exists. Validation complete."
             exit 0
           fi
-          git archive --format=zip --prefix=jacce-0.5b-4/ --output=jacce-0.5b-4.zip HEAD
-          gh release create 0.5b-4 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-4 · T-Deck MAX' --latest \
-            --notes-file release/NOTES.md jacce-0.5b-4.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt
+          git archive --format=zip --prefix=jacce-0.5b-5/ --output=jacce-0.5b-5.zip HEAD
+          gh release create 0.5b-5 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-5 · T-Deck MAX' --latest \
+            --notes-file release/NOTES.md jacce-0.5b-5.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt

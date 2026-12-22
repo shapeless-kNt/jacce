@@ -1,20 +1,24 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-4) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-5) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-4 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-5 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-4 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-5 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-4
+## Novità della 0.5b-5
 
-Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX parte con **Bilanciato**. Scegli **Prestazioni** per controlli più frequenti oppure **Massimo risparmio** per ridurre il lavoro in blocco e riposo senza modificare le radio scelte. Tocca **?** per la guida della schermata in italiano, inglese o spagnolo. Le opzioni meno frequenti si trovano in **Avanzate**.
+**Il modem resta in ascolto anche a schermo bloccato.** Con il modem acceso, tutti i profili mantengono attiva la porta seriale per chiamate e SMS. Quando il modem è inattivo, il MAX programma un controllo chiamate di riserva ogni 3 secondi. Dopo una sessione LTE ricontrolla chiamate e messaggi e può chiudere il solo canale dati. La disponibilità del servizio e di VoLTE dipende da copertura, SIM, operatore e modem.
 
-**Il riposo del modem è sperimentale** e richiede conferma in Massimo risparmio. Chiamate e SMS possono arrivare in ritardo o andare persi. Una sessione dati può impedire il riposo anche dopo la disconnessione. In **Gestione energia → Avanzate** controlla corrente e carica residua e attiva il registro su microSD per [misurare i consumi](docs/energy.md).
+In **Impostazioni → Gestione energia → Profilo energetico** scegli **Massimo risparmio** per ridurre i controlli facoltativi e il lavoro in background con le radio selezionate. La CPU può scendere a 40 MHz quando il dispositivo è inattivo e le periferiche lo consentono. **Bilanciato** è il profilo predefinito. **Prestazioni** privilegia la rapidità di risposta.
+
+In **Gestione energia → Attività in background → Dati mobili** scegli **Su richiesta** per collegarti quando serve, oppure **No** se vuoi lasciare acceso il modem solo per chiamate e SMS. In **Gestione energia → Avanzate** controlla corrente e carica residua. Il registro su microSD ti permette di [confrontare i consumi sul tuo MAX](docs/energy.md). L’autonomia effettiva va misurata con la tua rete e le tue app.
+
+Tocca **?** per la guida della schermata in italiano, inglese o spagnolo. Le opzioni meno frequenti si trovano in **Avanzate**.
 
 In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
 
@@ -59,7 +63,7 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 - **SMS e dati.** I messaggi supportano accenti e testi in più parti. Puoi scegliere il [profilo Internet della SIM](docs/apn-directory.md), controllare i consumi e [condividere la connessione LTE via USB](docs/USB-LTE.md).
 - **Configurazione USB.** Scegli la porta, prepara i parametri e inviali quando il MAX è pronto. Il dispositivo mostra le modifiche prima di salvarle.
 
-## Scarica jacceOS 0.5b-4
+## Scarica jacceOS 0.5b-5
 
 Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacce/archive/refs/heads/main.zip) per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
 
@@ -68,9 +72,9 @@ Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacc
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-4-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-4-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-4-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-5-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-5-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-5-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -584,7 +588,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/mobile.png" width="122" alt="Rete mobile"> <img src="docs/screens/modem-off.png" width="122" alt="Spegni modem"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Dati mobili su richiesta</strong><br>Scegli dati spenti, sempre attivi o su richiesta. In quest’ultimo caso, se la priorità di rete lo permette, LTE può avviarsi per sincronizzare LXMF o se un messaggio non parte via LoRa entro 15 secondi. Puoi programmare la sincronizzazione ogni 15, 30, 60 o 120 minuti.</td>
+<td width="62%"><strong>Dati mobili su richiesta</strong><br>In <code>Connessioni → Rete mobile → Dati mobili</code> scegli <code>Su richiesta</code>. Se la priorità di rete lo permette, le app, la sincronizzazione e i messaggi in coda da 15 secondi possono avviare i dati LTE. <code>Sync periodico</code> è disattivato per impostazione iniziale. Puoi scegliere 15 o 30 minuti, 1 o 2 ore.</td>
 <td align="center"><img src="docs/screens/mobile-data.png" width="138" alt="Modalità dati mobili"></td>
 </tr>
 <tr>
@@ -592,7 +596,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/sim.png" width="92" alt="SIM"> <img src="docs/screens/sim-pin.png" width="92" alt="PIN SIM"> <img src="docs/screens/sim-puk.png" width="92" alt="Sblocco SIM con PUK"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Diagnostica modem</strong><br>Controlla operatore, tecnologia radio, stato IMS e collegamento dati. Aggiorna i dati con il tasto in alto a destra. Il punto interrogativo indica un valore non disponibile. La schermata usa dati simulati.</td>
+<td width="62%"><strong>Diagnostica modem</strong><br>Apri <code>Connessioni → Rete mobile → Avanzate → Diagnostica modem</code>. Controlla operatore, tecnologia radio, stato IMS e collegamento dati. Usa il tasto di aggiornamento per rileggere i valori e <code>Vai alla sezione</code> per raggiungere i dettagli. La schermata usa dati simulati.</td>
 <td align="center"><img src="docs/screens/modem-it.png" width="138" alt="Diagnostica modem simulata"></td>
 </tr>
 <tr>
@@ -652,7 +656,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 
 <table>
 <tr>
-<td width="62%"><strong>Avvisi e SOS</strong><br>Apri Notifiche per regolare chiamate, messaggi, stanze e avvisi del dispositivo. Dal pannello puoi anche disattivare l’audio e scegliere se mostrare i banner dei messaggi. Il muto lascia attive le vibrazioni configurate.</td>
+<td width="62%"><strong>Avvisi e SOS</strong><br>Apri Notifiche per regolare chiamate, messaggi, stanze e avvisi del dispositivo. Dal pannello puoi anche disattivare l’audio e scegliere se mostrare i banner dei messaggi. Il muto lascia attive le vibrazioni configurate se <code>Gestione energia → Suono e vibrazione → Vibrazione</code> è attiva.</td>
 <td align="center"><img src="docs/screens/alerts.png" width="122" alt="Avvisi e SOS"> <img src="docs/screens/notifications.png" width="122" alt="Notifiche"></td>
 </tr>
 <tr>
@@ -794,7 +798,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-4-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-5-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

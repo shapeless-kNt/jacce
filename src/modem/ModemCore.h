@@ -39,7 +39,7 @@ struct ModemConfig {
     uint32_t dtr_wake_ms = 100;
     bool probe_after_sleep = false;
     bool allow_sleep = true;
-    bool managed_standby = false;
+    bool managed_standby = false; // MAX: continuous RX, bounded CLCC and optional diagnostic batching
     uint32_t idle_clcc_ms = 0;
     uint32_t idle_before_sleep_ms = 2000;
 
@@ -106,6 +106,9 @@ public:
 
     void onBytes(const uint8_t* data, size_t len);
     void onRingIndicator();
+    // Modem task only. Coalesce recovery reads without sending synchronously.
+    void requestSmsRescan();
+    void reconcileAfterData();
     void setStandby(bool enabled);
     bool standbySleepReady() const;
     uint32_t idleCallInterval() const;
@@ -125,6 +128,10 @@ public:
     bool holdAwake(bool hold);
     bool requestMux();
     bool muxReady() const { return mux_ready_; }
+    bool canParkMuxData() const {
+        return mux_ready_ && urc_route_ok_ && state_ == ModemState::Idle && !powering_off_ &&
+               !hold_awake_ && !pdp_.busy && !pending_.active && queue_.empty() && !consecutive_timeouts_;
+    }
     bool muxPending() const;
     bool autoNetworkPending() const { return (cfg_.auto_pdp && state_ == ModemState::Booting) || pdp_.busy || queued(Cmd::AutoNetwork) || queued(Cmd::ImsEnable) || queued(Cmd::ImsVerify); }
     void disableMuxAndRestart();
@@ -257,7 +264,7 @@ private:
     bool recoverRejectedSms(const Command& c, const Result& r, const Pending& p);
     void rejectSms(const Command& c, int32_t reason, int32_t cme, bool uncertain, const std::string& stage);
     void handleUrc(std::string_view line);
-    void handleSms(uint16_t index, const SmsEntry& e);
+    void handleSms(uint16_t index, const SmsEntry& e, bool direct = false);
     void storeAndDelete(const AssembledSms& m, bool undecodable, const std::string& raw);
     void cpinResult(const Result& r, const Pending& p);
     void clccResult(const Pending& p, bool complete);
@@ -348,10 +355,12 @@ private:
     int8_t ims_caps_ = -1;
     int8_t sms_original_ = -1, sms_selected_ = -1;
     bool standby_ = false;
-    bool awaiting_sleep_ri_ = false;
     bool hold_awake_ = false;
     uint32_t ri_window_start_ = 0;
     uint16_t ri_count_ = 0;
+    bool ri_scan_pending_ = false, ri_scan_sent_ = false;
+    uint8_t sweep_failures_ = 0;
+    uint32_t ri_scan_at_ = 0, last_ri_scan_ = 0;
 
     int32_t creg_ = 4, cereg_ = 4;
     bool registered_ = false;

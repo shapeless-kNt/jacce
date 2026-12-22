@@ -20,6 +20,7 @@ void setLightSleep(bool on, bool save);
 bool lightSleep();
 uint16_t cpuFloorMhz();
 void setCpuFloor(uint16_t mhz);
+void setStandbyFloor(bool enabled);
 uint32_t sleptMs();
 uint32_t sleeps();
 

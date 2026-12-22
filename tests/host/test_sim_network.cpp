@@ -1308,7 +1308,7 @@ TEST(max_ring_before_sleep_keeps_standby_available) {
         if (reenter) {
             r.m->setStandby(true);
             r.step(6000);
-            CHECK(r.uart.dtr);
+            CHECK(!r.uart.dtr);
             r.m->setStandby(false);
             r.step(500);
         }
@@ -1318,8 +1318,8 @@ TEST(max_ring_before_sleep_keeps_standby_available) {
         CHECK(r.m->state() == ModemState::Incoming);
         r.feed(L("NO CARRIER"));
         r.step(6000);
-        CHECK_EQ(r.m->idleCallInterval(), 12000u);
-        CHECK(r.uart.dtr);
+        CHECK_EQ(r.m->idleCallInterval(), 3000u);
+        CHECK(!r.uart.dtr);
     }
 }
 
@@ -1331,18 +1331,50 @@ TEST(max_standby_lte_quiets_signal_and_checks_missed_ring) {
     CHECK(r.bootToIdle());
     r.m->setStandby(true);
     r.step(6000);
-    CHECK(r.uart.dtr);
+    CHECK(!r.uart.dtr);
+    CHECK_EQ(count(r, "AT+CSCLK=0"), 1u);
+    CHECK_EQ(count(r, "AT+CSCLK=1"), 0u);
     auto reads = count(r, "AT+CSQ") + count(r, "AT+CPSI?");
     auto calls = count(r, "AT+CLCC");
     r.step(60000);
     CHECK_EQ(count(r, "AT+CSQ") + count(r, "AT+CPSI?"), reads);
-    CHECK_EQ(count(r, "AT+CLCC") - calls, 5u);
+    CHECK_EQ(count(r, "AT+CLCC") - calls, 20u);
     r.resp["AT+CLCC"] = L("+CLCC: 1,1,4,0,0") + L("OK");
-    r.step(12500);
+    r.step(3100);
     CHECK(r.m->state() == ModemState::Incoming);
     r.feed(L("NO CARRIER"));
     CHECK_EQ(r.m->idleCallInterval(), 3000u);
     CHECK(!r.uart.dtr);
+}
+
+TEST(max_cmux_post_ppp_reconciles_calls_and_sim_without_restarting) {
+    auto cfg = phoneDefaults();
+    cfg.managed_standby = true;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.m->setStandby(true);
+    CHECK(r.m->requestMux());
+    r.step(2500);
+    CHECK(r.m->muxReady());
+    CHECK(r.m->holdAwake(true));
+    CHECK(!r.m->canParkMuxData());
+    r.step(5000);
+    CHECK(!r.m->holdAwake(false));
+    auto calls = count(r, "AT+CLCC");
+    auto scans = count(r, "AT+CMGL=4");
+    r.m->reconcileAfterData();
+    r.step(100);
+    CHECK_EQ(count(r, "AT+CLCC"), calls + 1);
+    r.step(1100);
+    CHECK_EQ(count(r, "AT+CMGL=4"), scans + 1);
+    CHECK(r.m->canParkMuxData());
+    r.resp["AT+CLCC"] = L("+CLCC: 1,1,4,0,0") + L("OK");
+    r.step(3100);
+    CHECK(r.m->state() == ModemState::Incoming);
+    CHECK(!r.m->canParkMuxData());
+    CHECK(r.board.rail && !r.uart.dtr && r.m->muxReady());
+    CHECK_EQ(count(r, "AT+CMUX=0"), 1u);
+    CHECK_EQ(count(r, "AT+CSCLK=1"), 0u);
 }
 
 TEST(max_rat_reports_only_enabled_on_supported_automatic_attach) {

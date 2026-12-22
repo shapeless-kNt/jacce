@@ -372,6 +372,143 @@ TEST(sms_stored_before_it_is_deleted) {
     CHECK(noForbidden(r));
 }
 
+TEST(mux_and_ppp_recovery_share_one_early_sms_sweep) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+    CHECK(r.m->requestMux());
+    r.step(100);
+    CHECK(r.m->muxReady());
+    for (int i = 0; i < 6; ++i) {
+        r.m->requestSmsRescan();
+        r.step(100);
+    }
+    CHECK(r.sms.stored.empty());
+    r.step(1300);
+    auto commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 1);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGD=3"), 1);
+    CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(), 1u);
+    CHECK_EQ(r.sms.stored.size(), 1u);
+    CHECK(r.tr.find("STORE") >= 0 && r.tr.find("TX AT+CMGD=3") > r.tr.find("STORE"));
+
+    r.resp["AT+CMGL=4"] = L("OK");
+    r.m->requestSmsRescan();
+    r.m->requestSmsRescan();
+    r.step(2000);
+    commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 2);
+}
+
+TEST(unexplained_ri_recovers_sms_but_rate_limits_repeated_edges) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+    r.m->onRingIndicator();
+    r.m->onRingIndicator();
+    r.step(1000);
+    CHECK_EQ(r.sms.stored.size(), 1u);
+    r.resp["AT+CMGL=4"] = L("OK");
+    for (int i = 0; i < 10; ++i) {
+        r.m->onRingIndicator();
+        r.step(1000);
+    }
+    auto commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 1);
+    r.step(6000);
+    commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 2);
+    CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(), 1u);
+}
+
+TEST(ri_followed_by_cmti_skips_the_extra_list) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L(kHello) + L("OK");
+    r.m->onRingIndicator();
+    r.step(100);
+    r.feed(L("+CMTI: \"SM\",3"));
+    r.step(2000);
+    const auto commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 0);
+    CHECK_EQ(r.sms.stored.size(), 1u);
+}
+
+TEST(failed_or_incomplete_cmgr_recovers_once_without_a_delete_before_storage) {
+    for (const auto& reply : {L("ERROR"), L("+CMGR: 0,,28") + L("OK"),
+                              L("+CMGR: 0,,28") + L("000000") + L("OK")}) {
+        Rig r;
+        CHECK(r.bootToIdle());
+        const auto mark = r.uart.cmds.size();
+        r.resp["AT+CMGR=3"] = reply;
+        r.resp["AT+CMGL=4"] = L("+CMGL: 3,1,,28") + L(kHello) + L("OK");
+        r.feed(L("+CMTI: \"SM\",3"));
+        r.step(500);
+        CHECK(r.sms.stored.empty() && r.tr.find("TX AT+CMGD=3") < 0);
+        r.step(2500);
+        const auto commands = r.cmdsFrom(mark);
+        CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 1);
+        CHECK_EQ(r.sms.stored.size(), 1u);
+        CHECK(r.tr.find("STORE") >= 0 && r.tr.find("TX AT+CMGD=3") > r.tr.find("STORE"));
+    }
+}
+
+TEST(busy_sim_after_missed_notification_retries_but_does_not_poll_forever) {
+    for (bool recover : {true,false}) {
+        Rig r;
+        CHECK(r.bootToIdle());
+        const auto mark = r.uart.cmds.size();
+        r.resp["AT+CMGL=4"] = L("+CMS ERROR: 314");
+        r.m->requestSmsRescan();
+        r.step(1500);
+        CHECK(r.sms.stored.empty());
+        if (recover) r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+        r.step(120000);
+        auto commands = r.cmdsFrom(mark);
+        CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), recover ? 2 : 4);
+        CHECK_EQ(r.sms.stored.size(), recover ? 1u : 0u);
+        CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGD=3"), recover ? 1 : 0);
+    }
+}
+
+TEST(cmti_dropped_by_a_full_queue_advances_the_next_sms_sweep) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+    // One command in flight, plus a full waiting queue.
+    for (size_t i = 0; i <= r.cfg.queue_capacity; ++i) CHECK(r.m->setVolume(3));
+    r.feed(L("+CMTI: \"SM\",3"));
+    CHECK(r.events.hasWarning(Warning::QueueFull));
+    r.step(2000);
+    const auto commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGR=3"), 0);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 1);
+    CHECK_EQ(r.sms.stored.size(), 1u);
+}
+
+TEST(recovery_listing_yields_to_an_incoming_call_even_if_already_queued) {
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    r.m->requestSmsRescan();
+    r.resp["AT+CMGR=3"] = "";
+    r.feed(L("+CMTI: \"SM\",3"));
+    r.step(1000);
+    r.feed(L("RING") + L("OK"));
+    r.step(500);
+    CHECK(r.m->state() == ModemState::Incoming);
+    auto commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 0);
+    r.feed(L("NO CARRIER"));
+    r.step(1000);
+    commands = r.cmdsFrom(mark);
+    CHECK_EQ(std::count(commands.begin(), commands.end(), "AT+CMGL=4"), 1);
+}
+
 TEST(local_archive_leaves_sim_copy_on_every_read) {
     Rig r;
     CHECK(r.bootToIdle());
@@ -1044,37 +1181,33 @@ TEST(hold_awake_wakes_and_keeps_dtr_low_for_the_data_dlci) {
     CHECK(r.uart.dtr);
 }
 
-TEST(max_standby_wakes_on_ri_and_unlock) {
-    ModemConfig cfg;
-    cfg.managed_standby = true;
-    cfg.probe_after_sleep = true;
-    cfg.idle_clcc_ms = 3000;
-    Rig r(nullptr, cfg);
-    CHECK(r.bootToIdle());
-    r.step(5000);
-    CHECK(!r.uart.dtr);
-    r.m->setStandby(true);
-    r.step(6500);
-    CHECK(r.uart.dtr);
-    const auto mark = r.uart.cmds.size();
-    r.m->onRingIndicator();
-    CHECK(!r.uart.dtr);
-    r.step(400);
-    const auto cmds = r.cmdsFrom(mark);
-    CHECK(cmds.size() >= 2);
-    CHECK_EQ(cmds[0], std::string("AT"));
-    CHECK_EQ(cmds[1], std::string("AT+CLCC"));
-    r.step(3000);
-    CHECK(r.uart.dtr);
-    r.m->setStandby(false);
-    CHECK(!r.uart.dtr);
-    r.step(6000);
-    CHECK(!r.uart.dtr);
+TEST(max_profiles_keep_uart_listening_even_with_inconsistent_settings) {
+    for (unsigned interval : {0u, 1000u, 3000u, 12000u}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.allow_sleep = cfg.probe_after_sleep = true;
+        cfg.idle_clcc_ms = interval;
+        Rig r(nullptr, cfg);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true);
+        r.step(6500);
+        CHECK(!r.uart.dtr);
+        CHECK(!r.m->standbySleepReady());
+        CHECK_EQ(r.m->idleCallInterval(), interval == 1000 ? 1000u : 3000u);
+        const auto mark = r.uart.cmds.size();
+        r.m->onRingIndicator();
+        r.step(400);
+        const auto cmds = r.cmdsFrom(mark);
+        CHECK(!cmds.empty());
+        CHECK_EQ(cmds[0], std::string("AT+CLCC"));
+        r.m->setStandby(false);
+        r.step(6000);
+        CHECK_EQ(r.tr.find("DTR HIGH", 0), -1L);
+    }
 }
 
-TEST(max_standby_silent_wake_does_not_send_user_traffic) {
+TEST(legacy_silent_wake_does_not_send_user_traffic) {
     ModemConfig cfg;
-    cfg.managed_standby = cfg.probe_after_sleep = true;
+    cfg.probe_after_sleep = true;
     cfg.idle_clcc_ms = 3000;
     Rig r(nullptr, cfg);
     CHECK(r.bootToIdle());
@@ -1092,7 +1225,7 @@ TEST(max_standby_silent_wake_does_not_send_user_traffic) {
 }
 
 TEST(max_standby_rejects_missing_ri_or_delay_or_sleep) {
-    for (auto cmd : {"AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=1"}) {
+    for (auto cmd : {"AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=0"}) {
         ModemConfig cfg;
         cfg.managed_standby = true;
         cfg.idle_clcc_ms = 3000;

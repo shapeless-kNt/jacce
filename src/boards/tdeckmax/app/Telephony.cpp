@@ -42,7 +42,6 @@
 namespace jacce::fw::phone {
 namespace {
 
-std::atomic<bool> dtrHigh{false};
 std::atomic<bool> standbyRequested{false};
 std::atomic<uint32_t> rxOverruns{0}, rxLineErrors{0}, txShortWrites{0};
 std::atomic<bool> senseFault{false};
@@ -212,9 +211,11 @@ public:
         }
     }
     void setDtr(bool high) override {
-        if (!high) pm::hold(pm::Hold::Modem, true);
-        digitalWrite(MODEM_DTR, high ? HIGH : LOW);
-        dtrHigh.store(high);
+        // This board cannot rely on RI alone. Even if a future policy
+        // requests sleep, do not gate the UART or pulse DTR under CMUX.
+        if (high) Serial.println("[modem] DTR sleep blocked for continuous RX");
+        pm::hold(pm::Hold::Modem, true);
+        digitalWrite(MODEM_DTR, LOW);
     }
     bool enterMux() override {
         mux_ = true;
@@ -226,8 +227,24 @@ public:
         Serial.println("[modem] CMUX requested for data, opening control then AT then PPP");
         return true;
     }
+    void manageDataChannel(uint32_t now, bool mayPark, bool needData, bool standby) {
+        if (!mux_) return;
+        if (opening_.expireClose(now))
+            report(kTransportDiagnostic, "CMUX data close unconfirmed / AT active");
+        if (needData) opening_.resumeData();
+        if (opening_.parkData(now, !needData && data_ == Data::Idle && !redial_ &&
+                              !datalink::closing(), mayPark, standby ? 10000u : 30000u)) {
+            line_.clear();
+            {
+                std::lock_guard<std::mutex> g(tx_);
+                cmux_.disc(kDataDlci);
+            }
+            Serial.println("[modem] CMUX releasing idle data DLCI 2");
+        }
+    }
+
     void openTick() {
-        if (!mux_ || opening_.failed() || opening_.hasData()) return;
+        if (!mux_ || opening_.parked() || opening_.failed() || opening_.hasData()) return;
         // The text reader accepts CR as a terminator. Let the final LF and
         // the modem's own transition to framed mode finish before SABM.
         const uint32_t now = millis();
@@ -243,9 +260,10 @@ public:
         }
     }
     bool needRecovery() const { return mux_ && opening_.failed() && !opening_.hasAt(); }
+    void deferDataRetry() { opening_.deferDataRetry(); }
     bool dataUnavailable() const { return mux_ && opening_.failed(); }
     bool dataOpen() const { return mux_ && opening_.hasData(); }
-    bool opening() const { return mux_ && !opening_.failed() && !opening_.hasData(); }
+    bool opening() const { return mux_ && !opening_.parked() && !opening_.failed() && !opening_.hasData(); }
     void leaveMux() {
         if (mux_) Serial.println("[modem] CMUX off (modem rail off)");
         if (data_ == Data::Ppp) datalink::stop();
@@ -260,8 +278,24 @@ public:
         // resets the decoder before reuse. Ignore trailing frames meanwhile.
     }
     void rx(const uint8_t* data, size_t len) {
-        if (mux_) cmux_.feed(data, len);
-        else if (theModem) theModem->onBytes(data, len);
+        if (!mux_) {
+            if (theModem) theModem->onBytes(data, len);
+            return;
+        }
+        const auto errors = cmux_.badFrames();
+        cmux_.feed(data, len);
+        if (cmux_.badFrames() != errors) requestRecovery();
+    }
+    void requestRecovery() {
+        // A corrupt frame can contain a CMTI. Coalesce line errors and
+        // repeated bad frames so a noisy link cannot flood the SIM.
+        const uint32_t now = millis();
+        if (theModem && theModem->state() == ModemState::Idle &&
+            (!recoverySent_ || uint32_t(now - recoveryAt_) >= 15000)) {
+            recoveryAt_ = now;
+            recoverySent_ = true;
+            theModem->requestSmsRescan();
+        }
     }
     void stats() {
         if (!mux_) return;
@@ -275,7 +309,7 @@ public:
         if (!mux_) return;
         if (dlci == kAtDlci) {
             if (theModem) theModem->onBytes(data, len);
-        } else if (dlci == kDataDlci) {
+        } else if (dlci == kDataDlci && opening_.hasData()) {
             data_in_ += len;
             onDataDlci(data, len);
         } else {
@@ -284,6 +318,10 @@ public:
     }
     void onCmuxControl(uint8_t dlci, uint8_t type) override {
         if (!mux_) return;
+        if ((type == Cmux::kUa || type == Cmux::kDm) && opening_.closedData(dlci)) {
+            report(kTransportDiagnostic, "CMUX data closed / AT active");
+            return;
+        }
         if (type == Cmux::kUa && opening_.acknowledge(dlci)) {
             Serial.printf("[modem] CMUX DLCI %u open\n", unsigned(dlci));
             if (opening_.hasData()) report(kTransportDiagnostic, "CMUX 1 AT / 2 data / DTR low");
@@ -499,6 +537,8 @@ private:
     bool redial_ = false;
     uint32_t dial_at_ = 0;
     bool mux_ = false;
+    bool recoverySent_ = false;
+    uint32_t recoveryAt_ = 0;
     MuxOpening opening_;
     uint32_t muxAt_ = 0;
     std::vector<uint8_t> pending_;
@@ -514,6 +554,7 @@ class Board final : public ModemBoard {
 public:
     Board(hal::Xl9555& io, Uart& uart) : io_(io), uart_(uart) {}
     void setPowerRail(bool on) override {
+        if (on) pm::hold(pm::Hold::Modem, true);
         rail_ = on;
         if (!on) {
             senseFault = false;
@@ -541,7 +582,7 @@ public:
         if (!rail_ || pulsing_) return;
         // Keep DTR asserted while the UART is in always-awake mode. Do not
         // toggle it, remove power, issue AT commands or replay a transaction.
-        if (!dtrHigh.load()) digitalWrite(MODEM_DTR, LOW);
+        digitalWrite(MODEM_DTR, LOW);
         const auto status = io_.sustainModem();
         lastCheck_ = millis();
         if (status != lastRail_) {
@@ -574,7 +615,7 @@ public:
     }
 
     bool maySenseModem() const override {
-        return rail_ && !pulsing_ && lastRail_ == Rail::Ready && !dtrHigh.load() &&
+        return rail_ && !pulsing_ && lastRail_ == Rail::Ready &&
                !senseFault.load() && Serial1.available() == 0 &&
                modemLevels() == MaxModemInputs::mask;
     }
@@ -799,7 +840,6 @@ bool powerDownPending = false, powerAfterOff = false;
 void serviceData(Modem& m, Uart& uart) {
     using Action = DeferredData::Action;
     using Data = Uart::Data;
-    uart.openTick();
     uart.dataTick();
     if (uart.takeRedial()) deferred.requestUp(millis());
     const auto state = m.state();
@@ -815,15 +855,18 @@ void serviceData(Modem& m, Uart& uart) {
         state == ModemState::NoSim || powerDownPending) {
         deferred.clear();
         uart.dataDown();
+        if (uart.dataUnavailable()) uart.deferDataRetry();
     }
 
-    // Never block the UART receive loop while DTR settles. Calls and SMS can
+    // Never block the UART receive loop during data setup. Calls and SMS can
     // still arrive during negotiation, or while a PDP context is being read.
     const uint32_t now = millis();
-    const auto action = deferred.next(now, state == ModemState::Idle && m.registered() &&
-                                      !m.autoNetworkPending() && !foreground.recent(now) &&
-                                      uart.data() == Data::Idle,
-                                      m.muxPending(), m.muxReady(), uart.dataOpen());
+    const bool ready = state == ModemState::Idle && m.registered() && !m.autoNetworkPending() &&
+                       !foreground.recent(now) && uart.data() == Data::Idle;
+    uart.manageDataChannel(now, !deferred.pending() && ready && m.canParkMuxData(),
+                           deferred.pending() && ready && m.muxReady(), standbyRequested.load());
+    uart.openTick();
+    const auto action = deferred.next(now, ready, m.muxPending(), m.muxReady(), uart.dataOpen());
     if (action == Action::Negotiate) {
         if (m.requestMux()) deferred.negotiated();
     } else if (action == Action::Cancel) {
@@ -840,6 +883,7 @@ void serviceData(Modem& m, Uart& uart) {
     if (holdingAwake && uart.data() == Data::Idle && !deferred.pending()) {
         holdingAwake = false;
         m.holdAwake(false);
+        if (!powerDownPending && m.muxReady()) m.reconcileAfterData();
     }
     preparingData = deferred.wantsUp() || uart.data() == Data::Dns || uart.data() == Data::Dialing;
 }
@@ -992,10 +1036,9 @@ void taskMain(void* arg) {
     // and at least 2 s off after EN goes low (A7682E HW V1.11, §3.1.2).
     cfg.restart_off_ms = 2300;
     cfg.guard_manual_restart = true;
-    // Bench build only. A successful AT setup cannot prove electrical RI delivery.
+    // RI accelerates reconciliation. It is never required to enable RX.
     cfg.managed_standby = true;
-    cfg.allow_sleep = true;
-    cfg.probe_after_sleep = true;
+    cfg.allow_sleep = false;
     cfg.recover_sms_before_prompt = true;
     cfg.idle_clcc_ms = kIdleCallCheckMs;
     cfg.sweep_max_entries = kSimSweepLimit;
@@ -1013,10 +1056,10 @@ void taskMain(void* arg) {
     uint8_t buf[256];
     uint32_t lastRi = riEdges;
 
-    constexpr uint32_t kRiAwakeMs = 3000, kRxAwakeMs = 1000;
+    constexpr uint32_t kRiAwakeMs = 3000;
     int8_t rail = -1;
-    bool riSeen = false, rxSeen = false, riTiming = false;
-    uint32_t riMs = 0, rxMs = 0, riLogged = 0;
+    bool riSeen = false, riTiming = false;
+    uint32_t riMs = 0, riLogged = 0;
     for (;;) {
         const bool railOn = !modemOff.load();
         if (int8_t(railOn) != rail) {
@@ -1066,14 +1109,12 @@ void taskMain(void* arg) {
             const size_t got = Serial1.readBytes(buf, std::min<size_t>({size_t(n), sizeof buf, rxBudget}));
             if (!got) break;
             rxBudget -= got;
-            rxSeen = true;
-            rxMs = millis();
             if (riTiming) {
+                const uint32_t rxMs = millis();
 
                 riTiming = false;
                 if (riLogged++ < 20)
-                    Serial.printf("[modem] RI: first byte after %lu ms (modem %s)\n", (unsigned long)(rxMs - riAtMs),
-                                  dtrHigh.load() ? "may sleep" : "awake");
+                    Serial.printf("[modem] RI: first byte after %lu ms\n", (unsigned long)(rxMs - riAtMs));
             }
             uart.rx(buf, got);
         }
@@ -1098,6 +1139,7 @@ void taskMain(void* arg) {
             if (freeStack < 2048)
                 Serial.printf("[modem] minimum free stack %lu B\n", (unsigned long)freeStack);
         }
+        if (rxOverruns.load() || rxLineErrors.load()) uart.requestRecovery();
         if (rxOverruns.load() || rxLineErrors.load() || txShortWrites.load()) {
             char summary[48];
             std::snprintf(summary, sizeof summary, "UART RX ovf %u line %u TX short %u",
@@ -1108,11 +1150,14 @@ void taskMain(void* arg) {
             report(kTransportDiagnostic, summary);
         }
 
-        const uint32_t nowMs = millis();
-        pm::hold(pm::Hold::Modem, !modemOff.load() && (!dtrHigh.load() || riMasked || (riSeen && nowMs - riMs < kRiAwakeMs) ||
-                                             (rxSeen && nowMs - rxMs < kRxAwakeMs)));
-
-        const uint32_t wait = std::min<uint32_t>(modem.msUntilNextWork(), (riMasked || uart.opening() || deferred.pending()) ? 20 : (!railOn || dtrHigh.load()) ? 1000 : 250);
+        // UART RX (including fragmented CMUX frames) stays clocked. The
+        // ESP32 may scale its clock and wait for RX, RI or a command.
+        pm::hold(pm::Hold::Modem, !modemOff.load());
+        const bool quiet = standbyRequested.load() && uart.data() == Uart::Data::Idle &&
+                           modem.state() == ModemState::Idle && !foreground.recent(millis());
+        const uint32_t limit = (riMasked || uart.opening() || deferred.pending()) ? 20u :
+                               (!railOn || quiet) ? 1000u : 250u;
+        const uint32_t wait = std::min(modem.msUntilNextWork(), limit);
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(Serial1.available() ? 1 : (wait ? wait : 1)));
     }
 }
@@ -1123,7 +1168,7 @@ void setStandby(bool enabled) {
     if (standbyRequested.exchange(enabled) != enabled && task) xTaskNotifyGive(task);
 }
 uint32_t ringEdges() { return riEdges; }
-bool modemMaySleep() { return dtrHigh.load(); }
+bool modemMaySleep() { return false; }
 
 bool wantedAtBoot(bool serviceMode) {
     if (serviceMode) return false;

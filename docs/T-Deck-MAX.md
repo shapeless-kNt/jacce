@@ -1,4 +1,4 @@
-# jacceOS 0.5b-4 su LILYGO T-Deck MAX
+# jacceOS 0.5b-5 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -37,7 +37,11 @@ In **Impostazioni → Gestione energia → Profilo energetico** scegli il compor
 
 - **Prestazioni** mantiene frequenti i controlli di rete anche a schermo bloccato.
 - **Bilanciato** è il profilo predefinito. Raggruppa le attività in background e distanzia i tentativi di riconnessione Wi-Fi.
-- **Massimo risparmio** riduce i controlli e consente la sospensione sperimentale del modem quando è inattivo. **In standby potresti ricevere in ritardo o perdere chiamate e SMS.** Una sessione dati LTE attiva impedisce la sospensione del modem.
+- **Massimo risparmio** riduce le letture facoltative del segnale e le attività in background. Quando il sistema è inattivo e le periferiche lo consentono, la CPU può scendere a 40 MHz.
+
+Con il modem acceso, tutti i profili mantengono DTR basso e chiedono al modulo di tenere la UART in ascolto con `AT+CSCLK=0`. Il MAX segue le notifiche e, a modem inattivo, programma un controllo chiamate di riserva ogni 3 secondi. L’intervallo può allungarsi se la porta è occupata. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
+
+In **Connessioni → Rete mobile → Dati mobili** scegli **Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **No**.
 
 Se il misuratore della batteria è disponibile, **Gestione energia → Avanzate** mostra la corrente attuale e media in mA e la carica residua in mAh. Per confrontare i profili puoi attivare **Registro consumi** durante la [prova di autonomia](energy.md).
 

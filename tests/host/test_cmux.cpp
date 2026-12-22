@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <string>
 #include <vector>
 
 #include "ModemCmux.h"
+#include "FakeModem.h"
+#include "../../src/boards/tdeckmax/app/PhoneTransport.h"
 #include "check.h"
 
 using jacce::modem::Cmux;
@@ -146,6 +149,72 @@ TEST(oversized_length_is_rejected) {
     r.feed(frame(1, 0xEF, "ok"));
     CHECK_EQ(r.data.size(), size_t(1));
     CHECK(r.mux.badFrames() >= 1u);
+}
+
+// Deliver the same fragmented AT indications across a data-channel
+// disconnect, its acknowledgement and the next data open. The fake SIM
+// exposes a single valid PDU. No actual dial, SIM or network is used.
+TEST(inbound_notifications_interleaved_with_data_release_and_reopen) {
+    using jacce::fw::phone::MuxOpening;
+    using jacce::modem::ModemConfig;
+    using jacce::modem::ModemState;
+    using fake::L;
+    struct Receiver : Cmux::Sink {
+        fake::Rig& phone;
+        MuxOpening channels;
+        explicit Receiver(fake::Rig& p) : phone(p) {}
+        void onCmuxData(uint8_t dlci, const uint8_t* bytes, size_t size) override {
+            if (dlci == 1 && channels.hasAt()) phone.m->onBytes(bytes, size);
+        }
+        void onCmuxControl(uint8_t dlci, uint8_t type) override {
+            if (type == Cmux::kUa && !channels.closedData(dlci)) channels.acknowledge(dlci);
+        }
+    };
+    for (bool reOpen : {false,true}) for (size_t chunk : {1u,2u,7u,127u,256u,8192u}) {
+        ModemConfig cfg;
+        cfg.managed_standby = true;
+        fake::Rig phone(nullptr, cfg);
+        CHECK(phone.bootToIdle());
+        phone.m->setStandby(true);
+        CHECK(phone.m->requestMux());
+        phone.step(2000);
+        CHECK(phone.m->canParkMuxData());
+        Receiver rx(phone);
+        auto& ch = rx.channels;
+        for (int dlci=0; dlci<3; ++dlci) {
+            CHECK_EQ(ch.next(dlci),dlci);
+            CHECK(ch.acknowledge(uint8_t(dlci)));
+        }
+        CHECK(ch.parkData(50, true, true, 0));
+        if (reOpen) {
+            CHECK(ch.closedData(2));
+            CHECK(ch.resumeData());
+            CHECK_EQ(ch.next(80),2);
+        }
+        phone.resp["AT+CLCC"] = L("+CLCC: 2,1,4,0,0,\"390000000000\",145,\"\"") + L("OK");
+        phone.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") +
+            L("07917283010010F5040BC87238880900F10000993092516195800AE8329BFD4697D9EC37") + L("OK");
+        std::vector<uint8_t> bytes;
+        for (const auto& packet : {
+                 frame(1, Cmux::kUih, "\r\n+CM"),
+                 frame(2, Cmux::kUih, std::string(1400, char(0xf9)) + L("NO CARRIER")),
+                 frame(1, Cmux::kUih, "TI: \"SM\",3\r\nRI"),
+                 frame(2, Cmux::kUa | Cmux::kPf, ""),
+                 frame(1, Cmux::kUih, "NG\r\nNO CARRIER\r\n")})
+            bytes.insert(bytes.end(), packet.begin(), packet.end());
+        Cmux mux([](const uint8_t*,size_t){}, rx);
+        for (size_t i=0;i<bytes.size();i+=chunk)
+            mux.feed(bytes.data()+i, std::min(chunk, bytes.size()-i));
+        phone.step(500);
+        CHECK_EQ(mux.goodFrames(),5u);
+        CHECK_EQ(mux.badFrames(),0u);
+        CHECK(ch.hasAt() && ch.hasData()==reOpen);
+        CHECK(phone.m->state()==ModemState::Incoming);
+        CHECK(!phone.uart.dtr && phone.board.rail);
+        CHECK_EQ(phone.sms.stored.size(),1u);
+        CHECK(phone.tr.find("STORE") >= 0);
+        CHECK(phone.tr.find("TX AT+CMGD=3") > phone.tr.find("STORE"));
+    }
 }
 
 int main() { return jacce_test::runAll(); }

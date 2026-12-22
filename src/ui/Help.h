@@ -143,13 +143,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Energy management"))
             return TR("Choose a profile for standby, then review sensors, sounds and background work. Tap the status bar to control radios and lights separately.");
         if (page("Power profile"))
-            return TR("Performance checks more often. Balanced groups tasks. Maximum savings keeps your radio choices but allows experimental modem sleep. You may miss calls or SMS.");
+            return TR("Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.");
         if (page("Motion sensor"))
             return TR("Counting, wake gestures and fall detection share a sensor. Switch off all three to power it down. Touch still wakes the screen.");
         if (page("Sound & vibration"))
             return TR("Adjust key sounds, vibration and voice recording independently. Switching off vibration also affects alarms and calls.");
         if (page("Background activity") || page("Timed sync every") || page("Mobile data"))
-            return TR("Use on-demand data and space out syncs to reduce wakeups. Keeping a data connection open can prevent modem sleep.");
+            return TR("Always on uses more battery. Choose On demand and space out syncs to save power. Turning off mobile data leaves the modem setting unchanged.");
         if (page("Language"))
             return TR("Choose the language for all menus, buttons and guides.");
         if (page("Find a setting"))

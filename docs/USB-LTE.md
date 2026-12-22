@@ -1,6 +1,6 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5b-4** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5b-5** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
@@ -12,7 +12,7 @@ Con **jacceOS 0.5b-4** il T-Deck MAX con A7682E può condividere la connessione 
 4. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
 5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Alla ripartenza torna disponibile la porta seriale USB. Ripristina la modalità dati e la priorità di rete precedenti.
 
-Una sessione dati LTE attiva impedisce al modem di entrare in sospensione anche con il profilo **Massimo risparmio**. Se ti servono solo chiamate e SMS, puoi scegliere **Rete mobile → Dati mobili → No** e lasciare acceso il modem.
+La condivisione richiede una connessione LTE attiva e può aumentare i consumi. Dopo il riavvio scegli **Rete mobile → Dati mobili → Su richiesta** se usi Internet solo ogni tanto, oppure **No** se ti servono solo chiamate e SMS. Con il modem acceso la porta seriale resta in ascolto con tutti i [profili energetici](energy.md).
 
 Il [controller USB OTG condivide il PHY con Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/peripherals/usb_device.html). Durante il tethering la seriale può scomparire e al riavvio può cambiare nome. Per usare la [manutenzione della baseband](baseband-cli.md) termina prima la condivisione.
 

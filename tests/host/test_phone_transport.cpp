@@ -103,6 +103,56 @@ TEST(data_timeout_preserves_at_channel) {
     CHECK(!m.hasData());
 }
 
+TEST(cmux_idle_only_closes_data_and_requires_fresh_ack) {
+    for (bool lost : {false,true}) {
+        MuxOpening m;
+        for (int i=0; i<=2; ++i) {
+            CHECK_EQ(m.next(i), i);
+            CHECK(m.acknowledge(uint8_t(i)));
+        }
+        uint32_t t=UINT32_MAX-4000;
+        CHECK(!m.parkData(t-30000, true, true, 10000));
+        CHECK(!m.parkData(t-1000, false, true, 10000));
+        CHECK(!m.parkData(t, true, true, 10000));
+        for (int i=1; i<=10; ++i)
+            CHECK(!m.parkData(t+i*1000u, true, i%3!=0 && i<10, 10000));
+        t+=10001;
+        CHECK(m.parkData(t, true, true, 10000));
+        CHECK(m.hasAt() && !m.hasData() && m.closing());
+        CHECK_EQ(m.mask(),3);
+        CHECK(!m.closedData(0) && !m.closedData(1));
+        CHECK(!m.resumeData());
+        CHECK_EQ(m.next(t+1000),-1);
+        CHECK(!m.expireClose(t+1999));
+        if (lost) CHECK(m.expireClose(t+2000));
+        else CHECK(m.closedData(2));
+        CHECK(!m.acknowledge(2));
+        CHECK(m.hasAt() && !m.hasData() && m.parked());
+        CHECK_EQ(m.next(t+100000),-1);
+        CHECK(m.resumeData());
+        CHECK_EQ(m.next(t+100001),2);
+        CHECK(!m.acknowledge(1));
+        CHECK(m.acknowledge(2) && m.hasAt() && m.hasData());
+    }
+}
+
+TEST(data_reopen_failure_allows_a_later_attempt_without_switching_at) {
+    MuxOpening m;
+    for (int i=0; i<2; ++i) {
+        CHECK_EQ(m.next(i),i);
+        CHECK(m.acknowledge(uint8_t(i)));
+    }
+    for (int i=0; i<3; ++i) CHECK_EQ(m.next(10+i*500),2);
+    CHECK_EQ(m.next(1510),-1);
+    CHECK(m.failed() && m.hasAt());
+    m.deferDataRetry();
+    CHECK(m.parked() && m.hasAt() && !m.failed());
+    CHECK(m.resumeData());
+    CHECK_EQ(m.next(9000),2);
+    CHECK(m.acknowledge(2));
+    CHECK(m.hasAt() && m.hasData());
+}
+
 TEST(plain_uart_until_data_requested_and_no_switch_during_call) {
     DeferredData d;
     CHECK(d.next(1, true, false, false, false) == Action::Wait);

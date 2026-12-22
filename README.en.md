@@ -1,20 +1,24 @@
-[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-4) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos-05b-5) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-4 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-5 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-4 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-5 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-4
+## New in 0.5b-5
 
-Open **Settings → Energy management → Power profile**. The MAX starts in **Balanced**. Choose **Performance** for frequent checks or **Maximum savings** to reduce background work when locked or asleep while keeping your radio preferences. Tap **?** for help in English, Italian or Spanish. Look under **Advanced** for less common options.
+**The modem keeps listening when the screen is locked.** With the modem on, all profiles keep the serial port active for calls and SMS. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
 
-**Modem sleep is experimental** and requires confirmation in Maximum savings. Calls and SMS may be delayed or missed. A mobile data session can prevent modem sleep even after disconnection. Open **Energy management → Advanced** to see current and remaining charge. Enable the microSD log to [measure battery use](docs/energy.md) (in Italian).
+Choose **Maximum savings** in **Settings → Energy management → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Performance** prioritizes responsiveness.
+
+Under **Energy management → Background activity → Mobile data**, choose **On demand** to connect when needed or **Off** to keep the modem on for calls and SMS only. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](docs/energy.md) (in Italian). Actual battery life depends on your network and apps.
+
+Tap **?** for help in English, Italian or Spanish. Look under **Advanced** for less common options.
 
 In **Tools → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
 
@@ -59,7 +63,7 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 - **SMS and data.** SMS supports accents and multipart messages. Choose the [SIM Internet profile](docs/apn-directory.md), check data usage and [share LTE over USB](docs/USB-LTE.md).
 - **USB setup.** Select the port, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
 
-## Download jacceOS 0.5b-4
+## Download jacceOS 0.5b-5
 
 Download the [main branch archive](https://github.com/shapeless-kNt/jacce/archive/refs/heads/main.zip) for firmware, tools and source code. For earlier models, see [previous releases](https://github.com/shapeless-kNt/jacce/releases).
 
@@ -68,9 +72,9 @@ Download the [main branch archive](https://github.com/shapeless-kNt/jacce/archiv
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-4-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-4-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-4-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-5-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-5-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-5-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
@@ -320,7 +324,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/alarm-file.png" width="92" alt="Missing microSD card"> <img src="docs/screens/alarm-audio.png" width="92" alt="Choose alarm audio"> <img src="docs/screens/alarm-custom.png" width="92" alt="Custom sound with fallback"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Snooze and stop</strong><br>Snooze for nine minutes or stop the alarm. Even while locked or asleep, it can interrupt playback, recording and SSH, override mute and temporarily raise volume to at least 75%. It vibrates during calls. It cannot ring when powered off. Test wake-up on your device first.</td>
+<td width="62%"><strong>Snooze and stop</strong><br>Snooze for nine minutes or stop the alarm. Even while locked or asleep, it can interrupt playback, recording and SSH, override mute and temporarily raise volume to at least 75%. It vibrates during calls if vibration is enabled. It cannot ring when powered off. Test wake-up on your device first.</td>
 <td align="center"><img src="docs/screens/alarm-ringing.png" width="138" alt="Snooze and stop"></td>
 </tr>
 <tr>
@@ -584,7 +588,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/mobile.png" width="122" alt="Mobile network"> <img src="docs/screens/modem-off.png" width="122" alt="Modem shutdown"></td>
 </tr>
 <tr>
-<td width="62%"><strong>On-demand mobile data</strong><br>Choose off, always on or on demand. In on-demand mode, if network priority allows, LTE can start for LXMF sync or when a message has not left over LoRa within 15 seconds. Schedule sync every 15, 30, 60 or 120 minutes.</td>
+<td width="62%"><strong>On-demand mobile data</strong><br>Choose <code>On demand</code> under <code>Connections → Mobile network → Mobile data</code>. If network priority allows, apps, syncs and messages queued for 15 seconds can start LTE data. <code>Timed sync</code> is off by default. Choose 15 or 30 minutes, 1 hour or 2 hours.</td>
 <td align="center"><img src="docs/screens/mobile-data.png" width="138" alt="Mobile data modes"></td>
 </tr>
 <tr>
@@ -592,7 +596,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/sim.png" width="92" alt="SIM status"> <img src="docs/screens/sim-pin.png" width="92" alt="SIM PIN"> <img src="docs/screens/sim-puk.png" width="92" alt="SIM PUK"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Modem diagnostics</strong><br>Check the operator, radio technology, IMS registration and data link. Tap the top-right button to refresh. A question mark means the value is unavailable. The screenshot uses simulated data.</td>
+<td width="62%"><strong>Modem diagnostics</strong><br>Open <code>Connections → Mobile network → Advanced → Modem diagnostics</code>. Check the carrier, radio technology, IMS registration and data link. Use the refresh button to update readings and <code>Go to section</code> for details. The screenshot uses simulated data.</td>
 <td align="center"><img src="docs/screens/modem-en.png" width="138" alt="Simulated modem diagnostics"></td>
 </tr>
 <tr>
@@ -652,7 +656,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 
 <table>
 <tr>
-<td width="62%"><strong>Alerts and SOS</strong><br>Open Notifications to manage calls, messages, rooms and device alerts. The panel also lets you mute audio and choose whether to display message banners. Configured vibration remains active while muted.</td>
+<td width="62%"><strong>Alerts and SOS</strong><br>Open Notifications to manage calls, messages, rooms and device alerts. The panel also lets you mute audio and choose whether to display message banners. Configured vibration stays active while muted if <code>Energy management → Sound &amp; vibration → Vibration</code> is on.</td>
 <td align="center"><img src="docs/screens/alerts.png" width="122" alt="Alerts and SOS"> <img src="docs/screens/notifications.png" width="122" alt="Notification settings"></td>
 </tr>
 <tr>
@@ -794,7 +798,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-4-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-5-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 
