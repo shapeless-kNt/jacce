@@ -5,6 +5,7 @@ namespace fs { class FS; }
 namespace jacce::fw::drives {
 bool consume();
 void arm();
+void reportLastSession();
 void run(bool (*pump)());
 bool mountInternal();
 fs::FS* filesystem(const std::string& path);

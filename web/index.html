@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it" data-release="0.5b-12">
+<html lang="it" data-release="0.5b-13">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,14 +31,14 @@
 <main id="firmware" hidden>
   <aside>
     <div>
-      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-12</span>
+      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-13</span>
       <h1 data-en="USB installation" data-es="Instalación USB">Installazione USB</h1>
-      <p data-en="On a compatible jacceOS installation, only the app is updated. Your settings, keys and files stay on the MAX." data-es="Si ya tienes una versión compatible de jacceOS, solo se actualiza la aplicación. Los ajustes, claves y archivos se conservan en el MAX.">Se hai già una versione compatibile di jacceOS aggiorni solo l’applicazione. Impostazioni, chiavi e file restano sul MAX.</p>
+      <p data-en="Choose an app update to keep your data or a full installation to erase all internal flash and start over." data-es="Elige actualizar la aplicación para conservar los datos o realizar una instalación completa para borrar toda la memoria flash interna y empezar de cero.">Scegli l’aggiornamento app per conservare i dati oppure l’installazione completa per cancellare tutta la flash interna e ripartire da zero.</p>
     </div>
     <ol class="route installRoute">
       <li data-step="1" aria-current="step">
         <b data-en="Check the MAX" data-es="Comprueba el MAX">Verifica il MAX</b>
-        <p data-en="Leave the battery connected. Use a USB data cable, choose Serial on the MAX and close other serial tools." data-es="Deja la batería conectada. Usa un cable USB de datos, elige Serie en el MAX y cierra otros programas serie.">Lascia la batteria collegata. Usa un cavo USB dati, scegli Seriale sul MAX e chiudi gli altri programmi che usano la porta.</p>
+        <p data-en="Keep the battery connected. USB defaults to Charge only. Unlock the MAX and choose Serial. To use the bootloader, hold BOOT, press and release RESET, then release BOOT." data-es="Deja la batería conectada. USB usa Solo carga por defecto. Desbloquea el MAX y elige Serie. Para iniciar el cargador de arranque, mantén pulsado BOOT, pulsa y suelta RESET y suelta BOOT.">Lascia la batteria collegata. USB parte in Solo ricarica. Sblocca il MAX e scegli Seriale. Per avviare il bootloader tieni premuto BOOT, premi e rilascia RESET, poi rilascia BOOT.</p>
       </li>
       <li data-step="2">
         <b data-en="Save a private backup" data-es="Guarda una copia privada">Salva una copia privata</b>
@@ -54,6 +54,21 @@
   <section id="installPanel" aria-labelledby="installTitle">
     <h2 id="installTitle" data-en="Install jacceOS" data-es="Instalar jacceOS">Installa jacceOS</h2>
     <p data-en="Check the model printed on your device. USB identifies the chip, not the board. The check restarts the MAX and temporarily interrupts calls and messaging." data-es="Comprueba el modelo impreso en el dispositivo. USB identifica el chip, no la placa. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.">Controlla il modello sul dispositivo. La porta identifica il chip, non la scheda. La verifica riavvia il MAX e interrompe temporaneamente chiamate e messaggi.</p>
+    <fieldset id="installChoices">
+      <legend data-en="Choose the installation" data-es="Elige la instalación">Scegli cosa installare</legend>
+      <label class="check group">
+        <input type="radio" name="installType" id="installApp" value="app" autocomplete="off">
+        <span><b data-en="App update" data-es="Actualización de la aplicación">Aggiornamento app</b>
+          <small data-en="Keep files, keys and settings. Requires a recognized jacceOS app." data-es="Conserva archivos, claves y ajustes. Requiere una aplicación jacceOS reconocida.">Conserva file, chiavi e impostazioni. Richiede un’app jacceOS riconosciuta.</small>
+        </span>
+      </label>
+      <label class="check group">
+        <input type="radio" name="installType" id="installFull" value="full" autocomplete="off">
+        <span><b data-en="Full installation" data-es="Instalación completa">Installazione completa</b>
+          <small data-en="Erases the entire 16 MiB flash, including files, keys and settings. Requires two confirmations." data-es="Borra los 16 MiB de memoria flash, incluidos archivos, claves y ajustes. Requiere dos confirmaciones.">Cancella tutta la flash da 16 MiB, inclusi file, chiavi e impostazioni. Richiede due conferme.</small>
+        </span>
+      </label>
+    </fieldset>
     <label class="check group"><input type="checkbox" id="isMax"><span data-en="I have a T-Deck MAX with an A7682E modem." data-es="Tengo un T-Deck MAX con módem A7682E.">Ho un T-Deck MAX con modem A7682E.</span></label>
     <div id="flashState" role="status" aria-live="polite"></div>
     <div class="row" id="flashMeter" hidden>
@@ -72,8 +87,16 @@
     </div>
     <div id="writePanel" hidden>
       <div class="group" id="replaceWarning" hidden>
-        <p data-en="A new installation erases the entire internal flash, including keys, settings and files. Only continue if you intend to erase this MAX." data-es="La instalación nueva borra toda la memoria interna, incluidas las claves, los ajustes y los archivos. Continúa solo si quieres borrar este MAX.">La prima installazione cancella tutta la flash interna, inclusi chiavi, impostazioni e file. Prosegui solo se vuoi cancellare questo MAX.</p>
-        <label><span data-en="Type MAX to confirm erasure" data-es="Escribe MAX para confirmar el borrado">Scrivi MAX per confermare la cancellazione</span><input id="eraseConfirm" autocomplete="off" spellcheck="false" maxlength="3"></label>
+        <div id="firstWarning">
+          <b data-en="Confirmation 1 of 2 · All internal data will be lost" data-es="Confirmación 1 de 2 · Se perderán todos los datos internos">Conferma 1 di 2 · Perderai tutti i dati interni</b>
+          <p data-en="A full installation erases the entire flash, including files, identities, settings and encryption keys. Encrypted files on your microSD may become unreadable. Keep your verified backup." data-es="La instalación completa borra toda la memoria flash, incluidos archivos, identidades, ajustes y claves de cifrado. Los archivos cifrados de la microSD podrían quedar ilegibles. Guarda la copia verificada.">L’installazione completa cancella tutta la flash, inclusi file, identità, impostazioni e chiavi di cifratura. I file cifrati sulla microSD potrebbero diventare illeggibili. Conserva la copia verificata.</p>
+          <button type="button" id="confirmErase" data-en="I understand, continue" data-es="Lo entiendo, continuar">Ho capito, continua</button>
+        </div>
+        <div id="secondWarning" hidden>
+          <b data-en="Confirmation 2 of 2 · Erase all 16 MiB" data-es="Confirmación 2 de 2 · Borrar los 16 MiB">Conferma 2 di 2 · Cancella tutti i 16 MiB</b>
+          <p data-en="This will erase all internal flash and install jacceOS. This action cannot be undone." data-es="Se borrará toda la memoria flash interna y se instalará jacceOS. Esta acción es irreversible.">Verrà cancellata tutta la flash interna e verrà installato jacceOS. L’operazione è irreversibile.</p>
+          <label><span data-en="Type MAX to enable the final button" data-es="Escribe MAX para activar el botón final">Scrivi MAX per abilitare il pulsante finale</span><input id="eraseConfirm" autocomplete="off" spellcheck="false" maxlength="3"></label>
+        </div>
       </div>
       <button type="button" id="writeMax" disabled></button>
     </div>
@@ -82,7 +105,7 @@
     <button type="button" id="configureNext" hidden data-en="Go to configuration" data-es="Ir a configuración">Vai alla configurazione</button>
     <details>
       <summary data-en="Which files will change?" data-es="¿Qué archivos cambiarán?">Cosa cambia sul MAX?</summary>
-      <small data-en="The first check only reads the flash. If an official jacceOS app is recognized, you can update it without erasing your data. A first installation over different firmware requires explicit confirmation to erase internal flash. The microSD and modem firmware are separate." data-es="La primera comprobación solo lee la memoria. Si se reconoce una aplicación oficial de jacceOS puedes actualizarla sin borrar los datos. Para sustituir otro firmware tendrás que confirmar el borrado de la memoria interna. La microSD y el módem se gestionan por separado.">La prima verifica legge soltanto la flash. Se viene riconosciuta un’app ufficiale jacceOS, puoi aggiornarla conservando i dati. Per sostituire un altro firmware devi confermare la cancellazione della flash interna. La microSD e il firmware del modem restano invariati.</small>
+      <small data-en="The check only reads flash. An app update leaves keys and files intact. Full installation erases the entire internal flash, even with jacceOS already installed. It keeps the microSD contents and modem firmware, but removes internal keys needed to read encrypted data." data-es="La comprobación solo lee la memoria. La actualización conserva archivos y claves. La instalación completa borra toda la memoria interna aunque ya tengas jacceOS. Conserva la microSD y el firmware del módem, pero elimina las claves internas necesarias para leer datos cifrados.">La verifica legge soltanto la flash. L’aggiornamento app conserva chiavi e file. L’installazione completa cancella tutta la flash interna anche se è già presente jacceOS. Conserva la microSD e il firmware del modem, ma elimina le chiavi interne necessarie per leggere i dati cifrati.</small>
     </details>
     <details>
       <summary data-en="Can’t find the MAX?" data-es="¿No encuentras el MAX?">Il MAX non compare?</summary>
@@ -93,14 +116,14 @@
 <main id="setup">
   <aside>
     <div>
-      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-12</span>
+      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-13</span>
       <h1 data-en="USB setup" data-es="Configuración USB">Configurazione USB</h1>
       <p data-en="Set up your MAX from this browser. PINs, storage access, antenna selection and fall alert activation are managed directly on the MAX." data-es="Configura tu MAX desde el navegador. El PIN, el acceso al almacenamiento, la selección de antena y la activación de avisos de caídas se gestionan en el MAX.">Configura il MAX dal browser. PIN, accesso alle memorie, scelta dell’antenna e attivazione degli avvisi di caduta si gestiscono direttamente sul MAX.</p>
     </div>
     <ol class="route">
       <li data-step="1" aria-current="step">
         <b data-en="Connect the T-Deck MAX" data-es="Conecta el T-Deck MAX">Collega il T-Deck MAX</b>
-        <p data-en="Use a data cable and a trusted computer. Choose Serial on the MAX. Close serial monitors, click Connect and select the ESP32 USB Serial/JTAG port." data-es="Usa un cable de datos y un ordenador de confianza. Elige Serie en el MAX. Cierra los monitores serie, pulsa Conectar y elige el puerto USB Serial/JTAG del ESP32.">Usa un cavo dati e un computer fidato. Scegli Seriale sul MAX. Chiudi i monitor seriali, premi Connetti e scegli la porta USB Serial/JTAG dell’ESP32.</p>
+        <p data-en="Use a data cable on a trusted computer. USB defaults to Charge only. Unlock the MAX and choose Serial. Close other serial tools, click Connect and select ESP32 USB Serial/JTAG." data-es="Usa un cable de datos y un ordenador de confianza. USB usa Solo carga por defecto. Desbloquea el MAX y elige Serie. Cierra otros programas serie, pulsa Conectar y elige ESP32 USB Serial/JTAG.">Usa un cavo dati e un computer fidato. USB parte in Solo ricarica. Sblocca il MAX e scegli Seriale. Chiudi gli altri programmi seriali, premi Connetti e scegli ESP32 USB Serial/JTAG.</p>
       </li>
       <li data-step="2">
         <b data-en="Allow the transfer" data-es="Autoriza la transferencia">Autorizza il trasferimento</b>
@@ -132,7 +155,7 @@
 </main>
 <footer><a href="https://github.com/shapeless-kNt/jacce" target="_blank" rel="noopener noreferrer">shapeless-kNt/jacce</a>
   <a id="manual" href="https://github.com/shapeless-kNt/jacce/blob/main/README.md" target="_blank" rel="noopener noreferrer" data-en="Illustrated guide" data-es="Guía ilustrada">Guida illustrata</a>
-  <a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-12</a><a href="./vendor/NOTICES.txt" data-en="USB libraries" data-es="Bibliotecas USB">Librerie USB</a></footer>
+  <a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-13</a><a href="./vendor/NOTICES.txt" data-en="USB libraries" data-es="Bibliotecas USB">Librerie USB</a></footer>
 <script src="./configure-extra.js"></script>
 <script src="./setup-ui.js"></script>
 <script src="./vendor/md5-0.8.3.js" integrity="sha384-ILt8gOhk75alGAzsc1dulItalGlpuL7+y62K5+dZm+Yhl2V4JbK9h8kL2ipTvL0+"></script>

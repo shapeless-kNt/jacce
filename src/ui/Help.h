@@ -195,7 +195,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
         if (page("USB Configuration") || page("Default mode") || page("USB timeout"))
-            return TR("Serial keeps MAX running. Tap Start for a two-minute configuration session with a trusted computer. Review before applying. Storage restarts MAX and pauses calls. Eject both drives, then unplug. The countdown uses your default when unlocked and Serial when locked.");
+            return TR("Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX, even after timeout. Select Serial, then Start for two minutes of setup. Storage restarts MAX and pauses calls. Eject all drives, then unplug.");
         if (page("File access"))
             return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
         if (page("LoRa access code") || page("Hub access code"))

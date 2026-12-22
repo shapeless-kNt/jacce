@@ -194,6 +194,26 @@ export async function readExact(loader, size, progress) {
 }
 
 export class Installation {
+  #choice = null;
+
+  get choice() { return this.#choice; }
+
+  // Selection never grants permission to erase. Changing the selection
+  // invalidates any previous confirmation, but preserves a verified backup.
+  choose(option) {
+    check(['review','saved','confirming'].includes(this.phase), 'confirm');
+    this.#choice = null;
+    if (this.phase === 'confirming') this.phase = 'saved';
+    check(option === 'app' || option === 'full', 'confirm');
+    check(option !== 'app' || ['update','same'].includes(this.plan.mode), 'layout');
+    this.#choice = option;
+  }
+
+  confirmErase() {
+    check(this.phase === 'saved' && this.#choice === 'full', 'confirm');
+    this.phase = 'confirming';
+  }
+
   constructor(loader, firmware, report) {
     this.loader = loader;
     this.firmware = firmware;
@@ -215,7 +235,7 @@ export class Installation {
   }
 
   async verifyBackup(file) {
-    check(this.phase === 'review' && file.size === FLASH, 'backupError');
+    check(this.phase === 'review' && this.#choice && file.size === FLASH, 'backupError');
     const copy = new Uint8Array(await file.arrayBuffer());
     try { check(equal(copy,this.original) && await sha(copy) === this.digest, 'backupError'); }
     finally { copy.fill(0); }
@@ -224,29 +244,38 @@ export class Installation {
   }
 
   async write(confirmed, eraseText) {
-    check(this.phase === 'saved' && confirmed === true, 'confirm');
-    const {mode} = this.plan;
-    check(mode === 'update' || mode === 'empty' || (mode === 'replace' && eraseText === 'MAX'), 'confirm');
+    const full = this.#choice === 'full';
+    check(confirmed === true && (full
+      ? this.phase === 'confirming' && eraseText === 'MAX'
+      : this.phase === 'saved' && this.#choice === 'app' && this.plan.mode === 'update'), 'confirm');
     this.phase = 'preparing';
     const {loader,firmware} = this;
-    const offset = mode === 'update' ? APP : 0;
+    const offset = full ? 0 : APP;
     const image = offset ? firmware.app : firmware.full;
     // Refuse to continue on a different board or after a reset while the
     // user saved the backup. Never re-open a port to retry a write.
     this.report('recheck');
     check(await loader.flashMd5sum(0,FLASH) === globalThis.md5(this.original), 'changed');
+    check(this.phase === 'preparing', 'lost');
     this.phase = 'writing';
     this.report('writing',0);
     await loader.writeFlash({
       fileArray: [{address: offset, data: image}],
       flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep',
-      eraseAll: mode === 'replace', compress: true,
+      eraseAll: full, compress: true,
       reportProgress: (_index, sent, size) => this.report('writing', sent/size)
     });
     this.report('checking',0);
     const bytes = await readExact(loader, offset+image.length, ratio => this.report('checking',ratio));
     check(equal(bytes.subarray(0,offset),this.original.subarray(0,offset)) &&
           equal(bytes.subarray(offset),image), 'verify');
+    if (full) {
+      // Check the unused flash too, including the other slot and files.
+      this.report('eraseCheck');
+      const expected = new Uint8Array(FLASH).fill(0xff);
+      expected.set(image);
+      check(await loader.flashMd5sum(0,FLASH) === globalThis.md5(expected), 'verify');
+    }
     this.phase = 'verified';
     bytes.fill(0);
   }
@@ -256,6 +285,7 @@ export class Installation {
       this.phase !== 'writing';
     this.original?.fill(0);
     this.original = null;
+    this.#choice = null;
     this.phase = 'closed';
     try {
       if (reset) await this.loader.after('hard_reset',false);

@@ -966,13 +966,13 @@ void confirm(const std::string& title, const std::string& body, const char* ok, 
 UsbChoice usbChoice() { return s_modal.usb; }
 lv_obj_t* usbInput() { return s_modal.usbField; }
 void usbSubmit() {
-    if (s_modal.usb == UsbChoice::Waiting) s_modal.usb = UsbChoice::Storage;
+    if (s_modal.usbField && s_modal.usb == UsbChoice::Waiting) s_modal.usb = UsbChoice::Storage;
 }
 void usbCountdown(const std::string& caption) {
     if (s_modal.usbTimer) lv_label_set_text(s_modal.usbTimer, caption.c_str());
 }
 
-void usbPrompt(const std::string& title, const char* hint, bool storageDefault) {
+void usbPrompt(const std::string& title, const char* hint, UsbChoice preferred) {
     auto* box = modalBox(title, "");
     s_modal.usb = UsbChoice::Waiting;
     if (hint) {
@@ -987,16 +987,18 @@ void usbPrompt(const std::string& title, const char* hint, bool storageDefault) 
         lv_group_focus_obj(field);
     } else {
         const auto* small = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,1);
-        auto* note = rawLabel(box, TR("Storage restarts MAX and pauses calls. Eject both drives before unplugging."), small);
+        lv_obj_set_style_pad_ver(box, 7, 0);
+        lv_obj_set_style_pad_row(box, 5, 0);
+        auto* note = rawLabel(box, TR("Storage restarts MAX and pauses calls."), small);
         lv_obj_set_width(note, LV_PCT(100));
         s_modal.usbTimer = rawLabel(box, "", small);
         lv_obj_set_width(s_modal.usbTimer, LV_PCT(100));
     }
     auto* row = buttonRow(box);
     lv_obj_set_style_pad_all(row, 0, 0);
-    lv_obj_set_style_pad_gap(row, 6, 0);
+    lv_obj_set_style_pad_gap(row, 4, 0);
     lv_obj_set_flex_flow(row, hint ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_height(row, hint ? 38 : 80);
+    lv_obj_set_height(row, hint ? 38 : 118);
     auto make = [row,hint](const char* text, Fn fn, bool selected) {
         auto* btn = button(row, text, std::move(fn), selected);
         lv_obj_set_size(btn, hint ? 96 : LV_PCT(100), 36);
@@ -1006,8 +1008,11 @@ void usbPrompt(const std::string& title, const char* hint, bool storageDefault) 
             font = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0);
         lv_obj_set_style_text_font(btn, font, 0);
     };
-    make(hint ? TR("Cancel") : TR("Serial"), [] { s_modal.usb = UsbChoice::SerialPort; }, !storageDefault);
-    make(hint ? TR("OK") : TR("Storage"), usbSubmit, storageDefault);
+    make(hint ? TR("Cancel") : TR("Charge only"), [] { s_modal.usb = UsbChoice::ChargeOnly; },
+         !hint && preferred == UsbChoice::ChargeOnly);
+    if (!hint)
+        make(TR("Serial"), [] { s_modal.usb = UsbChoice::SerialPort; }, preferred == UsbChoice::SerialPort);
+    make(hint ? TR("OK") : TR("Storage"), [] { s_modal.usb = UsbChoice::Storage; }, preferred == UsbChoice::Storage);
     finishModal();
 }
 

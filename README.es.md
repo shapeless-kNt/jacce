@@ -1,22 +1,24 @@
 [Italiano](README.md) · [English](README.en.md) · [**Español**](README.es.md) &nbsp; | &nbsp; [Descarga](#descargar-jacceos) · [Configuración USB](#configuración-usb) · [Guía ilustrada](#guía-ilustrada) · [Compilar](#compilación) · [Licencia](#licencia-y-créditos)
 
-![jacceOS 0.5b-12 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-13 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-12 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-12)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-13 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-13)
 
 **jacce** es un proyecto independiente basado en [Bothy](https://github.com/Metro-Olografix/bothy) para el **LILYGO T-Deck MAX**. Su sistema operativo, **jacceOS**, permite intercambiar mensajes y notas de voz por Reticulum y LXMF, participar en salas RRC y gestionar SMS con el módem A7682E. Escribe con el teclado físico o en la pantalla táctil de tinta electrónica. Puedes usar la interfaz en español, italiano o inglés.
 
 [![Instala y configura jacce por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
-## Novedades de 0.5b-12
+## Novedades de 0.5b-13
 
-Conecta un cable de datos y elige **Serie** para configurar el MAX o **Almacenamiento** para transferir archivos. Por defecto, el MAX mantiene la conexión serie al cabo de 10 segundos. Puedes cambiar esta opción en **Ajustes → Dispositivo y teclas → Configuración USB**.
+**Almacenamiento USB** ahora muestra al ordenador solo las unidades disponibles al iniciar la sesión. Sin tarjeta aparece **jacce Internal**. Si el MAX detecta la tarjeta, también aparece **jacce microSD**. Un breve reinicio del bus USB ya no cierra la sesión.
+
+**Solo carga** es el modo USB predeterminado, también al actualizar desde la versión 0.5b-12. Si no eliges ninguna opción en 10 segundos, el MAX sigue cargándose con los datos USB desactivados. Con un cable de datos, elige **Serie** para configurar el MAX o **Almacenamiento** para transferir archivos.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screens/usb-es-choice.png" width="172" alt="Opciones Serie y Almacenamiento"><br>Al conectar</td>
+<td align="center"><img src="docs/screens/usb-es-choice.png" width="172" alt="Solo carga, Serie y Almacenamiento"><br>Al conectar</td>
 <td align="center"><img src="docs/screens/usb-es-settings.png" width="172" alt="Modo predeterminado, espera y acceso a archivos"><br>Configuración USB</td>
 </tr>
 </table>
@@ -107,7 +109,7 @@ Elige español, italiano o inglés en **Ajustes → Idioma**. Toca **?** en la p
 
 **Datos LTE.** Si el módem rechaza repetidamente la negociación de IPv4 con un perfil de doble pila, el MAX puede pasar a IPv4 en el mismo APN de Internet. Antes comprueba la SIM, el registro IMS y las operaciones en curso. El cambio reinicia brevemente la radio y puede interrumpir el servicio. El perfil IMS se mantiene intacto.
 
-**El módem sigue a la escucha con la pantalla bloqueada.** Si el módem está encendido, todos los perfiles energéticos mantienen el puerto serie activo. En los modos **LTE voz** y **LTE v+d** puedes recibir llamadas y SMS. Cuando el módem está inactivo, el MAX programa una comprobación adicional de llamadas cada 3 segundos. Tras una sesión LTE vuelve a comprobar las llamadas y los mensajes y puede cerrar el canal de datos sin cerrar el de comandos. La disponibilidad del servicio y de VoLTE depende de la cobertura, la SIM, el operador y el módem.
+**El módem sigue a la escucha con la pantalla bloqueada.** Si el módem está encendido, todos los perfiles energéticos mantienen la UART interna del módem activa. En los modos **LTE voz** y **LTE v+d** puedes recibir llamadas y SMS. Cuando el módem está inactivo, el MAX programa una comprobación adicional de llamadas cada 3 segundos. Tras una sesión LTE vuelve a comprobar las llamadas y los mensajes y puede cerrar el canal de datos sin cerrar el de comandos. La disponibilidad del servicio y de VoLTE depende de la cobertura, la SIM, el operador y el módem.
 
 En **Ajustes → Gestión de energía → Perfil energético**, elige **Ahorro máximo** para reducir las comprobaciones opcionales y la actividad en segundo plano conservando las radios seleccionadas. En reposo, la CPU puede bajar a 40 MHz si los periféricos lo permiten. **Equilibrado** es el perfil predeterminado. **Rendimiento** da prioridad a la rapidez de respuesta.
 
@@ -148,7 +150,7 @@ Abre **Herramientas** y pulsa **P** para PING o **T** para TRACEROUTE. Ambas apl
 - **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca una tarjeta e introduce el PIN para abrir el mensaje. En **Ajustes → Alertas y SOS → Notificaciones → Inicio y bloqueo** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
 - **Red móvil.** Las barras indican la intensidad de la señal y el distintivo identifica la red actual. El MAX distingue entre búsqueda de red, ausencia de señal y módem apagado. Consulta el [perfil del A7682E](docs/T-Deck-MAX.md).
 - **SMS y datos.** Los SMS admiten tildes y mensajes de varias partes. Elige el [perfil de Internet de la SIM](docs/apn-directory.md), controla el consumo y [comparte la conexión LTE por USB](docs/USB-LTE.md).
-- **Configuración USB.** Elige el puerto, rellena los campos y envía la configuración cuando el MAX esté listo. Revisa los cambios en el dispositivo antes de guardarlos.
+- **Configuración USB.** Elige Serie en el MAX desbloqueado, selecciona el puerto en el navegador, rellena los campos y envía la configuración cuando el MAX esté listo. Revisa los cambios en el dispositivo antes de guardarlos.
 
 ## Descargar jacceOS
 
@@ -159,15 +161,15 @@ Descarga el [archivo de la rama principal](https://github.com/shapeless-kNt/jacc
 
 | Archivo | Dirección | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-12-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
-| [Aplicación](release/jacce-0.5b-12-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
-| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-12-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
+| [Firmware completo](release/jacce-0.5b-13-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
+| [Aplicación](release/jacce-0.5b-13-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
+| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-13-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
 
 ### Actualizar por USB
 
-Desde la **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10** o **0.5b-11** puedes actualizar solo la aplicación por USB. Usa el script y la imagen de la aplicación del mismo paquete **0.5b-12** para conservar los ajustes y el historial de RRC en la memoria interna.
+Desde la **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10**, **0.5b-11** o **0.5b-12** puedes actualizar solo la aplicación por USB. Usa el script y la imagen de la aplicación del mismo paquete **0.5b-13** para conservar los ajustes y el historial de RRC en la memoria interna.
 
-Descomprime el archivo, guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
+Descomprime el archivo, guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
 
 ```powershell
 py -m pip install esptool==5.7.0
@@ -180,34 +182,52 @@ El [actualizador](scripts/update-app.py) comprueba el chip, las particiones, la 
 
 [![Instala y configura jacce por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
+### Elegir el modo USB
+
+El MAX muestra el selector cuando detecta alimentación en el puerto USB, incluso al conectar un cargador de pared. Puedes dejar el MAX bloqueado para cargarlo. Para transferir datos, usa un ordenador de confianza y un cable de datos.
+
+En **Ajustes → Dispositivo y teclas → Configuración USB** puedes ajustar el comportamiento del MAX al conectarlo. Usa **Elegir modo USB** para volver a abrir el selector.
+
+- En **Modo predeterminado**, lee el aviso de seguridad y confirma si quieres que el MAX active **Serie** o **Almacenamiento** por defecto. Con el MAX desbloqueado, el ordenador podría acceder automáticamente al puerto o a los archivos al terminar la cuenta atrás.
+- **Espera USB** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
+- En **Acceso a archivos** puedes exigir el código de desbloqueo o una contraseña USB independiente para **Almacenamiento**, o desactivar esta comprobación adicional. Si la activas, se aplica incluso al terminar la cuenta atrás. Para cambiar la protección necesitas el código de desbloqueo. Usa de 6 a 64 caracteres ASCII imprimibles para la contraseña independiente, con al menos dos caracteres distintos y sin espacios al principio ni al final. El control de acceso USB no cifra los archivos.
+
+**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al volver a bloquear el MAX se cierran el puerto serie USB y la sesión de configuración del navegador. La [conexión LTE compartida](docs/USB-LTE.md) y el [mantenimiento del módem](docs/baseband-cli.md) se activan por separado en el MAX desbloqueado.
+
+El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de jacceOS. Al reiniciar, el ordenador puede detectar brevemente un puerto USB. Para iniciar el cargador de arranque, mantén pulsado **BOOT**, pulsa y suelta **RESET** y suelta **BOOT**.
+
 ### Instalar o actualizar desde el navegador
 
-1. En un ordenador de confianza, abre la [página USB](https://shapeless-knt.github.io/jacce/#es) con un navegador compatible con Web Serial. Pulsa **Instalar o actualizar**. Comprueba en la propia placa que sea un **T-Deck MAX con módem A7682E**. La conexión USB identifica el chip.
-2. Mantén la batería conectada. Guarda aparte los datos de la microSD, cierra los monitores serie y conecta el MAX con un cable de datos. Si aparece el selector USB, elige **Serie**. Pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del ESP32. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.
+1. En un ordenador de confianza, abre la [página USB](https://shapeless-knt.github.io/jacce/#es) con un navegador compatible con Web Serial. Pulsa **Instalar o actualizar**. Comprueba en la propia placa que sea un **T-Deck MAX con módem A7682E**. La conexión USB identifica el chip. Confirma el modelo y elige la operación.
+   - **Actualización de la aplicación** conserva los ajustes, las claves y los archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable.
+   - **Instalación completa** borra los 16 MiB de memoria flash interna, incluso si jacceOS ya está instalado. Sin las claves podrías perder el acceso a los archivos cifrados de la microSD. Si la memoria flash está vacía o contiene otro firmware, es la única opción disponible.
+2. Mantén la batería conectada. Guarda aparte los datos de la microSD, cierra los monitores serie y conecta el MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del ESP32. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.
 3. Antes de escribir, pulsa **Guardar y verificar copia**. La copia privada de los 16 MiB de memoria flash puede contener claves y contraseñas. Si el navegador descarga el archivo, vuelve a seleccionarlo cuando se te pida para verificarlo en el ordenador.
-4. Revisa la operación propuesta. Con una aplicación oficial reconocida y la partición `app0` activa y estable, el navegador actualiza solo la aplicación y conserva los ajustes, las claves y los archivos. Si la memoria flash está vacía, instala el sistema completo. **Para sustituir otro firmware, escribe `MAX` para confirmar el borrado de toda la memoria flash interna.** Si falla la comprobación, detente y lee el motivo.
-5. Confirma la escritura y mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Tras el reinicio, comprueba la versión en **Ajustes → Acerca de** y elige **Serie** para configurar el MAX.
+4. Revisa la operación elegida. Para actualizar, pulsa **Actualizar solo la aplicación**. La instalación completa requiere dos confirmaciones. Pulsa **Lo entiendo, continuar**, escribe `MAX` y pulsa **Borrar toda la memoria flash e instalar** solo si quieres eliminar todos los datos internos.
+5. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Si falla la verificación, detente y lee el motivo. Tras el reinicio, comprueba la versión en **Ajustes → Acerca de** y elige **Serie** para configurar el MAX.
 
 ### Configurar el MAX desde el navegador
 
-1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5b-12 para acceder a todos los campos.
+1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5b-13 para acceder a todos los campos.
 2. Puedes añadir una red Wi-Fi por envío y configurar los servicios LTE, el perfil de energía, los sensores, la pantalla, las teclas y los avisos. En **Reticulum y chat RRC** indica el host y el puerto TCP, los datos IFAC si hacen falta y el destino RRC de 32 dígitos hexadecimales. **Eliminar** borra el IFAC solo de la interfaz elegida. En **LoRa** encontrarás los ajustes de radio y su propio IFAC.
-3. Elige **Serie** en el MAX. Pulsa **Conectar T-Deck MAX** en el navegador y selecciona el puerto. Con el MAX desbloqueado, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
+3. Desbloquea el MAX y elige **Serie**. Pulsa **Conectar T-Deck MAX** en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
 4. Cuando el MAX esté listo, pulsa **Enviar configuración**. Revisa los cambios en el dispositivo y toca **Aplicar** antes de que transcurran dos minutos desde que pulsaste **Iniciar**. Pulsa **Cancelar** para descartarlos. Los ajustes se transfieren por cable con `JACCE-CONFIG/1`. Gestiona el PIN, el acceso a las unidades, la antena y la activación de avisos de caídas en el MAX.
 
 ### Transferir archivos por USB
 
 > [!WARNING]
-> **El modo Almacenamiento suspende la telefonía y las aplicaciones.** Puedes perder llamadas durante las transferencias. Para volver a jacceOS expulsa las dos unidades en el ordenador, espera a que termine la escritura y desconecta el cable. El MAX se reiniciará.
+> **El modo Almacenamiento suspende la telefonía y las aplicaciones.** Puedes perder llamadas durante las transferencias. Espera a que termine la escritura, expulsa todas las unidades del MAX desde el ordenador y desconecta el cable. El MAX vuelve a **Solo carga** cuando confirma la desconexión del cable.
 
-Elige **Almacenamiento** en el MAX. El ordenador utiliza USB Mass Storage. Puedes copiar, crear, renombrar y eliminar archivos y carpetas desde el gestor de archivos del ordenador.
+Desbloquea el MAX, elige **Almacenamiento** e introduce la contraseña si se solicita. El ordenador utiliza USB Mass Storage. Puedes copiar, crear, renombrar y eliminar archivos y carpetas desde el gestor de archivos del ordenador.
+
+El ordenador puede mostrar las etiquetas de los volúmenes en lugar de los nombres USB. El MAX conserva las etiquetas FAT existentes. Para cambiar de tarjeta, vuelve primero a **Solo carga**. Sustituye la microSD con el cable desconectado, vuelve a conectar el MAX y elige **Almacenamiento** de nuevo.
 
 | Unidad | Contenido |
 | --- | --- |
-| **INTERNAL** | Volumen FAT12 persistente para tus archivos. El MAX lo crea la primera vez si hay al menos 2,125 MiB libres. La capacidad varía entre 0,5 y 4 MiB según el espacio disponible. Los ajustes, las claves y los registros internos privados quedan separados. Tras el reinicio abre **Archivos → Unidad → Interna** para ver los archivos. |
-| **microSD** | La tarjeta completa, incluidos los archivos de las aplicaciones. Insértala antes de conectar el cable y usa un formato compatible con el MAX y el ordenador. El MAX conserva el formato y la etiqueta originales. Si el ordenador propone formatear la tarjeta, cancela y comprueba la tarjeta. |
+| **jacce Internal** | Volumen FAT12 persistente para tus archivos. El MAX lo crea la primera vez si hay al menos 2,125 MiB libres. La capacidad varía entre 0,5 y 4 MiB según el espacio disponible. Los ajustes, las claves y los registros internos privados quedan separados. Tras el reinicio abre **Archivos → Unidad → Interna** para ver los archivos. |
+| **jacce microSD** | La tarjeta completa, incluidos los archivos de las aplicaciones. Insértala antes de conectar el cable y usa un formato compatible con el MAX y el ordenador. El MAX conserva el formato y la etiqueta originales. Si el ordenador propone formatear la tarjeta, cancela y comprueba la tarjeta. |
 
-En **Configuración USB** elige **Modo predeterminado**, **Espera USB** de 1 a 120 segundos y **Acceso a archivos**. Puedes usar el código de desbloqueo, una contraseña USB independiente o ninguna contraseña. Si el MAX está bloqueado, al terminar la espera sigue en **Serie**. Desbloquea el dispositivo para acceder a las unidades. Si has activado la contraseña, tendrás que introducirla incluso después de la cuenta atrás. La contraseña independiente admite de 6 a 64 caracteres ASCII imprimibles sin espacios al principio ni al final. Para cambiar la protección necesitas el código de desbloqueo. El control de acceso USB no cifra los archivos.
+[Detalles de almacenamiento](docs/T-Deck-MAX.md#file-e-modalità-usb).
 
 ## Guía ilustrada
 
@@ -518,7 +538,7 @@ Abre una sección para ver los controles y las pantallas a su resolución origin
 <td align="center"><img src="docs/screens/traceroute.png" width="148" alt="TRACEROUTE"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Explorar la microSD</strong><br>Desde Inicio abre Herramientas → Archivos. La lista muestra carpetas y tamaños en bytes, con 24 entradas por página como máximo. Toca una carpeta para abrirla y <code>..</code> para subir un nivel.</td>
+<td width="62%"><strong>Explorar las unidades del MAX</strong><br>Abre Herramientas → Archivos y toca <code>Unidad</code> para cambiar entre microSD e Interna. La lista muestra hasta 24 entradas por página. Toca una carpeta para abrirla y <code>Carpeta superior</code> para subir un nivel.</td>
 <td align="center"><img src="docs/screens/tools.png" width="122" alt="Herramientas"> <img src="docs/screens/files.png" width="122" alt="Explorador de archivos"></td>
 </tr>
 <tr>
@@ -634,7 +654,7 @@ Abre una sección para ver los controles y las pantallas a su resolución origin
 <td align="center"><img src="docs/screens/keys-reset-help.png" width="138" alt="Encendido y reinicio"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Autorizar la configuración USB</strong><br>Conecta un ordenador de confianza y elige el puerto en el navegador. Desbloquea el MAX y abre Dispositivo y teclas → Configuración USB. Pulsa <code>Iniciar</code> y confirma. La ventana de recepción dura dos minutos y admite una sola configuración.</td>
+<td width="62%"><strong>Autorizar la configuración USB</strong><br>Conecta un ordenador de confianza, desbloquea el MAX y elige <code>Serie</code>. Selecciona el puerto en el navegador. En el MAX abre Dispositivo y teclas → Configuración USB. Pulsa <code>Iniciar</code> y confirma. La ventana de recepción dura dos minutos y admite una sola configuración.</td>
 <td align="center"><img src="docs/screens/usb-es-settings.png" width="122" alt="Configuración USB"> <img src="docs/screens/usb-consent.png" width="122" alt="Autorización"></td>
 </tr>
 <tr>
@@ -908,7 +928,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-La imagen completa queda en `../jacce-build/jacce-0.5b-12-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
+La imagen completa queda en `../jacce-build/jacce-0.5b-13-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
 
 Para preparar la página USB con el firmware verificado y las bibliotecas locales, ejecuta `python3 scripts/prepare-web.py ../jacce-web` con una carpeta de destino nueva. Sirve esa carpeta mediante HTTPS.
 

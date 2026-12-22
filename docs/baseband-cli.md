@@ -1,6 +1,6 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5b-12** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5b-13** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni da SIMCom o LILYGO la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
@@ -20,8 +20,8 @@ Il [programma per PC](../scripts/jacce-baseband.py) richiede Python 3.9 o succes
 py -m pip install pyserial==3.5
 ```
 
-1. Chiudi il monitor seriale e ogni applicazione che usa la porta.
-2. Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Modem**, poi scegli **Baseband USB → Riavvia**. La modalità vale per una sola sessione.
+1. Chiudi il monitor seriale e ogni applicazione che usa la porta. Collega il MAX al computer fidato e scegli **Solo ricarica**. Sblocca il MAX per autorizzare la manutenzione separatamente.
+2. Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Modem**, poi scegli **Baseband USB → Riavvia**. Il MAX attiva la porta seriale USB di manutenzione per una sola sessione.
 3. Controlla in Gestione dispositivi la porta assegnata dopo il riavvio. Avvia il programma entro 150 secondi. Il rilevamento del servizio dura fino a 60 secondi.
 
 ```powershell
@@ -29,7 +29,7 @@ $porta = Read-Host "Porta seriale del MAX"
 py ./scripts/jacce-baseband.py --port $porta --offline
 ```
 
-Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine richiede il riavvio normale. Ripeti l’ingresso in manutenzione per ogni nuovo comando con `--port` e aggiorna `$porta` se è cambiata.
+Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine richiede il riavvio normale. La modalità USB predefinita è [Solo ricarica](../README.md#scegliere-la-modalità-usb). Ripeti l’ingresso in manutenzione per ogni nuovo comando con `--port` e aggiorna `$porta` se è cambiata.
 
 Senza `--offline`, la sola lettura con `--port` può anche scaricare nella directory corrente il [pacchetto completo MADL](#archivio-completo-madl) quando trova una revisione candidata. La richiesta al servizio esterno indicato in [`MADL_URL`](../scripts/jacce-baseband.py) riguarda il file pubblico e omette gli identificativi del dispositivo e della SIM.
 

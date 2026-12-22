@@ -7,9 +7,20 @@
 namespace jacce::fw::drives {
 namespace {
 Volume units[2];
+uint8_t unitCount;
+bool internalFirst;
+
+// Freeze the mapping before connecting. Ejecting a drive must never
+// renumber the other drive or change GET_MAX_LUN during this session.
+void configureUnits(const Volume& flash, const Volume& sd) {
+    internalFirst = flash.ready();
+    unitCount = uint8_t(internalFirst) + uint8_t(sd.ready());
+    units[0] = internalFirst ? flash : sd;
+    units[1] = unitCount == 2 ? sd : Volume{};
+}
 bool present(uint8_t lun) {
-    if (lun<2 && units[lun].ready()) return true;
-    tud_msc_set_sense(lun,lun>=2?SCSI_SENSE_ILLEGAL_REQUEST:SCSI_SENSE_NOT_READY,lun>=2?0x25:0x3a,0);
+    if (lun<unitCount && units[lun].ready()) return true;
+    tud_msc_set_sense(lun,lun>=unitCount?SCSI_SENSE_ILLEGAL_REQUEST:SCSI_SENSE_NOT_READY,lun>=unitCount?0x25:0x3a,0);
     return false;
 }
 int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* data,uint32_t bytes) {
@@ -27,10 +38,10 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
 }
 
 using namespace jacce::fw::drives;
-extern "C" uint8_t tud_msc_get_maxlun_cb() { return 2; } // TinyUSB subtracts one
+extern "C" uint8_t tud_msc_get_maxlun_cb() { return unitCount; } // TinyUSB subtracts one
 extern "C" void tud_msc_inquiry_cb(uint8_t lun,uint8_t vendor[8],uint8_t product[16],uint8_t rev[4]) {
     memcpy(vendor,"jacce   ",8);
-    memcpy(product,lun==0?"Internal        ":"microSD         ",16);
+    memcpy(product,internalFirst && lun==0?"Internal        ":"microSD         ",16);
     memcpy(rev,"1.00",4);
 }
 extern "C" bool tud_msc_test_unit_ready_cb(uint8_t lun) { return present(lun); }

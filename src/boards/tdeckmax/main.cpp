@@ -68,6 +68,14 @@ bool jacceMemoForeground();
 void jacceAudioCodecOff();
 bool chargerHiz(bool on);
 void usbBusAttach(bool attach);
+void jacceSerialAccess(bool enable);
+static bool serialAllowed=false;
+
+// Disconnect as soon as the application starts, before the framework
+// launches setup(). No data mode is inherited from the previous boot.
+__attribute__((constructor(110))) static void chargeOnlyAtBoot() {
+    usbBusAttach(false);
+}
 void benchStart(uint32_t seconds, bool sleep);
 void benchPrintLast();
 
@@ -722,11 +730,13 @@ void startShell() {
 
 void setup() {
 
-    usbBusAttach(true);
+    usbBusAttach(false);
     const bool serviceMode = jacce::fw::baseband::consume();
     const bool storageMode = jacce::fw::drives::consume() && !serviceMode;
     const bool rxReady = !serviceMode || Serial.setRxBufferSize(2048) == 2048;
-    Serial.begin(115200);
+    // Service mode needs the owner's explicit one-use local approval.
+    // The local (card) updater and ordinary boot never need a data port.
+    if (serviceMode && !jacce::fw::baseband::fromCard && rxReady) jacceSerialAccess(true);
     jacce::fw::baseband::protect();
     jacce::fw::pm::init();
     delay(1500);
@@ -753,7 +763,7 @@ void setup() {
         jacce::i18n::select(jacce::i18n::valid(prefs.getUChar("language",0)));jacce::ui::displayInverted=prefs.getBool("invert",false);prefs.end();
     }else jacce::i18n::select(jacce::i18n::Language::English);}
     if (storageMode) {
-        if (io && ui && panelReady && jacceUsbStatus(false)==1) {
+        if (io && ui && panelReady) {
             jacce::fw::drives::run([]() {
                 pumpDisplay();
                 return panel.idle(millis());
@@ -905,7 +915,31 @@ int chargerHizState() {
 void usbBusAttach(bool attach) {
     const usb_serial_jtag_pull_override_vals_t pulls = {.dp_pu = attach, .dm_pu = false, .dp_pd = false, .dm_pd = false};
     usb_serial_jtag_ll_phy_enable_pull_override(&pulls);
-    if (attach) usb_serial_jtag_ll_phy_disable_pull_override();
+    // The PHY selector is in RTC registers. A software reset after OTG
+    // alone does not guarantee that the hardware serial port owns it.
+    usb_serial_jtag_ll_phy_enable_pad(false);
+    usb_serial_jtag_ll_phy_enable_external(false);
+    if (attach) {
+        usb_serial_jtag_ll_phy_enable_pad(true);
+        usb_serial_jtag_ll_phy_disable_pull_override();
+    }
+}
+
+void jacceSerialAccess(bool enable) {
+    static bool initialized=false;
+    if (enable==serialAllowed) return;
+    if (enable && !initialized) {
+        Serial.begin(115200);
+        initialized=true;
+    }
+    usbBusAttach(enable);
+    serialAllowed=enable;
+    if (!enable && initialized) {
+        // Keep the logger's resources alive for concurrent workers, but
+        // discard all pending input from the old host.
+        while (Serial.available()>0 && Serial.read()>=0) {}
+    }
+
 }
 
 namespace {
@@ -974,7 +1008,7 @@ void pollBench(uint32_t now) {
     if (int32_t(now - bench.until) < 0) return;
     const bool usbSeen = jacceOnUsb();
     chargerHiz(false);
-    if (benchSleeping) usbBusAttach(true);
+    if (benchSleeping && serialAllowed) usbBusAttach(true);
     benchSleeping = false;
     bench.on = false;
     const uint32_t span = now - bench.t0, slept = jacce::fw::pm::sleptMs() - bench.slept0;
@@ -1014,7 +1048,7 @@ void runShutdown(uint32_t now) {
         Serial.printf("[pwr] restarting (modem %s)\n", jacce::fw::phone::off() ? "off" : "did not confirm power off");
         Serial.flush();
         if (serviceRequested && jacce::fw::phone::off()) jacce::fw::baseband::arm();
-        if (storageRequested && jacceUsbStatus(false)==1 && usb_serial_jtag_is_connected())
+        if (storageRequested && jacceUsbStatus(false)==1)
             jacce::fw::drives::arm();
         esp_restart();
     }
@@ -1039,7 +1073,7 @@ void loop() {
     runShutdown(now);
     pollBootButton(now);
 #if defined(JACCE_ENABLE_DEV_CONSOLE) && JACCE_ENABLE_DEV_CONSOLE
-    pollConsole();
+    if (serialAllowed && jacce::ui::shell::ownerUnlocked()) pollConsole();
 #endif
     pollBench(now);
     if (now > 60000) jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);

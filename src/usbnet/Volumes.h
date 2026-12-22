@@ -85,22 +85,50 @@ bool transferPages(Store& store, uint8_t* scratch, uint32_t sectors, bool write,
     return true;
 }
 
-class HostConnection {
-    uint32_t next_ = 0, serial_ = 0;
-    unsigned missing_ = 0;
+// Bus reset, configuration changes and selective suspend are not unplug
+// events. Require seven consecutive negative charger samples at 100 ms.
+// A failed I2C transaction (-1) is never evidence of removal.
+class StorageSession {
+    uint32_t last_ = 0;
+    uint8_t absent_ = 0;
 public:
-    bool poll(uint32_t ms, bool attached, uint32_t& current) {
-        if (int32_t(ms-next_)<0) return false;
-        next_=ms+200;
-        if (attached) {
-            missing_=0;
-            if (current) return false;
-            if (!++serial_) ++serial_;
-            current=serial_;
-        } else {
-            if (!current || ++missing_ < 5) return false;
-            current=0; missing_=0;
-        }
+    bool unplugged(uint32_t now, int vbus) {
+        if (now-last_ < 100) return false;
+        last_=now;
+        if (vbus!=0) absent_=0;
+        else if (++absent_ >= 7) return true;
+        return false;
+    }
+};
+
+// One successful device unlock may also satisfy a storage passcode only
+// in the same cable session. Never carry the PIN itself through the UI.
+class RecentUnlock {
+    uint32_t session_=0, acceptedAt_=0;
+    bool accepted_=false;
+public:
+    void begin(uint32_t session) { session_=session; accepted_=false; }
+    void finish(uint32_t now, bool success) {
+        accepted_=success && session_!=0;
+        acceptedAt_=now;
+    }
+    bool take(uint32_t session, uint32_t now) {
+        const bool ok=accepted_ && session_==session && now-acceptedAt_<5000;
+        begin(0);
+        return ok;
+    }
+};
+
+// Before authorization the charger is our only cable signal. Retire
+// a session on the first loss, so a reconnect cannot resume a PIN prompt,
+// a partially received configuration or an already approved data mode.
+class HostConnection {
+    uint32_t serial_ = 0;
+public:
+    bool poll(bool attached, uint32_t& current) {
+        if (attached == bool(current)) return false;
+        if (attached && !++serial_) ++serial_;
+        current=attached ? serial_ : 0;
         return true;
     }
 };

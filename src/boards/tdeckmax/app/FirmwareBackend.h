@@ -100,7 +100,11 @@ public:
     bool rrc_name_migrate_=false;
     uint32_t rrc_name_at_=0;std::string rrc_name_tried_;uint8_t rrc_name_attempts_=0;
     RrcProvision rrc_provision_;
-    bool usbChoose(model::UsbMode mode,const std::string& password={}) override;
+    bool usbChoose(model::UsbMode mode,const std::string& password={},bool justUnlocked=false) override;
+    bool serialReady() const;
+    void closeSerial();
+    drives::RecentUnlock usb_unlock_;
+    uint32_t usb_sample_at_=0;
     bool usbSetAccess(model::UsbAuth method,const std::string& password) override;
     uint32_t usb_attempt_at_=0;
     drives::HostConnection usb_host_;

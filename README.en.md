@@ -1,22 +1,24 @@
 [Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Download](#download-jacceos) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-12 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-13 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-12 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-12)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-13 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-13)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Install and configure jacce via USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-12
+## New in 0.5b-13
 
-Connect a data cable and choose **Serial** to configure your MAX or **Storage** to transfer files. By default the MAX stays in Serial mode after 10 seconds. Change this in **Settings → Device & controls → USB Configuration**.
+**USB storage** now presents only the drives available when the session starts. Without a card, the computer sees **jacce Internal**. If the MAX detects a card, it also presents **jacce microSD**. A brief USB bus reset no longer ends the session.
+
+**Charge only** is the USB default, including after an update from 0.5b-12. If you make no choice within 10 seconds, the MAX keeps charging with USB data disabled. With a data cable, choose **Serial** to configure your MAX or **Storage** to transfer files.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screens/usb-en-choice.png" width="172" alt="Serial and Storage choices"><br>When you connect</td>
+<td align="center"><img src="docs/screens/usb-en-choice.png" width="172" alt="Charge only, Serial and Storage"><br>When you connect</td>
 <td align="center"><img src="docs/screens/usb-en-settings.png" width="172" alt="Default mode, timeout and file access"><br>USB Configuration</td>
 </tr>
 </table>
@@ -107,7 +109,7 @@ Choose English, Italian or Spanish in **Settings → Language**. Tap **?** on a 
 
 **LTE data.** If the modem repeatedly rejects IPv4 negotiation on a dual-stack profile, the MAX can switch to IPv4 on the same Internet APN. It checks the SIM, IMS registration and pending operations first. The change briefly restarts the radio and can interrupt service. It leaves the IMS profile intact.
 
-**The modem keeps listening when the screen is locked.** With the modem on, all power profiles keep the serial port active. To receive calls and SMS, select **LTE voice** or **LTE v+d**. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
+**The modem keeps listening when the screen is locked.** With the modem on, all power profiles keep the modem’s internal UART active. To receive calls and SMS, select **LTE voice** or **LTE v+d**. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
 
 Choose **Maximum savings** in **Settings → Energy management → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Performance** prioritizes responsiveness.
 
@@ -148,7 +150,7 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 - **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap a card and enter your PIN to open the selected message. In **Settings → Alerts & SOS → Notifications → Home & lock screen**, choose hidden, counts only or a text preview.
 - **Mobile network.** The bars show signal strength and the badge identifies the current network. The MAX distinguishes cellular search, no signal and modem off. See the [A7682E hardware profile](docs/T-Deck-MAX.md).
 - **SMS and data.** SMS supports accents and multipart messages. Choose the [SIM Internet profile](docs/apn-directory.md), check data usage and [share LTE over USB](docs/USB-LTE.md).
-- **USB setup.** Select the port, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
+- **USB setup.** Choose Serial on the unlocked MAX, select the port in your browser, fill in the settings and send them when the MAX is ready. Review the changes on the device before saving.
 
 ## Download jacceOS
 
@@ -159,15 +161,15 @@ Download the [main branch archive](https://github.com/shapeless-kNt/jacce/archiv
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-12-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-12-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-12-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-13-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-13-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-13-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
-You can update just the application over USB from **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10** or **0.5b-11**. Use the script and application image from the same **0.5b-12** archive to keep your settings and RRC history in internal storage.
+You can update just the application over USB from **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10**, **0.5b-11** or **0.5b-12**. Use the script and application image from the same **0.5b-13** archive to keep your settings and RRC history in internal storage.
 
-Extract the archive, save your microSD data, close the serial monitor and connect one MAX with a data cable. In PowerShell, from the project directory, replace `COM5` with your own port.
+Extract the archive, save your microSD data, close the serial monitor and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. In PowerShell, from the project directory, replace `COM5` with your own port.
 
 ```powershell
 py -m pip install esptool==5.7.0
@@ -180,34 +182,52 @@ The [updater](scripts/update-app.py) checks the chip, partitions, version and ac
 
 [![Install and configure jacce via USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
+### Choose a USB mode
+
+The MAX shows the USB prompt when it detects power at the port, even from a wall charger. You can leave the MAX locked to charge it. For data transfers, use a trusted computer and a data cable.
+
+Open **Settings → Device & controls → USB Configuration** to adjust how the MAX handles a connection. Use **Choose USB mode** to reopen the prompt.
+
+- Under **Default mode**, read the security warning and confirm before setting **Serial** or **Storage** as the default. If the MAX is unlocked, the computer could gain access to the port or files automatically when the countdown ends.
+- **USB timeout** starts at 10 seconds. Choose 1 to 120 seconds or set it to **0** to keep the prompt open without a countdown or automatic selection.
+- Under **File access**, you can require the device passcode or a separate USB password for **Storage**, or turn off this extra check. If enabled, the check applies even after the timeout. Changing protection requires the device passcode. Use 6–64 printable ASCII characters for the separate password, with at least two distinct characters and no leading or trailing spaces. USB access control does not encrypt files.
+
+**When the MAX is locked, both Serial and Storage require you to unlock it with your PIN, even after the timeout.** Locking the MAX again closes USB serial and ends any browser setup session. Start [LTE tethering](docs/USB-LTE.md) and [modem maintenance](docs/baseband-cli.md) separately on the unlocked MAX.
+
+The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may briefly detect a USB port during reset. To enter the bootloader, hold **BOOT**, press and release **RESET**, then release **BOOT**.
+
 ### Install or update from your browser
 
-1. On a trusted computer, open the [USB page](https://shapeless-knt.github.io/jacce/#en) in a browser with Web Serial support. Click **Install or update**. Check the physical board for **T-Deck MAX with an A7682E modem**. USB identifies the chip.
-2. Keep the battery attached. Back up the microSD separately, close serial monitors and connect the MAX with a data cable. If prompted on the MAX, choose **Serial**. Click **Connect and check** and select the ESP32 USB Serial/JTAG port. The check restarts the MAX and temporarily interrupts calls and messaging.
+1. On a trusted computer, open the [USB page](https://shapeless-knt.github.io/jacce/#en) in a browser with Web Serial support. Click **Install or update**. Check the physical board for **T-Deck MAX with an A7682E modem**. USB identifies the chip. Confirm the model and choose the operation.
+   - **App update** keeps settings, keys and files. It requires a recognized jacceOS app and a stable, active `app0` slot.
+   - **Full installation** erases all 16 MiB of internal flash, even if jacceOS is already installed. Losing the keys can make encrypted files on the microSD unreadable. This is the only option for blank flash or different firmware.
+2. Keep the battery attached. Back up the microSD separately, close serial monitors and connect the MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. Click **Connect and check** and select the ESP32 USB Serial/JTAG port. The check restarts the MAX and temporarily interrupts calls and messaging.
 3. Before writing, click **Save and verify backup**. The private 16 MiB flash backup can contain keys and passwords. If the browser downloads the file, select it again when prompted so the page can verify it locally.
-4. Check the proposed operation. For a recognized official application with a stable, active `app0` slot, the browser updates only the app and preserves settings, keys and files. A blank flash receives a full installation. **Replacing other firmware requires typing `MAX` to confirm erasing the entire internal flash.** If the check fails, stop and read the explanation.
-5. Confirm the write and keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. After restart, check **Settings → About** and choose **Serial** to configure your MAX.
+4. Review your selection. To update, click **Update only the app**. A full installation requires two confirmations. Click **I understand, continue**, then type `MAX` and click **Erase all flash and install** only if you intend to delete all internal data.
+5. Keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. If verification fails, stop and read the explanation. After restart, check **Settings → About** and choose **Serial** to configure your MAX.
 
 ### Configure your MAX in the browser
 
-1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5b-12 for the full set of fields.
+1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5b-13 for the full set of fields.
 2. You can add one Wi-Fi network per transfer and configure LTE services, power profiles, sensors, display, keys and alerts. Under **Reticulum and RRC chat**, enter the TCP host and port, IFAC credentials if needed, and the 32-digit hexadecimal RRC destination. **Remove** clears IFAC on the selected interface only. **LoRa** has separate radio and IFAC settings.
-3. Choose **Serial** on the MAX. Click **Connect T-Deck MAX** in the browser and select the port. On the unlocked MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
+3. Unlock the MAX and choose **Serial**. Click **Connect T-Deck MAX** in the browser and select the port. On the MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
 4. Once the MAX is ready, click **Send settings**. Review the changes on the device and tap **Apply** within two minutes of tapping **Start**. Tap **Cancel** to discard them. Settings travel over the cable using `JACCE-CONFIG/1`. Manage your PIN, storage access, antenna selection and fall alert activation directly on the MAX.
 
 ### Transfer files over USB
 
 > [!WARNING]
-> **Storage mode suspends phone service and apps.** You may miss calls during transfers. To return to jacceOS, eject both drives on the computer, wait for writes to finish and unplug the cable. The MAX restarts.
+> **Storage mode suspends phone service and apps.** You may miss calls during transfers. Wait for writes to finish, eject all MAX drives on the computer and unplug the cable. The MAX returns to **Charge only** once it confirms the cable is disconnected.
 
-Choose **Storage** on the MAX. The computer uses USB Mass Storage. Use the computer’s file manager to copy, create, rename and delete files and folders.
+Unlock the MAX, choose **Storage** and enter the password if prompted. The computer uses USB Mass Storage. Use the computer’s file manager to copy, create, rename and delete files and folders.
+
+The computer may display volume labels instead of USB drive names. The MAX preserves existing FAT labels. To change cards, return to **Charge only** first. Swap the microSD while the cable is unplugged, reconnect the MAX and choose **Storage** again.
 
 | Drive | Contents |
 | --- | --- |
-| **INTERNAL** | A persistent FAT12 volume for your files. The MAX creates it on first use with at least 2.125 MiB free. Capacity ranges from 0.5 to 4 MiB depending on available space. Settings, keys and private internal records stay separate. After restart, open **Files → Drive → Internal** to browse the files. |
-| **microSD** | The entire card, including any app archives. Insert it before connecting and use a format both the MAX and the computer can read. The MAX preserves the original format and volume label. If the computer offers to format the card, cancel and check the card first. |
+| **jacce Internal** | A persistent FAT12 volume for your files. The MAX creates it on first use with at least 2.125 MiB free. Capacity ranges from 0.5 to 4 MiB depending on available space. Settings, keys and private internal records stay separate. After restart, open **Files → Drive → Internal** to browse the files. |
+| **jacce microSD** | The entire card, including any app archives. Insert it before connecting and use a format both the MAX and the computer can read. The MAX preserves the original format and volume label. If the computer offers to format the card, cancel and check the card first. |
 
-Under **USB Configuration**, choose **Default mode**, **USB timeout** from 1 to 120 seconds and **File access**. Use the device passcode, a separate USB password or no password. When the MAX is locked, the countdown always ends in **Serial**. Unlock the device to access storage. If you have enabled authentication, the password prompt still applies after the timeout. Use 6 to 64 printable ASCII characters for the separate password, with no leading or trailing spaces. You need the device passcode to change protection. USB access control does not encrypt files.
+[Storage details](docs/T-Deck-MAX.md#file-e-modalità-usb).
 
 ## Illustrated guide
 
@@ -518,7 +538,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/traceroute.png" width="148" alt="TRACEROUTE"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Browse microSD</strong><br>From Home open Tools → Files. The list shows folders and file sizes in bytes, up to 24 entries per page. Tap a folder to open it and <code>..</code> to move up one level.</td>
+<td width="62%"><strong>Browse MAX drives</strong><br>Open Tools → Files and tap <code>Drive</code> to switch between microSD and Internal. The list shows up to 24 entries per page. Tap a folder to open it and <code>Up one folder</code> to go up a level.</td>
 <td align="center"><img src="docs/screens/tools.png" width="122" alt="Tools menu"> <img src="docs/screens/files.png" width="122" alt="Storage browser"></td>
 </tr>
 <tr>
@@ -634,7 +654,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/keys-reset-help.png" width="138" alt="Hardware reset help"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Authorize USB setup</strong><br>Connect a trusted computer and select the port in the browser. With the device unlocked, open Device &amp; controls → USB Configuration. Tap <code>Start</code> and confirm. The receiving window lasts two minutes and accepts one configuration.</td>
+<td width="62%"><strong>Authorize USB setup</strong><br>Connect a trusted computer, unlock the MAX and choose <code>Serial</code>. Select the port in the browser. On the MAX, open Device &amp; controls → USB Configuration. Tap <code>Start</code> and confirm. The receiving window lasts two minutes and accepts one configuration.</td>
 <td align="center"><img src="docs/screens/usb-en-settings.png" width="122" alt="USB configuration"> <img src="docs/screens/usb-consent.png" width="122" alt="USB consent"></td>
 </tr>
 <tr>
@@ -908,7 +928,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-12-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-13-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 To stage the USB page with the verified firmware and local libraries, run `python3 scripts/prepare-web.py ../jacce-web` with a new destination directory. Serve that directory over HTTPS.
 

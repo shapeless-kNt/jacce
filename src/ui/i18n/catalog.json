@@ -643,6 +643,14 @@
     "es": "Una sesión Bluetooth terminó de forma inesperada.",
     "it": "Una sessione Bluetooth si è interrotta in modo anomalo."
   },
+  "An untrusted computer could change files. With a timeout, storage can start automatically when unlocked and pause calls. Continue?": {
+    "es": "Un ordenador no fiable podría modificar archivos. Con temporizador, Almacenamiento puede iniciarse al estar MAX desbloqueado y suspender las llamadas. ¿Continuar?",
+    "it": "Un computer non fidato potrebbe modificare i file. Con il timer, Archivio può avviarsi in automatico a MAX sbloccato e sospendere le chiamate. Continuare?"
+  },
+  "An untrusted computer could read serial data. With a timeout, serial can start automatically when unlocked. Continue?": {
+    "es": "Un ordenador no fiable podría leer datos del puerto serie. Con temporizador, el puerto puede activarse automáticamente si MAX está desbloqueado. ¿Continuar?",
+    "it": "Un computer non fidato potrebbe leggere i dati della porta seriale. Con il timer, Seriale può attivarsi in automatico a MAX sbloccato. Continuare?"
+  },
   "Announce": {
     "es": "Anunciar",
     "it": "Annuncia"
@@ -1119,6 +1127,14 @@
     "es": "Carga restante",
     "it": "Carica residua"
   },
+  "Charge only": {
+    "es": "Solo carga",
+    "it": "Solo ricarica"
+  },
+  "Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX, even after timeout. Select Serial, then Start for two minutes of setup. Storage restarts MAX and pauses calls. Eject all drives, then unplug.": {
+    "es": "Solo carga desactiva los datos USB. El temporizador selecciona el modo predeterminado. Usa 0 para elegir a mano. Serie y Almacenamiento requieren desbloquear MAX incluso al terminar la espera. Elige Serie e Iniciar para configurar durante dos minutos. Almacenamiento reinicia MAX y suspende las llamadas. Expulsa todas las unidades y desconecta el cable.",
+    "it": "Solo ricarica disattiva i dati USB. Il timer seleziona la modalità predefinita. Imposta 0 per scegliere a mano. Seriale e Archivio richiedono lo sblocco di MAX anche a tempo scaduto. Scegli Seriale, poi Avvia per configurare il dispositivo per due minuti. Archivio riavvia MAX e sospende le chiamate. Espelli tutte le unità, poi scollega il cavo."
+  },
   "Charge soon": {
     "es": "Carga pronto",
     "it": "Ricarica presto"
@@ -1259,9 +1275,9 @@
     "es": "Verificando código… El primer desbloqueo tras reiniciar puede tardar unos segundos.",
     "it": "Verifica codice… Il primo sblocco dopo il riavvio può richiedere alcuni secondi."
   },
-  "Choose 1 to 120 seconds.": {
-    "es": "Elige entre 1 y 120 segundos.",
-    "it": "Scegli da 1 a 120 secondi."
+  "Choose 1 to 120 seconds or 0 to wait for your choice.": {
+    "es": "Elige de 1 a 120 segundos o 0 para esperar tu elección.",
+    "it": "Imposta da 1 a 120 secondi o 0 per attendere la tua scelta."
   },
   "Choose LTE voice or LTE v+d in Quick controls.": {
     "es": "Elige LTE voz o LTE v+d en Controles rápidos.",
@@ -1883,9 +1899,13 @@
     "es": "Máximo ocho alarmas.",
     "it": "Massimo otto sveglie."
   },
-  "Eject both drives on the computer, then unplug USB to restart.": {
-    "es": "Expulsa ambas unidades desde el ordenador y desconecta el USB para reiniciar.",
-    "it": "Espelli le due unità dal computer, poi scollega il cavo USB per riavviare."
+  "Eject all drives on the computer, then unplug USB to restart.": {
+    "es": "Expulsa todas las unidades desde el ordenador y desconecta el USB para reiniciar.",
+    "it": "Espelli tutte le unità dal computer, poi scollega il cavo USB per riavviare."
+  },
+  "Eject the drive on the computer, then unplug USB to restart.": {
+    "es": "Expulsa la unidad desde el ordenador y desconecta el USB para reiniciar.",
+    "it": "Espelli l’unità dal computer, poi scollega il cavo USB per riavviare."
   },
   "Emergency": {
     "es": "Emergencia",
@@ -3655,6 +3675,10 @@
     "es": "Sin tareas",
     "it": "Nessuna attività"
   },
+  "No timeout": {
+    "es": "Sin límite de tiempo",
+    "it": "Attesa illimitata"
+  },
   "No usable IP connection, or connection lost.": {
     "es": "Conexión IP no disponible o interrumpida.",
     "it": "Connessione IP assente o interrotta."
@@ -4983,10 +5007,6 @@
     "es": "Serie",
     "it": "Seriale"
   },
-  "Serial keeps MAX running. Tap Start for a two-minute configuration session with a trusted computer. Review before applying. Storage restarts MAX and pauses calls. Eject both drives, then unplug. The countdown uses your default when unlocked and Serial when locked.": {
-    "es": "Serie mantiene el MAX en funcionamiento. Pulsa Iniciar para configurarlo desde un ordenador de confianza durante dos minutos. Revisa antes de aplicar. Almacenamiento reinicia el MAX y suspende las llamadas. Expulsa las dos unidades y desconecta el cable. Al terminar la cuenta atrás se activa el modo predeterminado si el MAX está desbloqueado o Serie si está bloqueado.",
-    "it": "Seriale mantiene il MAX in funzione. Tocca Avvia per configurarlo da un computer fidato per due minuti. Controlla prima di applicare. Archivio riavvia il MAX e sospende le chiamate. Espelli entrambe le unità e scollega il cavo. Allo scadere del tempo, se il MAX è sbloccato si attiva la modalità predefinita. Se è bloccato si attiva Seriale."
-  },
   "Session expired. No changes made.": {
     "es": "Sesión caducada. Sin cambios.",
     "it": "Sessione scaduta. Nessuna modifica."
@@ -5023,6 +5043,10 @@
     "es": "Configurar destinatario",
     "it": "Imposta destinatario"
   },
+  "Set the USB mode to Serial, then tap Start.": {
+    "es": "En Elegir modo USB selecciona Serie y pulsa Iniciar.",
+    "it": "In Scegli modalità USB seleziona Seriale, poi tocca Avvia."
+  },
   "Set the device name, clock and key actions. Shortcuts show the letter you can press to open each app.": {
     "es": "Configura el nombre, el reloj y las teclas. Los atajos muestran la letra que puedes pulsar para abrir cada aplicación.",
     "it": "Configura nome, orologio e funzioni dei tasti. Le scorciatoie mostrano la lettera da premere per aprire ogni app."
@@ -5055,9 +5079,9 @@
     "es": "Ajustes > Interfaces",
     "it": "Impostazioni > Interfacce"
   },
-  "Share mobile data with this PC? Data charges may apply. USB serial returns after restart.": {
-    "es": "¿Compartir datos móviles con el PC? Puede haber gastos. El puerto serie USB vuelve al reiniciar.",
-    "it": "Condividere i dati mobili con il PC? Possibili costi. La seriale USB torna al riavvio."
+  "Share mobile data with this PC? Data charges may apply. This stops USB serial.": {
+    "es": "¿Compartir datos móviles con el PC? Puede haber gastos. Se desactiva el puerto serie USB.",
+    "it": "Condividere i dati mobili con il PC? Possibili costi. La seriale USB si disattiva."
   },
   "Sharing LTE": {
     "es": "Compartiendo LTE",
@@ -5263,9 +5287,9 @@
     "es": "Detener búsqueda",
     "it": "Ferma ricerca"
   },
-  "Stop sharing and restart to restore USB serial?": {
-    "es": "¿Detener y reiniciar para restaurar el puerto serie USB?",
-    "it": "Interrompere e riavviare per ripristinare la seriale USB?"
+  "Stop sharing and restart MAX?": {
+    "es": "¿Dejar de compartir y reiniciar MAX?",
+    "it": "Interrompere la condivisione e riavviare MAX?"
   },
   "Stopped": {
     "es": "Detenido",
@@ -5299,9 +5323,9 @@
     "es": "Memoria ocupada. Finaliza las llamadas y transferencias.",
     "it": "Memoria occupata. Termina le chiamate e i trasferimenti."
   },
-  "Storage restarts MAX and pauses calls. Eject both drives before unplugging.": {
-    "es": "El almacenamiento reinicia el MAX y pausa las llamadas. Expulsa las dos unidades antes de desconectar.",
-    "it": "Archivio riavvia il MAX e sospende le chiamate. Espelli le due unità prima di scollegare il cavo."
+  "Storage restarts MAX and pauses calls.": {
+    "es": "Almacenamiento reinicia MAX y suspende las llamadas.",
+    "it": "Archivio riavvia MAX e sospende le chiamate."
   },
   "Storage stopped. Restarting...": {
     "es": "Memoria desconectada. Reiniciando...",
@@ -5722,6 +5746,10 @@
   "USB password": {
     "es": "Contraseña USB",
     "it": "Password USB"
+  },
+  "USB serial": {
+    "es": "Puerto serie USB",
+    "it": "Seriale USB"
   },
   "USB service did not start. Check the battery, USB cable and modem.": {
     "es": "El servicio USB no se inició. Revisa la batería, el cable USB y el módem.",
@@ -6190,10 +6218,6 @@
   "Wednesday": {
     "es": "Miércoles",
     "it": "Mercoledì"
-  },
-  "When unlocked, MAX will start storage after the countdown. Calls pause until you eject both drives and unplug USB.": {
-    "es": "Si está desbloqueado, el MAX activará el almacenamiento al terminar la cuenta atrás. Las llamadas se suspenden hasta que expulses las unidades y desconectes el cable.",
-    "it": "Se sbloccato, il MAX avvierà Archivio al termine del conto alla rovescia. Chiamate sospese finché non espelli le unità e scolleghi il cavo."
   },
   "Wi-Fi": {
     "es": "Wi-Fi",

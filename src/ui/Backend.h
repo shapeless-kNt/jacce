@@ -123,7 +123,9 @@ public:
     virtual bool espNowSend(const std::string&){return false;}
     // Check credentials and transfer safety again at the hardware boundary.
     // Do not store either passphrase in the model or the settings export.
-    virtual bool usbChoose(model::UsbMode, const std::string& = {}) { return false; }
+    // Only the PIN check for this exact USB session can satisfy Passcode.
+    // A separate USB password must still be checked after unlocking.
+    virtual bool usbChoose(model::UsbMode, const std::string& = {}, bool = false) { return false; }
     virtual bool usbSetAccess(model::UsbAuth, const std::string&) { return false; }
     virtual bool usbConfigStart(){return false;}
     virtual void usbConfigStop(){}

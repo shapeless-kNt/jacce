@@ -33,22 +33,35 @@ public:
     bool inject(const std::string& name, const std::string& arg);
     static const char* injectHelp();
 
-    unsigned serialChoices=0, storageChoices=0;
+    unsigned chargeChoices=0, serialChoices=0, storageChoices=0;
+    uint32_t lastUnlockSession=0;
     std::string fakeUsbPassword;
     bool usbSetAccess(jacce::model::UsbAuth,const std::string& value) override {
         fakeUsbPassword=value;return true;
     }
-    bool usbChoose(jacce::model::UsbMode mode,const std::string& password={}) override {
+    bool usbChoose(jacce::model::UsbMode mode,const std::string& password={},bool justUnlocked=false) override {
         using namespace jacce::model;
-        if(mode==UsbMode::SerialPort){++serialChoices;return true;}
-        if(!m_->status.usb_session || !m_->status.usb_storage_available)return false;
-        if(m_->settings.usb_auth==UsbAuth::Passcode && (cfg_.pin.empty() || !unlock(password)))return false;
-        if(m_->settings.usb_auth==UsbAuth::Password &&
-           (fakeUsbPassword.empty() || password!=fakeUsbPassword))return false;
-        ++storageChoices;return true;
+        auto& st=m_->status;
+        if(!st.usb_session)return false;
+        if(mode==UsbMode::ChargeOnly)++chargeChoices;
+        else if(mode==UsbMode::SerialPort)++serialChoices;
+        else {
+            if(!st.usb_storage_available)return false;
+            if(m_->settings.usb_auth==UsbAuth::Passcode &&
+               (cfg_.pin.empty() || (!(justUnlocked && lastUnlockSession==st.usb_session) && !unlock(password))))return false;
+            if(m_->settings.usb_auth==UsbAuth::Password &&
+               (fakeUsbPassword.empty() || password!=fakeUsbPassword))return false;
+            ++storageChoices;
+        }
+        lastUnlockSession=0;
+        st.usb_mode=mode;
+        return true;
     }
     jacce::ui::usbconfig::Session fakeUsb;
-    bool usbConfigStart()override{fakeUsb.start(now_ms_);return true;}
+    bool usbConfigStart()override{
+        if(!m_->status.usb_session || m_->status.usb_mode!=jacce::model::UsbMode::SerialPort)return false;
+        fakeUsb.start(now_ms_);return true;
+    }
     void usbConfigStop()override{fakeUsb.stop();}
     jacce::ui::usbconfig::Phase usbConfigTick()override{fakeUsb.tick(now_ms_);return fakeUsb.phase;}
     const jacce::ui::usbconfig::Session* usbConfigData()const override{return &fakeUsb;}

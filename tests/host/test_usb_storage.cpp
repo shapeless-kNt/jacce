@@ -77,14 +77,40 @@ int main(int argc,char** argv) {
     assert(internal.eject() && !internal.ready());
     assert(!internal.transfer(false,31,0,out.data(),out.size()));
 
+    StorageSession disk;
+    for (uint32_t t=100;t<=40000;t+=100) assert(!disk.unplugged(t,1));
+    for (uint32_t t=40100;t<=40700;t+=100) assert(!disk.unplugged(t,-1));
+    for (uint32_t t=40800;t<=41300;t+=100) assert(!disk.unplugged(t,0));
+    assert(!disk.unplugged(41400,-1));
+    for (uint32_t t=41500;t<=42000;t+=100) assert(!disk.unplugged(t,0));
+    assert(!disk.unplugged(42100,1));
+    for (uint32_t t=42200;t<42800;++t) assert(!disk.unplugged(t,0));
+    assert(disk.unplugged(42800,0));
+    StorageSession rollover;
+    for (unsigned i=0;i<6;++i) assert(!rollover.unplugged(UINT32_MAX-250+i*100,0));
+    assert(rollover.unplugged(349,0));
+
+    RecentUnlock pin;
+    pin.begin(0); pin.finish(100,true);
+    assert(!pin.take(0,200));
+    pin.begin(1); pin.finish(100,true);
+    assert(!pin.take(2,200) && !pin.take(1,201));
+    pin.begin(1); pin.finish(100,false);
+    assert(!pin.take(1,200));
+    pin.begin(1); pin.finish(100,true);
+    assert(!pin.take(1,5100));
+    pin.begin(1); pin.finish(100,true); pin.begin(0);
+    assert(!pin.take(1,110));
+    pin.begin(1); pin.finish(UINT32_MAX-100,true);
+    assert(pin.take(1,25) && !pin.take(1,26));
+
     HostConnection host;
     uint32_t session=0;
-    assert(!host.poll(0,false,session));
-    assert(host.poll(200,true,session) && session==1);
-    assert(!host.poll(400,false,session));
-    assert(!host.poll(600,true,session) && session==1);
-    for (unsigned i=0;i<4;i++) assert(!host.poll(800+i*200,false,session));
-    assert(host.poll(1600,false,session) && !session);
-    assert(host.poll(1800,true,session) && session==2);
+    assert(!host.poll(false,session));
+    assert(host.poll(true,session) && session==1);
+    assert(!host.poll(true,session) && session==1);
+    assert(host.poll(false,session) && !session);
+    assert(!host.poll(false,session) && !session);
+    assert(host.poll(true,session) && session==2);
     std::puts("PASS FAT geometry, sparse writes, bounds, ejection, USB session and reconnect");
 }

@@ -211,6 +211,9 @@ test('reinstall and missing backup never write, closing resets and erases memory
   const loader = ramFlasher(installed());
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'same');
+  task.choose('app');
+  await assert.rejects(task.write(true),/confirm/);
+  await task.verifyBackup(new Blob([task.original]));
   await assert.rejects(task.write(true),/confirm/);
   const data = task.original;
   await task.close();
@@ -225,6 +228,8 @@ test('app-only install needs verified backup and confirmation, exact readback pr
   const loader = ramFlasher(old.data);
   const task = new Installation(loader,old.firmware,()=>{});
   assert.equal((await task.examine()).mode,'update');
+  await assert.rejects(task.verifyBackup(new Blob([before])),/backupError/);
+  task.choose('app');
   await assert.rejects(task.write(true),/confirm/);
   await assert.rejects(task.verifyBackup(new Blob([blank()])),/backupError/);
   await task.verifyBackup(new Blob([before]));
@@ -246,7 +251,11 @@ test('foreign firmware needs explicit erase text, flash must match the saved bac
   const loader = ramFlasher(data);
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'replace');
+  assert.throws(()=>task.choose('app'),/layout/);
+  task.choose('full');
   await task.verifyBackup(new Blob([data]));
+  await assert.rejects(task.write(true,'MAX'),/confirm/);
+  task.confirmErase();
   await assert.rejects(task.write(true,''),/confirm/);
   data[0] = 1;
   await assert.rejects(task.write(true,'MAX'),/changed/);
@@ -261,7 +270,10 @@ test('initial installation writes the full merged image only after explicit eras
   const loader = ramFlasher(data);
   const task = new Installation(loader,firmware,()=>{});
   await task.examine();
+  task.choose('full');
+  assert.throws(()=>task.confirmErase(),/confirm/);
   await task.verifyBackup(new Blob([data]));
+  task.confirmErase();
   await task.write(true,'MAX');
   assert.equal(task.phase,'verified');
   assert.deepEqual(data.subarray(0,full.length),full);
@@ -275,8 +287,12 @@ test('failed readback after writing never boots an unverified image',async () =>
   loader.corruptWrite = true;
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'empty');
+  assert.throws(()=>task.choose('app'),/layout/);
+  task.choose('full');
   await task.verifyBackup(new Blob([data]));
-  await assert.rejects(task.write(true),/verify/);
+  await assert.rejects(task.write(true,'MAX'),/confirm/);
+  task.confirmErase();
+  await assert.rejects(task.write(true,'MAX'),/verify/);
   await task.close();
   assert.ok(loader.events.includes('close') && !loader.events.includes('reset'));
 });
@@ -344,4 +360,75 @@ test('USB-JTAG boot, S3 probe and final RTS pulse use one port',async () => {
   ]);
   assert.equal(port.readable.locked,false);
   assert.equal(port.writable.locked,false);
+});
+
+test('closing at either confirmation keeps every byte of the recognized MAX',async () => {
+  for (const stage of ['saved','confirming']) {
+    const data = installed(), before = data.slice();
+    const loader = ramFlasher(data);
+    const task = new Installation(loader,firmware,()=>{});
+    await task.examine();
+    task.choose('full');
+    await task.verifyBackup(new Blob([before]));
+    if (stage === 'confirming') task.confirmErase();
+    await task.close();
+    assert.throws(()=>task.confirmErase(),/confirm/);
+    await assert.rejects(task.write(true,'MAX'),/confirm/);
+    assert.deepEqual(data,before);
+    assert.ok(loader.events.every(e => e !== 'erase' && !e.startsWith('write:')));
+  }
+});
+
+test('changing the selection revokes the first erase confirmation on an older MAX', async () => {
+  const old = oldImage();
+  const loader = ramFlasher(old.data);
+  const task = new Installation(loader,old.firmware,()=>{});
+  await task.examine();
+  task.choose('full');
+  await task.verifyBackup(new Blob([old.data]));
+  task.confirmErase();
+  task.choose('app');
+  task.choose('full');
+  await assert.rejects(task.write(true,'MAX'),/confirm/);
+  task.confirmErase();
+  await assert.rejects(task.write(true,'max'),/confirm/);
+  await assert.rejects(task.write(false,'MAX'),/confirm/);
+  assert.ok(loader.events.every(e => e !== 'erase' && !e.startsWith('write:')));
+  await task.close();
+});
+
+test('full install is available even on the current version after two separate confirmations', async () => {
+  const data = installed(), loader = ramFlasher(data);
+  const task = new Installation(loader,firmware,()=>{});
+  assert.equal((await task.examine()).mode,'same');
+  task.choose('full');
+  await task.verifyBackup(new Blob([data]));
+  await assert.rejects(task.write(true,'MAX'),/confirm/);
+  task.confirmErase();
+  await assert.rejects(task.write(true,'MA'),/confirm/);
+  assert.ok(!loader.events.includes('erase'));
+  await task.write(true,'MAX');
+  assert.equal(task.phase,'verified');
+  assert.equal(loader.events.filter(e => e === 'erase').length,1);
+  assert.deepEqual(data.subarray(0,full.length),full);
+  assert.ok(data.subarray(full.length).every(b => b === 0xff));
+  await task.close();
+});
+
+test('full install rejects residual data outside the firmware image', async () => {
+  const data = installed(), loader = ramFlasher(data);
+  const command = loader.checkCommand;
+  loader.checkCommand = async (...args) => {
+    const result = await command(...args);
+    if (args[1] === loader.ESP_ERASE_FLASH) data[flashSize-2] = 0;
+    return result;
+  };
+  const task = new Installation(loader,firmware,()=>{});
+  await task.examine();
+  task.choose('full');
+  await task.verifyBackup(new Blob([data]));
+  task.confirmErase();
+  await assert.rejects(task.write(true,'MAX'),/verify/);
+  await task.close();
+  assert.ok(!loader.events.includes('reset'));
 });

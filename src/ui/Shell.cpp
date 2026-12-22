@@ -32,10 +32,10 @@ using namespace jacce::model;
 enum class Screen : uint8_t { None, Face, Pin, Menu, App, Call, Warning, Emergency, Sleep, Fall, Alarm };
 
 struct UsbPrompt {
-    enum Step : uint8_t { Idle, Pending, Choice, Unlock, Secret } step = Idle;
+    enum Step : uint8_t { Idle, Pending, Choice, Unlock, Authorized, Secret } step = Idle;
     uint32_t session = 0, start = 0, timeout = 0;
     unsigned seconds = 0;
-    bool automatic = false;
+    w::UsbChoice selected = w::UsbChoice::ChargeOnly;
 };
 
 struct State {
@@ -735,6 +735,9 @@ void finishAuth() {
                          s.shown != Screen::Pin || !s.pin_visible;
     s.auth_discard=false;
     if (success && !discarded) {
+        if (s.usb.step == UsbPrompt::Unlock && s.auth_action == PasscodeAction::Unlock &&
+            s.usb.session == s.m.status.usb_session)
+            s.usb.step = UsbPrompt::Authorized;
         s.locked=false; s.pin_visible=false; clearEnrollment(); s.pin_msg.clear();
 
         s.last_activity=s.now_ms; s.menu_open=true;
@@ -1504,15 +1507,18 @@ const char* currentAppId() { return s.shown == Screen::App && s.app ? s.app->id(
 bool quietMode(){return s.running && !s.be->alarmBook.ring() && !s.fall_countdown.active && (s.sleeping||(s.m.motion.stationary&&(s.shown==Screen::Face||s.shown==Screen::Menu)));}
 
 namespace {
-void beginUsbPrompt(bool automatic) {
+void beginUsbPrompt(bool attached) {
+    using Choice = w::UsbChoice;
     auto& u = s.usb;
     u = {};
     u.session = s.m.status.usb_session;
     if (!u.session || s.m.status.usb_storage) return;
-    u.start = s.now_ms;
     const auto& cfg = s.m.settings;
-    u.timeout = (cfg.usb_timeout >= 1 && cfg.usb_timeout <= 120 ? cfg.usb_timeout : 10) * 1000u;
-    u.automatic = automatic && ownerUnlocked() && cfg.usb_default == UsbMode::Storage;
+    const auto mode = attached ? cfg.usb_default : s.m.status.usb_mode;
+    if (mode == UsbMode::Storage) u.selected = Choice::Storage;
+    if (mode == UsbMode::SerialPort) u.selected = Choice::SerialPort;
+    // A manually opened picker always waits for an explicit choice.
+    if (attached && cfg.usb_timeout <= 120) u.timeout = cfg.usb_timeout * 1000u;
     u.step = UsbPrompt::Pending;
 }
 
@@ -1525,84 +1531,95 @@ void usbTick() {
         beginUsbPrompt(true);
     }
     if (u.step == UsbPrompt::Idle) return;
-    auto done = [](bool serial) {
+    auto done = [](bool chargeOnly) {
         if (w::usbChoice() != Choice::Closed) w::closeModal();
         s.usb.step = UsbPrompt::Idle;
-        if (serial) s.be->usbChoose(UsbMode::SerialPort);
+        if (chargeOnly) s.be->usbChoose(UsbMode::ChargeOnly);
     };
     if (s.m.call.state != CallState::Idle || s.m.call.preparing || s.shown == Screen::Alarm ||
         s.shown == Screen::Emergency || s.shown == Screen::Warning || s.shown == Screen::Fall)
         return done(true);
     if (u.step == UsbPrompt::Unlock) {
-        if (s.locked && s.shown == Screen::Pin) return;
-        if (s.locked) return done(true);
-        // Unlocking never authorizes file access by itself.
-        beginUsbPrompt(false);
+        if (s.locked && s.shown == Screen::Pin && s.pin_visible) return;
+        s.pin_msg.clear();
+        return done(true);
     }
-    const auto elapsed = s.now_ms - u.start;
     if (u.step == UsbPrompt::Pending) {
-        // Never interrupt a PIN entry, another confirmation or a web transfer.
         const auto* web = s.be->usbConfigData();
         if (web && (web->phase == usbconfig::Phase::Listening || web->phase == usbconfig::Phase::Review))
-            return done(true);
-        if (elapsed >= u.timeout) return done(true);
+            return done(false);
         if (s.sleeping) wakeSleep();
-        if (s.shown == Screen::Pin || w::modalOpen()) return;
-        if (s.locked || !st.usb_storage_available) u.automatic = false;
+        // Begin the countdown only when the user can see the choices.
+        if (s.shown == Screen::Pin || s.auth_active || w::modalOpen()) return;
         hideToast();
-        w::usbPrompt(TR("USB connection"), nullptr, u.automatic);
+        w::usbPrompt(TR("USB connection"), nullptr, u.selected);
+        u.start = s.now_ms;
         u.step = UsbPrompt::Choice;
+        if (!u.timeout) w::usbCountdown(TR("No timeout"));
     }
     const auto choice = w::usbChoice();
-    if (choice == Choice::Closed || choice == Choice::SerialPort) return done(true);
-    if (u.step == UsbPrompt::Choice && choice == Choice::Waiting) {
-        if (elapsed < u.timeout) {
-            unsigned seconds = (u.timeout - elapsed + 999) / 1000;
-            if (seconds != u.seconds) {
-                u.seconds = seconds;
-                w::usbCountdown(std::string(u.automatic ? TR("Storage") : TR("Serial")) +
-                                " · " + std::to_string(seconds) + " s");
+    const bool justUnlocked = u.step == UsbPrompt::Authorized;
+    if (!justUnlocked && (choice == Choice::Closed || choice == Choice::ChargeOnly)) return done(true);
+    if (u.step == UsbPrompt::Choice) {
+        if (choice == Choice::Waiting) {
+            if (!u.timeout) return;
+            const auto elapsed = s.now_ms - u.start;
+            if (elapsed < u.timeout) {
+                unsigned seconds = (u.timeout - elapsed + 999) / 1000;
+                if (seconds != u.seconds) {
+                    u.seconds = seconds;
+                    const char* label = u.selected == Choice::Storage ? TR("Storage") :
+                                        u.selected == Choice::SerialPort ? TR("Serial") : TR("Charge only");
+                    w::usbCountdown(std::string(label) + " · " + std::to_string(seconds) + " s");
+                }
+                return;
             }
+        } else u.selected = choice;
+        if (u.selected == Choice::ChargeOnly) return done(true);
+        if (s.locked) {
+            w::closeModal();
+            u.step = UsbPrompt::Unlock;
+            s.pin_msg = u.selected == Choice::Storage ? TR("USB storage") : TR("USB serial");
+            s.pin_visible = true;
+            s.last_activity = s.now_ms;
+            present();
             return;
         }
-        if (!u.automatic || s.locked) return done(true);
     }
-    if (s.locked) {
-        if (u.step != UsbPrompt::Choice || choice != Choice::Storage) return done(true);
-        w::closeModal();
-        u.step = UsbPrompt::Unlock;
-        s.pin_visible = true;
-        s.last_activity = s.now_ms;
-        present();
-        return;
-    }
-    if (!st.usb_storage_available) {
+    if (!ownerUnlocked()) return done(true);
+    const bool storage = u.selected == Choice::Storage;
+    if (storage && !st.usb_storage_available) {
         const std::string why = st.usb_error.empty() ?
             TR("Storage is busy. End calls and transfers first.") : TR(st.usb_error.c_str());
         done(true);
         w::notice(TR("USB unavailable"), why);
         return;
     }
-    const auto auth = s.m.settings.usb_auth;
+    const auto auth = storage ? s.m.settings.usb_auth : UsbAuth::None;
+    const bool useUnlock = justUnlocked && auth == UsbAuth::Passcode;
+    auto secret = [auth] {
+        w::usbPrompt(TR("USB storage"), auth == UsbAuth::Passcode ? TR("Passcode") : TR("USB password"),
+                     Choice::Storage);
+    };
     std::string password;
     if (u.step == UsbPrompt::Secret) {
         if (!w::usbInput() || auth == UsbAuth::None || s.now_ms - s.last_activity >= 60000) return done(true);
         if (choice != Choice::Storage) return;
         password = lv_textarea_get_text(w::usbInput());
-    } else if (auth != UsbAuth::None) {
+    } else if (auth != UsbAuth::None && !useUnlock) {
         u.step = UsbPrompt::Secret;
         s.last_activity = s.now_ms;
-        w::usbPrompt(TR("USB storage"), auth == UsbAuth::Passcode ? TR("Passcode") : TR("USB password"), true);
+        secret();
         return;
     }
-    const bool ok = s.be->usbChoose(UsbMode::Storage, password);
+    const auto mode = storage ? UsbMode::Storage : UsbMode::SerialPort;
+    const bool ok = s.be->usbChoose(mode, password, useUnlock);
     clearSecret(password);
     if (ok) {
         done(false);
-        w::notice(TR("Preparing drives..."), TR("Eject both drives on the computer, then unplug USB to restart."));
+        if (storage) w::notice(TR("Preparing drives..."), TR("Eject all drives on the computer, then unplug USB to restart."));
     } else if (u.step == UsbPrompt::Secret) {
-        lv_textarea_set_text(w::usbInput(), "");
-        w::usbPrompt(TR("USB storage"), auth == UsbAuth::Passcode ? TR("Passcode") : TR("USB password"), true);
+        secret();
         const uint32_t wait = auth==UsbAuth::Password ? st.usb_wait_ms : s.be->passcodeWaitMs();
         showToast(TR("USB unavailable"), wait ? TR("Retry in ") + std::to_string((wait + 999)/1000) + " s." :
                   st.usb_error.empty() ? TR("Code not accepted.") : TR(st.usb_error.c_str()), 0);
@@ -1645,6 +1662,12 @@ void tick(uint32_t now_ms) {
         (!noticeAllowed() || !s.pin_visible || now_ms - s.last_activity >= kPinIdleMs)) {
         if (s.auth_active) s.auth_discard = true;
         s.notice = {};
+    }
+    if (s.usb.step == UsbPrompt::Unlock &&
+        (s.usb.session != s.m.status.usb_session || s.m.call.preparing)) {
+        if (s.auth_active) s.auth_discard = true;
+        s.pin_visible = false;
+        s.pin_msg.clear();
     }
     finishAuth();
     checkNoticeHistory();
@@ -1976,6 +1999,7 @@ void lock() {
         w::closeModal();
         hideToast();
         s.locked = true;
+        s.usb.step = UsbPrompt::Idle;
         s.face_dirty = true;
         s.pin_visible = false;
         s.menu_open = false;

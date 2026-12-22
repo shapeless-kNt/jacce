@@ -227,6 +227,7 @@ public:
     char shortcut() const override { return 's'; }
 
     usbconfig::Phase usb_phase_=usbconfig::Phase::Idle;
+    UsbMode usb_mode_=UsbMode::ChargeOnly;
     using BasebandState = Backend::BasebandState;
     BasebandState baseband_state_=BasebandState::Idle;
     void onPause()override{
@@ -241,7 +242,15 @@ public:
             const auto state=shell::backend().basebandState();
             if (state!=baseband_state_) { baseband_state_=state; invalidate(); }
         }
-        if(isOpen()&&top().kind==kUsb){auto p=shell::backend().usbConfigTick();if(p!=usb_phase_){usb_phase_=p;invalidate();}}
+        if (isOpen() && top().kind == kUsb) {
+            const auto phase = shell::backend().usbConfigTick();
+            const auto mode = shell::model().status.usb_mode;
+            if (phase != usb_phase_ || mode != usb_mode_) {
+                usb_phase_ = phase;
+                usb_mode_ = mode;
+                invalidate();
+            }
+        }
         PagedApp::tick(now);
     }
     void onChange(const Change& c) override {
@@ -1246,8 +1255,8 @@ private:
         w::row(body_,TR("USB tethering"),status,LV_SYMBOL_RIGHT,[this]{
             auto request=[this](uint8_t mode){
                 w::confirm(TR("USB tethering"),mode ?
-                    TR("Share mobile data with this PC? Data charges may apply. USB serial returns after restart.") :
-                    TR("Stop sharing and restart to restore USB serial?"),
+                    TR("Share mobile data with this PC? Data charges may apply. This stops USB serial.") :
+                    TR("Stop sharing and restart MAX?"),
                     mode?TR("Start"):TR("Restart"),[this,mode]{
                         if (!shell::backend().usbShare(mode))
                             w::notice(TR("Unavailable"), TR("Connect USB and use LTE as the active data link. Finish calls and modem operations first."));
@@ -1510,17 +1519,48 @@ private:
         };
     }
 
+    static const char* usbModeLabel(UsbMode mode) {
+        return mode == UsbMode::Storage ? TR("Storage") :
+               mode == UsbMode::SerialPort ? TR("Serial") : TR("Charge only");
+    }
+
+    static void confirmUsbData(UsbMode mode, w::Fn save) {
+        w::confirm(usbModeLabel(mode), mode == UsbMode::Storage ?
+            TR("An untrusted computer could change files. With a timeout, storage can start automatically when unlocked and pause calls. Continue?") :
+            TR("An untrusted computer could read serial data. With a timeout, serial can start automatically when unlocked. Continue?"),
+            TR("Enable"), std::move(save), TR("Cancel"));
+    }
+
+    static void setUsbDefault(UsbMode mode) {
+        auto apply = [mode] {
+            if (!shell::ownerUnlocked()) return;
+            cfg().usb_default = mode;
+            changed();
+        };
+        if (mode == UsbMode::ChargeOnly) apply();
+        else confirmUsbData(mode, apply);
+    }
+
     void buildUsbTimeout(lv_obj_t* pg) {
         w::header(pg, TR("USB timeout"), TR("Save"), [this] { save_(); });
         body_ = w::scrollBody(pg);
-        w::label(body_, TR("Choose 1 to 120 seconds."));
+        w::label(body_, TR("Choose 1 to 120 seconds or 0 to wait for your choice."));
         fields_[0] = field(TR("Seconds"), std::to_string(cfg().usb_timeout), 3);
         lv_textarea_set_accepted_chars(fields_[0], "0123456789");
         lv_group_focus_obj(fields_[0]);
         on_save_ = [this] {
             unsigned value = 0;
-            if (!usbconfig::number(fieldText(0), 1, 120, value)) {
-                shell::toast(TR("USB timeout"), TR("Choose 1 to 120 seconds."));
+            if (!usbconfig::number(fieldText(0), 0, 120, value)) {
+                shell::toast(TR("USB timeout"), TR("Choose 1 to 120 seconds or 0 to wait for your choice."));
+                return false;
+            }
+            if (value && !cfg().usb_timeout && cfg().usb_default != UsbMode::ChargeOnly) {
+                confirmUsbData(cfg().usb_default, [this, value] {
+                    if (!shell::ownerUnlocked() || !isOpen() || top().kind != kUsbTimeout) return;
+                    cfg().usb_timeout = uint8_t(value);
+                    changed();
+                    onBack();
+                });
                 return false;
             }
             cfg().usb_timeout = uint8_t(value);
@@ -1591,16 +1631,15 @@ private:
             if(p==P::Invalid)w::label(body_,TR("Invalid configuration. No changes made."));
             if(p==P::Expired)w::label(body_,TR("Session expired. No changes made."));
             if(p==P::Applied)w::label(body_,TR("Configuration apply requested."));
-            option(body_, TR("Default mode"), cfg().usb_default == UsbMode::Storage ? TR("Storage") : TR("Serial"), [] {
+            option(body_, TR("Default mode"), usbModeLabel(cfg().usb_default), [] {
                 w::choose(TR("Default mode"), {
-                    {TR("Serial"), [] { cfg().usb_default = UsbMode::SerialPort; changed(); }},
-                    {TR("Storage"), [] {
-                        w::confirm(TR("USB storage"), TR("When unlocked, MAX will start storage after the countdown. Calls pause until you eject both drives and unplug USB."),
-                                   TR("Enable"), [] { cfg().usb_default = UsbMode::Storage; changed(); });
-                    }}
+                    {TR("Charge only"), [] { setUsbDefault(UsbMode::ChargeOnly); }},
+                    {TR("Serial"), [] { setUsbDefault(UsbMode::SerialPort); }},
+                    {TR("Storage"), [] { setUsbDefault(UsbMode::Storage); }}
                 });
             });
-            option(body_, TR("USB timeout"), std::to_string(cfg().usb_timeout) + " s", [this] { push(kUsbTimeout); });
+            option(body_, TR("USB timeout"), cfg().usb_timeout ? std::to_string(cfg().usb_timeout) + " s" :
+                   TR("No timeout"), [this] { push(kUsbTimeout); });
             option(body_, TR("File access"), usbProtection(cfg().usb_auth), [this] {
                 w::choose(TR("File access"), {
                     {TR("Use passcode"), [this] { usbAccess(UsbAuth::Passcode); }},
@@ -1608,9 +1647,22 @@ private:
                     {TR("No password"), [this] { usbAccess(UsbAuth::None); }}
                 });
             });
-            option(body_, TR("Choose USB mode"), "", shell::usbOptions);
+            option(body_, TR("Choose USB mode"), usbModeLabel(usb_mode_), shell::usbOptions);
             w::section(body_, TR("Configure from computer"));
-            w::button(w::buttonRow(body_),TR("Start"),[this]{w::confirm(TR("USB Configuration"),TR("Allow configuration for two minutes?"),TR("Yes"),[this]{if(!isOpen()||top().kind!=kUsb)return;if(shell::backend().usbConfigStart()){usb_phase_=P::Listening;invalidate();}else shell::toast(TR("USB unavailable"),TR("Try again"));},TR("No"));});return;
+            w::button(w::buttonRow(body_), TR("Start"), [this] {
+                if (shell::model().status.usb_mode != UsbMode::SerialPort) {
+                    w::notice(TR("USB Configuration"), TR("Set the USB mode to Serial, then tap Start."));
+                    return;
+                }
+                w::confirm(TR("USB Configuration"), TR("Allow configuration for two minutes?"), TR("Yes"), [this] {
+                    if (!shell::ownerUnlocked() || !isOpen() || top().kind != kUsb) return;
+                    if (shell::model().status.usb_mode == UsbMode::SerialPort && shell::backend().usbConfigStart()) {
+                        usb_phase_ = P::Listening;
+                        invalidate();
+                    } else shell::toast(TR("USB unavailable"), TR("Try again"));
+                }, TR("No"));
+            });
+            return;
         }
         if(p==P::Listening)w::label(body_,TR("Waiting for configuration over USB…"));
         else if(p==P::Review){

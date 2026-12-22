@@ -35,10 +35,10 @@ fieldset{border:0;min-width:0;margin:0;padding:0}
 label{display:block;min-width:0;font-weight:650;font-size:.95rem}
 .grid{display:grid;gap:1rem}
 .address{display:grid;grid-template-columns:1fr 94px;gap:12px}
-input:not([type=checkbox]){min-width:0;width:100%;margin-top:6px;border:1px solid #97a89c;border-radius:6px;background:#fff;padding:11px 12px;font:1rem/1.4 ui-monospace,monospace}
+input:not([type=checkbox],[type=radio]){min-width:0;width:100%;margin-top:6px;border:1px solid #97a89c;border-radius:6px;background:#fff;padding:11px 12px;font:1rem/1.4 ui-monospace,monospace}
 input::placeholder{color:#65756d;font:400 .97rem/1.4 system-ui,sans-serif}
 input[aria-invalid=true]{border-color:#9c2c1e}
-input[type=checkbox]{accent-color:var(--signal);height:18px;width:18px;flex-shrink:0;margin:2px 0 0}
+input:is([type=checkbox],[type=radio]){accent-color:var(--signal);height:18px;width:18px;flex-shrink:0;margin:2px 0 0}
 .check{align-items:flex-start;gap:10px;cursor:pointer}
 .group{padding:16px;border:1px solid var(--rule);border-radius:8px;background:var(--cream)}
 .group .grid{margin-top:13px;gap:12px}
@@ -97,7 +97,7 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
   aside,form{padding:19px}
   .address{grid-template-columns:1fr 78px;gap:9px}
   #actions button{width:100%}
-  input:not([type=checkbox]){padding:10px 8px}
+  input:not([type=checkbox],[type=radio]){padding:10px 8px}
   .group{padding:12px}
 }
 #usbModes{display:flex;gap:6px;padding:5px;width:min(460px,92%);margin:0 auto 22px;background:#e6ebe2;border:1px solid var(--rule);border-radius:10px}
@@ -116,3 +116,13 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
 #flashMeter progress{accent-color:var(--signal);flex:auto;width:0}
 #backupHash{font-family:monospace;overflow-wrap:anywhere}
 #verifyDownload input{font-size:.85rem}
+#installChoices{margin-top:22px}
+#installPanel #installChoices label{margin-top:10px;display:flex}
+#installChoices label:has(:checked){border-color:var(--signal);box-shadow:0 0 0 1px var(--signal)}
+#installChoices label:has(#installFull) small{color:#882b20}
+#installChoices label:has(#installFull:checked){border-color:#882b20;box-shadow:0 0 0 1px #882b20}
+#installChoices label:has(:disabled){cursor:default}
+#installChoices input[type=radio]{appearance:auto}
+#installChoices input[type=radio]:disabled:not(:checked)+span{opacity:.6}
+#replaceWarning p{margin-top:10px}
+#installPanel #confirmErase{background:transparent;color:inherit;border:1px solid currentColor}

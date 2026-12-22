@@ -5,6 +5,8 @@
 
 void jacce_usb_descriptors(bool use_ecm, const uint8_t *device_mac);
 
+void jacce_storage_descriptors(const uint8_t* mac, bool internal, bool sd);
+
 static unsigned le16(const uint8_t *p) {
     return p[0] | (p[1] << 8);
 }
@@ -126,15 +128,21 @@ static void enumerate(bool ecm, uint8_t last, const char *host) {
     check_windows(ecm);
 }
 
-void jacce_storage_descriptors(const uint8_t* mac);
-static void check_storage(void) {
+static void check_storage(bool internal, bool sd, unsigned pid, const char* name) {
     const uint8_t mac[6] = {0x02, 0x04, 0x00, 0xad, 0x1b, 0x21};
-    jacce_storage_descriptors(mac);
+    jacce_storage_descriptors(mac,internal,sd);
     const uint8_t* d=tud_descriptor_device_cb();
-    assert(d[4]==0 && d[5]==0 && d[6]==0 && le16(d+10)==0x40b3 && d[17]==1);
-    check_string(d[15],"MAX Storage");
+    check_windows(true);  // No network compatibility descriptor for any storage layout.
+    if (!internal && !sd) {
+        assert(!d && !tud_descriptor_configuration_cb(0) && !tud_descriptor_string_cb(2,0));
+        return;
+    }
+    assert(d && d[0]==18 && d[1]==1 && le16(d+8)==0xcafe);
+    assert(d[4]==0 && d[5]==0 && d[6]==0 && le16(d+10)==pid && d[17]==1);
+    check_string(d[14],"jacceOS");
+    check_string(d[15],name);
     check_string(d[16],"020400AD1B20");
-    assert(!tud_descriptor_string_cb(0xee,0));
+    assert(!tud_descriptor_string_cb(5,0));
     const uint8_t* cfg=tud_descriptor_configuration_cb(0);
     assert(cfg && cfg[4]==1 && le16(cfg+2)==32 && !tud_descriptor_configuration_cb(1));
     const uint8_t endpoints[]={
@@ -142,11 +150,16 @@ static void check_storage(void) {
         7,5,1,2,64,0,0, 7,5,0x81,2,64,0,0
     };
     assert(!memcmp(cfg+9,endpoints,sizeof endpoints));
+    check_string(cfg[17],name);
 }
 int main(void) {
-    check_storage();
+    check_storage(true,true,0x40b3,"jacce Internal + jacce microSD");
+    check_storage(true,false,0x40b4,"jacce Internal");
+    check_storage(false,true,0x40b5,"jacce microSD");
+    check_storage(false,false,0,NULL);
     enumerate(false, 0x20, "020400AD1B21");
     enumerate(true, 0x20, "020400AD1B21");
+    check_storage(true,true,0x40b3,"jacce Internal + jacce microSD");
     enumerate(true, 0xff, "020400AD1BFE");
     enumerate(false, 0xff, "020400AD1BFE");
     puts("USB storage, network enumeration and OS descriptors passed");

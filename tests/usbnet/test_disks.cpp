@@ -20,15 +20,32 @@ extern "C" bool tud_msc_set_sense(uint8_t,uint8_t key,uint8_t code,uint8_t) {
     lastKey=key;lastCode=code;return true;
 }
 int main() {
-    assert(tud_msc_get_maxlun_cb()==2);
-    assert(!tud_msc_test_unit_ready_cb(2) && lastCode==0x25);
+    const Volume flash{io<0>,flush,48}, sd{io<1>,flush,64};
     uint32_t count;
     uint16_t size;
-    tud_msc_capacity_cb(1,&count,&size);
-    assert(!count && !size && lastKey==SCSI_SENSE_NOT_READY && lastCode==0x3a);
-    units[0]={io<0>,flush,48};
-    units[1]={io<1>,flush,64};
-    uint8_t data[16384]{};
+    configureUnits({}, {});
+    assert(!tud_msc_get_maxlun_cb() && !tud_msc_test_unit_ready_cb(0));
+    for (bool internal : {true,false}) {
+        configureUnits(internal ? flash : Volume{}, internal ? Volume{} : sd);
+        assert(tud_msc_get_maxlun_cb()==1);
+        uint8_t vendor[8],product[16],rev[4];
+        tud_msc_inquiry_cb(0,vendor,product,rev);
+        assert(!std::memcmp(vendor,"jacce   ",8));
+        assert(!std::memcmp(product,internal?"Internal        ":"microSD         ",16));
+        tud_msc_capacity_cb(0,&count,&size);
+        assert(count==(internal?48:64) && size==512);
+        tud_msc_capacity_cb(1,&count,&size);
+        assert(!count && !size && lastKey==SCSI_SENSE_ILLEGAL_REQUEST && lastCode==0x25);
+        assert(!tud_msc_is_writable_cb(1));
+        assert(tud_msc_start_stop_cb(0,0,false,true));
+        assert(!tud_msc_test_unit_ready_cb(0) && lastKey==SCSI_SENSE_NOT_READY && lastCode==0x3a);
+        assert(tud_msc_get_maxlun_cb()==1);
+    }
+    syncs=0;
+    configureUnits(flash,sd);
+    assert(tud_msc_get_maxlun_cb()==2);
+    assert(!tud_msc_test_unit_ready_cb(2) && lastCode==0x25);
+    uint8_t data[CFG_TUD_MSC_EP_BUFSIZE]{};
     for (unsigned lun=0;lun<2;++lun) {
         uint8_t vendor[8],product[16],rev[4];
         tud_msc_inquiry_cb(lun,vendor,product,rev);
@@ -52,8 +69,9 @@ int main() {
     assert(tud_msc_prevent_allow_medium_removal_cb(0,0,0));
     assert(tud_msc_start_stop_cb(0,0,false,true));
     assert(!tud_msc_test_unit_ready_cb(0) && tud_msc_test_unit_ready_cb(1));
+    assert(tud_msc_get_maxlun_cb()==2);
     assert(tud_msc_write10_cb(0,0,0,data,512)==-1);
     assert(tud_msc_start_stop_cb(1,0,false,true));
     assert(!tud_msc_is_writable_cb(1) && syncs==3);
-    std::puts("PASS two LUNs, 16 KiB I/O, sense codes, flush and independent eject");
+    std::puts("PASS internal-only, SD-only and dual LUNs, endpoint I/O, sense codes, flush and independent eject");
 }

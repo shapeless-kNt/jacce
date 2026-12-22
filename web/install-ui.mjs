@@ -7,22 +7,23 @@ const messages = {
   packageCheck: ['Verifica del pacchetto ufficiale e delle impronte SHA-256…','Checking the official package and SHA-256 hashes…','Verificando el paquete oficial y los hashes SHA-256…'],
   chipCheck: ['Riavvio e controllo della scheda…', 'Restarting and checking the board…', 'Reiniciando y comprobando la placa…'],
   reading: ['Lettura della flash per il backup…','Reading flash for your backup…','Leyendo la memoria para la copia…'],
-  empty: ['Flash vuota. Salva la copia per continuare.', 'Blank flash. Save a backup to continue.', 'Memoria vacía. Guarda una copia para continuar.'],
-  replace: ['È presente un altro firmware. L’installazione richiederà la cancellazione di tutta la flash.','Another firmware is present. Installation will require erasing all internal flash.', 'Hay otro firmware. La instalación requerirá borrar toda la memoria interna.'],
-  update: ['Aggiornamento disponibile. Salva la copia prima di continuare.', 'Update available. Save your backup first.', 'Actualización disponible. Guarda la copia para continuar.'],
+  empty: ['Flash vuota. È disponibile solo l’installazione completa.','Blank flash. Only full installation is available.', 'Memoria vacía. Solo está disponible la instalación completa.'],
+  replace: ['Altro firmware rilevato. È disponibile solo l’installazione completa.','Different firmware detected. Only full installation is available.', 'Se ha detectado otro firmware. Solo está disponible la instalación completa.'],
+  update: ['App riconosciuta. Salva la copia prima di continuare.', 'App recognized. Save your backup first.', 'Aplicación reconocida. Guarda la copia para continuar.'],
+  full: ['Installazione completa selezionata. Dopo il backup serviranno due conferme per cancellare tutta la flash.', 'Full installation selected. After backup you must confirm twice to erase the entire flash.', 'Instalación completa seleccionada. Tras guardar la copia deberás confirmar dos veces el borrado de toda la memoria flash.'],
   same: ['Questa versione è già installata e verificata. Riavvio senza scrittura.', 'This version is already installed and verified. Restarting without writing.', 'Esta versión ya está instalada y verificada. Reiniciando sin escribir.'],
   saving: ['Verifica della copia privata…', 'Verifying your private backup…', 'Verificando tu copia privada…'],
   download: ['Scarica la copia e selezionala di nuovo sotto per verificare il contenuto.', 'Download the backup and select it again below to verify the contents.', 'Descarga la copia y vuelve a elegirla abajo para verificar el contenido.'],
   savedUpdate: ['Copia verificata. L’aggiornamento sostituirà solo l’applicazione.', 'Backup verified. Only the application will be replaced.', 'Copia verificada. Solo se sustituirá la aplicación.'],
-  savedFresh: ['Copia verificata. È possibile installare il sistema completo.', 'Backup verified. You can install the full system.', 'Copia verificada. Puedes instalar el sistema completo.'],
+  savedFresh: ['Copia verificata. Non è stato ancora cancellato nulla.', 'Backup verified. Nothing has been erased yet.', 'Copia verificada. Todavía no se ha borrado nada.'],
   updateButton: ['Aggiorna solo l’app', 'Update only the app', 'Actualizar solo la aplicación'],
-  eraseButton: ['Cancella tutto e installa', 'Erase all and install', 'Borrar todo e instalar'],
-  installButton: ['Installa jacceOS', 'Install jacceOS', 'Instalar jacceOS'],
+  eraseButton: ['Cancella tutta la flash e installa', 'Erase all flash and install', 'Borrar toda la memoria flash e instalar'],
+  eraseCheck: ['Verifica della cancellazione del resto della flash…','Checking the rest of the flash was erased…','Verificando el borrado del resto de la memoria…'],
   recheck: ['Ultimo controllo prima di scrivere…','Final check before writing…','Última comprobación antes de escribir…'],
   writing: ['Installazione. Non scollegare il MAX.', 'Installing. Keep the MAX connected.', 'Instalando. Mantén conectado el MAX.'],
   checking: ['Verifica byte per byte. Lascia il MAX collegato.', 'Verifying every byte. Keep the MAX connected.', 'Verificando cada byte. Mantén conectado el MAX.'],
-  done: ['Scrittura verificata. Dopo il riavvio seleziona Seriale sul MAX per configurarlo.', 'Write verified. After restart, choose Serial on the MAX to configure it.', 'Escritura verificada. Tras reiniciar, elige Serie en el MAX para configurarlo.'],
-  manual: ['Immagine verificata. Premi RESET sul MAX, poi scegli Seriale per configurarlo.', 'Image verified. Press RESET on the MAX and choose Serial to configure it.', 'Imagen verificada. Pulsa RESET en el MAX y elige Serie para configurarlo.'],
+  done: ['Scrittura verificata. Al riavvio sblocca il MAX e passa da Solo ricarica a Seriale per configurarlo.', 'Write verified. After restart, unlock the MAX and switch from Charge only to Serial to configure it.', 'Escritura verificada. Tras reiniciar, desbloquea el MAX y cambia de Solo carga a Serie para configurarlo.'],
+  manual: ['Immagine verificata. Premi RESET, sblocca il MAX e scegli Seriale per configurarlo.', 'Image verified. Press RESET, unlock the MAX and choose Serial to configure it.', 'Imagen verificada. Pulsa RESET, desbloquea el MAX y elige Serie para configurarlo.'],
   package: ['Pacchetto non disponibile o non valido. Ricarica la pagina. Nessuna scrittura.', 'Package missing or invalid. Reload this page. Nothing was written.', 'Paquete ausente o no válido. Recarga la página. No se ha escrito nada.'],
   chip: ['Serve un ESP32-S3 con porta USB Serial/JTAG.', 'An ESP32-S3 with a USB Serial/JTAG port is required.', 'Se requiere un ESP32-S3 con puerto USB Serial/JTAG.'],
   protected: ['Profilo di sicurezza incompatibile. Nessuna scrittura.', 'Unsupported security settings. Nothing was written.', 'Perfil de seguridad incompatible. No se ha escrito nada.'],
@@ -55,22 +56,33 @@ function selectMode(install) {
   document.title = 'jacceOS · ' + document.querySelector('main:not([hidden]) h1').textContent;
 }
 
+function selection() {
+  return $('installFull').checked ? 'full' : $('installApp').checked ? 'app' : null;
+}
+
 function render() {
   const phase = task?.phase, mode = task?.plan?.mode;
-  const erase = mode === 'replace';
+  const erase = task?.choice === 'full';
+  const confirming = phase === 'confirming';
   const review = phase === 'review', saved = phase === 'saved';
   const locked = busy || !!task;
   $('openSetup').disabled = $('isMax').disabled = locked;
-  $('checkMax').disabled = !supported || !$('isMax').checked || locked;
+  $('installApp').disabled = busy || mode === 'replace' || mode === 'empty';
+  $('installFull').disabled = busy;
+  $('checkMax').disabled = !supported || !$('isMax').checked || !selection() || locked;
   $('checkMax').hidden = locked || complete;
-  $('backupPanel').hidden = !review;
+  $('backupPanel').hidden = !review || !task?.choice;
   $('saveBackup').disabled = $('localBackup').disabled = busy;
-  $('writePanel').hidden = !saved;
+  $('writePanel').hidden = !(saved || confirming);
   $('replaceWarning').hidden = !erase;
-  $('writeMax').textContent = message(erase ? 'eraseButton' : mode === 'update' ? 'updateButton' : 'installButton');
+  $('firstWarning').hidden = confirming;
+  $('secondWarning').hidden = !confirming;
+  $('confirmErase').disabled = busy || !saved || !erase;
+  $('writeMax').hidden = erase && !confirming;
+  $('writeMax').textContent = message(erase ? 'eraseButton' : 'updateButton');
   $('writeMax').dataset.erase = String(erase);
-  $('writeMax').disabled = !saved || busy || (erase && $('eraseConfirm').value !== 'MAX');
-  $('cancelInstall').hidden = !(review || saved);
+  $('writeMax').disabled = busy || (erase ? !confirming || $('eraseConfirm').value !== 'MAX' : !saved);
+  $('cancelInstall').hidden = !(review || saved || confirming);
   $('cancelInstall').disabled = busy;
   $('configureNext').hidden = !complete;
   const revision = task?.plan?.current;
@@ -83,7 +95,7 @@ function render() {
     $('flashProgress').value = value;
     $('flashPercent').textContent = value + '%';
   }
-  const step = saved || complete || phase === 'writing' || phase === 'preparing' ? 3 :
+  const step = saved || confirming || complete || phase === 'writing' || phase === 'preparing' ? 3 :
     review || code === 'reading' ? 2 : 1;
   document.querySelectorAll('.installRoute li').forEach(el => {
     if (+el.dataset.step === step) el.setAttribute('aria-current','step');
@@ -118,6 +130,8 @@ async function finish(result, failed = false) {
     if (!failed) result = result === 'cancel' ? 'lost' : 'manual';
   }
   task = null;
+  $('installApp').checked = $('installFull').checked = false;
+  $('isMax').checked = false;
   busy = false;
   complete = ['done','same','manual'].includes(result);
   report(result,null,failed || result === 'lost');
@@ -125,7 +139,7 @@ async function finish(result, failed = false) {
 }
 
 async function connect() {
-  if (!supported || busy || task || !$('isMax').checked || $('firmware').hidden) return;
+  if (!supported || busy || task || !$('isMax').checked || !selection() || $('firmware').hidden) return;
   busy = true;
   report('choose');
   try {
@@ -135,17 +149,41 @@ async function connect() {
     const firmware = await release(version);
     task = new Installation(loaderFor(port),firmware,report);
     const plan = await task.examine();
-    if (plan.mode === 'same') return finish('same');
+    if (['empty','replace'].includes(plan.mode)) $('installApp').checked = false;
     filename = 'jacce-' + (plan.current || 'MAX') + '-' + task.digest.slice(0,12) + '.bin';
     $('backupHash').textContent = 'SHA-256 · ' + task.digest;
     busy = false;
-    report(plan.mode);
-    $('saveBackup').focus();
+    if (!selection()) {
+      report(plan.mode);
+      $('installFull').focus();
+      return;
+    }
+    await choose();
+    if (task) $('saveBackup').focus();
   } catch (reason) {
     if (reason.name === 'NotFoundError' && code === 'choose') return finish('cancel');
     const id = reason instanceof InstallError ? reason.message : code === 'packageCheck' ? 'package' : 'lost';
     await finish(id,true);
   }
+}
+
+function showPlan() {
+  const full = task.choice === 'full';
+  if (task.phase === 'review') report(full ? 'full' : 'update');
+  else report(full ? 'savedFresh' : 'savedUpdate');
+}
+
+async function choose() {
+  if (busy) return;
+  $('eraseConfirm').value = '';
+  if (!task) {
+    complete = false;
+    report(supported ? '' : 'unsupported',null,!supported);
+    return;
+  }
+  task.choose(selection());
+  if (task.choice === 'app' && task.plan.mode === 'same') return finish('same');
+  showPlan();
 }
 
 function download() {
@@ -180,9 +218,9 @@ async function save(file) {
     }
     await task.verifyBackup(file);
     clearFile();
-    report(task.plan.mode === 'update' ? 'savedUpdate' : 'savedFresh');
+    showPlan();
   } catch (reason) {
-    if (reason.name === 'AbortError') report(task.plan.mode);
+    if (reason.name === 'AbortError') showPlan();
     else if (reason.name === 'SecurityError') download();
     else {
       $('localBackup').value = '';
@@ -195,7 +233,7 @@ async function save(file) {
 }
 
 async function write() {
-  if (busy || task?.phase !== 'saved' || $('writeMax').disabled) return;
+  if (busy || !task || task.choice !== selection() || $('writeMax').disabled || $('writeMax').hidden) return;
   busy = true;
   try {
     await task.write($('isMax').checked,$('eraseConfirm').value);
@@ -210,6 +248,14 @@ async function write() {
 $('openInstaller').onclick = () => selectMode(true);
 $('openSetup').onclick = $('configureNext').onclick = () => selectMode(false);
 $('isMax').onchange = () => {complete = false; render();};
+$('installApp').onchange = $('installFull').onchange = choose;
+$('confirmErase').onclick = () => {
+  if (busy || !task || task.choice !== 'full' || $('confirmErase').disabled) return;
+  $('eraseConfirm').value = '';
+  task.confirmErase();
+  render();
+  $('eraseConfirm').focus();
+};
 $('eraseConfirm').oninput = render;
 $('checkMax').onclick = connect;
 $('saveBackup').onclick = () => save();
@@ -224,5 +270,6 @@ window.addEventListener('pagehide',() => {
   if (task && !busy) finish('cancel');
 });
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+$('installApp').checked = $('installFull').checked = false;
 $('usbModes').hidden = false;
 render();

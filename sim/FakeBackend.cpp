@@ -231,11 +231,15 @@ void FakeBackend::emergencyCall() {
 }
 bool FakeBackend::unlock(const std::string& pin) {
     const bool ok = pin == cfg_.pin;
+    lastUnlockSession=ok && m_ ? m_->status.usb_session : 0;
     std::printf("[sec] %u ms: unlock %s\n", unsigned(now_ms_), ok ? "ok" : "rejected");
     return ok;
 }
 
 void FakeBackend::locked() {
+    lastUnlockSession=0;
+    if(m_)m_->status.usb_mode=UsbMode::ChargeOnly;
+    usbConfigStop();
     std::printf("[pwr] %u ms: lock screen drawn with a full refresh; light sleep allowed\n", unsigned(now_ms_));
 }
 

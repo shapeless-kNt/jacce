@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run the USB network tests on Linux or WSL without a board."""
+"""Compile and run USB network and storage tests on Linux or WSL without a board."""
 import os
 from pathlib import Path
 import subprocess
@@ -35,6 +35,23 @@ def main():
             tests / "test_disks.cpp", "-o", disks,
         ], check=True)
         subprocess.run([disks], check=True)
+        # Keep the actual TinyUSB class and MAX descriptors as C translation units.
+        # The C++ harness links the firmware callbacks and emulates only bus and media.
+        includes = ["-isystem", src / "tinyusb/src", "-isystem", src / "tinyusb/lib/networking"]
+        objects = []
+        for source in (src / "Descriptors.c", src / "tinyusb/src/class/msc/msc_device.c"):
+            obj = Path(build) / (source.stem + ".o")
+            subprocess.run([
+                os.environ.get("CC", "gcc"), "-std=c11", *flags, *includes,
+                "-c", source, "-o", obj,
+            ], check=True)
+            objects.append(obj)
+        msc = Path(build) / "msc"
+        subprocess.run([
+            os.environ.get("CXX", "g++"), "-std=c++17", *flags, *includes,
+            tests / "test_msc.cpp", *objects, "-o", msc,
+        ], check=True)
+        subprocess.run([msc], check=True)
 
 
 if __name__ == "__main__":

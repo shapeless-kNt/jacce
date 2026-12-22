@@ -75,6 +75,7 @@ static std::atomic<bool> memoForeground{false};
 bool jacceMemoForeground() { return memoForeground.load(); }
 void jacceShutdown(bool off, bool ready);
 int jacceUsbStatus(bool diag);
+void jacceSerialAccess(bool enable);
 bool jacceRequestService();
 bool jacceRequestStorage();
 bool jacceOnUsb();
@@ -1649,8 +1650,21 @@ bool FirmwareBackend::espNowStart(const std::string& key){return model_&&model_-
 void FirmwareBackend::espNowStop(){if(espnowchat::state.active)espnowchat::stop();}
 espchat::Snapshot FirmwareBackend::espNowSnapshot()const{return espnowchat::state;}
 bool FirmwareBackend::espNowSend(const std::string& text){return model_&&model_->settings.wifiOn()&&espnowchat::send(text);}
+bool FirmwareBackend::serialReady() const {
+    return model_ && model_->status.usb_mode==model::UsbMode::SerialPort &&
+        model_->status.usb_session && ui::shell::ownerUnlocked() &&
+        !model_->status.usb_storage && !usbnet::mode();
+}
+void FirmwareBackend::closeSerial() {
+    usb_unlock_.begin(0);
+    usbConfigStop();
+    if (model_ && model_->status.usb_mode==model::UsbMode::SerialPort) {
+        jacceSerialAccess(false);
+        model_->status.usb_mode=model::UsbMode::ChargeOnly;
+    }
+}
 bool FirmwareBackend::usbConfigStart(){
-    if(!model_)return false;
+    if (!serialReady() || jacceUsbStatus(false)!=1) return false;
 
     for(unsigned n=0;n<4096&&Serial.available();++n)Serial.read();
     if(Serial.available())return false;
@@ -1659,6 +1673,7 @@ bool FirmwareBackend::usbConfigStart(){
 void FirmwareBackend::usbConfigStop(){usb_config_.stop();}
 ui::usbconfig::Phase FirmwareBackend::usbConfigTick(){
     using P=ui::usbconfig::Phase;
+    if (!serialReady()) { usbConfigStop(); return P::Idle; }
     const auto before=usb_config_.phase;usb_config_.tick(millis());
     for(unsigned n=0;n<256&&usb_config_.phase==P::Listening&&Serial.available();++n){
         int c=Serial.read();if(c>=0)usb_config_.feed(char(c),model_->settings);
@@ -1672,7 +1687,7 @@ ui::usbconfig::Phase FirmwareBackend::usbConfigTick(){
 }
 bool FirmwareBackend::usbConfigApply(){
     using P=ui::usbconfig::Phase;usb_config_.tick(millis());
-    if(!model_ || model_->call.state!=model::CallState::Idle || model_->call.preparing || usb_config_.phase!=P::Review)return false;
+    if(!serialReady() || jacceUsbStatus(false)!=1 || model_->call.state!=model::CallState::Idle || model_->call.preparing || usb_config_.phase!=P::Review)return false;
     auto proposed=model_->settings;std::string hub;
     if(!usb_config_.validate(proposed,hub)){usb_config_.stop(P::Invalid);return false;}
     if(!hub.empty()){
@@ -1731,10 +1746,22 @@ void FirmwareBackend::consoleData(bool up) {
 void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
     updateUsage(now_ms);
     const bool available = !usbnet::mode() && !m.status.usb_storage;
-    if (usb_host_.poll(now_ms,available && usb_serial_jtag_is_connected(),m.status.usb_session)) {
-        m.status.usb_error.clear();
-        if (!m.status.usb_session) usbConfigStop();
-        out.push_back({ui::Change::Status});
+    // The device is electrically detached in charge-only mode, so SOF
+    // cannot be used to discover the cable. Read the charger instead.
+    if (int32_t(now_ms-usb_sample_at_)>=0) {
+        usb_sample_at_=now_ms+(m.status.usb_session ? 200 : 750);
+        const int cable=available ? jacceUsbStatus(false) : 0;
+        if (cable!=1 || !ui::shell::ownerUnlocked()) {
+            if (m.status.usb_mode==model::UsbMode::SerialPort) closeSerial();
+        }
+        if (serialReady() && usb_config_.phase==ui::usbconfig::Phase::Idle)
+            drives::reportLastSession();
+        if (usb_host_.poll(cable==1,m.status.usb_session)) {
+            m.status.usb_error.clear();
+            usb_unlock_.begin(0);
+            if (!m.status.usb_session) closeSerial();
+            out.push_back({ui::Change::Status});
+        }
     }
     m.status.usb_storage_available=available && m.call.state==model::CallState::Idle &&
         !m.call.preparing && !emergency_pending_ && !emergency_queued_ && !emergency_window_ &&
@@ -1957,17 +1984,29 @@ bool FirmwareBackend::usbSetAccess(model::UsbAuth method,const std::string& pass
     return true;
 }
 
-bool FirmwareBackend::usbChoose(model::UsbMode mode,const std::string& password) {
+bool FirmwareBackend::usbChoose(model::UsbMode mode,const std::string& password,bool justUnlocked) {
     if (!model_) return false;
     auto& st=model_->status;
     st.usb_error.clear();
     st.usb_wait_ms=0;
-    if (mode==model::UsbMode::SerialPort) return !st.usb_storage;
+    if (mode==model::UsbMode::ChargeOnly) {
+        if (st.usb_storage || usbnet::mode()) return false;
+        closeSerial();
+        return true;
+    }
     auto fail=[&](const char* reason){st.usb_error=reason;return false;};
     if (!st.usb_session || !ui::shell::ownerUnlocked() || usbnet::mode() ||
-        !usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1)
+        st.usb_storage || jacceUsbStatus(false)!=1)
         return fail("USB access unavailable. Reconnect and try again.");
-    if (!st.usb_storage_available || st.usb_storage || model_->call.preparing ||
+    if (mode==model::UsbMode::SerialPort) {
+        usb_unlock_.begin(0);
+        jacceSerialAccess(true);
+        st.usb_mode=mode;
+        return true;
+    }
+    if (mode!=model::UsbMode::Storage) return false;
+    const bool freshPin=usb_unlock_.take(st.usb_session,millis()) && justUnlocked;
+    if (!st.usb_storage_available || model_->call.preparing ||
         model_->call.state!=model::CallState::Idle || !pending_sms_.empty() ||
         emergency_pending_ || emergency_queued_ || emergency_window_ ||
         usb_config_.phase==ui::usbconfig::Phase::Listening || usb_config_.phase==ui::usbconfig::Phase::Review)
@@ -1977,7 +2016,7 @@ bool FirmwareBackend::usbChoose(model::UsbMode mode,const std::string& password)
     if (method==model::UsbAuth::None) {
         Preferences persisted;
         ok=persisted.begin(kUiNs,true) && (!persisted.isKey("usb_auth") || persisted.getUChar("usb_auth",0xff)==0);
-    } else if (method==model::UsbAuth::Passcode) ok=unlock(password);
+    } else if (method==model::UsbAuth::Passcode) ok=freshPin || unlock(password);
     else if (method==model::UsbAuth::Password && !passcodeWaitMs() && security::validPasscode(password)) {
         Preferences prefs;
         PasscodeRecord record;
@@ -2005,8 +2044,10 @@ bool FirmwareBackend::usbChoose(model::UsbMode mode,const std::string& password)
         mbedtls_platform_zeroize(&record,sizeof record);
     }
     if (!ok) return fail("Check your USB password.");
-    if (!usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1 || !jacceRequestStorage())
+    if (!ui::shell::ownerUnlocked() || jacceUsbStatus(false)!=1 || !jacceRequestStorage())
         return fail("USB access unavailable. Reconnect and try again.");
+    closeSerial();
+    st.usb_mode=mode;
     st.usb_storage=true;
     restart();
     return true;
@@ -2026,6 +2067,7 @@ void FirmwareBackend::cachePasscode(const std::string& pin) {
 bool FirmwareBackend::requestPasscode(ui::PasscodeAction action,const std::string& current,const std::string& next) {
     auto expected=ui::PasscodeResult::Idle;
     if (!auth_result_.compare_exchange_strong(expected,ui::PasscodeResult::Pending)) return false;
+    usb_unlock_.begin(action==ui::PasscodeAction::Unlock && model_ ? model_->status.usb_session : 0);
     struct Work { FirmwareBackend* self; ui::PasscodeAction action; std::string current,next; };
     auto* work=new (std::nothrow) Work{this,action,current,next};
     auto wipe=[](std::string& value) { if (!value.empty()) mbedtls_platform_zeroize(value.data(),value.size()); };
@@ -2046,13 +2088,15 @@ bool FirmwareBackend::requestPasscode(ui::PasscodeAction action,const std::strin
 }
 ui::PasscodeResult FirmwareBackend::takePasscodeResult() {
     auto result=auth_result_.load();
-    if (result==ui::PasscodeResult::Accepted || result==ui::PasscodeResult::Rejected)
+    if (result==ui::PasscodeResult::Accepted || result==ui::PasscodeResult::Rejected) {
+        usb_unlock_.finish(millis(),result==ui::PasscodeResult::Accepted);
         auth_result_.store(ui::PasscodeResult::Idle);
+    }
     return result;
 }
 void FirmwareBackend::locked() {
     sshStop();
-    usbConfigStop();espNowStop();btBackground();
+    closeSerial();espNowStop();btBackground();
     if (model_ && model_->memo.phase != model::MemoState::Phase::Idle) stopMemo(false);
 }
 
@@ -2567,9 +2611,12 @@ void FirmwareBackend::loadSettings(model::Model& m) {
     if (p.begin(kUiNs, false)) {
         auto& st = m.settings;
         usb_attempt_at_=millis();
-        st.usb_default=p.getUChar("usb_mode",0)==1 ? model::UsbMode::Storage : model::UsbMode::SerialPort;
+        // The old usb_mode key predates the risk confirmation. Never
+        // inherit an automatic data connection from a previous release.
+        const auto mode=p.getUChar("usb_mode2",uint8_t(model::UsbMode::ChargeOnly));
+        st.usb_default=mode<=uint8_t(model::UsbMode::ChargeOnly) ? model::UsbMode(mode) : model::UsbMode::ChargeOnly;
         st.usb_timeout=p.getUChar("usb_seconds",10);
-        if (!st.usb_timeout || st.usb_timeout>120) st.usb_timeout=10;
+        if (st.usb_timeout>120) st.usb_timeout=10;
         const auto method=p.isKey("usb_auth")?p.getUChar("usb_auth",0xff):0;
         st.usb_auth=method>2 ? model::UsbAuth::Passcode : model::UsbAuth(method);
         st.language=i18n::valid(p.getUChar("language",0));
@@ -2708,7 +2755,7 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
     audio::setMasterVolume(alarmBook.ring()?std::max<uint8_t>(75,s.audio_volume):s.mute_audio?0:s.audio_volume);
     Preferences p;
     if (p.begin(kUiNs, false)) {
-        p.putUChar("usb_mode",uint8_t(s.usb_default));
+        p.putUChar("usb_mode2",uint8_t(s.usb_default));
         p.putUChar("usb_seconds",s.usb_timeout);
         p.putString("dev_name",s.display_name.c_str());
         p.putString("lxmf_name",s.lxmf_name.c_str());if(!rrc_name_migrate_)p.putString("rrc_name",s.rrc_name.c_str());
@@ -2928,6 +2975,7 @@ bool FirmwareBackend::usbShare(uint8_t mode) {
         model_->settings.lteData()==model::LteData::Off ||
         model_->status.uplink!=model::Uplink::Lte || jacceUsbStatus(false)!=1) return false;
     usb_cable_check_=millis()+1000;
+    closeSerial();
     return usbnet::start(mode);
 }
 void FirmwareBackend::restart() {
