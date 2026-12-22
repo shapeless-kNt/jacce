@@ -117,6 +117,7 @@ struct Status {
     // A nonzero session identifies one physical host attachment.
     uint32_t usb_session = 0, usb_wait_ms = 0;
     UsbMode usb_mode = UsbMode::ChargeOnly;
+    bool usb_after_eject = false;
     bool usb_storage = false, usb_storage_available = true;
     std::string usb_error;
     bool storage_ok = true;

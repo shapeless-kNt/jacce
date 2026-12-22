@@ -1138,6 +1138,7 @@ static void checkUsbMode(FakeBackend::Config config) {
     attach(3);click("Storage");
     CHECK(!b.storageChoices && findLabel(lv_scr_act(),"USB storage"));
     type("835190");CHECK(shell::ownerUnlocked() && b.storageChoices==1);
+    CHECK(findLabel(lv_layer_top(),"Eject all drives on the computer. MAX will restart automatically."));
     click("OK");
     attach(4);click("Serial");CHECK(b.serialChoices==1 && m.status.usb_mode==UsbMode::SerialPort);
     attach(5);click("Charge only");CHECK(m.status.usb_mode==UsbMode::ChargeOnly);
@@ -1208,6 +1209,20 @@ static void checkUsbMode(FakeBackend::Config config) {
     CHECK(!w::modalOpen() && !shell::ownerUnlocked() && b.serialChoices==5);
     click("Unlock");type("835190");wait(11);
     CHECK(shell::ownerUnlocked() && b.serialChoices==5 && m.status.usb_mode==UsbMode::ChargeOnly);
+    // A restart after host eject must not re-enter storage with the cable left in.
+    m.settings.usb_default=UsbMode::Storage;
+    m.settings.usb_auth=UsbAuth::None;
+    shell::lock();tick();
+    m.status.usb_after_eject=true;
+    attach(19);wait(11);
+    CHECK(!w::modalOpen() && !shell::ownerUnlocked() && findLabel(lv_scr_act(),"Unlock"));
+    click("Unlock");type("835190");wait(11);
+    CHECK(!w::modalOpen() && m.status.usb_mode==UsbMode::ChargeOnly && b.storageChoices==4);
+    shell::openApp("settings");tick();click("Device & controls");click("USB Configuration");
+    click("Choose USB mode");click("Serial");CHECK(b.serialChoices==6);
+    m.status.usb_after_eject=false;attach(0);attach(20);
+    CHECK(findLabel(lv_layer_top(),"USB connection"));click("Charge only");
+    CHECK(b.storageChoices==4 && m.status.usb_mode==UsbMode::ChargeOnly);
     shell::stop();
     std::puts("USB choice, timeout, lock, authentication, settings and interruption checks passed");
 }

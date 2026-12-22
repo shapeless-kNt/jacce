@@ -1,6 +1,6 @@
 # APN Internet della SIM
 
-**jacceOS 0.5b-13** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+**jacceOS 0.5b-14** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
 
 ## Scegliere l’APN
 

@@ -1756,7 +1756,12 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         }
         if (serialReady() && usb_config_.phase==ui::usbconfig::Phase::Idle)
             drives::reportLastSession();
+        // An ejected host may keep VBUS high. Stay in charge-only mode
+        // until a real detach/reconnect, even with an automatic data mode.
+        static bool suppressPrompt=drives::returnedFromEject();
+        if (cable==0) suppressPrompt=false;
         if (usb_host_.poll(cable==1,m.status.usb_session)) {
+            m.status.usb_after_eject=suppressPrompt;
             m.status.usb_error.clear();
             usb_unlock_.begin(0);
             if (!m.status.usb_session) closeSerial();

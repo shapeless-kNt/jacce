@@ -1512,6 +1512,9 @@ void beginUsbPrompt(bool attached) {
     auto& u = s.usb;
     u = {};
     u.session = s.m.status.usb_session;
+    // The host may keep supplying power after eject. Do not start a
+    // second storage session until reconnect or a manual settings choice.
+    if (attached && s.m.status.usb_after_eject) return;
     if (!u.session || s.m.status.usb_storage) return;
     const auto& cfg = s.m.settings;
     const auto mode = attached ? cfg.usb_default : s.m.status.usb_mode;
@@ -1617,7 +1620,7 @@ void usbTick() {
     clearSecret(password);
     if (ok) {
         done(false);
-        if (storage) w::notice(TR("Preparing drives..."), TR("Eject all drives on the computer, then unplug USB to restart."));
+        if (storage) w::notice(TR("Preparing drives..."), TR("Eject all drives on the computer. MAX will restart automatically."));
     } else if (u.step == UsbPrompt::Secret) {
         secret();
         const uint32_t wait = auth==UsbAuth::Password ? st.usb_wait_ms : s.be->passcodeWaitMs();

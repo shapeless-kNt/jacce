@@ -88,6 +88,10 @@ typedef struct {
 
 static mscd_interface_t _mscd_itf;
 
+// MAX: pass the validated SCSI command boundary to the block layer. Keep
+// individual USB transfers small enough for the DWC2 packet counter.
+extern bool jacce_msc_begin(uint8_t lun, bool write, uint32_t lba, uint16_t blocks, uint32_t bytes);
+
 CFG_TUD_MEM_SECTION static struct {
   TUD_EPBUF_DEF(buf, CFG_TUD_MSC_EP_BUFSIZE);
 } _mscd_epbuf;
@@ -517,7 +521,11 @@ bool mscd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t
         if (status != MSC_CSW_STATUS_PASSED) {
           fail_scsi_op(p_msc, status);
         } else if (p_cbw->total_bytes > 0) {
-          if (SCSI_CMD_READ_10 == p_cbw->command[0]) {
+          if (p_cbw->cmd_len < 10 ||
+              !jacce_msc_begin(p_cbw->lun, p_cbw->command[0] == SCSI_CMD_WRITE_10,
+                               rdwr10_get_lba(p_cbw->command), rdwr10_get_blockcount(p_cbw), p_cbw->total_bytes)) {
+            fail_scsi_op(p_msc, MSC_CSW_STATUS_FAILED);
+          } else if (SCSI_CMD_READ_10 == p_cbw->command[0]) {
             proc_read10_cmd(p_msc);
           } else {
             proc_write10_cmd(p_msc);
@@ -580,6 +588,13 @@ bool mscd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t
     case MSC_STAGE_DATA:
       TU_LOG_DRV("  SCSI Data [Lun%u]\r\n", p_cbw->lun);
       TU_ASSERT(xferred_bytes <= CFG_TUD_MSC_EP_BUFSIZE); // sanity check to avoid buffer overflow
+      if ((p_cbw->command[0] == SCSI_CMD_READ_10 || p_cbw->command[0] == SCSI_CMD_WRITE_10) &&
+          (event != XFER_RESULT_SUCCESS ||
+           xferred_bytes != tu_min32(CFG_TUD_MSC_EP_BUFSIZE,p_msc->total_len - p_msc->xferred_len))) {
+        // Never consume an incomplete OUT buffer as a successful write.
+        fail_scsi_op(p_msc, MSC_CSW_STATUS_FAILED);
+        break;
+      }
       // TU_LOG_MEM(CFG_TUD_MSC_LOG_LEVEL, _mscd_epbuf.buf, xferred_bytes, 2);
 
       if (SCSI_CMD_READ_10 == p_cbw->command[0]) {
@@ -641,6 +656,13 @@ bool mscd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t
             tud_msc_write10_complete_cb(p_cbw->lun);
             break;
 
+          case SCSI_CMD_START_STOP_UNIT:
+            // MAX: do not hand the disks back to the phone if the eject
+            // command failed or its status never reached the host.
+            if (event == XFER_RESULT_SUCCESS && p_csw->status == MSC_CSW_STATUS_PASSED && p_cbw->cmd_len >= 6) {
+              tud_msc_scsi_complete_cb(p_cbw->lun, p_cbw->command);
+            }
+            break;
           default:
             tud_msc_scsi_complete_cb(p_cbw->lun, p_cbw->command);
             break;
@@ -873,7 +895,7 @@ static void proc_read_io_data(mscd_interface_t* p_msc, int32_t nbytes) {
       case TUD_MSC_RET_ERROR:
         // error -> endpoint is stalled & status in CSW set to failed
         TU_LOG_DRV("  IO read() failed\r\n");
-        set_sense_medium_not_present(p_msc->cbw.lun);
+        if (!p_msc->sense_key) set_sense_medium_not_present(p_msc->cbw.lun);
         fail_scsi_op(p_msc, MSC_CSW_STATUS_FAILED);
         break;
 
@@ -930,7 +952,7 @@ static void proc_write_io_data(mscd_interface_t* p_msc, uint32_t xferred_bytes, 
       case TUD_MSC_RET_ERROR:
         // IO error -> failed this scsi op
         TU_LOG_DRV("  IO write() failed\r\n");
-        set_sense_medium_not_present(p_msc->cbw.lun);
+        if (!p_msc->sense_key) set_sense_medium_not_present(p_msc->cbw.lun);
         fail_scsi_op(p_msc, MSC_CSW_STATUS_FAILED);
         break;
 

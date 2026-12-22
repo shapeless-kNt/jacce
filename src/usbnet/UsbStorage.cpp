@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <sd_diskio.h>
 #include <esp_mac.h>
+#include <esp_heap_caps.h>
 #include <esp_pm.h>
 #include <esp_system.h>
 #include <esp_private/usb_phy.h>
@@ -29,7 +30,7 @@ constexpr uint32_t Token=0x6a4d5343;
 // No credentials, file data or addresses are retained. The next explicitly
 // opened serial connection can report how far the last disk boot got.
 RTC_NOINIT_ATTR volatile uint32_t diagnostic[3];
-enum Stage : uint32_t { Preparing=1, Probing, Connecting, Connected, Unplugged, NoMedia, InitFailed };
+enum Stage : uint32_t { Preparing=1, Probing, Connecting, Connected, Unplugged, NoMedia, InitFailed, Ejected };
 void trace(Stage stage) {
     diagnostic[0]=~Token;
     diagnostic[1]=uint32_t(stage);
@@ -44,9 +45,10 @@ bool sdIo(bool write,uint32_t sector,uint8_t* bytes,uint32_t count) {
 }
 bool sdSync() {
     SharedSPILock bus;
-    return bus.locked() && card!=0xff && disk_ioctl(card,CTRL_SYNC,nullptr)==RES_OK;
+    return bus.locked() && card!=0xff && disk_status(card)==0 &&
+        disk_ioctl(card,CTRL_SYNC,nullptr)==RES_OK;
 }
-bool probeCard(uint32_t hz, uint32_t& count, uint8_t* block) {
+bool probeCard(uint32_t hz, uint32_t& count, uint8_t* block, uint32_t blocks) {
     card=sdcard_init(SD_CS,&SPI,hz);
     if (card==0xff) return false;
     count=0;
@@ -61,23 +63,26 @@ bool probeCard(uint32_t hz, uint32_t& count, uint8_t* block) {
         const char drive[]={char('0'+card),':',0};
         if (f_mount(nullptr,drive,0)!=FR_OK) return false;
     }
-    return count && disk_read(card,block,0,1)==RES_OK;
+    return count>=blocks && disk_read(card,block,0,blocks)==RES_OK;
 }
 void releaseCard() {
     if (card!=0xff) sdcard_uninit(card);
     card=0xff;
 }
-bool openCard(Volume& volume) {
+bool openCard(Volume& volume, uint8_t* probe) {
     SharedSPILock bus;
     if (!bus.locked()) return false;
     for (int cs:{SD_CS,EPD_CS,LORA_CS}) digitalWrite(cs,HIGH);
     delay(10);
-    alignas(4) uint8_t reference[Sector], check[Sector];
+    alignas(4) uint8_t fallback[2*Sector];
+    const uint32_t blocks=probe ? 8 : 1;
+    auto* reference=probe ? probe : fallback;
+    auto* check=reference+blocks*Sector;
     uint32_t sectors=0;
-    if (!probeCard(4000000,sectors,reference)) {
+    if (!probeCard(4000000,sectors,reference,blocks)) {
         releaseCard();
         delay(100);
-        if (!probeCard(4000000,sectors,reference)) {
+        if (!probeCard(4000000,sectors,reference,blocks)) {
             releaseCard();
             return false;
         }
@@ -87,8 +92,9 @@ bool openCard(Volume& volume) {
     for (int hz : {20000000,16000000,4000000}) {
         releaseCard();
         uint32_t count=0;
-        if (probeCard(hz,count,check) && count==sectors &&
-            std::memcmp(check,reference,Sector)==0) {
+        if (probeCard(hz,count,check,blocks) && count==sectors &&
+            std::memcmp(check,reference,blocks*Sector)==0 &&
+            disk_read(card,check,0,blocks)==RES_OK && std::memcmp(check,reference,blocks*Sector)==0) {
             volume={sdIo,sdSync,count};
             return true;
         }
@@ -106,14 +112,17 @@ bool powered() {
 
 }
 void reportLastSession() {
-    if (diagnostic[0]!=~Token || diagnostic[1]<Preparing || diagnostic[1]>InitFailed ||
+    if (diagnostic[0]!=~Token || diagnostic[1]<Preparing || diagnostic[1]>Ejected ||
         diagnostic[2]>2 || !Serial) return;
     Serial.printf("[msc] phase=%u drives=%u reset=%d\n",unsigned(diagnostic[1]),
                   unsigned(diagnostic[2]),int(esp_reset_reason()));
     diagnostic[0]=0;
 }
 void arm() { ticket[0]=Token; ticket[1]=~Token; }
+static bool afterEject=false;
+bool returnedFromEject() { return afterEject; }
 bool consume() {
+    afterEject=esp_reset_reason()==ESP_RST_SW && ticket[0]==~Token && ticket[1]==Token;
     const bool authorized=esp_reset_reason()==ESP_RST_SW && ticket[0]==Token && ticket[1]==~Token;
     ticket[0]=0; ticket[1]=0;
     return authorized;
@@ -136,18 +145,27 @@ void run(bool (*pump)()) {
     };
     trace(Preparing);
     display(TR("Preparing drives..."));
+    // The disk boot lasts only for this cable session. Keep SPI and the CPU
+    // at full speed during transfers. All locks go away on the normal boot.
+    esp_pm_lock_handle_t cpu=nullptr;
+    if (esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX,0,"usb-io",&cpu)==ESP_OK)
+        esp_pm_lock_acquire(cpu);
+    auto* buffer=static_cast<uint8_t*>(heap_caps_malloc(BatchBytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    configureBatch(buffer);
     Volume flash{},removable{};
     const bool internal=openInternal(flash);
     trace(Probing);
-    const bool sd=openCard(removable);
+    const bool sd=openCard(removable,buffer);
     configureUnits(flash,removable);
     std::string msg=std::string(TR("USB storage"))+"\n\n";
     msg+=internal?"jacce Internal":TR("Internal storage is unavailable.");
     if (sd) msg+="\njacce microSD";
     if (unitCount) {
         msg+="\n\n";
-        msg+=unitCount==2 ? TR("Eject all drives on the computer, then unplug USB to restart.")
-                          : TR("Eject the drive on the computer, then unplug USB to restart.");
+        msg+=unitCount==2 ? TR("Eject all drives on the computer. MAX will restart automatically.")
+                          : TR("Eject the drive on the computer. MAX will restart automatically.");
+        msg+="\n\n";
+        msg+=TR("If MAX stays here after ejection, unplug USB.");
     }
     display(msg);
     if (!unitCount) { trace(NoMedia); delay(4000); return; }
@@ -184,17 +202,23 @@ void run(bool (*pump)()) {
         tud_task_ext(2,false);
         if (diagnostic[1]==Connecting && tud_mounted()) trace(Connected);
         const uint32_t now=millis();
+        if (session.finished(now,allEjected())) break;
         if (now-sample>=100) {
             sample=now;
             if (session.unplugged(now,jacceUsbStatus(false))) break;
         }
     }
-    trace(Unplugged);
+    const bool ejected=allEjected();
+    trace(ejected ? Ejected : Unplugged);
     tud_disconnect();
     for (auto& unit:units) if (unit.ready()) unit.sync();
     tud_deinit(0);
     usb_del_phy(phy);
     usbBusAttach(false);
     display(TR("Storage stopped. Restarting..."));
+    if (ejected && jacceUsbStatus(false)==1) {
+        ticket[0]=~Token;
+        ticket[1]=Token;
+    }
 }
 }

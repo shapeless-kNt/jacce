@@ -1,5 +1,5 @@
 #include "UsbStorage.h"
-#include "Volumes.h"
+#include "DiskCache.h"
 #include "storage/FlashVolume.h"
 #include <LittleFS.h>
 #include <SD.h>
@@ -22,6 +22,7 @@ namespace {
 constexpr char root[] = "/littlefs/.internal1";
 constexpr char meta[] = "/littlefs/.internal1/size";
 constexpr char staging[] = "/littlefs/.internal1/pending";
+constexpr char patchPath[] = "/littlefs/.internal1/head";
 uint32_t sectors;
 uint8_t *scratch;
 bool mounted;
@@ -60,14 +61,36 @@ struct Pages {
         const bool ok = lseek(fd,offset,SEEK_SET)==off_t(offset) && ::read(fd,out,bytes)==ssize_t(bytes);
         return close(fd)==0 && ok;
     }
-    bool save(unsigned page,const void* data) {
+    bool reserve(size_t size) {
         // Refresh the conservative estimate as it approaches the phone reserve.
         if (free < 640*1024 && (!budget() || free < 576*1024)) return false;
-        free-=Page+8192;
+        free-=size+8192;
+        return true;
+    }
+    bool savePatch(const void* data,size_t n) {
+        return reserve(n) && commit(patchPath,data,n);
+    }
+    bool clearPatch() { return unlink(patchPath)==0; }
+    bool save(unsigned page,const void* data) {
+        if (!reserve(Page)) return false;
         char path[40]; name(path,page);
         return commit(path,data,Page);
     }
 } pages;
+DiskCache<Pages> cache(pages);
+
+bool recover() {
+    int fd=open(patchPath,O_RDONLY);
+    if (fd<0) return errno==ENOENT;
+    const auto length=lseek(fd,0,SEEK_END);
+    uint8_t* patch=nullptr;
+    if (length>0 && size_t(length)<=HeadPatch::Maximum)
+        patch=static_cast<uint8_t*>(heap_caps_malloc(length,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    const bool readOk=patch && lseek(fd,0,SEEK_SET)==0 && ::read(fd,patch,length)==length;
+    const bool ok=close(fd)==0 && readOk && replayHead(pages,patch,length,scratch);
+    free(patch);
+    return ok;
+}
 
 bool prepare(bool create) {
     if (!handheld::storage::flash::mountedLabel()) return false;
@@ -78,7 +101,7 @@ bool prepare(bool create) {
     if (fd>=0) {
         bool ok=::read(fd,&layout,sizeof layout)==sizeof layout;
         if (close(fd)!=0 || !ok || layout.magic!=Magic || layout.inverse!=~layout.count ||
-            !validSize(layout.count) || !pages.read(0,0,scratch,Page)) return false;
+            !validSize(layout.count) || !recover() || !pages.read(0,0,scratch,Page)) return false;
     } else {
         // Create once, only on the first approved storage session. Never
         // repair or reformat a user disk just because a FAT mount failed.
@@ -86,7 +109,8 @@ bool prepare(bool create) {
         const auto count=capacity(pages.free);
         if (!count || (mkdir(root,0700) && errno!=EEXIST)) return false;
         struct stat st{};
-        if (!stat("/littlefs/.internal1/000",&st) || errno!=ENOENT) return false;
+        if (!stat("/littlefs/.internal1/000",&st) || errno!=ENOENT ||
+            !stat(patchPath,&st) || errno!=ENOENT) return false;
         layout={Magic,count,~count};
         blank(scratch,count,esp_random());
         if (!pages.save(0,scratch) || !commit(meta,&layout,sizeof layout)) return false;
@@ -95,7 +119,7 @@ bool prepare(bool create) {
     return true;
 }
 bool internalIo(bool write,uint32_t lba,uint8_t* data,uint32_t count) {
-    return transferPages(pages,scratch,sectors,write,lba,data,count);
+    return transferPages(cache,scratch,sectors,write,lba,data,count);
 }
 DSTATUS status(BYTE) { return sectors ? 0 : STA_NOINIT; }
 DRESULT readDrive(BYTE,BYTE* data,uint32_t lba,UINT count) {
@@ -118,7 +142,17 @@ DRESULT ioctlDrive(BYTE,BYTE cmd,void* data) {
 
 bool openInternal(Volume& volume) {
     if (mounted || !LittleFS.begin(false,"/littlefs",10,"littlefs") || !prepare(true)) return false;
-    volume={internalIo,[](){return true;},sectors};
+    auto* packed=static_cast<uint8_t*>(heap_caps_malloc(HeadPatch::Maximum,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if (packed) {
+        // Fall back to a smaller cache or direct, synchronous I/O.
+        for (unsigned n=sectors*Sector/Page; n>=2; n/=2) {
+            if (auto* p=static_cast<uint8_t*>(heap_caps_malloc(n*Page,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT))) {
+                cache.start(p,n,packed);
+                break;
+            }
+        }
+    }
+    volume={internalIo,[](){return cache.sync();},sectors};
     return true;
 }
 

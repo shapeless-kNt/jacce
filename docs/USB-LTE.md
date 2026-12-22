@@ -1,16 +1,16 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5b-13** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5b-14** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
-Se stai trasferendo file in **Archivio**, attendi che le scritture finiscano, espelli tutte le unità del MAX dal computer e scollega il cavo. Attendi il ritorno a **Solo ricarica** prima di cambiare scheda o avviare il tethering. [Trasferire file via USB](../README.md#trasferire-file-via-usb).
+Se stai usando **Archivio**, attendi la fine delle scritture ed espelli in sicurezza tutte le unità del MAX dal computer. Dopo aver confermato l’espulsione dell’ultima unità, il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB. Puoi lasciare il cavo collegato. Se il computer non invia il comando al dispositivo e il MAX resta in **Archivio**, scollega il cavo solo dopo la conferma di rimozione sicura di tutte le unità. [Trasferire file via USB](../README.md#trasferire-file-via-usb).
 
 ## Avviare e interrompere la condivisione
 
 1. Apri **Impostazioni → Connessioni → Rete mobile**. Scegli **Modalità LTE → Voce, SMS e dati** e imposta **Dati mobili → Sempre attivo**. Puoi usare anche **Solo dati** se vuoi [sospendere l’accesso a chiamate e SMS](T-Deck-MAX.md#connessione-e-servizi).
 2. Torna in **Connessioni** e apri **Reticulum → Reticulum su IP**. Se è collegato anche il Wi-Fi, scegli **Priorità uplink → LTE, poi Wi-Fi**. Attendi che **Connessione** indichi **via LTE**. Le tacche di segnale indicano solo la ricezione radio.
-3. Collega un cavo USB-C dati e scegli **Solo ricarica**. Sblocca il MAX per attivare la condivisione separatamente. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS** oppure **ECM** in base al driver di rete USB del computer e conferma con **Avvia**. Se il computer non rileva una scheda di rete, riavvia il MAX e prova l’altra modalità.
+3. Se il cavo dati USB-C è già collegato dopo l’espulsione, puoi proseguire. Altrimenti collegalo e scegli **Solo ricarica**. Sblocca il MAX per attivare la condivisione separatamente. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS** oppure **ECM** in base al driver di rete USB del computer e conferma con **Avvia**. Se il computer non rileva una scheda di rete, riavvia il MAX e prova l’altra modalità.
 4. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
 5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Al riavvio il MAX propone di nuovo la [scelta USB](../README.md#scegliere-la-modalità-usb). Se vuoi usare la porta seriale USB, sblocca il MAX e scegli **Seriale**. Ripristina la modalità dati e la priorità di rete precedenti.
 

@@ -1,20 +1,20 @@
 [**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-13 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-14 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-13 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-13)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-14 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-14)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Installa e configura jacce via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-13
+## Novità della 0.5b-14
 
-**Archivio USB** ora presenta al computer solo le unità disponibili all’avvio della sessione. Senza scheda compare **jacce Internal**. Se il MAX riconosce la scheda compare anche **jacce microSD**. Un breve reset del bus USB non chiude più la sessione.
+**Archivio USB** ora si chiude quando il MAX conferma al computer l’espulsione dell’ultima unità. Puoi lasciare il cavo collegato. Il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB.
 
-**Solo ricarica** è la modalità USB predefinita, anche dopo l’aggiornamento dalla 0.5b-12. Se non scegli entro 10 secondi, il MAX continua a caricarsi con la porta dati chiusa. Con un cavo dati puoi scegliere **Seriale** per configurare il MAX o **Archivio** per trasferire file.
+Al primo collegamento, la modalità predefinita è **Solo ricarica** dopo 10 secondi. Con un cavo dati puoi scegliere **Seriale** per configurare il MAX o **Archivio** per trasferire file. Se aggiorni la sola app dalla 0.5b-13, conservi le preferenze USB già salvate.
 
 <table>
 <tr>
@@ -161,13 +161,13 @@ Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacc
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-13-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-13-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-13-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-14-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-14-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-14-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
-Dalla **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10**, **0.5b-11** o **0.5b-12** puoi aggiornare la sola applicazione via USB. Usa lo script e l’immagine dello stesso archivio **0.5b-13** per conservare le impostazioni e la cronologia RRC nella memoria interna.
+Dalla **0.5b-7**, **0.5b-8**, **0.5b-9**, **0.5b-10**, **0.5b-11**, **0.5b-12** o **0.5b-13** puoi aggiornare la sola applicazione via USB. Usa lo script e l’immagine dello stesso archivio **0.5b-14** per conservare le impostazioni e la cronologia RRC nella memoria interna.
 
 Estrai l’archivio, salva i dati della microSD, chiudi il monitor seriale e collega un solo MAX con un cavo dati. Se compare la scelta USB, sblocca il MAX e scegli **Seriale**. Da PowerShell nella cartella del progetto sostituisci `COM5` con la tua porta.
 
@@ -208,7 +208,7 @@ Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. A
 
 ### Configurare il MAX dal browser
 
-1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5b-13 per tutti i campi.
+1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5b-14 per tutti i campi.
 2. Puoi aggiungere una rete Wi-Fi per invio, scegliere i servizi LTE, impostare il profilo energetico, i sensori, lo schermo, i tasti e gli avvisi. In **Reticulum e chat RRC** inserisci host e porta TCP, eventuali dati IFAC e la destinazione RRC di 32 cifre esadecimali. L’opzione **Rimuovi** cancella l’IFAC solo per l’interfaccia scelta. In **LoRa** trovi la radio e il suo IFAC separato.
 3. Sblocca il MAX e scegli **Seriale**. Nel browser premi **Connetti T-Deck MAX** e seleziona la porta. Sul MAX apri **Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì**.
 4. Premi **Invia configurazione** quando il MAX è pronto. Rivedi le modifiche sul dispositivo e tocca **Applica** entro due minuti da **Avvia**. Con **Annulla** scarti l’invio. I dati passano via cavo con `JACCE-CONFIG/1`. PIN, accesso alle memorie, antenna e attivazione degli avvisi di caduta si gestiscono sul MAX.
@@ -216,16 +216,22 @@ Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. A
 ### Trasferire file via USB
 
 > [!WARNING]
-> **Archivio sospende la telefonia e le app.** Puoi perdere chiamate durante il trasferimento. Attendi che le scritture finiscano, espelli dal computer tutte le unità del MAX e scollega il cavo. Il MAX torna in **Solo ricarica** quando rileva uno scollegamento stabile.
+> **Archivio riavvia il MAX e sospende la telefonia e le app.** Puoi perdere chiamate durante il trasferimento.
 
-Sblocca il MAX, scegli **Archivio** e inserisci la password se richiesta. Il computer usa USB Mass Storage. Puoi copiare, creare, rinominare e cancellare file e cartelle direttamente dal gestore file del computer.
+Sblocca il MAX, scegli **Archivio** e inserisci la password se richiesta. Dopo il riavvio il computer vede le unità disponibili tramite USB Mass Storage. Puoi copiare, creare, rinominare e cancellare file e cartelle direttamente dal gestore file del computer.
 
-Il computer può mostrare le etichette dei volumi al posto dei nomi USB. Il MAX lascia inalterate le etichette FAT esistenti. Per cambiare scheda, torna prima in **Solo ricarica**. Sostituisci la microSD a cavo scollegato, ricollega il MAX e scegli di nuovo **Archivio**.
+Senza microSD, il computer vede solo **jacce Internal**. Se il MAX riconosce la scheda, vede anche **jacce microSD**. Il computer può mostrare le etichette dei volumi al posto dei nomi USB. Il MAX lascia inalterate le etichette FAT esistenti. Per cambiare scheda, torna prima in **Solo ricarica**. Sostituisci la microSD a cavo scollegato, ricollega il MAX e scegli di nuovo **Archivio**.
 
 | Unità | Contenuto |
 | --- | --- |
-| **jacce Internal** | Volume FAT12 persistente per i file dell’utente. Il MAX lo crea al primo utilizzo se trova almeno 2,125 MiB liberi. La capacità va da 0,5 a 4 MiB in base allo spazio disponibile. Impostazioni, chiavi e archivi privati interni restano separati. Dopo il riavvio scegli **File → Unità → Interna** per aprire i file. |
+| **jacce Internal** | Volume FAT12 persistente per i file personali. Può essere vuoto anche se hai già messaggi sul MAX. Impostazioni, chiavi e database privati restano separati. Alla prima apertura servono almeno 2,125 MiB liberi per creare il volume, da 0,5 a 4 MiB secondo lo spazio disponibile. Dopo il riavvio apri **File → Unità → Interna**. |
 | **jacce microSD** | Scheda intera, compresi eventuali archivi delle app. Inseriscila prima del collegamento e usa un formato leggibile sul MAX e sul computer. Il MAX mantiene il formato e l’etichetta originali. Se il computer propone di formattarla, annulla e controlla la scheda. |
+
+**Per terminare il trasferimento**, attendi che le scritture finiscano ed espelli in sicurezza **tutte** le unità del MAX dal computer. Se sono presenti due unità, puoi espellerne una e continuare a usare l’altra. Dopo aver confermato al computer l’espulsione dell’ultima unità, il MAX si riavvia in **Solo ricarica**. Puoi lasciare il cavo collegato. Per questa connessione la scelta USB resta chiusa anche se avevi impostato **Archivio** come predefinito. Puoi riaprirla con **Configurazione USB → Scegli modalità USB**.
+
+Se il computer completa l’espulsione senza inviare il comando al MAX, la schermata **Archivio** rimane visibile. In questo caso scollega il cavo **solo dopo** la conferma di rimozione sicura di tutte le unità sul computer.
+
+Il buffer USB è di 4 KiB. Il MAX raggruppa i settori consecutivi e completa le scritture prima di confermarle al computer. La velocità dipende dal supporto e dal tipo di trasferimento.
 
 [Dettagli sulle memorie](docs/T-Deck-MAX.md#file-e-modalità-usb).
 
@@ -928,7 +934,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-13-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-14-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 Per preparare la pagina USB completa con il firmware verificato e le librerie locali, esegui `python3 scripts/prepare-web.py ../jacce-web` scegliendo una cartella di destinazione nuova. Servi la cartella tramite HTTPS.
 

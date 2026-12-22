@@ -1,4 +1,4 @@
-# jacceOS 0.5b-13 su LILYGO T-Deck MAX
+# jacceOS 0.5b-14 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -105,7 +105,7 @@ Se compaiono avvisi di tensione o la rete scompare durante una chiamata, **sospe
 
 ## File e modalità USB
 
-Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale, anche dopo l’aggiornamento dalla 0.5b-12. Per passare a una modalità dati usa un computer fidato e un cavo dati.
+Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale. L’aggiornamento della sola app dalla 0.5b-13 conserva le preferenze USB salvate. Per passare a una modalità dati usa un computer fidato e un cavo dati.
 
 In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Scegli modalità USB** per riaprire la scelta. **Attesa USB** parte da 10 secondi. Puoi regolarla fra 1 e 120 secondi o impostare **0** per lasciare la scelta aperta senza conto alla rovescia né selezione automatica. Prima di impostare **Seriale** o **Archivio** come **Modalità predefinita**, leggi l’avviso di sicurezza e conferma.
 
@@ -113,7 +113,7 @@ In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Sceg
 | --- | --- |
 | **Solo ricarica** | jacceOS disattiva la connessione dati USB. Puoi caricare il MAX anche a schermo bloccato. |
 | **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e diagnostica. Le unità restano al MAX. Quando blocchi il dispositivo, la porta seriale USB e l’eventuale sessione di configurazione dal browser si chiudono. |
-| **Archivio** | USB Mass Storage con le sole unità disponibili all’avvio della sessione. Il computer gestisce i file fino a quando espelli le unità e scolleghi il cavo. Durante questa modalità le app e la telefonia sono sospese. Puoi perdere chiamate. |
+| **Archivio** | Il MAX si riavvia per entrare e uscire da USB Mass Storage. Il computer gestisce i file delle unità disponibili all’avvio della sessione. Le app e la telefonia rimangono sospese. Puoi perdere chiamate. |
 
 Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si attivano separatamente dal MAX sbloccato. Il [bootloader nella ROM dell’ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html) funziona indipendentemente da jacceOS. Al reset il computer può rilevare brevemente una porta USB. Per avviare il bootloader tieni premuto **BOOT**, premi e rilascia **RESET**, poi rilascia **BOOT**.
 
@@ -125,9 +125,19 @@ Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco con il P
 
 ### Unità interna e microSD
 
-- **jacce Internal** contiene solo i file condivisi dall’utente. Il primo accesso autorizzato prepara un volume FAT12 persistente da 0,5 a 4 MiB, calcolato sullo spazio libero. Per la capacità minima occorrono 2,125 MiB disponibili. Il MAX riserva spazio per i propri dati. Il volume è conservato in pagine nella flash utente, separate dalle chiavi, dal firmware e dagli archivi interni delle app. La capacità effettiva per i file è inferiore alla capacità del volume.
+- **jacce Internal** contiene i file personali e può apparire vuota anche se hai già messaggi sul MAX. Impostazioni, chiavi e database privati restano nella memoria riservata al sistema. Il primo accesso autorizzato prepara un volume FAT12 persistente da 0,5 a 4 MiB, calcolato sullo spazio libero. Per la capacità minima occorrono 2,125 MiB disponibili. Il MAX riserva spazio per i propri dati. La capacità effettiva per i file è inferiore alla capacità del volume.
 - **jacce microSD** corrisponde alla scheda intera, compresi i dati delle app. Inseriscila prima della sessione. Il computer la mostra con l’etichetta e le partizioni esistenti. Usa un formato compatibile con il computer e il MAX. Il firmware non formatta la scheda. Se il computer propone una formattazione, annulla e controlla la scheda. Se la scheda manca o non viene riconosciuta, puoi comunque usare l’unità interna se disponibile.
-- Attendi la conclusione delle scritture, espelli tutte le unità dal computer e scollega il cavo. Mantieni la batteria collegata. Un breve reset del bus USB non chiude la sessione. Prima di cambiare scheda attendi che il MAX rilevi lo scollegamento e torni in **Solo ricarica**. Al riavvio apri **File → Unità** e tocca la voce per passare da **Interna** a **microSD**. Il file `int:/nota.txt` risiede nella memoria interna, mentre `/nota.txt` si trova sulla microSD.
+
+Il buffer di trasferimento USB è di 4 KiB, pari a otto settori da 512 byte. Il MAX raggruppa le operazioni su settori consecutivi e completa le scritture prima di inviare la conferma al computer. Un breve reset del bus USB lascia aperta la sessione. La velocità dipende dal supporto e dalle operazioni richieste.
+
+### Espulsione e ritorno al telefono
+
+1. Lascia inserita la batteria, chiudi i file e attendi la fine delle scritture. Espelli in sicurezza **tutte** le unità del MAX dal computer. Se sono presenti due unità, puoi espellerne una e continuare a usare l’altra.
+2. Quando il MAX conferma al computer l’espulsione dell’ultima unità, si riavvia in **Solo ricarica**. Puoi lasciare il cavo collegato. Per questa connessione il MAX non mostra di nuovo la scelta USB e non attiva la modalità dati predefinita. Per aprire una nuova sessione usa **Configurazione USB → Scegli modalità USB**.
+3. Alcuni computer completano la rimozione senza inviare il comando di espulsione al dispositivo. Se il MAX rimane in **Archivio**, scollega il cavo solo dopo che il computer ha confermato la rimozione sicura di tutte le unità. Il MAX rileva lo scollegamento e si riavvia.
+4. Per cambiare scheda attendi il ritorno a **Solo ricarica** e sostituisci la microSD a cavo scollegato. Ricollega il cavo e scegli **Archivio** per avviare un’altra sessione.
+
+Sul MAX apri **File → Unità** per passare da **Interna** a **microSD**. Il file `int:/nota.txt` risiede nella memoria interna, mentre `/nota.txt` si trova sulla microSD.
 
 ### Installazione e configurazione da computer
 

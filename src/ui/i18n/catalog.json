@@ -1131,9 +1131,9 @@
     "es": "Solo carga",
     "it": "Solo ricarica"
   },
-  "Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX, even after timeout. Select Serial, then Start for two minutes of setup. Storage restarts MAX and pauses calls. Eject all drives, then unplug.": {
-    "es": "Solo carga desactiva los datos USB. El temporizador selecciona el modo predeterminado. Usa 0 para elegir a mano. Serie y Almacenamiento requieren desbloquear MAX incluso al terminar la espera. Elige Serie e Iniciar para configurar durante dos minutos. Almacenamiento reinicia MAX y suspende las llamadas. Expulsa todas las unidades y desconecta el cable.",
-    "it": "Solo ricarica disattiva i dati USB. Il timer seleziona la modalità predefinita. Imposta 0 per scegliere a mano. Seriale e Archivio richiedono lo sblocco di MAX anche a tempo scaduto. Scegli Seriale, poi Avvia per configurare il dispositivo per due minuti. Archivio riavvia MAX e sospende le chiamate. Espelli tutte le unità, poi scollega il cavo."
+  "Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX even after timeout. Select Serial, then Start for two minutes of setup.\n\nStorage pauses calls and restarts MAX on entry. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. MAX restarts automatically with the cable connected. Unplug USB only if MAX stays in Storage after ejection.": {
+    "es": "Solo carga desactiva los datos USB. El temporizador selecciona el modo predeterminado. Usa 0 para elegir a mano. Serie y Almacenamiento requieren desbloquear MAX incluso al terminar la espera. Elige Serie e Iniciar para configurar MAX en dos minutos.\n\nAl entrar en Almacenamiento, MAX se reinicia y suspende las llamadas. La unidad Internal guarda archivos personales y puede estar vacía. Los ajustes y las bases de datos privados permanecen ocultos.\n\nExpulsa todas las unidades de forma segura desde el ordenador. MAX se reinicia automáticamente con el cable conectado. Desconecta el USB solo si MAX sigue en Almacenamiento tras la expulsión.",
+    "it": "Solo ricarica disattiva i dati USB. Il timer seleziona la modalità predefinita. Imposta 0 per scegliere a mano. Seriale e Archivio richiedono lo sblocco di MAX anche a tempo scaduto. Scegli Seriale, poi Avvia per configurare MAX entro due minuti.\n\nQuando entri in Archivio, MAX si riavvia e sospende le chiamate. L’unità Internal contiene i file personali e può essere vuota. Le impostazioni e i database privati restano nascosti.\n\nEspelli in sicurezza tutte le unità dal computer. MAX si riavvia da solo con il cavo collegato. Scollega il cavo USB solo se MAX resta in Archivio dopo l’espulsione."
   },
   "Charge soon": {
     "es": "Carga pronto",
@@ -1899,13 +1899,13 @@
     "es": "Máximo ocho alarmas.",
     "it": "Massimo otto sveglie."
   },
-  "Eject all drives on the computer, then unplug USB to restart.": {
-    "es": "Expulsa todas las unidades desde el ordenador y desconecta el USB para reiniciar.",
-    "it": "Espelli tutte le unità dal computer, poi scollega il cavo USB per riavviare."
+  "Eject all drives on the computer. MAX will restart automatically.": {
+    "es": "Expulsa todas las unidades desde el ordenador. MAX se reiniciará automáticamente.",
+    "it": "Espelli tutte le unità dal computer. MAX si riavvierà da solo."
   },
-  "Eject the drive on the computer, then unplug USB to restart.": {
-    "es": "Expulsa la unidad desde el ordenador y desconecta el USB para reiniciar.",
-    "it": "Espelli l’unità dal computer, poi scollega il cavo USB per riavviare."
+  "Eject the drive on the computer. MAX will restart automatically.": {
+    "es": "Expulsa la unidad desde el ordenador. MAX se reiniciará automáticamente.",
+    "it": "Espelli l’unità dal computer. MAX si riavvierà da solo."
   },
   "Emergency": {
     "es": "Emergencia",
@@ -2586,6 +2586,10 @@
   "IPv4 for PPP": {
     "es": "IPv4 para PPP",
     "it": "IPv4 per PPP"
+  },
+  "If MAX stays here after ejection, unplug USB.": {
+    "es": "Si tras la expulsión sigues viendo esta pantalla, desconecta el USB.",
+    "it": "Se dopo l’espulsione vedi ancora questa schermata, scollega il cavo USB."
   },
   "Image not loaded": {
     "es": "Imagen no cargada",
@@ -5323,9 +5327,9 @@
     "es": "Memoria ocupada. Finaliza las llamadas y transferencias.",
     "it": "Memoria occupata. Termina le chiamate e i trasferimenti."
   },
-  "Storage restarts MAX and pauses calls.": {
-    "es": "Almacenamiento reinicia MAX y suspende las llamadas.",
-    "it": "Archivio riavvia MAX e sospende le chiamate."
+  "Storage pauses calls. MAX restarts on entry and exit.": {
+    "es": "Almacenamiento suspende las llamadas. MAX se reinicia al entrar y al salir.",
+    "it": "Archivio sospende le chiamate. MAX si riavvia quando entri e quando esci."
   },
   "Storage stopped. Restarting...": {
     "es": "Memoria desconectada. Reiniciando...",
@@ -5403,9 +5407,9 @@
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
   },
-  "Tap Drive to switch between microSD and Internal. Open a file and choose Advanced to copy it. Use / for microSD or int:/ for Internal at the start of the destination path.": {
-    "es": "Pulsa Unidad para cambiar entre microSD e Interna. Abre un archivo y elige Avanzado para copiarlo. Empieza la ruta de destino con / para microSD o con int:/ para Interna.",
-    "it": "Tocca Unità per passare da microSD a Interna e viceversa. Apri un file e scegli Avanzate per copiarlo. Inizia il percorso di destinazione con / per microSD o int:/ per Interna."
+  "Tap Drive to switch between microSD and Internal. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nTo copy a file, open it and choose Advanced. Start the destination path with / for microSD or int:/ for Internal.": {
+    "es": "Pulsa Unidad para cambiar entre microSD e Interna. Interna guarda los archivos personales y puede estar vacía. Los ajustes y las bases de datos privados permanecen ocultos.\n\nPara copiar un archivo, ábrelo y elige Avanzado. Empieza la ruta de destino con / para microSD o int:/ para Interna.",
+    "it": "Tocca Unità per passare da microSD a Interna. Interna contiene i file personali e può essere vuota. Le impostazioni e i database privati restano nascosti.\n\nPer copiare un file, aprilo e scegli Avanzate. Inizia il percorso di destinazione con / per microSD o int:/ per Interna."
   },
   "Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.": {
     "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",

@@ -1,4 +1,4 @@
-#include "Volumes.h"
+#include "DiskCache.h"
 #include <cassert>
 #include <array>
 #include <cstdio>
@@ -8,8 +8,22 @@
 using namespace jacce::fw::drives;
 struct Store {
     std::map<unsigned,std::array<uint8_t,Page>> pages;
-    bool writable=true;
+    bool writable=true, canClear=true;
+    std::vector<uint8_t> patch;
+    unsigned reads=0, saves=0;
+    bool savePatch(const void* data,size_t n) {
+        if (!writable) return false;
+        const auto* p=static_cast<const uint8_t*>(data);
+        patch.assign(p,p+n);
+        return true;
+    }
+    bool clearPatch() {
+        if (!canClear) return false;
+        patch.clear();
+        return true;
+    }
     bool read(unsigned i,size_t offset,void* out,size_t n) {
+        ++reads;
         assert(offset+n<=Page);
         const auto page=pages.find(i);
         if (page==pages.end()) std::memset(out,0,n);
@@ -18,6 +32,7 @@ struct Store {
     }
     bool save(unsigned i,const void* bytes) {
         if (!writable) return false;
+        ++saves;
         std::memcpy(pages[i].data(),bytes,Page);
         return true;
     }
@@ -29,7 +44,57 @@ static bool io(bool write,uint32_t sector,uint8_t* b,uint32_t n) {
     return transferPages(store,scratch,MaxSectors,write,sector,b,n);
 }
 
+static void testCache() {
+    Store base;
+    DiskCache<Store> cache(base);
+    std::vector<uint8_t> psram(3*Page), packed(HeadPatch::Maximum);
+    std::vector<uint8_t> data(4*Page),out(data.size());
+    cache.start(psram.data(),3,packed.data());
+    for (unsigned i=0;i<data.size();++i) data[i]=uint8_t(i*17+i/512+1);
+    auto io=[&](bool wr,unsigned lba,uint8_t* b,unsigned n) {
+        return transferPages(cache,scratch,MaxSectors,wr,lba,b,n);
+    };
+    assert(io(true,0,data.data(),128));
+    assert(base.saves==4 && base.patch.empty());
+    assert(io(true,0,data.data(),32) && base.saves==4);
+    assert(io(false,0,out.data(),128) && data==out);
+    auto clean=base.reads;
+    assert(io(false,0,out.data(),32) && clean==base.reads);
+    data[2*Sector]=144;
+    assert(io(true,2,data.data()+2*Sector,1));
+    assert(base.patch.size()==Sector+HeadPatch::Header && base.saves==4);
+    data[31*Sector+10]=232;
+    assert(io(true,31,data.data()+31*Sector,1));
+    assert(base.patch.size()==2*Sector+HeadPatch::Header && base.saves==4);
+    auto patch=base.patch;
+    base.writable=false;
+    uint8_t rejected[Sector]{};
+    assert(!io(true,0,rejected,1) && base.patch==patch);
+    assert(!cache.sync() && base.patch==patch);
+    assert(io(false,0,out.data(),128) && out==data);
+    base.writable=true;
+    // A restart before checkpoint must recover from the last acknowledged
+    // image. Invalid or incomplete records must not change any page.
+    Store reboot=base;
+    for (size_t n=0;n<patch.size();++n)
+        assert(!replayHead(reboot,patch.data(),n,scratch));
+    patch[10]^=1;
+    assert(!replayHead(reboot,patch.data(),patch.size(),scratch));
+    assert(reboot.pages==base.pages && reboot.patch==base.patch);
+    reboot.canClear=false;
+    assert(!replayHead(reboot,reboot.patch.data(),reboot.patch.size(),scratch));
+    assert(reboot.patch==base.patch);
+    reboot.canClear=true;
+    assert(replayHead(reboot,reboot.patch.data(),reboot.patch.size(),scratch));
+    assert(reboot.patch.empty() && !std::memcmp(data.data(),reboot.pages[0].data(),Page));
+    assert(cache.sync() && base.patch.empty() && base.pages==reboot.pages);
+    assert(cache.sync() && base.saves==5);
+    std::memset(data.data(),0x4c,Page);
+    assert(io(true,0,data.data(),32) && base.patch.size()==HeadPatch::Maximum);
+    assert(cache.sync() && !std::memcmp(base.pages[0].data(),data.data(),Page));
+}
 int main(int argc,char** argv) {
+    testCache();
     assert(!capacity(1*1024*1024));
     assert(capacity(8*1024*1024)==MaxSectors);
     assert(!validSize(MinSectors-1) && !validSize(MaxSectors+1));
@@ -78,6 +143,11 @@ int main(int argc,char** argv) {
     assert(!internal.transfer(false,31,0,out.data(),out.size()));
 
     StorageSession disk;
+    assert(!disk.finished(0,false));
+    assert(!disk.finished(1000,true) && !disk.finished(1349,true));
+    assert(!disk.finished(1350,false));
+    assert(!disk.finished(UINT32_MAX-150,true));
+    assert(!disk.finished(198,true) && disk.finished(199,true));
     for (uint32_t t=100;t<=40000;t+=100) assert(!disk.unplugged(t,1));
     for (uint32_t t=40100;t<=40700;t+=100) assert(!disk.unplugged(t,-1));
     for (uint32_t t=40800;t<=41300;t+=100) assert(!disk.unplugged(t,0));

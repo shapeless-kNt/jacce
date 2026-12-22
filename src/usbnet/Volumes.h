@@ -91,7 +91,14 @@ bool transferPages(Store& store, uint8_t* scratch, uint32_t sectors, bool write,
 class StorageSession {
     uint32_t last_ = 0;
     uint8_t absent_ = 0;
+    bool ejecting_ = false;
+    uint32_t ejectedAt_ = 0;
 public:
+    bool finished(uint32_t now,bool allEjected) {
+        if (!allEjected) { ejecting_=false; return false; }
+        if (!ejecting_) { ejecting_=true; ejectedAt_=now; }
+        return now-ejectedAt_>=350;
+    }
     bool unplugged(uint32_t now, int vbus) {
         if (now-last_ < 100) return false;
         last_=now;

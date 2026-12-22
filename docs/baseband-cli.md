@@ -1,12 +1,14 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5b-13** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5b-14** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni da SIMCom o LILYGO la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
 Per configurare la rete consulta prima [APN Internet e registrazione IMS](T-Deck-MAX.md#apn-internet-e-registrazione-ims). L’aggiornamento della baseband non garantisce la disponibilità di VoLTE.
 
 ## Prima della manutenzione
+
+Se usi **Archivio**, termina le scritture ed espelli in sicurezza tutte le unità dal computer. Il MAX conferma l’espulsione dell’ultima unità e si riavvia in **Solo ricarica** senza mostrare di nuovo la scelta USB. Puoi lasciare il cavo collegato. Se il computer non invia il comando al MAX e la schermata **Archivio** resta aperta, scollega il cavo solo dopo che il computer ha confermato la rimozione sicura di tutte le unità. Attendi il riavvio prima di autorizzare la manutenzione.
 
 - Usa un cavo USB dati stabile e lascia inserita la batteria, carica almeno al **60%**. Evita hub instabili, sospensione del computer, riavvii e scollegamenti. Se il modem si spegne o compaiono avvisi di tensione, verifica prima l’alimentazione.
 - Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima del riavvio in manutenzione scegli **Impostazioni → Connessioni → Rete mobile → Modalità LTE → Voce e SMS** e attendi la chiusura di PPP.
@@ -20,7 +22,7 @@ Il [programma per PC](../scripts/jacce-baseband.py) richiede Python 3.9 o succes
 py -m pip install pyserial==3.5
 ```
 
-1. Chiudi il monitor seriale e ogni applicazione che usa la porta. Collega il MAX al computer fidato e scegli **Solo ricarica**. Sblocca il MAX per autorizzare la manutenzione separatamente.
+1. Chiudi il monitor seriale e ogni applicazione che usa la porta. Se il MAX è già collegato al computer fidato dopo l’espulsione, puoi proseguire. Altrimenti collegalo e scegli **Solo ricarica**. Sblocca il MAX per autorizzare la manutenzione separatamente.
 2. Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Modem**, poi scegli **Baseband USB → Riavvia**. Il MAX attiva la porta seriale USB di manutenzione per una sola sessione.
 3. Controlla in Gestione dispositivi la porta assegnata dopo il riavvio. Avvia il programma entro 150 secondi. Il rilevamento del servizio dura fino a 60 secondi.
 

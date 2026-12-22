@@ -118,7 +118,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.");
     }
     if (app == "files") {
-        return TR("Tap Drive to switch between microSD and Internal. Open a file and choose Advanced to copy it. Use / for microSD or int:/ for Internal at the start of the destination path.");
+        return TR("Tap Drive to switch between microSD and Internal. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nTo copy a file, open it and choose Advanced. Start the destination path with / for microSD or int:/ for Internal.");
     }
     if (app == "navigation") {
         return TR("Select a monochrome PBM map. Enable GNSS for a fix. To show your position, the map needs a matching .bounds file.");
@@ -195,7 +195,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
         if (page("USB Configuration") || page("Default mode") || page("USB timeout"))
-            return TR("Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX, even after timeout. Select Serial, then Start for two minutes of setup. Storage restarts MAX and pauses calls. Eject all drives, then unplug.");
+            return TR("Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX even after timeout. Select Serial, then Start for two minutes of setup.\n\nStorage pauses calls and restarts MAX on entry. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. MAX restarts automatically with the cable connected. Unplug USB only if MAX stays in Storage after ejection.");
         if (page("File access"))
             return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
         if (page("LoRa access code") || page("Hub access code"))

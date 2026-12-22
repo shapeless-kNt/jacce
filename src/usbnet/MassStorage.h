@@ -9,14 +9,39 @@ namespace {
 Volume units[2];
 uint8_t unitCount;
 bool internalFirst;
+constexpr uint8_t NoEject = 0xff;
+uint8_t pendingEject = NoEject;
+
+constexpr uint32_t BatchBytes = 64 * 1024;
+static_assert(BatchBytes % CFG_TUD_MSC_EP_BUFSIZE == 0);
+uint8_t* batch = nullptr;
+// A batch never spans commands, media or resets. The USB core can have
+// only one active CBW. A subsequent CBW always starts from an empty batch.
+struct Command {
+    uint32_t start=0, next=0, remaining=0, limit=0;
+    uint8_t lun=0;
+    bool write=false;
+} command;
+
+void configureBatch(uint8_t* buffer) {
+    batch=buffer;
+    command={};
+}
 
 // Freeze the mapping before connecting. Ejecting a drive must never
 // renumber the other drive or change GET_MAX_LUN during this session.
 void configureUnits(const Volume& flash, const Volume& sd) {
+    pendingEject = NoEject;
+    command={};
     internalFirst = flash.ready();
     unitCount = uint8_t(internalFirst) + uint8_t(sd.ready());
     units[0] = internalFirst ? flash : sd;
     units[1] = unitCount == 2 ? sd : Volume{};
+}
+bool allEjected() {
+    for (uint8_t i = 0; i < unitCount; ++i)
+        if (!units[i].ejected) return false;
+    return unitCount != 0;
 }
 bool present(uint8_t lun) {
     if (lun<unitCount && units[lun].ready()) return true;
@@ -30,7 +55,34 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
         tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x21,0);
         return -1;
     }
-    if (vol.transfer(write,lba,offset,data,bytes)) return int32_t(bytes);
+    if (batch && command.remaining) {
+        auto& c=command;
+        const uint32_t n=bytes/Sector;
+        const uint32_t used=c.next-c.start;
+        if (c.write!=write || c.lun!=lun || c.next!=lba || n>c.remaining ||
+            n>c.limit-used || !data) {
+            tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x24,0);
+            return -1;
+        }
+        const uint32_t run=std::min(c.limit,used+c.remaining);
+        bool ok=true;
+        if (write) {
+            std::memcpy(batch+used*Sector,data,bytes);
+            // Complete the medium operation synchronously BEFORE the last
+            // chunk returns and TinyUSB can send its success status.
+            if (used+n==run) ok=vol.transfer(true,c.start,0,batch,run*Sector);
+        } else {
+            if (!used) ok=vol.transfer(false,c.start,0,batch,run*Sector);
+            if (ok) std::memcpy(data,batch+used*Sector,bytes);
+        }
+        if (ok) {
+            c.next+=n;
+            c.remaining-=n;
+            if (used+n==run) c.start=c.next;
+            return int32_t(bytes);
+        }
+        c={};
+    } else if (vol.transfer(write,lba,offset,data,bytes)) return int32_t(bytes);
     tud_msc_set_sense(lun,SCSI_SENSE_MEDIUM_ERROR,write?0x0c:0x11,0);
     return -1;
 }
@@ -38,6 +90,18 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
 }
 
 using namespace jacce::fw::drives;
+extern "C" bool jacce_msc_begin(uint8_t lun,bool write,uint32_t lba,uint16_t blocks,uint32_t bytes) {
+    command={};
+    if (!present(lun)) return false;
+    const auto size=units[lun].sectors;
+    if (!blocks || bytes!=uint32_t(blocks)*Sector || lba>=size || blocks>size-lba) {
+        tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x21,0);
+        return false;
+    }
+    const auto limit=(internalFirst && lun==0 ? BatchBytes : BatchBytes/2)/Sector;
+    if (batch) command={lba,lba,blocks,limit,lun,write};
+    return true;
+}
 extern "C" uint8_t tud_msc_get_maxlun_cb() { return unitCount; } // TinyUSB subtracts one
 extern "C" void tud_msc_inquiry_cb(uint8_t lun,uint8_t vendor[8],uint8_t product[16],uint8_t rev[4]) {
     memcpy(vendor,"jacce   ",8);
@@ -56,12 +120,30 @@ extern "C" bool tud_msc_prevent_allow_medium_removal_cb(uint8_t lun,uint8_t prev
     return true;
 }
 extern "C" bool tud_msc_start_stop_cb(uint8_t lun,uint8_t,bool start,bool eject) {
+    pendingEject = NoEject;
+    if (!start && eject && lun < unitCount && units[lun].ejected) return true;
     if (!present(lun)) return false;
     if (start) return true;
-    if (!eject) return units[lun].sync();
-    if (units[lun].eject()) return true;
-    tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x53,2);
+    // Flush now, but keep the live volume available if a bus reset drops
+    // the status transfer. The host can then retry this exact command.
+    Volume candidate = units[lun];
+    if (eject ? candidate.eject() : candidate.sync()) {
+        if (eject) pendingEject = lun;
+        return true;
+    }
+    if (eject && candidate.prevent)
+        tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x53,2);
+    else
+        tud_msc_set_sense(lun,SCSI_SENSE_MEDIUM_ERROR,0x0c,0);
     return false;
+}
+extern "C" void tud_msc_scsi_complete_cb(uint8_t lun,const uint8_t cmd[16]) {
+    // BOT serializes commands. Only commit the matching START STOP UNIT
+    // (LoEj=1, Start=0) once TinyUSB confirms delivery of its success CSW.
+    if (lun < unitCount && lun == pendingEject &&
+        cmd[0] == SCSI_CMD_START_STOP_UNIT && (cmd[4] & 3) == 2)
+        units[lun].ejected = true;
+    pendingEject = NoEject;
 }
 extern "C" int32_t tud_msc_read10_cb(uint8_t lun,uint32_t lba,uint32_t offset,void* data,uint32_t bytes) {
     return transfer(false,lun,lba,offset,static_cast<uint8_t*>(data),bytes);

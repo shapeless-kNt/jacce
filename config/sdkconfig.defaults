@@ -68,3 +68,8 @@ CONFIG_BT_CTRL_MODEM_SLEEP_MODE_1=y
 CONFIG_BT_CTRL_LPCLK_SEL_MAIN_XTAL=y
 
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+
+# Cover one whole LittleFS erase block per cache and all 2032 flash
+# blocks in one lookahead window. Neither value changes the disk format.
+CONFIG_LITTLEFS_CACHE_SIZE=4096
+CONFIG_LITTLEFS_LOOKAHEAD_SIZE=256
