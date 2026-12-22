@@ -43,6 +43,7 @@ namespace jacce::fw::phone {
 namespace {
 
 std::atomic<bool> dtrHigh{false};
+std::atomic<bool> standbyRequested{false};
 std::atomic<uint32_t> rxOverruns{0}, rxLineErrors{0}, txShortWrites{0};
 std::atomic<bool> senseFault{false};
 portMUX_TYPE senseLock = portMUX_INITIALIZER_UNLOCKED;
@@ -991,9 +992,10 @@ void taskMain(void* arg) {
     // and at least 2 s off after EN goes low (A7682E HW V1.11, §3.1.2).
     cfg.restart_off_ms = 2300;
     cfg.guard_manual_restart = true;
-    // Keep the UART receiver active while the user has enabled telephony.
-    // CATR success alone does not demonstrate working RI wiring or RING delivery.
-    cfg.allow_sleep = false;
+    // Bench build only. A successful AT setup cannot prove electrical RI delivery.
+    cfg.managed_standby = true;
+    cfg.allow_sleep = true;
+    cfg.probe_after_sleep = true;
     cfg.recover_sms_before_prompt = true;
     cfg.idle_clcc_ms = kIdleCallCheckMs;
     cfg.sweep_max_entries = kSimSweepLimit;
@@ -1040,6 +1042,8 @@ void taskMain(void* arg) {
                 modem.onRingIndicator();
             }
         }
+        modem.setStandby(standbyRequested.load() && !riMasked && !deferred.pending() &&
+                         !(riSeen && millis() - riMs < kRiAwakeMs));
         std::deque<Request> todo;
         {
             std::lock_guard<std::mutex> g(mtx);
@@ -1108,13 +1112,17 @@ void taskMain(void* arg) {
         pm::hold(pm::Hold::Modem, !modemOff.load() && (!dtrHigh.load() || riMasked || (riSeen && nowMs - riMs < kRiAwakeMs) ||
                                              (rxSeen && nowMs - rxMs < kRxAwakeMs)));
 
-        const uint32_t wait = std::min<uint32_t>(modem.msUntilNextWork(), (riMasked || uart.opening() || deferred.pending()) ? 20 : 250);
+        const uint32_t wait = std::min<uint32_t>(modem.msUntilNextWork(), (riMasked || uart.opening() || deferred.pending()) ? 20 : (!railOn || dtrHigh.load()) ? 1000 : 250);
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(Serial1.available() ? 1 : (wait ? wait : 1)));
     }
 }
 
 }
 
+void setStandby(bool enabled) {
+    if (standbyRequested.exchange(enabled) != enabled && task) xTaskNotifyGive(task);
+}
+uint32_t ringEdges() { return riEdges; }
 bool modemMaySleep() { return dtrHigh.load(); }
 
 bool wantedAtBoot(bool serviceMode) {

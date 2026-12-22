@@ -216,11 +216,9 @@ private:
         w::header(pg, name(), TR("+ New"), [this] { push(kNew); });
         body_ = w::scrollBody(pg);
         Model& m = shell::model();
-        if(kind_==Kind::Lxmf){
-            auto* row=w::buttonRow(body_);
-            w::button(row,TR("Announce"),[]{shell::backend().announce();shell::toast(TR("Announce requested"),TR("Uses enabled Reticulum interfaces."));});
-            w::button(row,TR("Node"),[]{shell::openApp("mesh");});
-        }
+        if (kind_ == Kind::Lxmf)
+            w::row(body_, TR("LXMF node"), TR("Announce and network status"), LV_SYMBOL_RIGHT,
+                   [] { shell::openApp("mesh"); });
         std::vector<const Conversation*> convs;
         for (const auto& c : m.conversations)
             if (c.kind == kind_) convs.push_back(&c);
@@ -260,7 +258,7 @@ private:
 
         if (c->kind == Kind::Lxmf) shell::backend().openConversation(c->kind, c->address, c->title);
         if (c->unread) shell::backend().markRead(c->id);
-        w::header(pg, c->title, "Info", [this, conv_id] { push(kInfo, conv_id); });
+        w::header(pg, c->title, TR("Info"), [this, conv_id] { push(kInfo, conv_id); });
         lv_obj_t* link = w::label(pg, linkLine(*c, m), theme::kFontSmall, false);
         link_ = link;
         lv_obj_set_style_border_width(link, 1, 0);
@@ -488,13 +486,18 @@ private:
 
     void buildNewContacts(Model& m) {
         const bool sms=kind_==Kind::Sms;
-        w::section(body_,TR("Contacts"));
+        w::section(body_, TR("Contacts"));
+        bool anyContact = false;
         for(const auto& c:m.contacts){
             if(sms?c.phone.empty():c.lxmf.empty())continue;
-            w::row(body_,c.name,sms?c.phone:text::shortHash(c.lxmf),"",[c,sms]{
+            anyContact = true;
+            w::row(body_,c.name,sms?c.phone:text::shortHash(c.lxmf),LV_SYMBOL_RIGHT,[c,sms]{
                 shell::compose(sms?Kind::Sms:Kind::Lxmf,sms?c.phone:c.lxmf,c.name);
             });
         }
+        if (!anyContact)
+            w::row(body_, TR("Add contact"), sms ? TR("Phone number") : TR("LXMF address"),
+                   LV_SYMBOL_RIGHT, [] { shell::openApp("contacts"); });
         if(sms)return;
         w::section(body_, TR("Heard on the mesh"));
         int n = 0;
@@ -502,7 +505,7 @@ private:
             if (a.propagation_node) continue;
             const Announce an = a;
             w::row(body_, an.name.empty() ? text::shortHash(an.hash) : an.name,
-                   text::shortHash(an.hash) + " · " + std::to_string(an.hops) + TR(" hops"), "",
+                   text::shortHash(an.hash) + " · " + std::to_string(an.hops) + TR(" hops"), LV_SYMBOL_RIGHT,
                    [an] { shell::compose(Kind::Lxmf, an.hash, an.name.empty() ? text::shortHash(an.hash) : an.name); });
             ++n;
         }
@@ -512,7 +515,8 @@ private:
     void buildInfo(lv_obj_t* pg, uint32_t conv_id) {
         Model& m = shell::model();
         Conversation* c = m.conversation(conv_id);
-        w::header(pg, c ? c->title : "Info");
+        w::header(pg, TR("Info"));
+        if (c) w::label(pg, c->title, theme::kFontBody, false);
         body_ = w::scrollBody(pg);
         if (!c) return;
 

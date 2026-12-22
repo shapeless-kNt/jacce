@@ -93,7 +93,7 @@ target_compile_options(test_link_policy PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZ
 target_link_options(test_link_policy PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME link_policy COMMAND test_link_policy)
 
-foreach(t gnss_policy power_row)
+foreach(t gnss_policy power_row energy_policy)
   add_executable(test_${t} test_${t}.cpp)
   target_include_directories(test_${t} PRIVATE ${JACCE_ROOT}/src)
   target_compile_options(test_${t} PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)

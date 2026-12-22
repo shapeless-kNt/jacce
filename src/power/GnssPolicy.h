@@ -9,11 +9,13 @@ struct GnssInputs {
     bool location_enabled = false;
     bool clock_synced = false;
     uint32_t gnss_syncs = 0;
+    bool conserve = false;
 };
 
 class GnssPolicy {
 public:
-    static constexpr uint32_t kWindowMs = 15u * 60000u;
+    static constexpr uint32_t kWindowMs = 6u * 60000u;
+    static constexpr uint32_t kRefreshWindowMs = 90000u;
     static constexpr uint32_t kFirstRetryMs = 30u * 60000u;
     static constexpr uint32_t kLimitRetryMs = 4u * 3600000u;
     static constexpr uint32_t kRefreshMs = 24u * 3600000u;
@@ -33,7 +35,10 @@ public:
         }
         if (window_) {
             const bool done = purpose_ == Why::Sync ? in.clock_synced : in.gnss_syncs != syncs_at_open_;
-            const bool timeout = now - window_at_ >= kWindowMs;
+            const bool refresh = purpose_ == Why::Refresh;
+            const uint32_t budget = in.conserve ? (refresh ? 45000u : 120000u)
+                                                : (refresh ? kRefreshWindowMs : kWindowMs);
+            const bool timeout = now - window_at_ >= budget;
             if (!in.time_enabled || done || timeout) closeWindow(in, now, done);
         }
         if (!window_ && in.time_enabled && int32_t(now - next_at_) >= 0) {

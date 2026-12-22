@@ -35,7 +35,7 @@ public:
 
 private:
     enum Command : uint8_t {
-        Panel = 0x00, PowerOn = 0x04, OldImage = 0x10, Display = 0x12, NewImage = 0x13,
+        Panel = 0x00, PowerOff = 0x02, PowerOn = 0x04, OldImage = 0x10, Display = 0x12, NewImage = 0x13,
         Interval = 0x50, SetWindow = 0x90, PartialIn = 0x91, PartialOut = 0x92,
         Cascade = 0xe0, ForceTemperature = 0xe5
     };
@@ -102,6 +102,8 @@ private:
             !command(PowerOn) || !bus_.waitReady(2000) ||
             !command(Display) || !bus_.waitReady(12000)) return false;
         if (!full && !command(PartialOut)) return false;
+        // UC8253 POF shuts down the panel voltages without entering deep sleep.
+        if (!command(PowerOff) || !bus_.waitReady(2000)) return false;
         // Seed the next differential update with the image just displayed.
         return plane(OldImage, area, count, true);
     }

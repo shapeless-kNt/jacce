@@ -1,16 +1,26 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-3) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos-05b-4) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-3 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-4 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-3 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-4 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-3
+## Novità della 0.5b-4
+
+Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX parte con **Bilanciato**. Scegli **Prestazioni** per controlli più frequenti oppure **Massimo risparmio** per ridurre il lavoro in blocco e riposo senza modificare le radio scelte. Tocca **?** per la guida della schermata in italiano, inglese o spagnolo. Le opzioni meno frequenti si trovano in **Avanzate**.
+
+**Il riposo del modem è sperimentale** e richiede conferma in Massimo risparmio. Chiamate e SMS possono arrivare in ritardo o andare persi. Una sessione dati può impedire il riposo anche dopo la disconnessione. In **Gestione energia → Avanzate** controlla corrente e carica residua e attiva il registro su microSD per [misurare i consumi](docs/energy.md).
+
+In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
+
+<img src="docs/screens/energy-it.png" width="172" alt="Gestione energia"> <img src="docs/screens/energy-profiles-it.png" width="172" alt="Profilo energetico"> <img src="docs/screens/steps-stopped-it.png" width="172" alt="Contapassi disattivato"> <img src="docs/screens/energy-help-it.png" width="172" alt="Aiuto">
+
+### Chat RRC dalla 0.5b-3
 
 **Chat RRC persistente.** Entra nell’hub e nelle stanze che vuoi seguire. Al riavvio, o quando passi da Wi-Fi a LTE e viceversa, il MAX si ricollega e rientra nelle stanze attive appena la rete lo consente. Dopo l’aggiornamento dalla 0.5b-2, entra una volta nelle stanze da ripristinare.
 
@@ -49,18 +59,18 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 - **SMS e dati.** I messaggi supportano accenti e testi in più parti. Puoi scegliere il [profilo Internet della SIM](docs/apn-directory.md), controllare i consumi e [condividere la connessione LTE via USB](docs/USB-LTE.md).
 - **Configurazione USB.** Scegli la porta, prepara i parametri e inviali quando il MAX è pronto. Il dispositivo mostra le modifiche prima di salvarle.
 
-## Scarica jacceOS 0.5b-3
+## Scarica jacceOS 0.5b-4
 
-Apri la [release 0.5b-3](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-3) e scarica **jacce-0.5b-3.zip** per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
+Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacce/archive/refs/heads/main.zip) per ottenere firmware, strumenti e sorgenti insieme. Per i modelli precedenti consulta [l’archivio delle release](https://github.com/shapeless-kNt/jacce/releases).
 
 > [!IMPORTANT]
 > Usa questi file solo su **LILYGO T-Deck MAX con SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello e i pin](src/boards/tdeckmax/config/BoardConfig.h). Lascia collegata la batteria anche quando alimenti il modem via USB. La disponibilità dei servizi voce dipende dalla SIM, dalla rete e dal profilo dell’operatore. Tieni a disposizione un telefono per le emergenze.
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-3-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-3-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-3-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-4-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-4-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-4-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -310,7 +320,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/alarm-file.png" width="92" alt="Suoneria da microSD"> <img src="docs/screens/alarm-audio.png" width="92" alt="Scegli suoneria da microSD"> <img src="docs/screens/alarm-custom.png" width="92" alt="Suoneria personalizzata e melodia di riserva"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Rinvio e arresto</strong><br>Rinvia di nove minuti o ferma la sveglia. Anche in blocco o riposo può interrompere audio, registrazioni e SSH, superare il muto e portare temporaneamente il volume almeno al 75%. Durante una chiamata vibra. A dispositivo spento non suona. Verifica prima il risveglio sul tuo esemplare.</td>
+<td width="62%"><strong>Rinvio e arresto</strong><br>Rinvia di nove minuti o ferma la sveglia. Anche in blocco o riposo può interrompere audio, registrazioni e SSH, superare il muto e portare temporaneamente il volume almeno al 75%. Durante una chiamata vibra se la vibrazione è attiva. A dispositivo spento non suona. Verifica prima il risveglio sul tuo esemplare.</td>
 <td align="center"><img src="docs/screens/alarm-ringing.png" width="138" alt="Sveglia e rinvio"></td>
 </tr>
 <tr>
@@ -414,7 +424,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/rename.png" width="122" alt="Rinomina"> <img src="docs/screens/copy.png" width="122" alt="Copia"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Contapassi</strong><br>Attiva il sensore, scegli un obiettivo fra 1.000 e 20.000 passi e segui la barra dei progressi. Il valore è una stima dei passi dall’ultimo azzeramento. Usa <code>Azzera</code> quando inizi un nuovo percorso.</td>
+<td width="62%"><strong>Contapassi</strong><br>Scegli un obiettivo fra 1.000 e 20.000 passi. Puoi fermare e riavviare il conteggio senza perdere il totale. In <code>Avanzate</code> trovi il comando per azzerarlo.</td>
 <td align="center"><img src="docs/screens/steps.png" width="138" alt="Contapassi"></td>
 </tr>
 <tr>
@@ -614,7 +624,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/reticulum.png" width="122" alt="Reticulum"> <img src="docs/screens/announce.png" width="122" alt="Frequenza annunci"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Nodo di trasporto TCP</strong><br>Apri Reticulum → Reticulum su IP e inserisci host e porta del nodo indicato dal gestore. Questo collegamento trasporta traffico Reticulum. Per entrare in una stanza devi anche scegliere un hub RRC. Per rimuovere il nodo TCP lascia vuoto l’host.</td>
+<td width="62%"><strong>Nodo di trasporto TCP</strong><br>Apri Connessioni → Reticulum → Reticulum su IP e inserisci host e porta del nodo indicato dal gestore. Questo collegamento trasporta traffico Reticulum. Per entrare in una stanza devi anche scegliere un hub RRC. Per rimuovere il nodo TCP lascia vuoto l’host.</td>
 <td align="center"><img src="docs/screens/reticulum-ip.png" width="122" alt="Reticulum su IP"> <img src="docs/screens/tcp-node.png" width="122" alt="Nodo TCP"></td>
 </tr>
 <tr>
@@ -784,7 +794,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-3-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-4-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

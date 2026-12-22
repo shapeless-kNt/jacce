@@ -16,12 +16,13 @@ public:
  uint32_t badge()const override{uint32_t n=shell::model().rrc.unreadTotal();for(auto& c:shell::model().conversations)if(c.kind==model::Kind::Lxmf)n+=c.unread;return n;}
 protected:
  void build(lv_obj_t* root,const Page& page)override{
-  auto* pg=w::page(root);w::header(pg,"LoRa");body_=w::scrollBody(pg);
+  auto* pg=w::page(root);w::header(pg,page.kind==1?TR("LXMF name"):"LoRa");body_=w::scrollBody(pg);
   if(page.kind==1){auto* field=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(field,16);lv_textarea_set_text(field,shell::model().settings.lxmf_name.c_str());w::label(body_,TR("Leave blank to use the device name."));
    w::button(w::buttonRow(body_),TR("Save"),[this,field]{std::string value=lv_textarea_get_text(field);if(!usbconfig::name(value)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.lxmf_name=value;shell::settingsChanged();onBack();});return;}
 
   w::iconRow(body_,0xE118,TR("LXMF Direct"),TR("Private messages"),LV_SYMBOL_RIGHT,[]{shell::openApp("lxmf");});
   w::iconRow(body_,0xE119,TR("RRC Chat"),TR("Chat rooms"),LV_SYMBOL_RIGHT,[]{shell::openApp("rrc");});
+  w::section(body_,TR("Device & controls"));
   w::iconRow(body_,0xE11A,TR("LXMF node"),TR("Announce and network status"),LV_SYMBOL_RIGHT,[]{shell::openApp("mesh");});
   w::row(body_,TR("LXMF name"),shell::model().settings.nameFor(shell::model().settings.lxmf_name),LV_SYMBOL_RIGHT,[this]{push(1);});
  }
@@ -38,23 +39,37 @@ public:
  void onPause()override{shell::backend().btBackground();draft_.clear();}
  void onResume()override{if(isOpen())start();PagedApp::onResume();}
  void onStop()override{shell::backend().btBackground();draft_.clear();PagedApp::onStop();}
- void tick(uint32_t now)override{auto s=shell::backend().btSnapshot();if(top().kind==0&&revision_!=s.revision&&!w::modalOpen()){revision_=s.revision;invalidate();}PagedApp::tick(now);}
- bool onBack()override{if(top().kind==1){auto r=PagedApp::onBack();start();return r;}auto s=shell::backend().btSnapshot();if(s.phase==bt::Phase::Connected||s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting){shell::backend().btDisconnect();draft_.clear();return true;}return false;}
+ void tick(uint32_t now)override{auto s=shell::backend().btSnapshot();if(top().kind!=1&&revision_!=s.revision&&!w::modalOpen()){
+   if(top().kind==2&&(s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting||s.phase==bt::Phase::Connected))
+    PagedApp::onBack();
+   revision_=s.revision;invalidate();
+  }PagedApp::tick(now);}
+ bool onBack()override{if(top().kind==2)return PagedApp::onBack();if(top().kind==1){auto r=PagedApp::onBack();start();return r;}auto s=shell::backend().btSnapshot();if(s.phase==bt::Phase::Connected||s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting){shell::backend().btDisconnect();draft_.clear();return true;}return false;}
 protected:
  void build(lv_obj_t* root,const Page& page)override{
   auto s=shell::backend().btSnapshot();auto* pg=w::page(root);
-  w::header(pg,TR("BT Chat"),page.kind==0&&s.phase!=bt::Phase::Connected?TR("Name"):nullptr,[this]{shell::backend().btBackground();push(1);});body_=w::scrollBody(pg);
+  const bool canRename=s.phase==bt::Phase::Off||s.phase==bt::Phase::Discovering;
+  w::header(pg,page.kind==2?TR("Advanced"):page.kind==1?TR("Name"):TR("BT Chat"),page.kind==0&&canRename?TR("Name"):nullptr,[this]{shell::backend().btBackground();push(1);});body_=w::scrollBody(pg);
   if(page.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,shell::model().settings.bt_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{std::string name=lv_textarea_get_text(f);if(!usbconfig::name(name)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.bt_name=name;shell::settingsChanged();onBack();});return;}
   if(shell::model().settings.radio_silence){w::label(body_,TR("Radio silence is active."));return;}
+  if(page.kind==2){
+   w::section(body_,TR("Paired devices"));
+   if(s.bonds.empty())w::label(body_,TR("No paired devices"),theme::kFontSmall);
+   for(const auto& p:s.bonds)
+    w::row(body_,p.name.empty()?p.id:p.name,p.name.empty()?"":p.id,TR("Forget"),[k=p.id]{
+     w::confirm(TR("Forget device?"),k,TR("Forget"),[k]{shell::backend().btForget(k);});
+    });
+   return;
+  }
   if(s.phase==bt::Phase::Connected){
    w::row(body_,TR("Connected securely"),s.peer,TR("Disconnect"),[]{shell::backend().btDisconnect();});
    if(s.fileReady){w::row(body_,s.fileName,std::to_string(s.fileSize)+" B","",{});auto* actions=w::buttonRow(body_);w::button(actions,TR("Discard"),[]{shell::backend().btDiscardFile();});w::button(actions,TR("Save to SD"),[]{if(!shell::backend().btSaveFile())shell::toast(TR("Cannot save file"),TR("Check SD card or existing filename."));});}
    if(s.fileSending)w::label(body_,TR("Sending file…"),theme::kFontSmall);
    else w::button(w::buttonRow(body_),TR("Send file"),[]{auto files=shell::backend().btFiles();if(files.empty()){shell::toast(TR("No files"),TR("Put a file up to 4 KB in /jacce/bt-outbox."));return;}std::vector<std::pair<std::string,w::Fn>> choices;for(auto& file:files)choices.emplace_back(file,[file]{if(!shell::backend().btSendFile(file))shell::toast(TR("Try again"),TR("File or link unavailable."));});w::choose(TR("Send file"),choices);});
    for(auto& line:s.lines)w::row(body_,line.outgoing?TR("You"):TR("Peer"),line.text,"",{});
-   auto* entry=w::textarea(body_,TR("Message"),false);lv_textarea_set_max_length(entry,s.maxText);lv_textarea_set_text(entry,draft_.c_str());
+   auto* entry=w::textarea(pg,TR("Message"),false);lv_obj_set_height(entry,49);lv_textarea_set_max_length(entry,s.maxText);lv_textarea_set_text(entry,draft_.c_str());
    w::on(entry,LV_EVENT_VALUE_CHANGED,[this,entry]{draft_=lv_textarea_get_text(entry);});
-   w::button(w::buttonRow(body_),TR("Send"),[this,entry]{if(shell::backend().btSend(lv_textarea_get_text(entry))){draft_.clear();lv_textarea_set_text(entry,"");}else shell::toast(TR("Try again"),TR("Message too long or link busy."));},true);return;
+   w::button(w::buttonRow(pg),TR("Send"),[this,entry]{if(shell::backend().btSend(lv_textarea_get_text(entry))){draft_.clear();lv_textarea_set_text(entry,"");}else shell::toast(TR("Try again"),TR("Message too long or link busy."));},true);return;
   }
   if(s.phase==bt::Phase::Pairing&&s.compare>=0){
    char code[8];std::snprintf(code,sizeof code,"%06lu",static_cast<unsigned long>(s.compare%1000000));
@@ -65,10 +80,17 @@ protected:
   if(s.phase==bt::Phase::Error){w::label(body_,TR("Bluetooth unavailable"));if(s.failure==1)w::label(body_,TR("Not enough internal memory")+std::string(": ")+std::to_string(s.heapFree/1024)+" KiB / "+std::to_string(s.heapLargest/1024)+" KiB");else if(s.failure==2)w::label(body_,TR("Bluetooth stack initialization failed"));else if(s.failure==3)w::label(body_,TR("Bluetooth task allocation failed"));else if(s.failure==4)w::label(body_,TR("Bluetooth address initialization failed"));else if(s.failure==5)w::label(body_,TR("Bluetooth controller reset"));else if(s.failure==6)w::label(body_,TR("Bluetooth recovery marker could not be saved"));else if(s.failure==7)w::label(body_,TR("Memory integrity check failed"));if(s.errorCode)w::label(body_,"BLE "+std::to_string(s.errorCode));if(s.quarantined||s.recoverable){if(s.quarantined)w::label(body_,TR("An earlier Bluetooth session ended unexpectedly."));w::button(w::buttonRow(body_),TR("Restart device"),[]{w::confirm(TR("Restart device"),TR("Prepare Bluetooth before starting other services?"),TR("Restart device"),[]{if(shell::backend().btRetry())shell::backend().restart();else w::notice(TR("Unavailable"),TR("Restart the device before retrying."));});});}else w::label(body_,TR("Restart the device before retrying."));return;}
   if(s.phase==bt::Phase::Off){w::button(w::buttonRow(body_),TR("Start discovery"),[this]{shell::defer([this]{if(!isOpen())return;shell::model().settings.bluetooth_on=true;shell::settingsChanged();start();});});return;}
   if(s.phase==bt::Phase::Starting){w::label(body_,TR("Starting Bluetooth…"));return;}
+  w::row(body_,TR("Stop discovery"),"",LV_SYMBOL_STOP,[this]{
+   if(shell::backend().btSnapshot().phase==bt::Phase::Discovering)
+    shell::backend().btSession(false);
+   invalidate();
+  });
+  if(!s.bonds.empty())
+   w::row(body_,TR("Advanced"),TR("Paired devices"),LV_SYMBOL_RIGHT,[this]{push(2);});
   w::section(body_,TR("Nearby jacceOS devices"));
   if(s.nearby.empty())w::label(body_,TR("Searching…"),theme::kFontSmall);if(s.errorCode)w::label(body_,"BLE "+std::to_string(s.errorCode),theme::kFontSmall);
-  for(auto& p:s.nearby)w::row(body_,p.name,p.id,std::to_string(p.rssi),[k=p.id]{shell::backend().btConnect(k);});
-  if(!s.bonds.empty()){w::section(body_,TR("Paired devices"));for(auto& p:s.bonds)w::row(body_,p.name,"",TR("Forget"),[k=p.id]{w::confirm(TR("Forget device?"),k,TR("Forget"),[k]{shell::backend().btForget(k);});});}
+  for(auto& p:s.nearby)w::row(body_,p.name,p.id,std::to_string(p.rssi)+" dBm",[k=p.id]{shell::backend().btConnect(k);});
+
  }
 };
 class EspNow final:public PagedApp {
@@ -84,7 +106,7 @@ public:
  void tick(uint32_t now)override{auto s=shell::backend().espNowSnapshot();if(top().kind==0&&s.revision!=rev){rev=s.revision;invalidate();}PagedApp::tick(now);}
 protected:
  void build(lv_obj_t* root,const Page& p)override{
-  auto* pg=w::page(root);auto state=shell::backend().espNowSnapshot();w::header(pg,"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
+  auto* pg=w::page(root);auto state=shell::backend().espNowSnapshot();w::header(pg,p.kind==1?TR("Name"):"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
   auto& cfg=shell::model().settings;
   if(p.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,cfg.espnow_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{auto v=std::string(lv_textarea_get_text(f));if(!usbconfig::name(v)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.espnow_name=v;shell::settingsChanged();onBack();});return;}
   if(cfg.radio_silence){w::label(body_,TR("Radio silence is active."));return;}

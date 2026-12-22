@@ -232,6 +232,7 @@ const char* posixTz() {
     return "CET-1CEST,M3.5.0,M10.5.0/3";
 }
 
+std::atomic<model::EnergyProfile> idleProfile{model::EnergyProfile::Performance};
 std::atomic<bool> loraAllowed{true},gnssAllowed{true};
 bool radioOnline = false;
 bool started = false;
@@ -402,6 +403,7 @@ void networkPoll() {
         if (const uint32_t hold = gnssHoldMs.exchange(0)) gnssPolicy.hold(now, hold);
         jacce::power::GnssInputs in;
         in.time_enabled = us.gpsTimeEnabled;
+        in.conserve = idleProfile.load() == model::EnergyProfile::Maximum;
         const bool fallWanted=fallLocationWanted.load();
         if(fallWanted&&!fallLocationWas){fallNext=now;fallSampling=false;}
         if(!fallWanted&&fallLocationWas){fallSampling=false;std::lock_guard<std::mutex> g(fallFixLock);fallFix={};}
@@ -455,7 +457,9 @@ void networkPoll() {
             (protocolRuntime.stampBusy() || protocolRuntime.pump().pathRequestStampBusy() ? 32 : 0) |
             (protocolRuntime.incomingPending() ? 64 : 0) | (messageStore.writeQueue().drainCount() > 0 ? 128 : 0) |
             (!protocolRuntime.voiceDrained() ? 256 : 0));
-        handheld::serviceQuietMs(why ? 10 : 100, why);
+        // The radio IRQ and mailbox wake the service before this timeout.
+        const power::EnergyPolicy policy{idleProfile.load(), true};
+        handheld::serviceQuietMs(policy.serviceWaitMs(why), why);
     }
     {
         const bool talking = gps.isRunning() && gps.baudDetected();
@@ -635,6 +639,9 @@ void setNetSettings(const NetSettings& ns) {
 }
 
 const char* posixTimezone() { return posixTz(); }
+void setEnergyPolicy(power::EnergyPolicy policy) {
+    idleProfile.store(policy.standby ? policy.profile : model::EnergyProfile::Performance);
+}
 void setRadioAvailability(bool lora,bool gnss){loraAllowed=lora;gnssAllowed=gnss;}
 void setLoraTxAllowed(bool allowed) { loraIface.setTxAllowed(allowed); }
 bool hubConfigured() { return hubSet; }

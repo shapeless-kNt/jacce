@@ -442,7 +442,7 @@ void Modem::start() {
     ims_caps_ = -1;
     digest_valid_ = false;
     ri_enabled_ = urc_delay_ = urc_route_ok_ = false;
-    next_idle_clcc_ = now_ + (cfg_.idle_clcc_ms ? cfg_.idle_clcc_ms : cfg_.clcc_poll_ms);
+    next_idle_clcc_ = now_ + idleCallInterval();
     ims_reads_left_ = 0;
     supply_alarm_ = pdp_radio_error_ = false;
     at_ready_seen_ = false;
@@ -458,6 +458,7 @@ void Modem::start() {
     nosim_before_call_ = false;
     error_before_call_ = ErrorReason::None;
     csclk_ok_ = false;
+    awaiting_sleep_ri_ = false;
     clvl_known_ = false;
     use_outgain_ = false;
     cpms_known_ = false;
@@ -682,6 +683,7 @@ void Modem::onBytes(const uint8_t* data, size_t len) {
 }
 
 void Modem::onRingIndicator() {
+    awaiting_sleep_ri_ = false;
     now_ = d_.clock.nowMs();
     last_activity_ = now_;
     if (static_cast<uint32_t>(now_ - ri_window_start_) >= cfg_.ri_window_ms) {
@@ -910,7 +912,7 @@ void Modem::tick() {
         case ModemState::Idle:
             if ((!urc_route_ok_ || cfg_.idle_clcc_ms) && due(next_idle_clcc_)) {
                 if (!queued(Cmd::Clcc)) push(make(Cmd::Clcc));
-                next_idle_clcc_ = now_ + (cfg_.idle_clcc_ms ? cfg_.idle_clcc_ms : cfg_.clcc_poll_ms);
+                next_idle_clcc_ = now_ + idleCallInterval();
             }
             if (ims_reads_left_ && due(next_ims_read_)) {
                 if (queued(Cmd::ImsReg)) next_ims_read_ = now_ + 750;
@@ -994,8 +996,37 @@ bool Modem::holdAwake(bool hold) {
     return true;
 }
 
+// The modem task owns this state. Do not mix the policy with the data DLCI hold.
+bool Modem::standbySleepReady() const {
+    return cfg_.allow_sleep && csclk_ok_ && !hold_awake_ &&
+        (!cfg_.managed_standby || (standby_ && !mux_active_ && !powering_off_ &&
+         !supply_alarm_ && !pdp_.busy && !consecutive_timeouts_ && registered_ &&
+         state_ == ModemState::Idle));
+}
+
+uint32_t Modem::idleCallInterval() const {
+    if (cfg_.managed_standby && standbySleepReady()) return 12000;
+    return cfg_.idle_clcc_ms ? cfg_.idle_clcc_ms : cfg_.clcc_poll_ms;
+}
+
+void Modem::setStandby(bool enabled) {
+    if (!cfg_.managed_standby || standby_ == enabled) return;
+    standby_ = enabled;
+    awaiting_sleep_ri_ = false;
+    now_ = d_.clock.nowMs();
+    if (!enabled) {
+        next_idle_clcc_ = next_signal_ = now_;
+        if (dtr_high_) {
+            d_.uart.setDtr(false);
+            dtr_high_ = false;
+            waking_ = true;
+            wake_at_ = now_ + cfg_.dtr_wake_ms;
+        }
+    }
+}
+
 bool Modem::canSampleSignal() const {
-    return cfg_.signal_poll_ms && cfg_.auto_pdp && a7682e_ &&
+    return !standby_ && cfg_.signal_poll_ms && cfg_.auto_pdp && a7682e_ &&
            state_ == ModemState::Idle && registered_ && !powering_off_ && !supply_alarm_ &&
            !pending_.active && queue_.empty() && !pdp_.busy && !hold_awake_ && !mux_active_ &&
            !dtr_high_ && !waking_ && !consecutive_timeouts_ && !operator_refresh_ &&
@@ -1003,9 +1034,10 @@ bool Modem::canSampleSignal() const {
 }
 
 void Modem::maybeSleep() {
-    if (!cfg_.allow_sleep || dtr_high_ || hold_awake_ || !csclk_ok_ || pending_.active || !queue_.empty() || waking_) return;
+    if (!standbySleepReady() || dtr_high_ || pending_.active || !queue_.empty() || waking_) return;
     if (state_ != ModemState::Idle && state_ != ModemState::NoSim) return;
     if (static_cast<uint32_t>(now_ - last_activity_) < cfg_.idle_before_sleep_ms) return;
+    awaiting_sleep_ri_ = cfg_.managed_standby;
     d_.uart.setDtr(true);
     dtr_high_ = true;
 }
@@ -1050,7 +1082,7 @@ uint32_t Modem::msUntilNextWork() {
     uint32_t c;
     if (concat_.nextDeadline(c)) until(c);
     if (cb_.nextDeadline(c)) until(c);
-    if (!dtr_high_ && !hold_awake_ && csclk_ok_ && (state_ == ModemState::Idle || state_ == ModemState::NoSim))
+    if (!dtr_high_ && standbySleepReady() && !waking_ && !pending_.active && queue_.empty() && (state_ == ModemState::Idle || state_ == ModemState::NoSim))
         until(last_activity_ + cfg_.idle_before_sleep_ms);
     return best;
 }
@@ -1445,6 +1477,16 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
             }
             return;
         case Cmd::WakeProbe:
+            if (cfg_.managed_standby && !r.ok()) {
+                csclk_ok_ = false;
+                next_idle_clcc_ = now_;
+                diagnostic(0, "Wake AT failed / standby disabled");
+                if (r.final == at::Final::None && c.arg && !queue_.empty() &&
+                    consecutive_timeouts_ < cfg_.max_consecutive_timeouts) {
+                    healthCheck();
+                    return;
+                }
+            }
             if (r.final == at::Final::None && c.arg == 0 && !queue_.empty()) {
                 Command retry = make(Cmd::WakeProbe);
                 retry.arg = 1;
@@ -1833,6 +1875,7 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
             log(r.ok() ? "URC delay 100 ms set" : "URC delay refused (URCs may follow RI at once)");
             return;
         case Cmd::Csclk:
+            awaiting_sleep_ri_ = false;
             csclk_ok_ = cfg_.allow_sleep && urc_route_ok_ && ri_enabled_ && urc_delay_ && r.ok();
             return;
         case Cmd::CpmsQuery: {
@@ -2993,6 +3036,12 @@ void Modem::startIncoming() {
     call_.since = now_;
     diagnostic(11, "");
     diagnostic(2, "MT ringing");
+    // If polling found an incoming call without RI, stop sleeping for this session.
+    if (awaiting_sleep_ri_ && csclk_ok_) {
+        awaiting_sleep_ri_ = false;
+        csclk_ok_ = false;
+        diagnostic(0, "No RI / standby disabled");
+    }
     setState(ModemState::Incoming);
     next_clcc_ = now_ + cfg_.clcc_poll_ms;
     setCallPhase(CallPhase::Incoming);

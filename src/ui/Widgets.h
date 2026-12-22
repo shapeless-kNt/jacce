@@ -24,7 +24,10 @@ lv_obj_t* page(lv_obj_t* parent);
 
 lv_obj_t* header(lv_obj_t* parent, const std::string& title, const char* action = nullptr, Fn on_action = {});
 
-bool headerAction(lv_obj_t* header, const char* action, Fn on_action);
+bool headerHelp(lv_obj_t* header, const std::string& extra);
+bool helpOpen();
+lv_obj_t* helpBody();
+void closeHelp();
 
 lv_obj_t* scrollBody(lv_obj_t* parent);
 

@@ -29,6 +29,7 @@ void start(Backend& be, lv_indev_t* keypad, const Hooks& hooks, const Options& o
 void stop();
 bool running();
 bool ownerUnlocked();
+const char* currentAppId();
 bool quietMode();
 void tick(uint32_t now_ms);
 

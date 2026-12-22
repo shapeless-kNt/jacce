@@ -94,6 +94,8 @@ void verify(Rect r, bool full, bool init, bool reset = false) {
     reg(0x12);
     expect('W', {}, 12000);
     if (!full) reg(0x92);
+    reg(0x02);
+    expect('W', {}, 2000);
     expect('S');
     psr();
     select();
@@ -114,10 +116,10 @@ void faultTests(bool full, bool cold) {
     t = {};
     assert(draw(d, testArea, full));
     verify(testArea, full || cold, cold, cold);
-    const int count = t.writes;
+    const int count = t.writes, waits = t.waits;
     // Fail every write in turn, then each BUSY wait. Abort immediately,
     // reset once, and promote the next partial request to a full frame.
-    for (int i = 1; i <= count + 2; ++i) {
+    for (int i = 1; i <= count + waits; ++i) {
         if (cold) d.begin();
         t = {};
         if (i <= count) t.failWrite = i;

@@ -37,7 +37,7 @@ bool r(uint8_t reg, uint8_t& v) {
 }
 
 bool Haptics::begin(Xl9555& io) {
-    io.set(XL9555_MOTOR_EN, true);
+    if (!io.set(XL9555_MOTOR_EN, true)) { ready_ = false; return false; }
     delay(2);
     uint8_t st = 0, fb = 0, c3 = 0;
     bool ok = r(kStatus, st);

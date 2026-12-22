@@ -18,6 +18,8 @@ bool begin(hal::Xl9555& io, bool enable);
 bool running();
 bool off();
 bool modemMaySleep();
+void setStandby(bool enabled);
+uint32_t ringEdges();
 
 void speaker(hal::Xl9555& io, bool on);
 

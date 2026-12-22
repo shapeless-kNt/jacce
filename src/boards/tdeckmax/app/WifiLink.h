@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "power/EnergyPolicy.h"
 #include <string>
 #include <vector>
 #include "../../../net/NetworkConfig.h"
@@ -24,6 +25,8 @@ struct ScanResult {
 
 void setNetworks(const std::vector<Network>& nets);
 void setAllowed(bool on);
+void setEnergyPolicy(power::EnergyPolicy policy);
+bool requiresAwake();
 void poll(uint32_t now_ms);
 
 State state();

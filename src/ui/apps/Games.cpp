@@ -19,6 +19,21 @@ class Games final:public App {
  lv_obj_t* initialsField=nullptr;
  int hygieneScore=0,hygieneLines=0,hygieneLives=3;uint32_t last=0;
  uint32_t lastDown=0,lastSide=0;char sideHeld=0;
+ void loadAudio(){
+  const auto prefs=shell::backend().utilityLoad("game_audio");
+  if(prefs.size()==2){music=prefs[0]!='0';sound=prefs[1]!='0';}
+ }
+ void toggleAudio(bool isMusic){
+  if(isMusic)music=!music;else sound=!sound;
+  if(!music)shell::backend().gameMusic(0);
+  else if(isMusic&&running&&!paused)shell::backend().gameMusic(uint8_t(mode));
+  if(!sound)shell::backend().gameSound(0);
+  const std::string prefs={char(music?'1':'0'),char(sound?'1':'0')};
+  if(!shell::backend().utilitySave("game_audio",prefs))
+   shell::toast(TR("Game audio"),TR("Could not save this setting."));
+  else if(mode!=Menu)shell::toast(isMusic?TR("Game music"):TR("Game sound"),(isMusic?music:sound)?TR("On"):TR("Off"));
+  if(mode==Menu)dirty=true;
+ }
  void beep(uint8_t e){if(sound)shell::backend().gameSound(e);}
  void pixel(int x,int y,bool black=true){if(x<0||x>=cw||y<0||y>=ch)return;auto& b=bitmap[8+y*pitch+x/8];auto mask=uint8_t(0x80>>(x%8));if(black)b|=mask;else b&=~mask;}
  void rect(int x,int y,int w,int h,bool fill=true){for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(fill||j==0||j==h-1||i==0||i==w-1)pixel(x+i,y+j);}
@@ -69,9 +84,12 @@ class Games final:public App {
  }
  void build(){if(!root)return;initialsField=canvas=stats=foot=nullptr;lv_obj_clean(root);w::newPageGroup();auto* page=w::page(root);
   if(mode==Menu){w::header(page,TR("Games"));auto* body=w::scrollBody(page);
-   w::iconRow(body,0xE11B,"Trail",TR("Grow a signal trail"),"", [this]{select(Trail);});
-   w::iconRow(body,0xE11C,"Rebound",TR("Clear a field of targets"),"", [this]{select(Rebound);});
-   w::iconRow(body,0xE11D,"Stack",TR("Falling blocks, levels & spins"),"", [this]{select(Stack);});
+   w::iconRow(body,0xE11B,"Trail",TR("Grow a signal trail"),LV_SYMBOL_RIGHT, [this]{select(Trail);});
+   w::iconRow(body,0xE11C,"Rebound",TR("Clear a field of targets"),LV_SYMBOL_RIGHT, [this]{select(Rebound);});
+   w::iconRow(body,0xE11D,"Stack",TR("Falling blocks, levels & spins"),LV_SYMBOL_RIGHT, [this]{select(Stack);});
+   w::section(body,TR("Game audio"));
+   w::valueRow(body,TR("Game music"),music?TR("On"):TR("Off"),[this]{toggleAudio(true);});
+   w::valueRow(body,TR("Game sound"),sound?TR("On"):TR("Off"),[this]{toggleAudio(false);});
    canvas=stats=foot=nullptr;return;}
   auto* font=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
   w::header(page,mode==Trail?"Trail":mode==Rebound?"Rebound":"Stack",entry||exitConfirm?nullptr:TR("New"),[this]{if(!entry){if(records.pending()>=0){pendingRank=records.pending();earned=records.entries[pendingRank].points;entry=true;dirty=true;}else start(mode);}});
@@ -79,8 +97,8 @@ class Games final:public App {
    auto* body=w::scrollBody(page);w::section(body,TR("Exit game?"));
    w::label(body,TR("Progress will be lost. Press any key to resume."));
    auto* actions=w::buttonRow(body);
-   w::button(actions,TR("No"),[this]{resumeGame();},true);
-   w::button(actions,TR("Yes"),[this]{exitConfirm=false;running=false;paused=false;mode=Menu;dirty=true;shell::requestFullRefresh();});
+   w::button(actions,TR("Resume"),[this]{resumeGame();},true);
+   w::button(actions,TR("Exit"),[this]{exitConfirm=false;running=false;paused=false;mode=Menu;dirty=true;shell::requestFullRefresh();});
    return;
   }
   if(!running){
@@ -107,14 +125,14 @@ class Games final:public App {
  void resumeGame(){exitConfirm=false;paused=false;last=shell::uptimeMs();lastDown=lastSide=last;sideHeld=0;shell::arcadeMode(true);shell::backend().gameMusic(music?uint8_t(mode):0);dirty=true;}
 public:
  const char* id()const override{return "games";}const char* name()const override{return TR("Games");}const char* icon()const override{return LV_SYMBOL_PLAY;}char shortcut()const override{return 'g';}
- void onStart(lv_obj_t* r)override{root=r;mode=Menu;build();}
+ void onStart(lv_obj_t* r)override{root=r;mode=Menu;running=entry=exitConfirm=paused=dirty=false;loadAudio();build();}
  void onStop()override{shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);lv_img_cache_invalidate_src(&desc);root=canvas=stats=foot=nullptr;mode=Menu;}
  void onPause()override{paused=true;shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);}
  void onResume()override{dirty=true;last=shell::uptimeMs();}
  bool onBack()override{if(mode==Menu)return false;if(exitConfirm){resumeGame();return true;}if(running){exitConfirm=paused=true;shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);dirty=true;return true;}if(entry){submit();return true;}shell::arcadeMode(false);shell::requestFullRefresh();shell::backend().gameMusic(0);shell::backend().gameSound(0);mode=Menu;dirty=true;return true;}
  bool onTouchKey(unsigned k)override{if(exitConfirm){resumeGame();return true;}if(running&&k==0){onBack();return true;}return false;}
  bool onAction()override{if(exitConfirm){resumeGame();return true;}if(mode==Menu)return false;if(entry){submit();return true;}if(!running){if(records.pending()>=0){pendingRank=records.pending();earned=records.entries[pendingRank].points;entry=true;dirty=true;}else start(mode);return true;}paused=!paused;shell::backend().gameMusic(!paused&&music?uint8_t(mode):0);shell::arcadeMode(!paused);last=shell::uptimeMs();draw();return true;}
- bool onKey(uint32_t k)override{if(exitConfirm){resumeGame();return true;}if(mode==Menu)return false;if(entry){if(k==LV_KEY_ENTER){submit();return true;}return false;}if(!running){if(k==LV_KEY_ENTER){onAction();return true;}return false;}auto c=k<128?std::tolower(int(k)):0;auto now=shell::uptimeMs();if(c=='b'){music=!music;shell::backend().gameMusic(music&&!paused?uint8_t(mode):0);shell::toast(TR("Game music"),music?TR("On"):TR("Off"));return true;}if(c=='m'){sound=!sound;shell::toast(TR("Game sound"),sound?TR("On"):TR("Off"));if(sound)beep(1);else shell::backend().gameSound(0);return true;}if(c==' '){onAction();return true;}if(paused)return c=='w'||c=='a'||c=='s'||c=='d'||c=='p'||c=='l';
+ bool onKey(uint32_t k)override{if(exitConfirm){resumeGame();return true;}if(mode==Menu)return false;if(entry){if(k==LV_KEY_ENTER){submit();return true;}return false;}if(!running){if(k==LV_KEY_ENTER){onAction();return true;}return false;}auto c=k<128?std::tolower(int(k)):0;auto now=shell::uptimeMs();if(c=='b'){toggleAudio(true);return true;}if(c=='m'){toggleAudio(false);if(sound)beep(1);return true;}if(c==' '){onAction();return true;}if(paused)return c=='w'||c=='a'||c=='s'||c=='d'||c=='p'||c=='l';
   if(mode==Trail){int x=0,y=0;if(c=='w')y=-1;else if(c=='a')x=-1;else if(c=='s')y=1;else if(c=='d')x=1;else return false;if(trail.turnNow(x,y))last=now;}
   else if(mode==Rebound){if(c=='a')rebound.move(-14);else if(c=='d')rebound.move(14);else if(c=='w'||k==LV_KEY_ENTER)rebound.launch();else if(c=='s'){onAction();return true;}else return false;}
   else{if(c=='a'){stack.move(-1,0,now);sideHeld=c;lastSide=now;}else if(c=='d'){stack.move(1,0,now);sideHeld=c;lastSide=now;}else if(c=='s'){if(stack.move(0,1,now))++stack.score;lastDown=now;last=now;}else if(c=='w'){stack.drop(now);beep(2);}else if(c=='p')stack.turn(1,now);else if(c=='l')stack.turn(-1,now);else if(c=='o'||c=='h')stack.hold();else return false;}
@@ -122,6 +140,7 @@ public:
  }
  void tick(uint32_t now)override{
   if(dirty){dirty=false;build();}if(mode==Menu||paused||!running)return;
+  if(w::modalOpen()){onPause();draw();return;}
   bool changed=false;auto& be=shell::backend();
   if(mode==Stack&&!stack.over){
 

@@ -76,7 +76,9 @@ constexpr uint32_t kUiBusyMs = 2000, kUiQuietMs = 250;
 SemaphoreHandle_t uiWake = nullptr;
 uint32_t uiBusyUntil = 0;
 volatile bool touchMasked = false, bootMasked = false, imuMasked=false;
-bool imuReady=false;
+bool imuReady = false;
+bool imuPowered = true; // expanderSafeDefaults enables P03
+uint32_t imuRetryAt = 0;
 uint32_t uiPasses = 0;
 uint8_t uiBusyWhy = 0;
 
@@ -286,6 +288,38 @@ bool jacceGnssPower(bool on) {
     return expander.set(XL9555_GPS_EN, on);
 }
 
+// Runs on the UI task, the sole owner of the sensor and its FIFO.
+void jacceMotionEnabled(bool enabled) {
+    using namespace jacce;
+    if (enabled == imuReady && enabled == imuPowered) return;
+    if (!enabled && imuReady) {
+        fw::pm::wakeDetach(IMU_INT);
+        imuMasked = false;
+        hal::motion::end();
+        imuReady = false;
+        imuRetryAt = 0;
+    }
+    const uint32_t now = millis();
+    if (imuRetryAt && int32_t(now - imuRetryAt) < 0) return;
+    imuRetryAt = 0;
+    if (enabled != imuPowered) {
+        if (!expander.set(XL9555_IMU_1V8_EN, enabled)) {
+            imuRetryAt = now + 1000;
+            return;
+        }
+        imuPowered = enabled;
+        if (enabled) delay(50);
+    }
+    if (!enabled) return;
+    imuReady = hal::motion::begin();
+    if (imuReady) fw::pm::wakeAttach(IMU_INT, true, onImuInt);
+    else {
+        // Do not keep a failed sensor powered between retries.
+        if (expander.set(XL9555_IMU_1V8_EN, false)) imuPowered = false;
+        imuRetryAt = millis() + 10000;
+    }
+}
+
 uint32_t jacceEpdRefreshes() { return panel.policy().partialCount() + panel.policy().fullCount(); }
 uint16_t jacceRails() { return expander.outputs(); }
 
@@ -306,18 +340,30 @@ void jacceShutdown(bool off, bool ready) {
 }
 
 namespace {
+bool vibrationEnabled = false;
 bool hapticPlaying = false;
 bool alertVibrating=false;
 void touchClick() {
 
     if(jacce::ui::shell::menuAudioAllowed()&&jacce::ui::shell::model().settings.key_sound)jacce::ui::shell::backend().gameSound(4);
-    if(!hapticPlaying && !alertVibrating && jacce::ui::shell::running() &&
+    if(vibrationEnabled && !hapticPlaying && !alertVibrating && jacce::ui::shell::running() &&
        jacce::ui::shell::model().settings.touch_feedback)
         hapticPlaying=haptics.play(jacce::hal::Haptics::StrongClick);
 }
 }
-void jacceAlertVibration(bool on){alertVibrating=on;hapticPlaying=false;if(on)haptics.pulse(true);else haptics.stop();}
-void jacceHaptic(uint8_t effect) { hapticPlaying = haptics.play(effect) || hapticPlaying; }
+void jacceVibrationEnabled(bool enabled) {
+    if (enabled == vibrationEnabled) return;
+    if (enabled) {
+        vibrationEnabled = haptics.begin(expander);
+        if (!vibrationEnabled) expander.set(XL9555_MOTOR_EN, false);
+    } else {
+        vibrationEnabled = hapticPlaying = alertVibrating = false;
+        haptics.stop();
+        expander.set(XL9555_MOTOR_EN, false);
+    }
+}
+void jacceAlertVibration(bool on){if(!vibrationEnabled)return;alertVibrating=on;hapticPlaying=false;if(on)haptics.pulse(true);else haptics.stop();}
+void jacceHaptic(uint8_t effect) { if(!vibrationEnabled)return; hapticPlaying = haptics.play(effect) || hapticPlaying; }
 void jacceAudioSlotEnergy(double& left, double& right);
 uint8_t jacceAudioEffectiveMaster();
 
@@ -414,7 +460,7 @@ void pollConsole() {
             } else if (!std::strcmp(line, "rail imu on") || !std::strcmp(line, "rail imu off")) {
 
                 const bool on = line[10] == 'n';
-                expander.set(XL9555_IMU_1V8_EN, on);
+                jacceMotionEnabled(on);
                 delay(50);
                 Serial.printf("[io] IMU 1.8 V rail %s; I2C answers:", on ? "on" : "off");
                 for (const uint8_t a : {uint8_t(ES8311_I2C_ADDR), uint8_t(TOUCH_I2C_ADDR_1), uint8_t(XL9555_ADDR),
@@ -733,10 +779,15 @@ void setup() {
     touch.begin(expander);
 
     if (touch.ready()) jacce::fw::pm::wakeAttach(TOUCH_INT, false, onTouchInt);
-    haptics.begin(expander);
-    imuReady=jacce::hal::motion::begin();
-    if(!imuReady){delay(100);imuReady=jacce::hal::motion::begin();}
-    if(imuReady)jacce::fw::pm::wakeAttach(IMU_INT,true,onImuInt);
+    jacce::hal::motion::restoreSteps();
+    Preferences motionPrefs;
+    bool needMotion = true;
+    if (motionPrefs.begin("jacce_ui", true)) {
+        needMotion = jacce::power::motionRequired(motionPrefs.getBool("steps_on", true),
+            motionPrefs.getBool("motion_wake", true), motionPrefs.getBool("fall_on", false));
+        motionPrefs.end();
+    }
+    jacceMotionEnabled(needMotion);
     end(1, kbd, "keyboard not found");
 
     begin(2);
@@ -981,7 +1032,10 @@ void loop() {
     pumpInput();
     mark(3);
     if (jacce::ui::shell::running()) jacce::ui::shell::tick(now);
-    if(imuReady&&!jacce::hal::motion::reading().ready){jacce::fw::pm::wakeDetach(IMU_INT);imuReady=false;imuMasked=false;}
+    if (imuReady && !jacce::hal::motion::reading().ready) {
+        jacceMotionEnabled(false);
+        imuRetryAt = millis() + 10000;
+    }
     mark(4);
     lv_timer_handler();
     if(renderSoon) { renderSoon=false;lv_refr_now(nullptr); }
@@ -1003,5 +1057,8 @@ void loop() {
     ++uiPasses;
     uiBusyWhy |= why;
     const uint32_t wait = (busy || (jacce::ui::shell::running()&&jacce::ui::shell::backend().alertActive())) ? 5 : (jacce::ui::shell::quietMode()?250:kUiQuietMs);
-    if (uiWake ? xSemaphoreTake(uiWake, pdMS_TO_TICKS(wait)) == pdTRUE : (delay(wait), false)) uiBusy();
+    // A FIFO interrupt must run the UI immediately, but it is not user input.
+    // Key, touch and button handlers extend the fast window on actual input.
+    if (uiWake) xSemaphoreTake(uiWake, pdMS_TO_TICKS(wait));
+    else delay(wait);
 }

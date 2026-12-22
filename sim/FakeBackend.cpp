@@ -46,6 +46,10 @@ void FakeBackend::emit(Change::What what, uint32_t conv, uint32_t msg, bool inco
 }
 
 void FakeBackend::load(Model& m) {
+    m.status.gauge_mv=3890;
+    m.status.battery_ma=-43;
+    m.status.battery_avg_ma=-38;
+    m.status.remaining_mah=1070;
     m.motion.available=true;m.motion.counting=true;m.motion.waking=true;m.motion.fall_ready=true;m.motion.steps=1243;
     m_ = &m;
     m.settings.font_pack = cfg_.font_pack;
@@ -556,6 +560,10 @@ void FakeBackend::modemOn() {
 void FakeBackend::saveSettings(const Settings& s) {
     const Settings old = applied_;
     applied_ = s;
+    m_->motion.available = jacce::power::motionRequired(s.step_counter, s.motion_wake, s.fall_detection);
+    m_->motion.counting = s.step_counter;
+    m_->motion.waking = s.motion_wake;
+    m_->motion.fall_ready = s.fall_detection;
     cfg_.language=s.language;
     if (const auto* z = jacce::clock::zone(s.timezone_idx)) { setenv("TZ", z->posix, 1); tzset(); }
     Status& st = m_->status;

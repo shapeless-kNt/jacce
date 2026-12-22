@@ -13,7 +13,6 @@ namespace jacce::fw::wifi {
 namespace {
 
 constexpr uint32_t kJoinTimeoutMs = 15000;
-constexpr uint32_t kRetryMs = 30000;
 
 std::vector<Network> nets;
 bool allowed = false;
@@ -24,6 +23,9 @@ size_t triedInRound = 0;
 uint32_t attemptAt = 0;
 uint32_t roundEndAt = 0;
 bool waitingRound = false;
+power::EnergyPolicy energy{model::EnergyProfile::Balanced, false};
+bool managedSleep = false;
+uint8_t failedRounds = 0;
 std::string joined;
 uint32_t dnsAddr[2] = {0, 0};
 bool scanning = false;
@@ -36,7 +38,7 @@ void radio(bool on) {
         WiFi.persistent(false);
         WiFi.mode(WIFI_STA);
         WiFi.setAutoReconnect(false);
-        WiFi.setSleep(true);
+        managedSleep = WiFi.setSleep(true);
         Serial.println("[wifi] station on");
     } else {
         WiFi.disconnect(true);
@@ -64,6 +66,18 @@ void begin(size_t i, uint32_t now) {
 
 }
 
+void setEnergyPolicy(power::EnergyPolicy policy) {
+    if (energy.batch() && !policy.batch()) {
+        failedRounds = 0;
+        if (waitingRound) { waitingRound = false; triedInRound = 0; }
+    }
+    energy = policy;
+}
+
+bool requiresAwake() {
+    return scanning || (radioOn && (st != State::Connected || !managedSleep));
+}
+
 void setNetworks(const std::vector<Network>& n) {
     bool same = n.size() == nets.size();
     for (size_t i = 0; same && i < n.size(); ++i) same = n[i].ssid == nets[i].ssid && n[i].password == nets[i].password && nets[i].ip == n[i].ip;
@@ -73,9 +87,9 @@ void setNetworks(const std::vector<Network>& n) {
     for(const auto& old:nets) if(old.ssid==joined)
         for(const auto& x:n) if(x.ssid==joined && x.password==old.password && x.ip==old.ip)keep=true;
     nets = n;
-
-    triedInRound = 0;
     waitingRound = false;
+    failedRounds = 0;
+    triedInRound = 0;
     if (st == State::Connecting || st == State::NoNetwork) {
         WiFi.disconnect();
         st = State::NoNetwork;
@@ -92,6 +106,7 @@ void setNetworks(const std::vector<Network>& n) {
 void setAllowed(bool on) {
     if (on == allowed) return;
     allowed = on;
+    failedRounds = 0;
     if (!on) {
         if (!scanning) radio(false);
         st = State::Off;
@@ -111,6 +126,7 @@ void poll(uint32_t now) {
     if (linked) {
         if (st != State::Connected) {
             st = State::Connected;
+            failedRounds = 0;
             triedInRound = 0;
             dnsAddr[0] = uint32_t(WiFi.dnsIP(0));
             dnsAddr[1] = uint32_t(WiFi.dnsIP(1));
@@ -124,15 +140,21 @@ void poll(uint32_t now) {
         triedInRound = 0;
         attemptAt = 0;
     }
+    if (nets.empty() && !scanning) radio(!energy.batch());
     if (nets.empty() || scanning) {
         if (st != State::NoNetwork) st = State::NoNetwork;
         return;
     }
     if (waitingRound) {
-        if (now - roundEndAt < kRetryMs) return;
+        const uint32_t retry = energy.wifiRetryMs(failedRounds);
+        if (now - roundEndAt < retry) {
+            if (energy.batch()) radio(false);
+            return;
+        }
         waitingRound = false;
         triedInRound = 0;
     }
+    radio(true);
     if (st == State::Connecting && now - attemptAt < kJoinTimeoutMs) return;
     if (st == State::Connecting) ++triedInRound;
     if (triedInRound >= nets.size()) {
@@ -140,7 +162,9 @@ void poll(uint32_t now) {
         st = State::NoNetwork;
         waitingRound = true;
         roundEndAt = now;
-        Serial.println("[wifi] no saved network in reach; retrying in 30 s");
+        if (energy.batch() && failedRounds < 4) ++failedRounds;
+        if (energy.batch()) radio(false);
+        Serial.println("[wifi] no saved network in reach; waiting before retry");
         return;
     }
     const size_t next = st == State::Connecting ? (tryIdx + 1) % nets.size() : triedInRound % nets.size();
@@ -151,7 +175,7 @@ State state() { return st; }
 std::string ssid() { return st == State::Connected || st == State::Connecting ? joined : std::string(); }
 std::string address() { return st==State::Connected ? WiFi.localIP().toString().c_str() : ""; }
 int8_t rssi() { return st == State::Connected ? int8_t(WiFi.RSSI()) : 0; }
-esp_netif_obj* netif() { return radioOn || allowed ? reinterpret_cast<esp_netif_obj*>(WiFi.STA.netif()) : nullptr; }
+esp_netif_obj* netif() { return radioOn ? reinterpret_cast<esp_netif_obj*>(WiFi.STA.netif()) : nullptr; }
 bool dns(uint32_t out[2]) {
     out[0] = dnsAddr[0];
     out[1] = dnsAddr[1];

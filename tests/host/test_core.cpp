@@ -1044,6 +1044,68 @@ TEST(hold_awake_wakes_and_keeps_dtr_low_for_the_data_dlci) {
     CHECK(r.uart.dtr);
 }
 
+TEST(max_standby_wakes_on_ri_and_unlock) {
+    ModemConfig cfg;
+    cfg.managed_standby = true;
+    cfg.probe_after_sleep = true;
+    cfg.idle_clcc_ms = 3000;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.step(5000);
+    CHECK(!r.uart.dtr);
+    r.m->setStandby(true);
+    r.step(6500);
+    CHECK(r.uart.dtr);
+    const auto mark = r.uart.cmds.size();
+    r.m->onRingIndicator();
+    CHECK(!r.uart.dtr);
+    r.step(400);
+    const auto cmds = r.cmdsFrom(mark);
+    CHECK(cmds.size() >= 2);
+    CHECK_EQ(cmds[0], std::string("AT"));
+    CHECK_EQ(cmds[1], std::string("AT+CLCC"));
+    r.step(3000);
+    CHECK(r.uart.dtr);
+    r.m->setStandby(false);
+    CHECK(!r.uart.dtr);
+    r.step(6000);
+    CHECK(!r.uart.dtr);
+}
+
+TEST(max_standby_silent_wake_does_not_send_user_traffic) {
+    ModemConfig cfg;
+    cfg.managed_standby = cfg.probe_after_sleep = true;
+    cfg.idle_clcc_ms = 3000;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.m->setStandby(true);
+    r.step(6500);
+    CHECK(r.uart.dtr);
+    const auto mark = r.uart.cmds.size();
+    r.resp["AT"] = "";
+    CHECK(r.m->dial("3331234567"));
+    r.step(4000);
+    const auto cmds = r.cmdsFrom(mark);
+    CHECK_EQ(cmds.size(), 3u);
+    for (const auto& cmd : cmds) CHECK_EQ(cmd, std::string("AT"));
+    CHECK(!r.uart.dtr);
+}
+
+TEST(max_standby_rejects_missing_ri_or_delay_or_sleep) {
+    for (auto cmd : {"AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=1"}) {
+        ModemConfig cfg;
+        cfg.managed_standby = true;
+        cfg.idle_clcc_ms = 3000;
+        Rig r(nullptr, cfg);
+        r.resp[cmd] = L("ERROR");
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true);
+        r.step(15000);
+        CHECK(!r.uart.dtr);
+        CHECK_EQ(r.m->idleCallInterval(), 3000u);
+    }
+}
+
 TEST(no_dtr_sleep_without_csclk) {
     Rig r;
     r.resp["AT+CSCLK=1"] = L("ERROR");

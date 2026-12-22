@@ -1,6 +1,6 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5b-3** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5b-4** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni da SIMCom o LILYGO la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
@@ -9,7 +9,7 @@ Per configurare la rete consulta prima [APN Internet e registrazione IMS](T-Deck
 ## Prima della manutenzione
 
 - Usa un cavo USB dati stabile e lascia inserita la batteria, carica almeno al **60%**. Evita hub instabili, sospensione del computer, riavvii e scollegamenti. Se il modem si spegne o compaiono avvisi di tensione, verifica prima l’alimentazione.
-- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima del riavvio in manutenzione disattiva i dati mobili e attendi la chiusura di PPP.
+- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima del riavvio in manutenzione scegli **Impostazioni → Connessioni → Rete mobile → Dati mobili → No** e attendi la chiusura di PPP.
 - Il dispositivo richiede una batteria rilevata, tensione tra 3.800 e 4.400 mV, temperatura tra 5 e 45 °C e memoria PSRAM contigua sufficiente per la scrittura. Durante la manutenzione i normali servizi mobili restano indisponibili.
 
 ## Leggere la revisione dal computer
@@ -21,7 +21,7 @@ py -m pip install pyserial==3.5
 ```
 
 1. Chiudi il monitor seriale e ogni applicazione che usa la porta.
-2. Scegli **Impostazioni → Connessioni → Rete mobile → Diagnostica modem → Baseband USB → Riavvia**. La modalità vale per una sola sessione.
+2. Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Modem**, poi scegli **Baseband USB → Riavvia**. La modalità vale per una sola sessione.
 3. Controlla in Gestione dispositivi la porta assegnata dopo il riavvio. Avvia il programma entro 150 secondi. Il rilevamento del servizio dura fino a 60 secondi.
 
 ```powershell
@@ -88,8 +88,8 @@ https://server.example.invalid/percorso/delta.bin
 ```
 
 2. Segui i vincoli del [catalogo](#schema-del-catalogo) per revisioni, dimensioni e hash. Il dispositivo si fida del manifesto e non verifica una firma del produttore. L’URL HTTPS deve avere un nome DNS, la porta predefinita e un percorso, senza credenziali né frammenti. Sono ammessi al massimo 512 caratteri. Il server deve rispondere direttamente con stato 200 e un unico `Content-Length` esatto, senza compressione o codifica `chunked`.
-3. Controlla data, ora, spazio disponibile e connessione Wi-Fi o LTE. In **Diagnostica modem → Scarica delta** verifica la rete indicata e conferma con **Scarica**. I dati mobili possono comportare costi. Il dispositivo verifica il certificato e rifiuta reindirizzamenti. Riserva `/jacce/lfota-stage.bin` al programma, che può sovrascriverlo. Lascia la microSD inserita.
-4. Attendi il controllo del file riletto dalla scheda. Termina la connessione dati mobili, collega l’USB e scegli **Installa delta → Riavvia**. L’autorizzazione vale per un solo ingresso in manutenzione. Il dispositivo verifica nuovamente manifesto, file e revisione. Un normale riavvio o il solo inserimento della scheda non avviano l’installazione.
+3. Controlla data, ora, spazio disponibile e connessione Wi-Fi o LTE. In **Diagnostica modem** scegli **Vai alla sezione → Modem**. Tocca **Scarica delta**, verifica la rete indicata e conferma con **Scarica**. I dati mobili possono comportare costi. Il dispositivo verifica il certificato e rifiuta reindirizzamenti. Riserva `/jacce/lfota-stage.bin` al programma, che può sovrascriverlo. Lascia la microSD inserita.
+4. Attendi il controllo del file riletto dalla scheda. Controlla **Versione verificata**, disattiva i dati mobili e collega l’USB. Torna alla sezione **Modem** della diagnostica e scegli **Installa delta → Riavvia**. L’autorizzazione vale per un solo ingresso in manutenzione. Il dispositivo verifica nuovamente manifesto, file e revisione. Un normale riavvio o il solo inserimento della scheda non avviano l’installazione.
 
 ## Conferma fisica e recupero
 

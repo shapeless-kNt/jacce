@@ -1,15 +1,19 @@
-## jacceOS 0.5b-3 · LILYGO T-Deck MAX
+## jacceOS 0.5b-4 · LILYGO T-Deck MAX
 
-**Chat RRC persistente.** Entra nell’hub e nelle stanze che vuoi seguire. Al riavvio, o quando passi da Wi-Fi a LTE e viceversa, il MAX si ricollega e rientra nelle stanze attive appena la rete lo consente. Dopo l’aggiornamento dalla 0.5b-2, entra una volta nelle stanze da ripristinare.
+Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX parte con **Bilanciato**. Scegli **Prestazioni** per controlli più frequenti oppure **Massimo risparmio** per ridurre il lavoro in blocco e riposo senza modificare le radio scelte. Tocca **?** per la guida della schermata in italiano, inglese o spagnolo. Le opzioni meno frequenti si trovano in **Avanzate**.
 
-**Esci** rimuove la singola stanza dal ripristino. **Disconnetti** lo disattiva per l’intera sessione. In modalità LTE su richiesta, una sessione RRC via TCP può mantenere attivi i dati mobili anche a schermo bloccato. Restano valide le preferenze di rete.
+**Il riposo del modem è sperimentale** e richiede conferma in Massimo risparmio. Chiamate e SMS possono arrivare in ritardo o andare persi. Una sessione dati può impedire il riposo anche dopo la disconnessione. In **Gestione energia → Avanzate** controlla corrente e carica residua e attiva il registro su microSD per [misurare i consumi](https://github.com/shapeless-kNt/jacce/blob/main/docs/energy.md).
 
-Scarica **jacce-0.5b-3.zip** per il pacchetto completo. Le immagini sono per T-Deck MAX con A7682E e 16 MiB di flash. L’immagine Full sovrascrive le impostazioni NVS. [Guida illustrata e installazione](https://github.com/shapeless-kNt/jacce/blob/0.5b-3/README.md)
+In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
+
+Per aggiornare un MAX compatibile da 16 MiB con A7682E usa `scripts/update-app.py`. L’immagine completa sovrascrive le impostazioni NVS. [Istruzioni](https://github.com/shapeless-kNt/jacce/blob/main/README.md)
 
 ## English
 
-**Persistent RRC Chat.** Connect to a hub and join the rooms you want to follow. After a restart or a switch between Wi-Fi and LTE, the MAX reconnects and rejoins active rooms as soon as the network allows. After upgrading from 0.5b-2, join the rooms you want to restore once.
+Open **Settings → Energy management → Power profile**. The MAX starts in **Balanced**. Choose **Performance** for frequent checks or **Maximum savings** to reduce background work when locked or asleep while keeping your radio preferences. Tap **?** for help in English, Italian or Spanish. Look under **Advanced** for less common options.
 
-**Leave** removes one room from automatic recovery. **Disconnect** stops recovery for the whole session. With on-demand LTE, a TCP-based RRC session can keep mobile data active while the screen is locked. Your network preferences still apply.
+**Modem sleep is experimental** and requires confirmation in Maximum savings. Calls and SMS may be delayed or missed. A mobile data session can prevent modem sleep even after disconnection. Open **Energy management → Advanced** to see current and remaining charge. Enable the microSD log to [measure battery use](https://github.com/shapeless-kNt/jacce/blob/main/docs/energy.md) (in Italian).
 
-Download **jacce-0.5b-3.zip** for the complete package. Images target the T-Deck MAX with A7682E and 16 MiB flash. The full image overwrites NVS settings. [Illustrated guide and installation](https://github.com/shapeless-kNt/jacce/blob/0.5b-3/README.en.md)
+In **Tools → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
+
+Use `scripts/update-app.py` to update a compatible 16 MiB MAX with A7682E. The full image overwrites NVS settings. [Instructions](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md)

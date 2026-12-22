@@ -225,7 +225,7 @@ void quickRadios(){
     std::vector<Tile> tiles;
     auto add=[&](unsigned icon,const char* name,w::Fn fn){tiles.push_back({statusGlyph(icon),name,std::move(fn)});};
     auto toggle=[](bool Settings::* field){return [field]{s.m.settings.*field=!(s.m.settings.*field);settingsChanged();quickRadios();};};
-    const bool cellUnavailable=st.modem==ModemState::NoSim||!m.features.phone()||c.radio_silence;
+    const bool cellUnavailable=!m.features.phone()||c.radio_silence;
     add(cellUnavailable?0xe140:c.modem_power?0xe120:0xe121,st.modem==ModemState::NoSim?TR("No SIM"):TR("LTE"),cellUnavailable?w::Fn{}:toggle(&Settings::modem_power));
     add(c.wifiOn()?0xe122:0xe123,"Wi-Fi",c.radio_silence?w::Fn{}:toggle(&Settings::wifi_on));
     add(c.lora_power?0xe124:0xe125,"LoRa",toggle(&Settings::lora_power));
@@ -928,7 +928,7 @@ void buildMenu() {
     lv_obj_clean(s.menu_scr);
     w::newPageGroup();
     auto* pg=w::page(content(s.menu_scr));
-    if(s.menu_group)w::header(pg,TR(groupNames[s.menu_group]));
+    w::header(pg,s.menu_group ? TR(groupNames[s.menu_group]) : TR("Applications"));
     auto* body=w::scrollBody(pg);
     lv_obj_set_style_pad_all(body,0,0);
     lv_obj_set_style_pad_row(body,0,0);
@@ -952,10 +952,10 @@ void buildMenu() {
     if(!fits(labelFont)) labelFont=theme::kFontBody;
     if(!fits(labelFont)) labelFont=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0);
 
-    if(s.menu_group==2) labelFont=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
-    const int tileHeight = s.menu_group==2?63:s.menu_group
-        ? std::max(73, int(lv_font_get_line_height(theme::kFontIcons)) + int(lv_font_get_line_height(labelFont)) + 5)
-        : 73;
+    const bool fourRows = end - begin > 6;
+    if(fourRows) labelFont=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
+    const int tileHeight = fourRows ? 63 :
+        std::max(73, int(lv_font_get_line_height(theme::kFontIcons)) + int(lv_font_get_line_height(labelFont)) + 5);
     auto tile=[grid,labelFont,tileHeight](const Tile& t,App* app) {
         auto* button=w::button(grid,"",[t]{activateTile(t);});
         lv_obj_clean(button);lv_obj_set_size(button,tileWidth,tileHeight);
@@ -1422,6 +1422,7 @@ void stop() {
 
 bool running() { return s.running; }
 bool ownerUnlocked() { return s.running && !s.locked && !s.off; }
+const char* currentAppId() { return s.shown == Screen::App && s.app ? s.app->id() : ""; }
 bool quietMode(){return s.running && !s.be->alarmBook.ring() && !s.fall_countdown.active && (s.sleeping||(s.m.motion.stationary&&(s.shown==Screen::Face||s.shown==Screen::Menu)));}
 
 void tick(uint32_t now_ms) {
@@ -1494,6 +1495,12 @@ bool key(uint32_t k) {
     const bool silenced=s.be->silenceAlert();
     userInput();
     if(silenced&&s.m.call.state==CallState::Incoming)return true;
+
+    if (w::helpOpen()) {
+        if (k == LV_KEY_ESC || k == LV_KEY_ENTER) w::closeHelp();
+        else if (k == LV_KEY_UP || k == LV_KEY_DOWN) scrollPage(k == LV_KEY_UP ? -1 : 1);
+        return true;
+    }
 
     if (s.hooks.typing) {
         lv_obj_t* f = w::focused();
@@ -1584,6 +1591,13 @@ bool key(uint32_t k) {
 void touchKey(TouchKey k) {
     if (!s.running || s.off || s.shown==Screen::Alarm) return;
     userInput();
+    if (w::helpOpen()) {
+        const auto action = s.m.settings.touch_keys[uint8_t(k) % 3];
+        if (action == KeyAction::ScrollUp || action == KeyAction::ScrollDown)
+            scrollPage(action == KeyAction::ScrollUp ? -1 : 1);
+        else w::closeHelp();
+        return;
+    }
     if(s.shown==Screen::App && s.app && s.app->onTouchKey(unsigned(k)))return;
     const KeyAction act = s.m.settings.touch_keys[uint8_t(k) % 3];
     if (w::modalOpen()) {
@@ -1786,7 +1800,7 @@ void scrollPage(int dir) {
     if (!s.running || s.off || dir == 0) return;
     activity();
 
-    lv_obj_t* sc = findScroller(w::modalOpen() ? lv_layer_top() : lv_scr_act());
+    lv_obj_t* sc = w::helpOpen() ? w::helpBody() : findScroller(w::modalOpen() ? lv_layer_top() : lv_scr_act());
     if (!sc) return;
     const lv_coord_t step = lv_obj_get_height(sc) * 4 / 5;
 

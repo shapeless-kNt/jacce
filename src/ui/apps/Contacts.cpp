@@ -30,6 +30,7 @@ public:
     }
     bool onAction() override {
         if (top().kind == kList) push(kEdit, 0);
+        else if (top().kind == kDetail) push(kEdit, top().arg);
         else if (top().kind == kEdit) save();
         return true;
     }
@@ -56,7 +57,7 @@ private:
             std::string sub = c->phone;
             if (!c->lxmf.empty()) sub += std::string(sub.empty() ? "" : " · ") + "LXMF " + text::shortHash(c->lxmf);
             const uint32_t id = c->id;
-            w::row(body_, c->name, sub, "", [this, id] { push(kDetail, id); });
+            w::row(body_, c->name, sub, LV_SYMBOL_RIGHT, [this, id] { push(kDetail, id); });
         }
         if (list.empty()) w::label(body_, TR("No contacts yet."), theme::kFontSmall);
     }
@@ -95,12 +96,13 @@ private:
         w::section(body_, TR("Name"));
         name_ = w::textarea(body_, TR("Name"), true);
         lv_textarea_set_max_length(name_, 40);
+        w::label(body_, TR("Enter a phone number, an LXMF address or both."), theme::kFontSmall);
         w::section(body_, TR("Phone"));
         phone_ = w::textarea(body_, "+39 ...", true);
         lv_textarea_set_accepted_chars(phone_, "+0123456789 ");
         lv_textarea_set_max_length(phone_, 24);
         w::section(body_, TR("LXMF address (32 hex digits)"));
-        lxmf_ = w::textarea(body_, TR("optional"), true);
+        lxmf_ = w::textarea(body_, TR("32 hex digits"), true);
         lv_textarea_set_accepted_chars(lxmf_, "0123456789abcdefABCDEF");
         lv_textarea_set_max_length(lxmf_, 32);
         if (c) {
@@ -144,7 +146,9 @@ private:
             m.contacts.push_back(c);
         }
         shell::backend().saveContact(c);
-        replace(kDetail, c.id);
+        // An existing contact already has a detail page on the stack.
+        if (editing_) PagedApp::onBack();
+        else replace(kDetail, c.id);
     }
 
     lv_obj_t* name_ = nullptr;

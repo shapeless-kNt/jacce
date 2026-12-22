@@ -64,6 +64,16 @@ TEST(daily_refresh_ends_at_a_new_gnss_sync) {
     CHECK_EQ(p.msUntilNextWindow(kMin + P::kRefreshMs + P::kWindowMs), P::kRefreshMs);
 }
 
+TEST(short_refresh_does_not_stop_navigation) {
+    GnssPolicy p;
+    GnssInputs in;
+    in.clock_synced = true;
+    CHECK(p.step(in, 0));
+    CHECK(!p.step(in, 90000));
+    in.location_enabled = true;
+    CHECK(p.step(in, 90001));
+}
+
 TEST(location_keeps_it_on) {
     GnssPolicy p;
     GnssInputs in;

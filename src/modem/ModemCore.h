@@ -39,6 +39,7 @@ struct ModemConfig {
     uint32_t dtr_wake_ms = 100;
     bool probe_after_sleep = false;
     bool allow_sleep = true;
+    bool managed_standby = false;
     uint32_t idle_clcc_ms = 0;
     uint32_t idle_before_sleep_ms = 2000;
 
@@ -105,6 +106,9 @@ public:
 
     void onBytes(const uint8_t* data, size_t len);
     void onRingIndicator();
+    void setStandby(bool enabled);
+    bool standbySleepReady() const;
+    uint32_t idleCallInterval() const;
     void tick();
 
     bool dial(std::string_view number);
@@ -343,6 +347,8 @@ private:
     bool sms_path_tried_ = false;
     int8_t ims_caps_ = -1;
     int8_t sms_original_ = -1, sms_selected_ = -1;
+    bool standby_ = false;
+    bool awaiting_sleep_ri_ = false;
     bool hold_awake_ = false;
     uint32_t ri_window_start_ = 0;
     uint16_t ri_count_ = 0;

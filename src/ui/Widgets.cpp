@@ -1,5 +1,6 @@
 #include "I18n.h"
 #include "Widgets.h"
+#include "Help.h"
 
 #include "Shell.h"
 #include "Text.h"
@@ -21,6 +22,10 @@ struct Modal {
     lv_obj_t* shade = nullptr;
     lv_group_t* group = nullptr;
 } s_modal;
+
+// Help can cover a choice list or quick controls without discarding its callbacks.
+Modal s_help;
+lv_obj_t* s_help_body = nullptr;
 
 void trampoline(lv_event_t* e) {
 
@@ -178,16 +183,24 @@ lv_obj_t* page(lv_obj_t* parent) {
     return p;
 }
 
-static void fitHeaderTitle(lv_obj_t* h) {
+static void showHelp(const std::string& title, const std::string& extra = {});
+
+struct HeaderGuide {
+    std::string title, extra;
+};
+
+static void guideEvent(lv_event_t* e) {
+    auto* guide = static_cast<HeaderGuide*>(lv_event_get_user_data(e));
+    if (lv_event_get_code(e) == LV_EVENT_DELETE) delete guide;
+    else if (lv_event_get_code(e) == LV_EVENT_CLICKED) showHelp(guide->title,guide->extra);
+}
+
+static void fitHeaderTitle(lv_obj_t* h, int actionWidth) {
     auto* label=lv_obj_get_child(h,1);
     if(!label) return;
     const std::string full=lv_label_get_text(label);
-    lv_coord_t available=kScreenW-5-6-30-4;
-    if(lv_obj_get_child_cnt(h)>2) {
-        auto* action=lv_obj_get_child(lv_obj_get_child(h,2),0);
-        const char* text=lv_label_get_text(action);
-        available-=std::max(42,int(lv_txt_get_width(text,std::strlen(text),theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0),0,LV_TEXT_FLAG_NONE))+16)+8;
-    }
+    // Header padding, Back, Help and the 4 px gaps between controls.
+    const int available=kScreenW-5-6-30-32-8-(actionWidth ? actionWidth+4 : 0);
     const lv_font_t* choices[]={theme::kFontTitle,theme::kFontEmphasis,theme::kFontBody,
         theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,1),
         theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,1),
@@ -198,7 +211,14 @@ static void fitHeaderTitle(lv_obj_t* h) {
     }
     lv_obj_set_style_text_font(label,choice,0);
 
-    lv_label_set_long_mode(label,LV_LABEL_LONG_CLIP);
+    const bool wrap = lv_txt_get_width(full.c_str(),full.size(),choice,0,LV_TEXT_FLAG_NONE) > available;
+    if (wrap) {
+        choice = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
+        if (lv_font_get_line_height(choice) > 17) choice = theme::kFontStatus;
+        lv_obj_set_style_text_font(label,choice,0);
+    }
+    lv_label_set_long_mode(label,wrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_CLIP);
+    lv_obj_set_height(label,wrap ? 34 : lv_font_get_line_height(choice));
     lv_label_set_text(label,full.c_str());
 }
 
@@ -225,22 +245,36 @@ lv_obj_t* header(lv_obj_t* parent, const std::string& title, const char* action,
     lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
     lv_obj_set_flex_grow(t, 1);
 
-    if (action) headerAction(h, action, std::move(on_action));
-    fitHeaderTitle(h);
+    const bool customHelp = action && std::strcmp(action, "?") == 0;
+    int actionWidth = 0;
+    if (action && *action && !customHelp) {
+        auto* f=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
+        auto width = [&]{ return int(lv_txt_get_width(action,std::strlen(action),f,0,LV_TEXT_FLAG_NONE)); };
+        if (width() > 78) f = theme::kFontStatus;
+        actionWidth = std::clamp(width()+12, 38, 90);
+        auto* a = button(h, action, std::move(on_action));
+        lv_obj_set_size(a,actionWidth,32);
+        lv_obj_set_style_pad_all(a,0,0);
+        auto* caption = lv_obj_get_child(a,0);
+        lv_obj_set_style_text_font(caption,f,0);
+        lv_obj_set_size(caption,actionWidth-4,lv_font_get_line_height(f));
+        lv_label_set_long_mode(caption,LV_LABEL_LONG_DOT);
+    }
+    auto* guide = button(h,"?",customHelp ? std::move(on_action) : Fn{});
+    lv_obj_set_style_pad_all(guide,0,0);
+    lv_obj_set_style_text_font(guide,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1),0);
+    lv_obj_set_size(guide,32,32);
+    if (!customHelp) lv_obj_add_event_cb(guide,guideEvent,LV_EVENT_ALL,new HeaderGuide{title,{}});
+    fitHeaderTitle(h,actionWidth);
     return h;
 }
 
-bool headerAction(lv_obj_t* h, const char* action, Fn on_action) {
-    if (!h || lv_obj_get_child_cnt(h) > 2) return false;
-    lv_obj_t* a = lv_btn_create(h);
-    styleClickable(a, &st_btn);
-    lv_obj_set_style_pad_all(a,0,0);
-    const auto* f=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
-    int width=std::max(42,int(lv_txt_get_width(action,std::strlen(action),f,0,LV_TEXT_FLAG_NONE))+16);
-    lv_obj_set_size(a,width,30);
-    auto* l=rawLabel(a,action,f);lv_obj_center(l);buttonShape(a);
-    onClick(a, std::move(on_action));
-    fitHeaderTitle(h);
+bool headerHelp(lv_obj_t* h, const std::string& extra) {
+    if (!h || lv_obj_get_child_cnt(h)<3 || extra.empty()) return false;
+    auto* guide = static_cast<HeaderGuide*>(lv_obj_get_event_user_data(lv_obj_get_child(h,-1),guideEvent));
+    if (!guide) return false;
+    if (!guide->extra.empty()) guide->extra += "\n\n";
+    guide->extra += extra;
     return true;
 }
 
@@ -409,7 +443,7 @@ lv_obj_t* button(lv_obj_t* parent, const std::string& text, Fn fn, bool primary)
     buttonShape(b);
     lv_obj_t* l = rawLabel(b, text, nullptr);
     lv_obj_center(l);
-    onClick(b, std::move(fn));
+    if (fn) onClick(b, std::move(fn));
     return b;
 }
 
@@ -763,9 +797,50 @@ void keyboardSync() {
     if (full && keys.panel) dockSize(true);
 }
 
-bool modalOpen() { return s_modal.shade != nullptr; }
+bool helpOpen() { return s_help.shade != nullptr; }
+lv_obj_t* helpBody() { return s_help_body; }
+bool modalOpen() { return s_modal.shade || helpOpen(); }
+
+void closeHelp() {
+    if (!helpOpen()) return;
+    lv_obj_del(s_help.shade);
+    lv_group_del(s_help.group);
+    s_help = Modal{};
+    s_help_body = nullptr;
+    if (s_keypad) lv_indev_set_group(s_keypad,s_modal.group ? s_modal.group : s_page_group);
+}
+
+static void showHelp(const std::string& title, const std::string& extra) {
+    if (helpOpen()) return;
+    keyboardClose();
+    s_help.group = lv_group_create();
+    lv_group_set_default(s_help.group);
+    if (s_keypad) lv_indev_set_group(s_keypad,s_help.group);
+    auto* panel = s_help.shade = page(lv_layer_top());
+    lv_obj_set_size(panel,kScreenW,kScreenH);
+    lv_obj_set_style_bg_color(panel,theme::paper(),0);
+    lv_obj_set_style_bg_opa(panel,LV_OPA_COVER,0);
+    lv_obj_set_style_text_color(panel,theme::ink(),0);
+    lv_obj_add_flag(panel,LV_OBJ_FLAG_CLICKABLE);
+
+    auto* bar = buttonRow(panel);
+    lv_obj_set_flex_flow(bar,LV_FLEX_FLOW_ROW);
+    auto* heading = label(bar,TR("Help"),theme::kFontTitle,false);
+    lv_obj_set_flex_grow(heading,1);
+    auto* close = button(bar,TR("Close"),[]{ later(closeHelp); },true);
+    lv_obj_set_style_text_font(close,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1),0);
+    lv_obj_set_size(close,84,36);
+    lv_obj_set_style_pad_all(close,0,0);
+    s_help_body = scrollBody(panel);
+    lv_obj_set_style_pad_row(s_help_body,8,0);
+    if (!title.empty()) label(s_help_body,title,theme::kFontEmphasis);
+    label(s_help_body,help::guide(shell::currentAppId(),title),theme::kFontBody);
+    if (!extra.empty()) label(s_help_body,extra,theme::kFontBody);
+    lv_group_set_default(s_page_group);
+}
 
 void closeModal() {
+    closeHelp();
     if (!s_modal.shade) return;
     lv_obj_del(s_modal.shade);
     if (s_modal.group) lv_group_del(s_modal.group);
@@ -887,9 +962,17 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
     lv_obj_set_style_pad_all(box,0,0);lv_obj_set_style_border_width(box,0,0);
     lv_obj_set_style_radius(box,0,0);lv_obj_align(box,LV_ALIGN_CENTER,0,0);
     lv_obj_clear_flag(box,LV_OBJ_FLAG_SCROLLABLE);
-    auto* heading=rawLabel(box,title,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1));
+    auto* heading=rawLabel(box,title,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0));
+    lv_obj_set_width(heading,118);
+    lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);
     lv_obj_align(heading,LV_ALIGN_TOP_LEFT,8,10);
+    auto* guide=button(box,"?",[title]{showHelp(title);});
+    lv_obj_set_style_pad_all(guide,0,0);
+    lv_obj_set_size(guide,32,32);lv_obj_set_pos(guide,129,4);
     auto* close=button(box,TR("Close"),[]{later(closeModal);});lv_obj_set_size(close,68,31);lv_obj_set_pos(close,166,4);
+    lv_obj_set_style_pad_all(close,0,0);
+    lv_obj_set_style_text_font(close,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0),0);
+    lv_group_focus_obj(close);
     auto action=[](Fn f){return [f]{if(f)later([f]{closeModal();f();});};};
     auto icon=[](lv_obj_t* parent,const std::string& glyph){
         auto* ic=lv_label_create(parent);lv_obj_remove_style_all(ic);lv_obj_set_style_text_font(ic,theme::kFontRadioIcons,0);
@@ -938,7 +1021,13 @@ void choose(const std::string& title, const std::vector<std::pair<std::string, F
         });
     }
     lv_obj_t* btns = buttonRow(box);
-    button(btns, TR("Cancel"), [] { later(closeModal); });
+    auto* cancel = button(btns, TR("Cancel"), [] { later(closeModal); });
+    auto* guide = button(btns, TR("Help"), [title]{ showHelp(title); });
+    for (auto* b : {cancel, guide}) {
+        lv_obj_set_size(b,92,34);
+        lv_obj_set_style_pad_all(b,0,0);
+        lv_obj_set_style_text_font(b,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1),0);
+    }
     finishModal();
 }
 
@@ -949,7 +1038,7 @@ lv_group_t* newPageGroup() {
     if (s_page_group) lv_group_del(s_page_group);
     s_page_group = lv_group_create();
     lv_group_set_default(s_page_group);
-    if (s_keypad && !s_modal.group) lv_indev_set_group(s_keypad, s_page_group);
+    if (s_keypad && !modalOpen()) lv_indev_set_group(s_keypad, s_page_group);
     return s_page_group;
 }
 

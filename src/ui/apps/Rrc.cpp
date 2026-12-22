@@ -17,7 +17,7 @@ namespace {
 
 using namespace jacce::model;
 
-enum PageKind { kHome, kRoom, kDirectory, kJoin, kHub, kAddress };
+enum PageKind { kHome, kRoom, kDirectory, kJoin, kHub, kAddress, kHubs };
 
 constexpr lv_coord_t kBubbleTextW = 172;
 constexpr size_t kShownLines = 30;
@@ -147,7 +147,7 @@ protected:
 
         if (p.kind != kRoom) shell::backend().rrcOpenRoom("");
 
-        if (p.kind != kHub) nick_editing_ = false;
+        if (p.kind == kHome) nick_editing_ = false;
         if (p.kind != kJoin) join_draft_.clear();
         lv_obj_t* pg = w::page(root);
         switch (p.kind) {
@@ -157,6 +157,11 @@ protected:
             case kJoin: buildJoin(pg); break;
             case kHub: buildHub(pg); break;
             case kAddress: buildAddress(pg); break;
+            case kHubs:
+                w::header(pg, TR("Available hubs"));
+                body_ = w::scrollBody(pg);
+                buildHubRows(false);
+                break;
         }
     }
 
@@ -187,13 +192,14 @@ private:
         w::row(body_, hubTitle(r), sub, LV_SYMBOL_SETTINGS, [this] { push(kHub); });
         if (!r.notice.empty() && !r.online()) w::label(body_, TR(r.notice.c_str()), theme::kFontSmall);
 
+        if (r.online()) w::row(body_, TR("Join a room by name"), "", LV_SYMBOL_PLUS, [this] { push(kJoin); });
         w::section(body_, TR("Your rooms"));
         int n = 0;
         for (const auto& rm : r.rooms) {
             const std::string name = rm.name;
             std::string sub2 = rm.problem.empty() ? std::string(roomStateText(rm.state)) : TR(rm.problem.c_str());
             if (sub2.empty()) sub2 = rm.topic;
-            lv_obj_t* row = w::row(body_, "#" + name, sub2, "", [this, name] { openRoom(name); });
+            lv_obj_t* row = w::row(body_, "#" + name, sub2, LV_SYMBOL_RIGHT, [this, name] { openRoom(name); });
             if (rm.unread && !rm.muted) {
                 lv_obj_t* top_line = lv_obj_get_child(row, 0);
                 w::tag(top_line, (std::to_string(rm.unread) + TR(" new")).c_str());
@@ -204,13 +210,12 @@ private:
             w::label(body_, r.online() ? TR("No rooms yet: open All rooms, or join one by name.")
                                        : TR("Rooms come back when the hub answers."),
                      theme::kFontSmall);
-        if (r.online()) w::row(body_, TR("Join a room by name"), "", LV_SYMBOL_PLUS, [this] { push(kJoin); });
     }
 
     void buildHubRows(bool connect_first) {
         const Rrc& r = shell::model().rrc;
         w::row(body_, TR("Connect by address"), TR("32 hex characters"), LV_SYMBOL_RIGHT, [this] { push(kAddress); });
-        w::section(body_, TR("Available hubs"));
+        if (connect_first) w::section(body_, TR("Available hubs"));
         const auto& configured = shell::model().settings.rrc_hub;
         auto showHub = [this,connect_first](RrcHub hub) {
             std::string sub = hub.route.empty() ? std::string(TR("no path yet")) : hub.route + " · " +
@@ -430,6 +435,7 @@ private:
             w::label(body_, std::string("Hub ") + phaseText(r.phase) + ".", theme::kFontSmall);
             return;
         }
+        w::row(body_, TR("Join a room by name"), "", LV_SYMBOL_PLUS, [this] { push(kJoin); });
         if (r.directory_pending) w::label(body_, TR("Asking the hub..."), theme::kFontSmall);
         for (const auto& t : r.directory) {
             const std::string name = t.name;
@@ -464,7 +470,7 @@ private:
         size_t start = 0;
         while (start < name.size() && (name[start] == ' ' || name[start] == '#')) ++start;
         name = name.substr(start);
-        if (name.empty()) return;
+        if (name.empty()) { shell::toast(TR("Room name"), TR("Enter a room name.")); return; }
         shell::backend().rrcJoin(name, true);
         room_ = name;
         replace(kRoom);
@@ -500,7 +506,8 @@ private:
         lv_obj_set_flex_grow(nick_, 1);
         lv_obj_set_width(nick_, 10);
         w::button(row, TR("Set"), [this] { saveNick(); });
-        buildHubRows(false);
+        w::row(body_, TR("Available hubs"), TR("Connect, save or forget a hub"), LV_SYMBOL_RIGHT,
+               [this] { push(kHubs); });
         lv_group_focus_obj(nick_);
     }
 

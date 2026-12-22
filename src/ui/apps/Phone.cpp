@@ -34,7 +34,7 @@ public:
     }
 
     bool onKey(uint32_t k) override {
-        if (top().kind == kPad && k == LV_KEY_ENTER && number_) {
+        if (top().kind == kPad && k == LV_KEY_ENTER && number_ && w::focused() == number_) {
             call();
             return true;
         }
@@ -128,6 +128,8 @@ private:
         w::header(pg, TR("Recent calls"));
         body_ = w::scrollBody(pg);
         const int64_t now = shell::now();
+        if (!m.call_log.empty())
+            w::label(body_, TR("Choose a number to put it on the keypad."), theme::kFontSmall);
         for (const auto& e : m.call_log) {
             const char* dir = e.dir == CallDir::Missed ? TR("Missed") : e.dir == CallDir::Incoming ? TR("Incoming") : TR("Outgoing");
             std::string sub = dir;
@@ -137,6 +139,7 @@ private:
                 w::row(body_, TR("Unknown caller"), sub, text::shortTime(e.time, now), {});
                 continue;
             }
+            if (!e.name.empty()) sub = number + " · " + sub;
             w::row(body_, e.name.empty() ? e.number : e.name, sub, text::shortTime(e.time, now), [this, number] {
                 draft_ = number;
                 onBack();

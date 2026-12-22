@@ -215,6 +215,14 @@
     "es": " está apagado",
     "it": " è spento"
   },
+  " mA": {
+    "es": " mA",
+    "it": " mA"
+  },
+  " mAh": {
+    "es": " mAh",
+    "it": " mAh"
+  },
   " min": {
     "es": " min",
     "it": " min"
@@ -330,6 +338,14 @@
   "+ New": {
     "es": "+ Nuevo",
     "it": "+ Nuovo"
+  },
+  "+1 year": {
+    "es": "+1 año",
+    "it": "+1 anno"
+  },
+  "-1 year": {
+    "es": "-1 año",
+    "it": "-1 anno"
   },
   "1 = registered, 5 = roaming, ? = unknown. LTE registration alone does not confirm voice service.": {
     "es": "1 = registrado, 5 = itinerancia, ? = sin datos. El registro LTE por sí solo no garantiza el servicio de voz.",
@@ -491,6 +507,14 @@
     "es": "Perfil IMS activo",
     "it": "Profilo IMS attivo"
   },
+  "Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.": {
+    "es": "Añade un contacto o toca un nombre para ver las acciones. Guarda el número para llamadas y SMS o la dirección LXMF para mensajes de malla.",
+    "it": "Aggiungi un contatto o tocca un nome per le azioni disponibili. Salva il numero per chiamate e SMS o l'indirizzo LXMF per i messaggi mesh."
+  },
+  "Add a task, enter the text and save. Tap the box to mark it complete, or edit the task to delete it.": {
+    "es": "Añade una tarea, escribe el texto y guarda. Marca la casilla para completarla o edita la tarea para eliminarla.",
+    "it": "Aggiungi un'attività, scrivi il testo e salva. Tocca la casella per completarla o apri la modifica per eliminarla."
+  },
   "Add contact": {
     "es": "Añadir contacto",
     "it": "Aggiungi contatto"
@@ -503,6 +527,14 @@
     "es": "Añadir red",
     "it": "Aggiungi rete"
   },
+  "Add the URL of an RSS or Atom feed. Tap a favorite to fetch entries, then choose an article to read the summary.": {
+    "es": "Añade la URL de un canal RSS o Atom. Toca un favorito para descargar las entradas y elige un artículo para leer el resumen.",
+    "it": "Aggiungi l'URL di un feed RSS o Atom. Tocca il preferito per scaricare gli articoli e selezionane uno per leggere il riassunto."
+  },
+  "Add the direct URL of an MP3 radio stream, then tap the favorite to listen. Playback uses Wi-Fi or mobile data.": {
+    "es": "Añade la URL directa de una emisora MP3 y toca el favorito para escucharla. La reproducción usa Wi-Fi o datos móviles.",
+    "it": "Aggiungi l'URL diretto di una radio MP3, poi tocca il preferito per ascoltare. La riproduzione usa il Wi-Fi o i dati mobili."
+  },
   "Add to contacts": {
     "es": "Añadir a contactos",
     "it": "Aggiungi ai contatti"
@@ -510,6 +542,18 @@
   "Address": {
     "es": "Dirección",
     "it": "Indirizzo"
+  },
+  "Address, routing and sync": {
+    "es": "Dirección, rutas y sincronización",
+    "it": "Indirizzo, percorsi e sincronizzazione"
+  },
+  "Adjust key sounds, vibration and voice recording independently. Switching off vibration also affects alarms and calls.": {
+    "es": "Ajusta por separado los sonidos del teclado, la vibración y la grabación. Desactivar la vibración también afecta a alarmas y llamadas.",
+    "it": "Regola separatamente suoni dei tasti, vibrazione e registrazione vocale. Disattivare la vibrazione ha effetto anche su sveglie e chiamate."
+  },
+  "Adjust the typeface, text size or wallpaper. For screen lighting, tap the status bar.": {
+    "es": "Ajusta la fuente, el tamaño del texto o el fondo. Para cambiar la iluminación toca la barra superior.",
+    "it": "Regola carattere, dimensione del testo o sfondo. Per l'illuminazione tocca la barra in alto."
   },
   "Advanced": {
     "es": "Avanzado",
@@ -550,6 +594,10 @@
   "Allow configuration for two minutes?": {
     "es": "¿Permitir la configuración durante dos minutos?",
     "it": "Consentire la configurazione per due minuti?"
+  },
+  "Allow modem sleep and fewer checks. Calls or SMS may be missed.": {
+    "es": "Menos comprobaciones y módem en reposo. Puedes perder llamadas o SMS.",
+    "it": "Meno controlli e modem a riposo. Possibili chiamate o SMS persi."
   },
   "Allow voice-note recordings? The microphone will only start when you press Record.": {
     "es": "¿Permitir notas de voz? El micrófono se activará solo al pulsar Grabar.",
@@ -602,6 +650,14 @@
   "Announce sent": {
     "es": "Anuncio enviado",
     "it": "Annuncio inviato"
+  },
+  "Announce your node so others can find it. Check the interfaces for radio and hub status. Use Advanced to inspect routes or change automatic announcements.": {
+    "es": "Anuncia tu nodo para que otros lo encuentren. Revisa las interfaces para ver el estado de la radio y del servidor. En Avanzado puedes ver rutas o cambiar los anuncios automáticos.",
+    "it": "Annuncia il nodo per farti trovare. Controlla le interfacce per lo stato di radio e hub. In Avanzate puoi vedere i percorsi o modificare gli annunci automatici."
+  },
+  "Announcements let other nodes find you. A propagation node can hold messages until you sync. Fewer automatic announcements reduce radio activity.": {
+    "es": "Los anuncios permiten que otros nodos te encuentren. Un nodo de propagación puede guardar mensajes hasta que sincronices. Menos anuncios reducen la actividad de radio.",
+    "it": "Gli annunci permettono agli altri nodi di trovarti. Un nodo di propagazione può conservare messaggi fino alla sincronizzazione. Annunci meno frequenti riducono l'attività radio."
   },
   "Announces let other nodes find you. Off: only when you announce from the Mesh app.": {
     "es": "Los anuncios permiten que otros nodos te encuentren. No: solo cuando anuncias desde la app de malla.",
@@ -723,6 +779,10 @@
     "es": "Hub disponibles",
     "it": "Hub disponibili"
   },
+  "Average current": {
+    "es": "Corriente media",
+    "it": "Corrente media"
+  },
   "B18 requires MADL via the modem USB port. Never use LFOTA for this image.": {
     "es": "B18 requiere MADL por el puerto USB del módem. Nunca uses LFOTA para esta imagen.",
     "it": "B18 richiede MADL tramite la porta USB del modem. Non usare mai LFOTA per questa immagine."
@@ -738,6 +798,14 @@
   "Back": {
     "es": "Atrás",
     "it": "Indietro"
+  },
+  "Background activity": {
+    "es": "Actividad en segundo plano",
+    "it": "Attività in background"
+  },
+  "Balanced": {
+    "es": "Equilibrado",
+    "it": "Bilanciato"
   },
   "Banned from this channel": {
     "es": "Vetado en este canal",
@@ -802,6 +870,10 @@
   "Bluetooth unavailable": {
     "es": "Bluetooth no disponible",
     "it": "Bluetooth non disponibile"
+  },
+  "Build a pattern in order, preview it and save the result. Keep the sequence within the displayed limits.": {
+    "es": "Crea la secuencia en orden, pruébala y guarda el resultado. Respeta los límites indicados.",
+    "it": "Crea la sequenza in ordine, provala e salva il risultato. Rispetta i limiti indicati."
   },
   "Busy: some hub messages were not saved": {
     "es": "Ocupado: algunos mensajes del hub no se guardaron",
@@ -1011,6 +1083,10 @@
     "es": "Canal no disponible",
     "it": "Canale non disponibile"
   },
+  "Charge left": {
+    "es": "Carga restante",
+    "it": "Carica residua"
+  },
   "Charge soon": {
     "es": "Carga pronto",
     "it": "Ricarica presto"
@@ -1079,6 +1155,10 @@
     "es": "Confirma el APN de Internet con tu operador.",
     "it": "Verifica l'APN Internet con l'operatore."
   },
+  "Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.": {
+    "es": "Comprueba la SIM y la red antes de activar los datos. La conexión compartida usa datos móviles por USB. El operador puede cobrar por el tráfico.",
+    "it": "Verifica SIM e rete prima di attivare i dati. Il tethering condivide i dati mobili via USB. Il traffico può avere un costo."
+  },
   "Check the call.": {
     "es": "Comprueba la llamada.",
     "it": "Controlla la chiamata."
@@ -1098,6 +1178,10 @@
   "Check the format.": {
     "es": "Comprueba el formato.",
     "it": "Controlla il formato."
+  },
+  "Check the installed version and device information here before reporting a problem.": {
+    "es": "Antes de informar de un problema, consulta aquí la versión instalada y los datos del dispositivo.",
+    "it": "Prima di segnalare un problema controlla qui la versione installata e le informazioni sul dispositivo."
   },
   "Check the key and Wi-Fi radio.": {
     "es": "Comprueba la clave y Wi-Fi.",
@@ -1119,6 +1203,10 @@
     "es": "Comprueba el número.",
     "it": "Controlla il numero."
   },
+  "Check the recipient and delivery method before enabling fall alerts. Disabling detection stops automatic fall alerts.": {
+    "es": "Comprueba el destinatario y el método de envío antes de activar los avisos de caída. Desactivar la detección detiene los avisos automáticos.",
+    "it": "Controlla destinatario e metodo di invio prima di attivare gli avvisi di caduta. Disattivando il rilevamento interrompi gli avvisi automatici."
+  },
   "Checking code...": {
     "es": "Comprobando código...",
     "it": "Verifica codice..."
@@ -1131,13 +1219,77 @@
     "es": "Elegir contacto LXMF",
     "it": "Scegli contatto LXMF"
   },
+  "Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.": {
+    "es": "Elige un contacto o escribe un destino LXMF. Abre una conversación para responder. Si los mensajes siguen en cola, comprueba el nodo y las interfaces.",
+    "it": "Scegli un contatto o inserisci una destinazione LXMF. Apri una conversazione per rispondere. Se i messaggi restano in coda, controlla il nodo e le interfacce."
+  },
+  "Choose a day to see or add events. Save the event before leaving. Today returns to the current date.": {
+    "es": "Elige un día para consultar o añadir eventos. Guarda el evento antes de salir. Hoy vuelve a la fecha actual.",
+    "it": "Scegli un giorno per vedere o aggiungere eventi. Salva l'evento prima di uscire. Oggi torna alla data corrente."
+  },
+  "Choose a game to see scores. Start a round with New. B switches music on or off and M controls effects.": {
+    "es": "Elige un juego para ver las puntuaciones. Empieza una partida con Nuevo. B activa o desactiva la música y M controla los efectos.",
+    "it": "Scegli un gioco per vedere i punteggi. Avvia una partita con Nuovo. B attiva o disattiva la musica e M controlla gli effetti."
+  },
   "Choose a hub or enter its address.": {
     "es": "Elige un hub o introduce su dirección.",
     "it": "Scegli un hub o inserisci il suo indirizzo."
   },
+  "Choose a hub, connect and join a room. Tap a room to read and reply. Use the hub page to disconnect.": {
+    "es": "Elige un servidor, conéctate y entra en una sala. Toca la sala para leer y responder. Abre la página del servidor para desconectarte.",
+    "it": "Scegli un hub, collegati ed entra in una stanza. Tocca la stanza per leggere e rispondere. Per disconnetterti apri la pagina dell'hub."
+  },
+  "Choose a number to put it on the keypad.": {
+    "es": "Toca un número para llevarlo al teclado.",
+    "it": "Tocca un numero per riportarlo sul tastierino."
+  },
+  "Choose a profile for standby, then review sensors, sounds and background work. Tap the status bar to control radios and lights separately.": {
+    "es": "Elige un perfil de reposo y revisa sensores, sonidos y actividad en segundo plano. Toca la barra superior para ajustar radios y luces por separado.",
+    "it": "Scegli un profilo per il riposo e controlla sensori, suoni e attività in background. Tocca la barra in alto per regolare radio e luci separatamente."
+  },
+  "Choose a radio to adjust its settings. Reticulum over IP uses a hub over Wi-Fi or mobile data.": {
+    "es": "Elige una radio para configurarla. Reticulum por IP usa un servidor a través de Wi-Fi o datos móviles.",
+    "it": "Scegli una radio per configurarla. Reticulum su IP usa un hub tramite Wi-Fi o dati mobili."
+  },
+  "Choose a recent number to act on it. Opening this list marks missed calls as seen.": {
+    "es": "Elige un número reciente para ver las acciones. Abrir la lista marca las llamadas perdidas como vistas.",
+    "it": "Scegli un numero recente per vedere le azioni. Aprendo questo elenco segni le chiamate perse come viste."
+  },
+  "Choose a section or use Find to locate a setting. Tap a switch to change it. For editable fields, use Save before going back.": {
+    "es": "Elige una sección o usa Buscar para localizar un ajuste. Toca un interruptor para cambiarlo. En los formularios, toca Guardar antes de volver atrás.",
+    "it": "Scegli una sezione o usa Cerca per trovare un'impostazione. Tocca un interruttore per cambiarlo. Nei moduli tocca Salva prima di tornare indietro."
+  },
+  "Choose a step target for the progress bar. Changing the goal keeps your current count.": {
+    "es": "Elige una meta de pasos para la barra de progreso. Cambiar la meta conserva el conteo actual.",
+    "it": "Scegli un obiettivo di passi per la barra di avanzamento. Il conteggio attuale rimane invariato."
+  },
+  "Choose an available hub or enter its address. Disconnect from the current hub before switching.": {
+    "es": "Elige un servidor disponible o escribe su dirección. Desconéctate del servidor actual antes de cambiarlo.",
+    "it": "Scegli un hub disponibile o inserisci il suo indirizzo. Disconnettiti dall'hub attuale prima di cambiarlo."
+  },
+  "Choose an internal tone or audio on microSD. Set a fallback tone in case the file is unavailable.": {
+    "es": "Elige un tono interno o audio de la microSD. Configura un tono de reserva por si el archivo no está disponible.",
+    "it": "Scegli un suono interno o un file audio su microSD. Imposta un suono di riserva se il file non è disponibile."
+  },
   "Choose contact": {
     "es": "Elegir contacto",
     "it": "Scegli contatto"
+  },
+  "Choose the antenna in use. Lower transmit power can save energy when nearby nodes are still reachable.": {
+    "es": "Elige la antena que utilizas. Reducir la potencia de transmisión puede ahorrar energía si los nodos cercanos siguen al alcance.",
+    "it": "Seleziona l'antenna in uso. Ridurre la potenza di trasmissione può risparmiare energia se i nodi vicini restano raggiungibili."
+  },
+  "Choose the event or channel, select an alert mode and test the result. Check the global vibration setting if you feel no vibration.": {
+    "es": "Elige el evento o canal, selecciona el modo de aviso y pruébalo. Si no notas vibración, revisa el ajuste general de vibración.",
+    "it": "Scegli l'evento o il canale, seleziona la modalità di avviso e provala. Se non senti vibrazioni, verifica l'impostazione generale della vibrazione."
+  },
+  "Choose the inactivity delay before locking. To change the passcode, enter the current one and confirm the new one.": {
+    "es": "Elige el tiempo de inactividad antes del bloqueo. Para cambiar el código, introduce el actual y confirma el nuevo.",
+    "it": "Scegli il tempo di inattività prima del blocco. Per cambiare il codice, digita quello attuale e conferma quello nuovo."
+  },
+  "Choose the language for all menus, buttons and guides.": {
+    "es": "Elige el idioma de los menús, los botones y las guías.",
+    "it": "Scegli la lingua dei menu, dei pulsanti e delle guide."
   },
   "Clean the screen": {
     "es": "Limpiar pantalla",
@@ -1251,6 +1403,14 @@
     "es": "Conéctate primero al Wi-Fi o a los datos móviles.",
     "it": "Connettiti prima al Wi-Fi o alla rete dati mobile."
   },
+  "Connect to a trusted computer and start a temporary session. Review the received settings before applying them.": {
+    "es": "Conecta un equipo de confianza e inicia una sesión temporal. Revisa los ajustes recibidos antes de aplicarlos.",
+    "it": "Collegati a un computer fidato e avvia una sessione temporanea. Controlla le impostazioni ricevute prima di applicarle."
+  },
+  "Connect, save or forget a hub": {
+    "es": "Conecta, guarda u olvida un hub",
+    "it": "Connetti, salva o rimuovi un hub"
+  },
   "Connected": {
     "es": "Conectado",
     "it": "Connesso"
@@ -1339,6 +1499,14 @@
     "es": "No se pudo guardar el uso de datos.",
     "it": "Impossibile salvare il consumo dati."
   },
+  "Could not save goal": {
+    "es": "No se pudo guardar la meta",
+    "it": "Obiettivo non salvato"
+  },
+  "Could not save this setting.": {
+    "es": "No se pudo guardar este ajuste.",
+    "it": "Impossibile salvare questa impostazione."
+  },
   "Could not save; try again": {
     "es": "No se pudo guardar; reintenta",
     "it": "Salvataggio non riuscito; riprova"
@@ -1355,6 +1523,10 @@
     "es": "Conteo desactivado",
     "it": "Conteggio disattivato"
   },
+  "Counting, wake gestures and fall detection share a sensor. Switch off all three to power it down. Touch still wakes the screen.": {
+    "es": "El conteo de pasos, la activación por movimiento y la detección de caídas comparten un sensor. Desactiva los tres para apagarlo. Aún puedes activar la pantalla con un toque.",
+    "it": "Contapassi, risveglio con movimento e rilevamento cadute usano lo stesso sensore. Disattiva tutte e tre le funzioni per spegnerlo. Puoi ancora riattivare lo schermo con un tocco."
+  },
   "Counts": {
     "es": "Recuentos",
     "it": "Conteggi"
@@ -1366,6 +1538,10 @@
   "Create": {
     "es": "Crear",
     "it": "Crea"
+  },
+  "Create or edit a note and save before leaving. For voice notes, enable the microphone and use the recording controls.": {
+    "es": "Crea o edita una nota y guarda antes de salir. Para notas de voz, activa el micrófono y usa los controles de grabación.",
+    "it": "Crea o modifica una nota e salva prima di uscire. Per le note vocali attiva il microfono e usa i comandi di registrazione."
   },
   "Current code": {
     "es": "Código actual",
@@ -1382,6 +1558,10 @@
   "Current month": {
     "es": "Mes actual",
     "it": "Mese corrente"
+  },
+  "Current now": {
+    "es": "Corriente actual",
+    "it": "Corrente attuale"
   },
   "Custom melody": {
     "es": "Melodía personalizada",
@@ -1643,6 +1823,10 @@
     "es": "Activar Wi-Fi",
     "it": "Attiva Wi-Fi"
   },
+  "Enable Wi-Fi and use the same group key on nearby devices. Start the session to exchange messages.": {
+    "es": "Activa Wi-Fi y usa la misma clave de grupo en los dispositivos cercanos. Inicia la sesión para intercambiar mensajes.",
+    "it": "Attiva il Wi-Fi e usa la stessa chiave di gruppo sui dispositivi vicini. Avvia la sessione per scambiare messaggi."
+  },
   "Enable Wi-Fi or LTE data and check SSH settings.": {
     "es": "Activa Wi-Fi o datos LTE y revisa los ajustes SSH.",
     "it": "Attiva Wi-Fi o dati LTE e controlla i parametri SSH."
@@ -1687,6 +1871,10 @@
     "es": "Cifrado de extremo a extremo de Reticulum. Envío por LoRa; un nodo de propagación guarda los mensajes cuando el destinatario no está disponible.",
     "it": "Cifratura end-to-end Reticulum. Invio via LoRa; un nodo di propagazione conserva i messaggi quando il destinatario non è raggiungibile."
   },
+  "Energy management": {
+    "es": "Gestión de energía",
+    "it": "Gestione energia"
+  },
   "English": {
     "es": "English",
     "it": "English"
@@ -1703,9 +1891,21 @@
     "es": "Introducir PIN SIM",
     "it": "Inserisci PIN SIM"
   },
+  "Enter a host and tap Start to measure response times. A timeout can mean the host ignores these requests.": {
+    "es": "Escribe un host y toca Iniciar para medir el tiempo de respuesta. Si se agota el tiempo, el host podría estar ignorando las solicitudes.",
+    "it": "Inserisci un host e tocca Avvia per misurare i tempi di risposta. Se scade il tempo, l'host potrebbe ignorare le richieste."
+  },
   "Enter a hostname or IPv4 address.": {
     "es": "Introduce un nombre de host o una dirección IPv4.",
     "it": "Inserisci un nome host o un indirizzo IPv4."
+  },
+  "Enter a phone number, an LXMF address or both.": {
+    "es": "Escribe un número de teléfono, una dirección LXMF o ambos.",
+    "it": "Inserisci un numero di telefono, un indirizzo LXMF o entrambi."
+  },
+  "Enter a room name.": {
+    "es": "Escribe el nombre de la sala.",
+    "it": "Inserisci il nome della stanza."
   },
   "Enter a valid year and month.": {
     "es": "Introduce un año y un mes válidos.",
@@ -1714,6 +1914,10 @@
   "Enter an emergency number instead.": {
     "es": "Introduce un número de emergencia.",
     "it": "Inserisci invece un numero di emergenza."
+  },
+  "Enter an expression and press = or Enter. SCI opens scientific functions. DEG and RAD change the angle unit. AC clears the display.": {
+    "es": "Escribe una expresión y pulsa = o Intro. SCI abre las funciones científicas. DEG y RAD cambian la unidad angular. AC borra el cálculo.",
+    "it": "Inserisci un'espressione e premi = o Invio. SCI apre le funzioni scientifiche. DEG e RAD cambiano l'unità angolare. AC cancella il calcolo."
   },
   "Enter destination hash instead.": {
     "es": "Introduce el hash de destino.",
@@ -1731,9 +1935,21 @@
     "es": "Introduce horas 00–23 y minutos 00–59.",
     "it": "Inserisci ore 00–23 e minuti 00–59."
   },
+  "Enter part of a setting name or a related word. Tap a result to open the corresponding page.": {
+    "es": "Escribe parte del nombre de un ajuste o una palabra relacionada. Toca un resultado para abrir la página correspondiente.",
+    "it": "Scrivi parte del nome o una parola collegata all'impostazione. Tocca un risultato per aprire la relativa pagina."
+  },
+  "Enter some text before saving.": {
+    "es": "Escribe algo antes de guardar.",
+    "it": "Scrivi qualcosa prima di salvare."
+  },
   "Enter the local date and time": {
     "es": "Introduce fecha y hora locales",
     "it": "Inserisci data e ora locali"
+  },
+  "Enter the number and tap Call. Recent shows your call history. Check mobile service if a call fails.": {
+    "es": "Introduce el número y toca Llamar. Recientes muestra el historial. Si la llamada falla, comprueba la red móvil.",
+    "it": "Digita il numero e tocca Chiama. Recenti mostra la cronologia. Se la chiamata fallisce, verifica la rete mobile."
   },
   "Enter the same random room key on both devices. No Internet required.": {
     "es": "Introduce la misma clave aleatoria en ambos dispositivos. No se necesita Internet.",
@@ -1742,6 +1958,10 @@
   "Enter three initials": {
     "es": "Introduce tres iniciales",
     "it": "Inserisci tre iniziali"
+  },
+  "Enter your server and account details. Check the host fingerprint independently before connecting. Close ends the session.": {
+    "es": "Introduce los datos del servidor y de la cuenta. Verifica la huella del servidor por un canal independiente antes de conectarte. Cerrar termina la sesión.",
+    "it": "Inserisci i dati del server e dell'account. Verifica l'impronta del server tramite un canale indipendente prima di collegarti. Chiudi termina la sessione."
   },
   "Error": {
     "es": "Error",
@@ -1759,9 +1979,17 @@
     "es": "Cada día",
     "it": "Ogni giorno"
   },
+  "Exit": {
+    "es": "Salir",
+    "it": "Esci"
+  },
   "Exit game?": {
     "es": "¿Salir del juego?",
     "it": "Uscire dal gioco?"
+  },
+  "Experimental modem sleep may delay or miss calls and SMS in standby. Enable it?": {
+    "es": "El reposo experimental del módem puede retrasar o hacer que se pierdan llamadas y SMS en espera. ¿Activarlo?",
+    "it": "Il riposo sperimentale del modem può ritardare o far perdere chiamate e SMS in standby. Attivarlo?"
   },
   "Expression": {
     "es": "Expresión",
@@ -1931,6 +2159,10 @@
     "es": "Cambio a GSM",
     "it": "Passaggio a GSM"
   },
+  "Game audio": {
+    "es": "Audio de los juegos",
+    "it": "Audio dei giochi"
+  },
   "Game music": {
     "es": "Música del juego",
     "it": "Musica del gioco"
@@ -1950,6 +2182,22 @@
   "Genre": {
     "es": "Género",
     "it": "Genere"
+  },
+  "Go": {
+    "es": "Ir",
+    "it": "Vai"
+  },
+  "Go to month": {
+    "es": "Ir al mes",
+    "it": "Vai al mese"
+  },
+  "Go to section": {
+    "es": "Ir a la sección",
+    "it": "Vai alla sezione"
+  },
+  "Group background tasks and space out Wi-Fi retries when locked.": {
+    "es": "Al bloquear, agrupa tareas y espacia los reintentos de Wi-Fi.",
+    "it": "In blocco raggruppa le attività e dirada i tentativi Wi-Fi."
   },
   "Grow a signal trail": {
     "es": "Alarga el rastro de señal",
@@ -2415,6 +2663,10 @@
     "es": "Jun",
     "it": "Giu"
   },
+  "Keep checking the network frequently when locked.": {
+    "es": "Comprueba la red a menudo incluso con el equipo bloqueado.",
+    "it": "Mantiene frequenti i controlli di rete anche in blocco."
+  },
   "Keep power connected. Wait 20 minutes.": {
     "es": "Mantén la alimentación. Espera 20 minutos.",
     "it": "Lascia collegata l’alimentazione. Attendi 20 minuti."
@@ -2446,6 +2698,10 @@
   "Keys": {
     "es": "Teclas",
     "it": "Tasti"
+  },
+  "Keys, calls, notifications and alarms will no longer vibrate.": {
+    "es": "Se desactivará la vibración de las teclas, llamadas, notificaciones y alarmas.",
+    "it": "Tasti, chiamate, notifiche e sveglie non produrranno più vibrazioni."
   },
   "Known paths": {
     "es": "Rutas conocidas",
@@ -2603,6 +2859,10 @@
     "es": "Última sinc.",
     "it": "Ultimo sync"
   },
+  "Launch with W or Enter. Move with A and D to return the ball and clear the targets. Space pauses or resumes.": {
+    "es": "Lanza con W o Intro. Muévete con A y D para devolver la pelota y eliminar los objetivos. Espacio pausa o reanuda.",
+    "it": "Lancia con W o Invio. Muoviti con A e D per respingere la palla e abbattere i bersagli. La barra spaziatrice mette in pausa o riprende."
+  },
   "Leave": {
     "es": "Salir",
     "it": "Esci"
@@ -2715,6 +2975,10 @@
     "es": "Acción principal",
     "it": "Azione principale"
   },
+  "Manage files or steps here. Ping measures response times, Traceroute shows the network path and SSH opens a remote session.": {
+    "es": "Aquí gestionas archivos y pasos. Ping mide los tiempos de respuesta, Traceroute muestra la ruta de red y SSH abre una sesión remota.",
+    "it": "Qui gestisci file e passi. Ping misura i tempi di risposta, Traceroute mostra il percorso di rete e SSH apre una sessione remota."
+  },
   "Manual APN": {
     "es": "APN manual",
     "it": "APN manuale"
@@ -2722,6 +2986,10 @@
   "Mar": {
     "es": "Mar",
     "it": "Mar"
+  },
+  "Maximum savings": {
+    "es": "Ahorro máximo",
+    "it": "Massimo risparmio"
   },
   "May": {
     "es": "May",
@@ -2899,9 +3167,17 @@
     "es": "Mañana",
     "it": "Mattino"
   },
+  "Motion sensor": {
+    "es": "Sensor de movimiento",
+    "it": "Sensore di movimento"
+  },
   "Motion wake": {
     "es": "Activar por movimiento",
     "it": "Risveglio movimento"
+  },
+  "Move with A and D, rotate with P and L. S lowers the piece, W drops it and O holds it. Space pauses or resumes.": {
+    "es": "Mueve con A y D, gira con P y L. S baja la pieza, W la deja caer y O la reserva. Espacio pausa o reanuda.",
+    "it": "Muovi con A e D, ruota con P e L. S abbassa il pezzo, W lo lascia cadere e O lo mette da parte. La barra spaziatrice mette in pausa o riprende."
   },
   "Mute": {
     "es": "Silenciar",
@@ -2930,6 +3206,10 @@
   "Nearby jacceOS devices": {
     "es": "jacceOS cercanos",
     "it": "jacceOS nelle vicinanze"
+  },
+  "Negative current means the battery is discharging.": {
+    "es": "La corriente negativa indica que la batería se está descargando.",
+    "it": "La corrente negativa indica che la batteria si sta scaricando."
   },
   "Neither LoRa nor the hub is available": {
     "es": "Ni LoRa ni el nodo TCP están disponibles",
@@ -3119,6 +3399,10 @@
     "es": "Sin restricción de acceso observada",
     "it": "Nessuna restrizione di accesso"
   },
+  "No paired devices": {
+    "es": "No hay dispositivos vinculados",
+    "it": "Nessun dispositivo abbinato"
+  },
   "No phone contacts": {
     "es": "Sin contactos telefónicos",
     "it": "Nessun contatto telefonico"
@@ -3291,6 +3575,10 @@
     "es": "En cada interfaz activa",
     "it": "Su ogni interfaccia attiva"
   },
+  "On microSD, put a file up to 4 KB in /jacce/bt-outbox. Select it to send it to the paired device.": {
+    "es": "En la microSD, guarda un archivo de hasta 4 KB en /jacce/bt-outbox. Selecciónalo para enviarlo al dispositivo vinculado.",
+    "it": "Sulla microSD metti un file fino a 4 KB in /jacce/bt-outbox. Selezionalo per inviarlo al dispositivo associato."
+  },
   "On: announces and path requests without a valid RNS 1.6 stamp are dropped. jacceOS's own are ": {
     "es": "Sí: anuncios y solicitudes de ruta sin sello RNS 1.6 válido se descartan. Los de jacceOS ",
     "it": "Sì: annunci e richieste di percorso senza stamp RNS 1.6 valido vengono scartati. Quelli di jacceOS "
@@ -3322,6 +3610,18 @@
   "Open Sans": {
     "es": "Open Sans",
     "it": "Open Sans"
+  },
+  "Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.": {
+    "es": "Abre una carpeta y elige un documento. Usa las flechas para cambiar de página. Vuelve atrás para ver la lista.",
+    "it": "Apri una cartella e scegli un documento. Usa le frecce per cambiare pagina. Torna indietro per rivedere l'elenco dei file."
+  },
+  "Open a folder or select a file. Advanced groups file operations. Check the destination before copying or renaming.": {
+    "es": "Abre una carpeta o elige un archivo. En Avanzado están las operaciones con archivos. Comprueba el destino antes de copiar o cambiar el nombre.",
+    "it": "Apri una cartella o seleziona un file. In Avanzate trovi le operazioni sui file. Controlla la destinazione prima di copiare o rinominare."
+  },
+  "Open an audio file and tap Play. Stop ends playback. Adjust the volume from the status bar.": {
+    "es": "Abre un archivo de audio y pulsa Reproducir. Detener finaliza la reproducción. Ajusta el volumen desde la barra superior.",
+    "it": "Apri un file audio e avvia la riproduzione. Stop la interrompe. Regola il volume dalla barra in alto."
   },
   "Open apps": {
     "es": "Abrir apps",
@@ -3439,6 +3739,14 @@
     "es": "Interlocutor",
     "it": "Interlocutore"
   },
+  "Performance": {
+    "es": "Rendimiento",
+    "it": "Prestazioni"
+  },
+  "Performance checks more often. Balanced groups tasks. Maximum savings keeps your radio choices but allows experimental modem sleep. You may miss calls or SMS.": {
+    "es": "Rendimiento comprueba la red más a menudo. Equilibrado agrupa las tareas. El ahorro máximo mantiene las radios elegidas y permite el reposo experimental del módem. Podrías perder llamadas o SMS.",
+    "it": "Prestazioni controlla la rete più spesso. Bilanciato raggruppa le attività. Il risparmio massimo mantiene le radio scelte e consente il riposo sperimentale del modem. Potresti perdere chiamate o SMS."
+  },
   "Phone": {
     "es": "Teléfono",
     "it": "Telefono"
@@ -3454,6 +3762,10 @@
   "Phone number": {
     "es": "Número de teléfono",
     "it": "Numero di telefono"
+  },
+  "Plan events, tasks and alarms, take notes or calculate. Navigation can use GNSS. RSS needs Wi-Fi or mobile data.": {
+    "es": "Organiza eventos, tareas y alarmas, toma notas o haz cálculos. La navegación puede usar GNSS. RSS necesita Wi-Fi o datos móviles.",
+    "it": "Organizza eventi, attività e sveglie, scrivi note o fai calcoli. La navigazione può usare il GNSS. Per RSS servono Wi-Fi o dati mobili."
   },
   "Play": {
     "es": "Reproducir",
@@ -3507,9 +3819,17 @@
     "es": "Energía",
     "it": "Energia"
   },
+  "Power log": {
+    "es": "Registro de consumo",
+    "it": "Registro consumi"
+  },
   "Power off": {
     "es": "Apagar",
     "it": "Spegni"
+  },
+  "Power profile": {
+    "es": "Perfil energético",
+    "it": "Profilo energetico"
   },
   "Preferences were not saved": {
     "es": "Preferencias no guardadas",
@@ -3538,6 +3858,10 @@
   "Private messages": {
     "es": "Mensajes privados",
     "it": "Messaggi privati"
+  },
+  "Profiles keep your chosen radios on. Change radios and lights in Quick controls.": {
+    "es": "Los perfiles mantienen activas las radios elegidas. Ajusta radios y luces en los controles rápidos.",
+    "it": "I profili mantengono attive le radio scelte. Regola radio e luci nei comandi rapidi."
   },
   "ProgCleanCo": {
     "es": "ProgCleanCo",
@@ -3731,6 +4055,10 @@
     "es": "Grabar",
     "it": "Registra"
   },
+  "Record a clip, then tap Stop. Select a saved WAV file to play it. Recording needs a microphone and microSD.": {
+    "es": "Graba una nota y pulsa Detener. Selecciona un archivo WAV guardado para escucharlo. La grabación necesita micrófono y microSD.",
+    "it": "Registra una nota, poi tocca Stop. Scegli un file WAV salvato per ascoltarlo. Servono il microfono e la microSD per registrare."
+  },
   "Record or play local WAV files": {
     "es": "Graba o reproduce archivos WAV locales",
     "it": "Registra o riproduci file WAV locali"
@@ -3762,6 +4090,14 @@
   "Refresh SIM information": {
     "es": "Actualizar datos SIM",
     "it": "Aggiorna dati SIM"
+  },
+  "Refresh the list or enter the room name. If the room is private, ask its host for the key.": {
+    "es": "Actualiza la lista o escribe el nombre de la sala. Si es privada, pide la clave al administrador.",
+    "it": "Aggiorna l'elenco o digita il nome della stanza. Per una stanza privata chiedi la chiave al gestore."
+  },
+  "Refresh to check registration and signal. Use the sections to inspect voice service, messages and data. A signal alone does not confirm IMS registration.": {
+    "es": "Actualiza para consultar la red y la señal. Usa las secciones para revisar voz, mensajes y datos. La señal por sí sola no confirma el registro IMS.",
+    "it": "Aggiorna per verificare rete e segnale. Usa le sezioni per controllare voce, messaggi e dati. Il segnale da solo non conferma la registrazione IMS."
   },
   "Region": {
     "es": "Región",
@@ -3875,6 +4211,10 @@
     "es": "¿Reiniciar para la herramienta SIMCom? Mantén USB y batería al 60% o más. Comprueba SHA-256 antes de pulsar BOOT 3 s.",
     "it": "Riavviare per il programma PC SIMCom? Mantieni USB e batteria almeno al 60%. Verifica SHA-256 prima di tenere BOOT per 3 s."
   },
+  "Restart reloads the system. Power off shuts the device down. Save your work first.": {
+    "es": "Reiniciar vuelve a cargar el sistema. Apagar desconecta el dispositivo. Guarda antes tu trabajo.",
+    "it": "Riavvia ricarica il sistema. Spegni arresta il dispositivo. Salva prima il lavoro."
+  },
   "Restart the device before retrying.": {
     "es": "Reinicia el dispositivo antes de reintentar.",
     "it": "Riavvia il dispositivo prima di riprovare."
@@ -3898,6 +4238,10 @@
   "Restore defaults": {
     "es": "Restaurar valores",
     "it": "Ripristina predefiniti"
+  },
+  "Resume": {
+    "es": "Reanudar",
+    "it": "Riprendi"
   },
   "Reticulum": {
     "es": "Reticulum",
@@ -3938,6 +4282,14 @@
   "Retrying message...": {
     "es": "Reintentando mensaje...",
     "it": "Nuovo invio messaggio..."
+  },
+  "Review paired devices. Remove a pairing if you no longer want to use that device.": {
+    "es": "Revisa los dispositivos vinculados. Elimina la vinculación si ya no quieres usar ese dispositivo.",
+    "it": "Controlla i dispositivi associati. Rimuovi l'associazione se non vuoi più usare quel dispositivo."
+  },
+  "Review radio silence and voice recording permissions. Screen lock controls when the passcode is required.": {
+    "es": "Revisa el silencio de radio y los permisos de grabación. El bloqueo de pantalla controla cuándo se solicita el código.",
+    "it": "Controlla il silenzio radio e i permessi di registrazione vocale. Il blocco schermo stabilisce quando viene richiesto il codice."
   },
   "Review received configuration": {
     "es": "Revisar configuración recibida",
@@ -4231,6 +4583,10 @@
     "es": "Buscar",
     "it": "Scansione"
   },
+  "Scan for a network or enter its name manually. Save the details and check that the device connects.": {
+    "es": "Busca una red o introduce su nombre manualmente. Guarda los datos y comprueba que el dispositivo se conecta.",
+    "it": "Cerca una rete o inserisci il nome a mano. Salva i dati e controlla che il dispositivo si connetta."
+  },
   "Scanning...": {
     "es": "Buscando...",
     "it": "Scansione..."
@@ -4263,9 +4619,21 @@
     "es": "WAV de microSD",
     "it": "WAV da microSD"
   },
+  "Select a monochrome PBM map. Enable GNSS for a fix. To show your position, the map needs a matching .bounds file.": {
+    "es": "Elige un mapa PBM monocromo. Activa GNSS para obtener la posición. Para verla en el mapa necesitas el archivo .bounds correspondiente.",
+    "it": "Scegli una mappa PBM monocromatica. Attiva il GNSS per la posizione. Per mostrarla sulla mappa serve il relativo file .bounds."
+  },
+  "Select a node to see its address and available actions. A past announcement does not guarantee a current route.": {
+    "es": "Elige un nodo para ver la dirección y las acciones. Un anuncio anterior no garantiza que la ruta siga disponible.",
+    "it": "Scegli un nodo per vedere indirizzo e azioni. Un annuncio precedente non garantisce che il percorso sia ancora disponibile."
+  },
   "Select ringtone": {
     "es": "Elegir tono",
     "it": "Scegli suoneria"
+  },
+  "Select the time zone first. Use network time with an internet connection or set the local date and time manually.": {
+    "es": "Elige primero la zona horaria. Usa la hora de red con una conexión a Internet o ajusta la fecha y la hora locales manualmente.",
+    "it": "Scegli prima il fuso orario. Usa l'ora di rete con una connessione Internet o imposta a mano data e ora locali."
   },
   "Select vibration": {
     "es": "Elegir vibración",
@@ -4351,9 +4719,33 @@
     "es": "Configurar destinatario",
     "it": "Imposta destinatario"
   },
+  "Set the device name, clock and key actions. Shortcuts show the letter you can press to open each app.": {
+    "es": "Configura el nombre, el reloj y las teclas. Los atajos muestran la letra que puedes pulsar para abrir cada aplicación.",
+    "it": "Configura nome, orologio e funzioni dei tasti. Le scorciatoie mostrano la lettera da premere per aprire ogni app."
+  },
+  "Set the hub address and port, then choose which connection to try first. Both Wi-Fi and LTE must be enabled separately to use both.": {
+    "es": "Configura la dirección y el puerto del servidor y elige la conexión preferida. Para usar Wi-Fi y LTE activa ambas radios.",
+    "it": "Configura indirizzo e porta dell'hub, poi scegli la connessione preferita. Per usare sia Wi-Fi che LTE attiva entrambe le radio."
+  },
+  "Set the name shown on LXMF. Leave it empty to use the device name.": {
+    "es": "Define el nombre visible en LXMF. Déjalo vacío para usar el nombre del dispositivo.",
+    "it": "Imposta il nome visibile su LXMF. Lascia il campo vuoto per usare il nome del dispositivo."
+  },
+  "Set the port specified by your server administrator. The usual SSH port is 22.": {
+    "es": "Usa el puerto indicado por el administrador del servidor. El puerto habitual de SSH es el 22.",
+    "it": "Imposta la porta indicata dal gestore del server. La porta abituale di SSH è 22."
+  },
+  "Set the time, choose once or daily, enable the alarm and save. Alarms also ring while locked, asleep or muted.": {
+    "es": "Ajusta la hora, elige una vez o cada día, activa la alarma y guarda. También suena con el dispositivo bloqueado, en reposo o en silencio.",
+    "it": "Imposta l'ora, scegli una volta o ogni giorno, attiva la sveglia e salva. Suona anche in blocco, riposo o modalità silenziosa."
+  },
   "Settings": {
     "es": "Ajustes",
     "it": "Impostazioni"
+  },
+  "Settings > Connections": {
+    "es": "Ajustes > Conexiones",
+    "it": "Impostazioni > Connessioni"
   },
   "Settings > Interfaces": {
     "es": "Ajustes > Interfaces",
@@ -4467,6 +4859,18 @@
     "es": "Iniciar",
     "it": "Avvia"
   },
+  "Start a message with a phone number or contact. Open a conversation to reply. Sending SMS requires mobile service.": {
+    "es": "Inicia un mensaje con un número o contacto. Abre una conversación para responder. Para enviar SMS necesitas red móvil.",
+    "it": "Inizia un messaggio con un numero o un contatto. Apri una conversazione per rispondere. Per inviare SMS serve la rete mobile."
+  },
+  "Start a trace to see the hops to your destination. Some routers do not reply. Stop ends the trace.": {
+    "es": "Inicia el trazado para ver los saltos hasta el destino. Algunos routers no responden. Detener finaliza la prueba.",
+    "it": "Avvia la prova per vedere i passaggi verso la destinazione. Alcuni router non rispondono. Stop termina la prova."
+  },
+  "Start counting": {
+    "es": "Iniciar conteo",
+    "it": "Avvia conteggio"
+  },
   "Start discovery": {
     "es": "Buscar dispositivos",
     "it": "Cerca dispositivi"
@@ -4519,6 +4923,10 @@
     "es": "Estado",
     "it": "Stato"
   },
+  "Steer with W A S D. Collect the targets without hitting a wall or your trail. Space pauses or resumes.": {
+    "es": "Dirige con W A S D. Recoge los objetivos evitando las paredes y tu rastro. Espacio pausa o reanuda.",
+    "it": "Guida con W A S D. Raccogli i bersagli evitando muri e scia. La barra spaziatrice mette in pausa o riprende."
+  },
   "Step goal": {
     "es": "Objetivo de pasos",
     "it": "Obiettivo passi"
@@ -4534,6 +4942,14 @@
   "Stop": {
     "es": "Detener",
     "it": "Ferma"
+  },
+  "Stop counting": {
+    "es": "Detener conteo",
+    "it": "Ferma conteggio"
+  },
+  "Stop discovery": {
+    "es": "Detener búsqueda",
+    "it": "Ferma ricerca"
   },
   "Stop sharing and restart to restore USB serial?": {
     "es": "¿Detener y reiniciar para restaurar el puerto serie USB?",
@@ -4631,6 +5047,14 @@
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
   },
+  "Tap a radio to switch it on or off. SD shows card status. Use the lower buttons for volume and light. Find power profiles in Settings.": {
+    "es": "Toca una radio para activarla o desactivarla. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz. Los perfiles de energía están en Ajustes.",
+    "it": "Tocca una radio per accenderla o spegnerla. SD mostra lo stato della scheda. In basso regoli volume e luce. I profili energetici sono in Impostazioni."
+  },
+  "Tap a tile or press its letter to open it. Tap the status bar for quick controls. The arrow takes you back. Tap ? on any page for help.": {
+    "es": "Toca un icono o pulsa su letra para abrirlo. Toca la barra superior para los controles rápidos. La flecha vuelve atrás. Toca ? para ver la ayuda de la página.",
+    "it": "Tocca un riquadro o premi la sua lettera per aprirlo. Tocca la barra in alto per i comandi rapidi. La freccia torna indietro. Tocca ? per la guida della pagina."
+  },
   "Task": {
     "es": "Tarea",
     "it": "Attività"
@@ -4683,6 +5107,10 @@
     "es": "El enlace de datos permanece activo mientras el módem está registrado, así que nunca entra en reposo a 2 mA. El consumo con conexión en reposo aún no se ha medido; espera horas, no días.",
     "it": "Il link dati resta attivo mentre il modem è registrato, quindi non raggiunge mai il riposo a 2 mA. Il consumo a link attivo e inattivo non è ancora misurato; prevedi ore, non giorni."
   },
+  "The device name is the default for communication apps. Leave an app's name blank to reuse the default.": {
+    "es": "El nombre del dispositivo es el predeterminado para las aplicaciones de comunicación. Deja vacío el nombre de la aplicación para usarlo.",
+    "it": "Il nome del dispositivo è quello predefinito per le app di comunicazione. Lascia vuoto il nome dell'app per usarlo."
+  },
   "The hub has not listed its rooms. Tap Refresh, or join one by name.": {
     "es": "El hub no ha listado las salas. Pulsa Actualizar o únete por nombre.",
     "it": "L'hub non ha inviato la lista. Tocca Aggiorna o entra per nome."
@@ -4699,6 +5127,14 @@
     "es": "El módem no está registrado",
     "it": "Il modem non è registrato"
   },
+  "The motion sensor can turn off when all three functions are off. Touch still wakes the screen.": {
+    "es": "Desactiva las tres funciones para apagar el sensor de movimiento. Puedes despertar la pantalla con un toque.",
+    "it": "Disattiva tutte e tre le funzioni per spegnere il sensore di movimento. Puoi sempre riattivare lo schermo con un tocco."
+  },
+  "The motion sensor switches off when counting, motion wake and fall detection are all off.": {
+    "es": "Para apagar el sensor desactiva el conteo, la activación por movimiento y la detección de caídas.",
+    "it": "Per spegnere il sensore disattiva conteggio, risveglio con movimento e rilevamento cadute."
+  },
   "The network name has 1-32 characters": {
     "es": "El nombre de red tiene 1-32 caracteres",
     "it": "Il nome rete ha 1-32 caratteri"
@@ -4710,6 +5146,10 @@
   "The port must be 1-65535": {
     "es": "El puerto debe estar entre 1 y 65535",
     "it": "La porta deve essere 1-65535"
+  },
+  "The power log writes battery and sleep data to microSD. Turn it off after testing to reduce writes.": {
+    "es": "El registro guarda datos de batería y reposo en la microSD. Desactívalo tras la prueba para reducir las escrituras.",
+    "it": "Il registro salva su microSD i dati sulla batteria e sul riposo. Disattivalo dopo la prova per ridurre le scritture."
   },
   "The previous message is still on its way": {
     "es": "El mensaje anterior aún se está enviando",
@@ -4726,6 +5166,10 @@
   "These must match your Reticulum network. A wrong value silently cuts jacceOS off from it: change them only with the network's settings at hand.": {
     "es": "Deben coincidir con tu red Reticulum. Un valor erróneo desconecta jacceOS sin aviso: cámbialos solo si conoces los ajustes de la red.",
     "it": "Devono coincidere con la tua rete Reticulum. Un valore errato scollega jacceOS senza avviso: modificali solo se conosci la configurazione della rete."
+  },
+  "These options apply to the section you just opened. Check the current values before changing them.": {
+    "es": "Estas opciones corresponden a la sección que acabas de abrir. Revisa los valores actuales antes de cambiarlos.",
+    "it": "Queste opzioni riguardano la sezione che hai appena aperto. Controlla i valori attuali prima di modificarli."
   },
   "This hub takes ": {
     "es": "Este hub admite ",
@@ -4762,6 +5206,10 @@
   "Timed sync every": {
     "es": "Sinc. periódica cada",
     "it": "Sync periodico ogni"
+  },
+  "Timed sync is available with on-demand mobile data. An active data link keeps the modem awake.": {
+    "es": "La sincronización periódica requiere datos móviles bajo demanda. Una conexión de datos activa mantiene despierto el módem.",
+    "it": "La sincronizzazione periodica richiede dati mobili su richiesta. Una connessione dati attiva tiene sveglio il modem."
   },
   "Today": {
     "es": "Hoy",
@@ -4851,6 +5299,14 @@
     "es": "Martes",
     "it": "Martedì"
   },
+  "Turn Bluetooth on, then open BT Chat in Messaging to connect to a nearby device.": {
+    "es": "Activa Bluetooth y abre BT Chat en Mensajería para conectarte a un dispositivo cercano.",
+    "it": "Attiva il Bluetooth e apri BT Chat nei messaggi per connetterti a un dispositivo vicino."
+  },
+  "Turn counting off to keep your total without adding steps. To switch the sensor off, also disable motion wake and fall detection. Reset clears the count.": {
+    "es": "Desactiva el conteo para conservar el total sin sumar pasos. Para apagar el sensor, desactiva también la activación por movimiento y la detección de caídas. Restablecer borra el total.",
+    "it": "Disattiva il conteggio per conservare i passi senza aggiungerne. Per spegnere il sensore disattiva anche risveglio con movimento e rilevamento cadute. Azzera cancella i passi."
+  },
   "Turn off": {
     "es": "Apagar",
     "it": "Spegni"
@@ -4870,6 +5326,18 @@
   "Turn off mobile data before installation.": {
     "es": "Desactiva los datos móviles antes de instalar.",
     "it": "Disattiva i dati mobili prima dell’installazione."
+  },
+  "Turn off motion wake and fall detection here. If counting is also off, the sensor can switch off. Reset deletes the saved count.": {
+    "es": "Aquí puedes desactivar la activación por movimiento y la detección de caídas. Si el conteo también está desactivado, el sensor puede apagarse. Restablecer borra los pasos guardados.",
+    "it": "Qui puoi disattivare il risveglio con movimento e il rilevamento cadute. Se anche il conteggio è disattivato, il sensore può spegnersi. L'azzeramento cancella i passi salvati."
+  },
+  "Turn off vibration?": {
+    "es": "¿Desactivar la vibración?",
+    "it": "Disattivare la vibrazione?"
+  },
+  "Turn on Bluetooth, choose a nearby device and compare pairing codes. Once connected, send a message or a small file.": {
+    "es": "Activa Bluetooth, elige un dispositivo cercano y compara los códigos de vinculación. Una vez conectado puedes enviar mensajes o archivos pequeños.",
+    "it": "Attiva il Bluetooth, scegli un dispositivo vicino e confronta i codici di abbinamento. Dopo la connessione puoi inviare messaggi o piccoli file."
   },
   "Turn the modem off?": {
     "es": "¿Apagar el módem?",
@@ -4967,6 +5435,10 @@
     "es": "Servidor no fiable. Contraseña no enviada.",
     "it": "Server non attendibile. Password non inviata."
   },
+  "Up one folder": {
+    "es": "Carpeta superior",
+    "it": "Cartella superiore"
+  },
   "Up to 24 entries and 8 seconds.": {
     "es": "Máximo 24 elementos y 8 segundos.",
     "it": "Massimo 24 elementi e 8 secondi."
@@ -4991,6 +5463,10 @@
     "es": "¿Usar /jacce/lfota.txt de la microSD? Puede haber cargos por datos. La instalación requiere otra confirmación.",
     "it": "Usare /jacce/lfota.txt su microSD? Il traffico dati può avere un costo. L’installazione richiede un’altra conferma."
   },
+  "Use 112 only in a real emergency. If a call fails, use another working phone.": {
+    "es": "Usa el 112 solo en una emergencia real. Si la llamada falla, usa otro teléfono que funcione.",
+    "it": "Usa il 112 solo per emergenze reali. Se la chiamata fallisce, usa un altro telefono funzionante."
+  },
   "Use 6-15 digits, optional leading +.": {
     "es": "Usa 6-15 dígitos, + inicial opcional.",
     "it": "Usa 6-15 cifre, + iniziale facoltativo."
@@ -5007,6 +5483,10 @@
     "es": "¿Usar IPv4 en el APN guardado? La radio se reinicia. IPv6 y VoLTE podrían dejar de funcionar. Revisar APN restaura IPv4 e IPv6.",
     "it": "Usare IPv4 sull’APN salvato? La radio si riavvia. IPv6 e VoLTE potrebbero fermarsi. Ricontrolla APN ripristina IPv4 e IPv6."
   },
+  "Use LXMF for direct messages and RRC for rooms. Open the LXMF node to announce your identity or inspect connections.": {
+    "es": "Usa LXMF para mensajes directos y RRC para salas. Abre el nodo LXMF para anunciar tu identidad o revisar las conexiones.",
+    "it": "Usa LXMF per i messaggi diretti e RRC per le stanze. Apri il nodo LXMF per annunciare la tua identità o controllare le connessioni."
+  },
   "Use SD wallpaper": {
     "es": "Usar fondo de SD",
     "it": "Usa sfondo da SD"
@@ -5015,6 +5495,10 @@
     "es": "Usa SIM > Servicios USSD.",
     "it": "Usa SIM > Servizi USSD."
   },
+  "Use SMS for phone numbers. Open LoRa for LXMF and RRC. BT Chat and ESP-NOW work with nearby devices.": {
+    "es": "Usa SMS para números de teléfono. Abre LoRa para LXMF y RRC. BT Chat y ESP-NOW se comunican con dispositivos cercanos.",
+    "it": "Usa SMS per i numeri di telefono. Apri LoRa per LXMF e RRC. BT Chat ed ESP-NOW comunicano con dispositivi vicini."
+  },
   "Use a 240 × 320, 1-bit BMP at /jacce/lockscreen.bmp.": {
     "es": "Usa un BMP de 240 × 320, 1 bit, en /jacce/lockscreen.bmp.",
     "it": "Usa un BMP 240 × 320 a 1 bit in /jacce/lockscreen.bmp."
@@ -5022,6 +5506,10 @@
   "Use a monochrome P4 PBM map up to 224 × 240 pixels.": {
     "es": "Usa un mapa PBM P4 monocromo de hasta 224 × 240 píxeles.",
     "it": "Usa una mappa PBM P4 monocromatica fino a 224 × 240 pixel."
+  },
+  "Use a port from 1 to 65535.": {
+    "es": "Usa un puerto de 1 a 65535.",
+    "it": "Usa una porta da 1 a 65535."
   },
   "Use a propagation node": {
     "es": "Usar nodo de propagación",
@@ -5039,6 +5527,10 @@
     "es": "Usa otro teléfono operativo si está disponible.",
     "it": "Usa un altro telefono funzionante, se disponibile."
   },
+  "Use automatic addressing unless your network requires a fixed address. For a static address check the gateway, subnet and DNS.": {
+    "es": "Usa el direccionamiento automático salvo que tu red requiera una dirección fija. Para una IP estática comprueba la puerta de enlace, subred y DNS.",
+    "it": "Usa l'indirizzo automatico se la rete non richiede un indirizzo fisso. Per quello statico verifica gateway, sottorete e DNS."
+  },
   "Use channel default": {
     "es": "Usar perfil de canales",
     "it": "Usa profilo canali"
@@ -5051,13 +5543,33 @@
     "es": "Usar tono interno",
     "it": "Usa suoneria interna"
   },
+  "Use on-demand data and space out syncs to reduce wakeups. Keeping a data connection open can prevent modem sleep.": {
+    "es": "Usa los datos bajo demanda y espacia las sincronizaciones. Una conexión de datos activa puede impedir el reposo del módem.",
+    "it": "Usa i dati su richiesta e distanzia le sincronizzazioni per ridurre i risvegli. Una connessione dati attiva può impedire il riposo del modem."
+  },
+  "Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.": {
+    "es": "Usa solo el PIN, PUK o códigos de servicio de esta SIM. Comprueba los intentos restantes antes de enviar el código.",
+    "it": "Usa solo PIN, PUK o codici di servizio forniti per questa SIM. Controlla i tentativi rimasti prima di inviare un codice."
+  },
   "Use the RRC service destination from Cairn or the hub operator, not the TCP transport address.": {
     "es": "Usa el destino del servicio RRC de Cairn o del operador, no la dirección de transporte TCP.",
     "it": "Usa la destinazione del servizio RRC di Cairn o dell'operatore, non l'indirizzo di trasporto TCP."
   },
+  "Use the internet APN supplied by your mobile operator. Check the spelling before saving.": {
+    "es": "Usa el APN de Internet de tu operador. Comprueba que lo has escrito bien antes de guardar.",
+    "it": "Usa l'APN Internet fornito dal tuo operatore. Verifica la scrittura prima di salvare."
+  },
   "Use the keyboard or keypad": {
     "es": "Usa el teclado o teclado numérico",
     "it": "Usa tastiera o tastierino"
+  },
+  "Use the player and library for local files. Stream plays internet radio over Wi-Fi or mobile data.": {
+    "es": "Usa el reproductor y la biblioteca para los archivos locales. Stream reproduce radio por Internet mediante Wi-Fi o datos móviles.",
+    "it": "Usa il lettore e la biblioteca per i file locali. Stream riproduce le radio Internet tramite Wi-Fi o dati mobili."
+  },
+  "Use the same network name and passphrase as the other participants. Mismatched settings can stop communication.": {
+    "es": "Usa el mismo nombre de red y la misma contraseña que los demás participantes. Las diferencias pueden impedir la comunicación.",
+    "it": "Usa lo stesso nome di rete e la stessa frase segreta degli altri partecipanti. Valori diversi possono bloccare le comunicazioni."
   },
   "Use up to 16 characters.": {
     "es": "Usa hasta 16 caracteres.",
@@ -5103,9 +5615,17 @@
     "es": "Comprueba el mismo código en ambos dispositivos.",
     "it": "Verifica lo stesso codice sui due dispositivi."
   },
+  "Vibration": {
+    "es": "Vibración",
+    "it": "Vibrazione"
+  },
   "Vibration composer": {
     "es": "Componer vibración",
     "it": "Componi vibrazione"
+  },
+  "Vibration is off. Your feedback and alert patterns are saved.": {
+    "es": "Vibración desactivada. Se conservan las preferencias de teclas y avisos.",
+    "it": "Vibrazione disattivata. Le preferenze dei tasti e delle notifiche restano salvate."
   },
   "Vibration only": {
     "es": "Solo vibración",
@@ -5166,6 +5686,10 @@
   "Vol -": {
     "es": "Vol -",
     "it": "Vol -"
+  },
+  "Voltage": {
+    "es": "Voltaje",
+    "it": "Tensione"
   },
   "Volume": {
     "es": "Volumen",
@@ -5383,6 +5907,18 @@
     "es": "auto, ninguno oído",
     "it": "auto, nessuno rilevato"
   },
+  "automatic announcements timed sync mobile data network time": {
+    "es": "anuncios automáticos sincronización periódica datos móviles hora red ntp",
+    "it": "annunci automatici sincronizzazione periodica dati mobili ora rete ntp"
+  },
+  "battery current energy log storage sd": {
+    "es": "batería corriente consumo energía registro memoria sd",
+    "it": "batteria corrente consumo energia registro memoria sd"
+  },
+  "battery energy saving power sleep profile standby": {
+    "es": "batería autonomía ahorro energético energía perfil reposo espera",
+    "it": "batteria autonomia risparmio energetico energia profilo riposo standby"
+  },
   "bluetooth ble pairing devices": {
     "es": "bluetooth ble emparejar dispositivos",
     "it": "bluetooth ble abbinamento dispositivi"
@@ -5446,6 +5982,10 @@
   "failed": {
     "es": "falló",
     "it": "fallito"
+  },
+  "falls detection movement sos emergency": {
+    "es": "caídas detección movimiento sos emergencia",
+    "it": "cadute rilevamento movimento sos emergenza"
   },
   "finding hub": {
     "es": "buscando hub",
@@ -5675,6 +6215,10 @@
     "es": "contraseña",
     "it": "password"
   },
+  "performance balanced maximum savings": {
+    "es": "rendimiento equilibrado ahorro máximo",
+    "it": "prestazioni bilanciato massimo risparmio"
+  },
   "picture image lock screen sd art cyberdeck antenna sfondo immagine": {
     "es": "fondo imagen pantalla bloqueo sd arte cyberdeck antena",
     "it": "sfondo immagine schermata blocco sd arte cyberdeck antenna"
@@ -5775,6 +6319,10 @@
     "es": "iniciando",
     "it": "in avvio"
   },
+  "steps pedometer movement wake falls": {
+    "es": "pasos podómetro movimiento despertar caídas",
+    "it": "contapassi passi pedometro movimento risveglio cadute"
+  },
   "storage error": {
     "es": "error de almacenamiento",
     "it": "errore memoria"
@@ -5826,6 +6374,10 @@
   "via Wi-Fi": {
     "es": "por Wi-Fi",
     "it": "via Wi-Fi"
+  },
+  "vibration keys sound feedback microphone": {
+    "es": "vibración teclas sonido respuesta micrófono",
+    "it": "vibrazione tasti suono feedback microfono"
   },
   "waiting": {
     "es": "en espera",

@@ -49,7 +49,7 @@ void callback(const bhy2_fifo_parse_data_info* i,void*){
  }
  if(i->sensor_id==stepsId&&enabledSteps&&i->data_size==5){counter.update(BHY2_LE2U32(i->data_ptr));state.count=counter.total;}
  else if((i->sensor_id==wakeId||i->sensor_id==pickupId)&&enabledWake){signalWake();}
- else if(i->sensor_id==BHY2_SENSOR_ID_STATIONARY_DET){state.still=true;}
+ else if(enabledSteps&&i->sensor_id==BHY2_SENSOR_ID_STATIONARY_DET){state.still=true;}
  else if(i->sensor_id==BHY2_SENSOR_ID_MOTION_DET){state.still=false;}
  else if(i->sensor_id==accId&&i->data_size>=7&&i->time_stamp){
   bhy2_data_xyz a{};bhy2_parse_xyz(i->data_ptr,&a);
@@ -77,7 +77,30 @@ bool sensor(uint8_t id,float hz,uint32_t latency){
  return rc==BHY2_OK;
 }
 }
+void restoreSteps() {
+ Preferences p;
+ if (p.begin("jacce_motion", true)) {
+  counter.total = p.getUInt("steps", 0);
+  p.end();
+ }
+ state.count = lastSaved = counter.total;
+}
+
+void end() {
+ if (counter.total != lastSaved) saveCount();
+ // Preserve lifetime counts and event sequence numbers across rail cycles.
+ state.ready = state.steps = state.wake = state.fall = state.still = false;
+ enabledSteps = enabledWake = enabledFall = configured = false;
+ rawWake = gestureReady = scalePending = irqHigh = false;
+ lastPoll = lastWake = failures = 0;
+ counter.newSession();
+ movement.reset();
+ detector.reset();
+}
+
 bool begin(){
+ dev = {};
+ for (bool& active : callbacks) active = false;
  uint8_t id=0,status=0;uint16_t version=0;
  if(bhy2_init(BHY2_I2C_INTERFACE,read,write,waitUs,124,nullptr,&dev)!=BHY2_OK||
     bhy2_soft_reset(&dev)!=BHY2_OK||bhy2_get_product_id(&id,&dev)!=BHY2_OK||id!=BHY2_PRODUCT_ID||
@@ -92,7 +115,7 @@ bool begin(){
  wakeId=available(BHY2_SENSOR_ID_ANY_MOTION_LP_WU)?BHY2_SENSOR_ID_ANY_MOTION_LP_WU:available(BHY2_SENSOR_ID_ANY_MOTION_LP)?BHY2_SENSOR_ID_ANY_MOTION_LP:available(BHY2_SENSOR_ID_MOTION_DET)?BHY2_SENSOR_ID_MOTION_DET:0;
  accId=available(BHY2_SENSOR_ID_ACC_WU)?BHY2_SENSOR_ID_ACC_WU:available(BHY2_SENSOR_ID_ACC)?BHY2_SENSOR_ID_ACC:BHY2_SENSOR_ID_ACC_RAW_WU;
  pickupId=available(BHY2_SENSOR_ID_PICKUP_GESTURE)?BHY2_SENSOR_ID_PICKUP_GESTURE:0;
- Preferences p;if(p.begin("jacce_motion",true)){counter.total=p.getUInt("steps",0);p.end();}state.count=lastSaved=counter.total;
+
 
  if(bhy2_get_and_process_fifo(work,sizeof work,&dev)!=BHY2_OK)return false;
  bhy2_register_fifo_parse_callback(BHY2_SYS_ID_META_EVENT,callback,nullptr,&dev);
@@ -102,26 +125,48 @@ bool begin(){
  return true;
 }
 void configure(bool step,bool wake,bool fall){
- if(!state.ready)return;if(configured&&enabledSteps==step&&enabledWake==wake&&enabledFall==fall)return;
+ if (!state.ready) return;
+ if (configured && enabledSteps == step && enabledWake == wake && enabledFall == fall) return;
+ const bool changeSteps = !configured || enabledSteps != step;
  if(!configured||enabledSteps!=step){if(!step&&enabledSteps)saveCount();enabledSteps=step;counter.newSession();if(!configured&&step&&!lastPoll){counter.previous=0;counter.baseline=true;}state.steps=sensor(stepsId,step?1.0f:0.0f,step?1000:0)&&step;}
  const bool changeWake=!configured||enabledWake!=wake,changeFall=!configured||enabledFall!=fall;
  if(changeWake){enabledWake=wake;movement.reset(); const bool a=sensor(wakeId,wake?1.0f:0.0f,0);const bool b=sensor(pickupId,wake?1.0f:0.0f,0);gestureReady=wake&&(a||b);}
- if(!configured){sensor(BHY2_SENSOR_ID_STATIONARY_DET,1.0f,0);if(wakeId!=BHY2_SENSOR_ID_MOTION_DET)sensor(BHY2_SENSOR_ID_MOTION_DET,1.0f,0);}
+ // Stillness is shown by Steps only. Do not leave those virtual sensors
+ // running for fall detection or shared wake-only use.
+ if (changeSteps || changeWake) {
+  sensor(BHY2_SENSOR_ID_STATIONARY_DET, step ? 1.0f : 0.0f, 0);
+  if (wakeId != BHY2_SENSOR_ID_MOTION_DET || !wake)
+   sensor(BHY2_SENSOR_ID_MOTION_DET, step ? 1.0f : 0.0f, 0);
+  if (!step) state.still = false;
+ }
  if(changeWake||changeFall){
   enabledFall=fall;detector.reset();scale=0;state.fall=false;scalePending=false;
   bool rangeOk=fall&&available(accId)&&bhy2_set_virt_sensor_range(accId,8,&dev)==BHY2_OK;
-  rawWake=(wake||fall)&&sensor(accId,fall?50.0f:wake?25.0f:0.0f,fall?200:250);
-  if(!wake&&!fall)sensor(accId,0,0);
+  // Use dedicated wake events when available. Keep raw fallback and fall detection.
+  const bool needRaw=fall||(wake&&(!gestureReady||wakeId!=BHY2_SENSOR_ID_ANY_MOTION_LP_WU));
+  rawWake=needRaw&&sensor(accId,fall?50.0f:25.0f,fall?200:250);
+  if(!needRaw)sensor(accId,0,0);
   state.wake=wake&&(rawWake||gestureReady);
   if(fall&&rangeOk&&rawWake){scalePending=true;refreshScale();}
   Serial.printf("[imu] motion wake=%d raw=%d fall=%d\n",state.wake,rawWake,state.fall);
  }
  configured=true;
 }
-void poll(uint32_t now){if(!state.ready)return;if(!digitalRead(IMU_INT)&&now-lastPoll<(enabledWake?250u:1000u))return;lastPoll=now;
+void poll(uint32_t now){
+ if (!state.ready) return;
+ // A stuck IRQ must not hammer the shared I2C bus on every UI frame.
+ const uint32_t elapsed = now - lastPoll;
+ if (failures && elapsed < 250u) return;
+ if (!digitalRead(IMU_INT) && elapsed < (enabledWake ? 250u : 1000u)) return;
+ lastPoll = now;
  if(bhy2_get_and_process_fifo(work,sizeof work,&dev)!=BHY2_OK){
   if(++failures==5)Serial.println("[imu] FIFO read failed, polling recovery");
   if(failures>=5){state.steps=state.fall=state.wake=false;detector.reset();movement.reset();}
+  if (failures >= 12) {
+   Serial.println("[imu] repeated FIFO errors, requesting power cycle");
+   state.ready = false;
+   return;
+  }
  }else {
   if(failures>=5){configured=false;Serial.println("[imu] FIFO recovered");}
   failures=0;if(scalePending&&enabledFall)refreshScale();

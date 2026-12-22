@@ -1,15 +1,18 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5b-3** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5b-4** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
 ## Avviare e interrompere la condivisione
 
-1. Apri **Impostazioni → Connessioni → Rete mobile**. Attiva il modem e imposta **Dati mobili → Sempre attivo**. Se è collegato anche il Wi-Fi, dai priorità a LTE. Controlla che la connessione dati attiva sia LTE. Le tacche di segnale indicano solo la ricezione radio.
-2. Collega un cavo USB-C dati. In **Rete mobile → Tethering USB** scegli **RNDIS (Windows)** oppure **ECM (Linux, macOS)** e conferma con **Avvia**.
-3. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
-4. Per terminare, riapri **Tethering USB** e scegli **Riavvia**. Alla ripartenza torna disponibile la porta seriale USB. Se hai modificato la modalità dati o la priorità di rete, ripristina le preferenze desiderate.
+1. Apri **Impostazioni → Connessioni → Rete mobile**. Attiva **Modem** e imposta **Dati mobili → Sempre attivo**.
+2. Torna in **Connessioni** e apri **Reticulum → Reticulum su IP**. Se è collegato anche il Wi-Fi, scegli **Priorità uplink → LTE, poi Wi-Fi**. Attendi che **Connessione** indichi **via LTE**. Le tacche di segnale indicano solo la ricezione radio.
+3. Collega un cavo USB-C dati. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS (Windows)** oppure **ECM (Linux, macOS)** e conferma con **Avvia**.
+4. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
+5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Alla ripartenza torna disponibile la porta seriale USB. Ripristina la modalità dati e la priorità di rete precedenti.
+
+Una sessione dati LTE attiva impedisce al modem di entrare in sospensione anche con il profilo **Massimo risparmio**. Se ti servono solo chiamate e SMS, puoi scegliere **Rete mobile → Dati mobili → No** e lasciare acceso il modem.
 
 Il [controller USB OTG condivide il PHY con Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/peripherals/usb_device.html). Durante il tethering la seriale può scomparire e al riavvio può cambiare nome. Per usare la [manutenzione della baseband](baseband-cli.md) termina prima la condivisione.
 

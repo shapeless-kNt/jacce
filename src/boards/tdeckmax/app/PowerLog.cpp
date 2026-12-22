@@ -22,8 +22,8 @@ constexpr uint32_t kFlushMs = 5 * 60000;
 constexpr size_t kFlushBytes = 3 * 1024;
 constexpr size_t kKeepBytes = 8 * 1024;
 constexpr size_t kRotateBytes = 4u << 20;
-constexpr const char* kFile = SD_PATH_POWER "/log.csv";
-constexpr const char* kOld = SD_PATH_POWER "/log.1.csv";
+constexpr const char* kFile = SD_PATH_POWER "/energy.csv";
+constexpr const char* kOld = SD_PATH_POWER "/energy.1.csv";
 
 power::CurrentStats stats;
 hal::GaugeReading last{};
@@ -32,6 +32,7 @@ uint32_t gaugeFails = 0;
 
 power::PowerState lastState{};
 bool booted = false;
+bool enabled = false;
 uint32_t rowAt = 0, flushAt = 0;
 uint32_t epdAtRow = 0;
 uint32_t sleptAtRow = 0, periodAt = 0;
@@ -59,7 +60,7 @@ void addRow(uint32_t now_ms, int64_t utc, char why, const power::PowerState& s, 
     b.awake = pm::holdsSeen();
     sleptAtRow = slept;
     periodAt = now_ms;
-    char row[200];
+    char row[256];
     const size_t n = power::formatPowerRow(row, sizeof row, now_ms / 1000, utc, why, b, s);
     if (!n) return;
     pending.append(row, n);
@@ -112,7 +113,21 @@ bool write() {
 
 }
 
+void enable(bool on) {
+    if (enabled == on) return;
+    if (!on) {
+        flush();
+        // Do not write old samples if logging is re-enabled on a different card.
+        pending.clear();
+    }
+    enabled = on;
+    booted = false;
+    stats.reset();
+    haveReading = false;
+}
+
 void sample(const hal::GaugeReading* r) {
+    if (!enabled) return;
     if (!r) {
         ++gaugeFails;
         return;
@@ -123,6 +138,7 @@ void sample(const hal::GaugeReading* r) {
 }
 
 void tick(uint32_t now_ms, int64_t utc, const power::PowerState& s, uint32_t epd_total) {
+    if (!enabled) return;
     if (!booted) {
         booted = true;
         pending.reserve(kKeepBytes + 256);

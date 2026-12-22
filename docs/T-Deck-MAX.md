@@ -1,12 +1,12 @@
-# jacceOS 0.5b-3 su LILYGO T-Deck MAX
+# jacceOS 0.5b-4 su LILYGO T-Deck MAX
 
-Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
+Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
 **Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
 
 ## Connessione e servizi
 
-Apri **Impostazioni → Connessioni → Rete mobile → Diagnostica modem**. Puoi arrivarci anche da **Connessioni → SIM**. Usa il pulsante di aggiornamento per leggere lo stato corrente. Un valore sconosciuto indica che manca una risposta utilizzabile.
+Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem** oppure **Impostazioni → Connessioni → SIM → Diagnostica modem**. Nella schermata **Modem**, usa il pulsante di aggiornamento per leggere lo stato corrente e **Vai alla sezione** per raggiungere i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile.
 
 | Campo | Come leggerlo |
 | --- | --- |
@@ -15,7 +15,7 @@ Apri **Impostazioni → Connessioni → Rete mobile → Diagnostica modem**. Puo
 | Link dati | Indica lo stato della sessione dati. Per condividerla con un computer consulta [LTE via USB](USB-LTE.md). |
 | Opzione IMS e IMS registrato | La prima voce riguarda il client nel modem. La seconda indica la registrazione presso la rete. |
 | Voce IMS e VoLTE disponibile | Descrivono le capacità rilevate. Un’indicazione LTE e IMS durante una chiamata, da sola, lascia incerto il trasporto effettivo della voce. |
-| Supporto invio SMS e SMSC | Indicano le capacità dichiarate e la presenza del centro servizi. Se l’esito di un invio è incerto, controlla prima la ricezione per evitare duplicati. |
+| Supporto invio SMS e SMSC presente | Indicano le capacità dichiarate e la presenza del centro servizi. Se l’esito di un invio è incerto, controlla prima la ricezione per evitare duplicati. |
 | Modem rilevato e Baseband | Il firmware legge il modello con `AT+CGMM` e identifica la revisione tramite `AT+CGMR`, `AT+SIMCOMATI` o `ATI`. |
 
 ## APN Internet e registrazione IMS
@@ -24,14 +24,22 @@ Il firmware legge il contesto Internet 1 con `AT+CGDCONT?` e, quando disponibile
 
 Per la [ricerca locale](apn-directory.md) jacceOS usa la rete di origine della SIM e il nome del fornitore, se disponibile. Ricava il codice di rete da `AT+CIMI` e dalla lunghezza del codice operatore in `EF_AD`. Se la lunghezza manca, può usare il codice numerico di `AT+COPS?` solo quando coincide con il prefisso della SIM e `CEREG` conferma la registrazione sulla rete di origine. Se all’avvio mancano dati, può ripetere una volta la ricerca al primo aggancio LTE.
 
-1. In **Diagnostica modem** controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
-2. Per modificare il profilo, termina le chiamate e disattiva i dati mobili. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
+1. In **Diagnostica modem** scegli **Vai alla sezione → Dati mobili** e controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
+2. Per modificare il profilo, termina le chiamate, scegli **Rete mobile → Dati mobili → No** e torna alla sezione **Dati mobili** della diagnostica. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
 3. Attendi il riaggancio prima di usare i servizi mobili. Il cambio può passare per `AT+CFUN=0` e `AT+CFUN=1`. Il firmware rilegge il profilo e verifica la SIM. Un risultato incerto richiede un controllo del profilo attuale. I contesti protetti, il contesto 8 e il centro servizi SMS restano invariati.
-4. Controlla **Radio / IMS**, **IMS registrato** e **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
+4. Controlla **Radio / IMS** nella sezione **Dati mobili** e **IMS registrato** nel riepilogo in alto. Scegli **Vai alla sezione → IMS e chiamate** per verificare **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
 
 La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da sola non identifica il profilo applicato. Per la fonia via LTE servono anche il supporto della rete e l’abilitazione del servizio sulla linea. Se IMS è assente, la fonia tradizionale può essere disponibile dove rete e terminale consentono il passaggio a GSM.
 
 ## Alimentazione e recupero
+
+In **Impostazioni → Gestione energia → Profilo energetico** scegli il comportamento in standby. Tutti i profili mantengono le radio selezionate.
+
+- **Prestazioni** mantiene frequenti i controlli di rete anche a schermo bloccato.
+- **Bilanciato** è il profilo predefinito. Raggruppa le attività in background e distanzia i tentativi di riconnessione Wi-Fi.
+- **Massimo risparmio** riduce i controlli e consente la sospensione sperimentale del modem quando è inattivo. **In standby potresti ricevere in ritardo o perdere chiamate e SMS.** Una sessione dati LTE attiva impedisce la sospensione del modem.
+
+Se il misuratore della batteria è disponibile, **Gestione energia → Avanzate** mostra la corrente attuale e media in mA e la carica residua in mAh. Per confrontare i profili puoi attivare **Registro consumi** durante la [prova di autonomia](energy.md).
 
 La comunicazione ordinaria usa la UART del modem. Se il modulo smette di rispondere, il firmware attende una risposta tardiva prima di tentare un riavvio. Il recupero su UART semplice usa al massimo un impulso PWRKEY di 200 ms per tentativo. All’avvio ordinario l’impulso è di 50 ms. Il recupero lascia all’utente la decisione di ripetere una chiamata o un SMS.
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "power/EnergyPolicy.h"
 #include "motion/MotionPolicy.h"
 #include <string>
 
@@ -15,6 +16,7 @@ bool begin();
 void loop();
 bool running();
 void setLoraTxAllowed(bool allowed);
+void setEnergyPolicy(power::EnergyPolicy policy);
 void setRadioAvailability(bool lora,bool gnss);
 handheld::ServiceClient& client();
 

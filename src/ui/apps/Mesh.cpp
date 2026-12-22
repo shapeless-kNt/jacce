@@ -8,6 +8,7 @@
 #include "../Theme.h"
 #include "../Widgets.h"
 #include "Apps.h"
+#include "MeshOptions.h"
 
 namespace jacce::ui::apps {
 
@@ -15,7 +16,7 @@ namespace {
 
 using namespace jacce::model;
 
-enum PageKind { kOverview, kHeard, kNode, kLinks };
+enum PageKind { kOverview, kHeard, kNode, kLinks, kAdvanced };
 
 class Mesh final : public PagedApp {
 public:
@@ -29,7 +30,8 @@ public:
             invalidate();
     }
     bool onAction() override {
-        shell::backend().announce();
+        if (top().kind != kOverview) return false;
+        announce();
         return true;
     }
 
@@ -41,21 +43,26 @@ protected:
             case kHeard: buildHeard(pg); break;
             case kNode: buildNode(pg); break;
             case kLinks: buildLinks(pg); break;
+            case kAdvanced: buildAdvanced(pg); break;
         }
     }
 
 private:
+    static void announce() {
+        shell::backend().announce();
+        shell::toast(TR("Announce requested"), TR("Uses enabled Reticulum interfaces."));
+    }
+
     void buildOverview(lv_obj_t* pg) {
         Model& m = shell::model();
         const int64_t now = shell::now();
-        w::header(pg, TR("LXMF node"), TR("Announce"), [] {
-            shell::backend().announce();
-            shell::toast(TR("Announce sent"), TR("On every interface that is up"));
-        });
+        w::header(pg, TR("LXMF node"), TR("Announce"), announce);
         body_ = w::scrollBody(pg);
 
-        w::row(body_, m.settings.nameFor(m.settings.lxmf_name), "LXMF " + m.mesh.identity_hash, "", {});
-        w::row(body_, TR("Last announce"), "", text::ago(m.mesh.last_announce, now), {});
+        w::row(body_, m.settings.nameFor(m.settings.lxmf_name),
+               std::string(TR("Last announce")) + " · " + text::ago(m.mesh.last_announce, now), "", {});
+        w::row(body_, TR("Heard nodes"), std::to_string(m.mesh.announces.size()),
+               LV_SYMBOL_RIGHT, [this] { push(kHeard); });
         const Settings& set = m.settings;
         const char* lora = !m.status.lora_ok ? TR("down") : m.loraTransmits() ? "RX/TX" : TR("RX only");
         const std::string hub = set.hub_host.empty() ? TR("no hub")
@@ -63,15 +70,26 @@ private:
                                                   : TR("hub waiting");
         w::row(body_, TR("Interfaces"), std::string("LoRa ") + lora + " · " + hub, LV_SYMBOL_RIGHT, [this] { push(kLinks); });
         if (!m.settings.propagation) {
-            w::row(body_, TR("Propagation node"), TR("off (Settings > Reticulum)"), "", {});
+            w::row(body_, TR("Propagation node"), TR("Off"), LV_SYMBOL_RIGHT, [this] { push(kAdvanced); });
         } else {
             std::string sub = TR("last sync ") + text::ago(m.mesh.last_sync, now);
             if (!m.mesh.sync_state.empty()) sub += std::string(" · ") + TR(m.mesh.sync_state.c_str());
             w::row(body_, m.mesh.propagation_node.empty() ? TR("No propagation node yet") : m.mesh.propagation_node, sub,
                    TR("Sync"), [] { shell::sync(); });
         }
-        w::row(body_, TR("Heard nodes"), "", std::to_string(m.mesh.announces.size()), [this] { push(kHeard); });
-        w::row(body_, TR("Known paths"), "", std::to_string(m.mesh.paths), {});
+        w::row(body_, TR("Advanced"), TR("Address, routing and sync"), LV_SYMBOL_RIGHT,
+               [this] { push(kAdvanced); });
+    }
+
+    void buildAdvanced(lv_obj_t* pg) {
+        const auto& mesh = shell::model().mesh;
+        w::header(pg, TR("Advanced"));
+        body_ = w::scrollBody(pg);
+        meshOptions::announceInterval(body_);
+        meshOptions::propagation(body_);
+        w::section(body_, TR("LXMF address"));
+        w::label(body_, mesh.identity_hash.empty() ? TR("(starting)") : mesh.identity_hash, theme::kFontSmall);
+        w::row(body_, TR("Known paths"), "", std::to_string(mesh.paths), {});
     }
 
     void buildLinks(lv_obj_t* pg) {
@@ -96,7 +114,7 @@ private:
         std::string hub = set.hub_host.empty() ? TR("no hub")
                           : m.status.hub_up ? (m.status.uplink == Uplink::Wifi ? TR("via Wi-Fi") : TR("via LTE"))
                                             : TR("waiting");
-        w::row(body_, "Hub", set.hub_host.empty() ? TR("Settings > Interfaces") : set.hub_host, hub, {});
+        w::row(body_, "Hub", set.hub_host.empty() ? TR("Settings > Connections") : set.hub_host, hub, {});
     }
 
     void buildHeard(lv_obj_t* pg) {
@@ -137,12 +155,11 @@ private:
         std::snprintf(info, sizeof info, TR("%u hops · %d dBm · SNR %.1f dB · heard %s ago"), unsigned(an.hops),
                       int(an.rssi), double(an.snr), text::ago(an.heard, shell::now()).c_str());
         w::label(body_, info, theme::kFontSmall);
-        lv_obj_t* r = w::buttonRow(body_);
         const std::string title = an.name.empty() ? text::shortHash(an.hash) : an.name;
         if (!an.propagation_node) {
-            w::button(r, TR(LV_SYMBOL_ENVELOPE " Message"), [an, title] { shell::compose(Kind::Lxmf, an.hash, title); },
+            w::button(w::buttonRow(body_), TR(LV_SYMBOL_ENVELOPE " Message"), [an, title] { shell::compose(Kind::Lxmf, an.hash, title); },
                       true);
-            w::button(r, TR("Add contact"), [an, title] {
+            w::button(w::buttonRow(body_), TR("Add contact"), [an, title] {
                 Model& m = shell::model();
                 for (const auto& c : m.contacts)
                     if (c.lxmf == an.hash) {

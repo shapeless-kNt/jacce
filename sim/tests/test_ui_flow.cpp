@@ -884,6 +884,28 @@ int main() {
       lv_area_t a{},b{},c{};lv_obj_get_coords(lv_obj_get_child(bar,0),&a);lv_obj_get_coords(lv_obj_get_child(bar,1),&b);lv_obj_get_coords(lv_obj_get_child(bar,2),&c);
       CHECK(a.x2+1<b.x1&&b.x2+1<c.x1&&c.x2<240);
      }st=old;shell::settingsChanged();tick();}
+    if (std::getenv("JACCE_HELP_ONLY")) {
+        auto checkHelp = [] {
+            click("?");
+            CHECK(w::helpOpen() && w::helpBody());
+            CHECK(lv_obj_get_child_cnt(w::helpBody()) >= 2);
+            shell::key(LV_KEY_DOWN); tick();
+            shell::key(LV_KEY_ESC); tick();
+            CHECK(!w::modalOpen());
+        };
+        checkHelp();
+        for (const char* id : {"phone","contacts","sms","lxmf","lora","rrc","mesh","btchat",
+                "espnow","steps","games","calc","calendar","tasks","notes","alarm","library",
+                "files","navigation","player","stream","rss","ping","traceroute","ssh","settings"}) {
+            shell::openApp(id); tick();
+            std::fprintf(stderr,"Help check: %s\n",id);
+            CHECK(std::string(shell::currentAppId()) == id);
+            checkHelp();
+        }
+        shell::stop();
+        std::puts("Launcher and app help checks passed");
+        return 0;
+    }
     snap("44-launcher");
     checkRadioFrames(backend,false);
 
@@ -947,8 +969,8 @@ int main() {
     fill("https://example.net/live.mp3");click("Save favorite");tick();
     CHECK(backend.utilityLoad("stream")=="https://example.net/live.mp3\n");snap("stream");click("https://example.net/live.mp3");CHECK(findLabel(lv_scr_act(),"Playing stream…"));CHECK(backend.streamInfo().title=="Bench track");for(int i=0;i<35;++i)tick();snap("stream-icy");click("Stop");tick();
     shell::back();tick();
-    shell::openApp("lxmf");tick();CHECK(findLabel(lv_scr_act(),"Announce"));CHECK(findLabel(lv_scr_act(),"Node"));
-    click("Node");CHECK(findLabel(lv_scr_act(),"LXMF node"));shell::back();tick();tick();
+    shell::openApp("lxmf");tick();CHECK(findLabel(lv_scr_act(),"LXMF node"));
+    click("LXMF node");snap("node");CHECK(findLabel(lv_scr_act(),"LXMF node") && findLabel(lv_scr_act(),"Announce"));shell::back();tick();tick();
     CHECK(findLabel(lv_scr_act(),"LoRa"));shell::openApp("sms");tick();
     CHECK(findLabel(lv_scr_act(),"SMS")&&!findLabel(lv_scr_act(),"Announce"));
     shell::openApp("settings"); tick();
@@ -958,6 +980,9 @@ int main() {
     click("Mute");CHECK(backend.savedSettings().mute_audio);
     click("Unmute");CHECK(!backend.savedSettings().mute_audio);
     tapPoint(120,11);CHECK(w::modalOpen());CHECK(findLabel(lv_layer_top(),"Quick controls"));snap("57-quick-controls");
+    click("?"); CHECK(w::helpOpen());
+    shell::key(LV_KEY_ESC); tick();
+    CHECK(!w::helpOpen() && w::modalOpen());
     CHECK(findLabel(lv_layer_top(),"100%"));
     click("\xee\x85\x82");CHECK(backend.savedSettings().audio_volume==90);CHECK(findLabel(lv_layer_top(),"90%"));
     click("\xee\x85\x81");CHECK(backend.savedSettings().audio_volume==100);
@@ -1147,10 +1172,50 @@ int main() {
     CHECK(i18n::current()==config.language&&backend.savedSettings().language==config.language);
     shell::back();tick();
 
-    for(const char* item:{"Display & fonts","Device & controls","Connections","Reticulum","Security & privacy","Alerts & SOS"}) {
+    for(const char* item:{"Display & fonts","Device & controls","Connections","Energy management","Security & privacy","Alerts & SOS"}) {
         auto* target=findLabel(lv_scr_act(),item);CHECK(target);
         lv_area_t pos{};lv_obj_get_coords(target,&pos);
         CHECK(pos.y1>=22 && pos.y2<320);
+    }
+    {
+        const auto initial = shell::model().settings;
+        using Profile = model::EnergyProfile;
+        auto backPage = [] { shell::back(); tick(); };
+        click("Energy management");
+        snap("energy");
+        click("?");
+        CHECK(findLabel(lv_layer_top(), "Help"));
+        snap("energy-help");
+        click("Close");
+        click("Power profile");
+        snap("energy-profiles");
+        CHECK(initial.energy_profile == Profile::Balanced);
+        click("Maximum savings"); click("Cancel");
+        CHECK(shell::model().settings.energy_profile == Profile::Balanced);
+        click("Maximum savings"); click("Enable");
+        CHECK(backend.savedSettings().energy_profile == Profile::Maximum);
+        click("Performance");
+        CHECK(backend.savedSettings().energy_profile == Profile::Performance);
+        click("Balanced");
+        const auto& saved = backend.savedSettings();
+        CHECK(saved.energy_profile == Profile::Balanced && saved.modem_power == initial.modem_power);
+        CHECK(saved.lora_power == initial.lora_power && saved.wifi_on == initial.wifi_on);
+        CHECK(saved.gnss_on == initial.gnss_on && saved.bluetooth_on == initial.bluetooth_on);
+        CHECK(saved.lte_data == initial.lte_data && saved.radio_silence == initial.radio_silence);
+        backPage(); click("Motion sensor"); snap("energy-motion");
+        click("Steps"); CHECK(!backend.savedSettings().step_counter && shell::model().motion.available);
+        click("Motion wake"); CHECK(!shell::model().motion.available);
+        click("Steps"); click("Motion wake"); CHECK(shell::model().motion.available);
+        backPage(); click("Sound & vibration"); snap("energy-sound");
+        click("Vibration"); click("Cancel"); CHECK(backend.savedSettings().vibration_on);
+        click("Vibration"); click("Turn off"); CHECK(!backend.savedSettings().vibration_on);
+        click("Vibration"); CHECK(backend.savedSettings().vibration_on);
+        backPage(); click("Background activity"); snap("energy-background");
+        CHECK(findLabel(lv_scr_act(), "Automatic NTP"));
+        backPage(); click("Advanced"); snap("energy-advanced");
+        click("Power log"); CHECK(backend.savedSettings().power_log);
+        click("Power log"); CHECK(!backend.savedSettings().power_log);
+        backPage(); backPage();
     }
     click("Find"); fill(config.language==i18n::Language::Italian?"dimensione":config.language==i18n::Language::Spanish?"tamano":"font size"); tick(); snap("03-search");
     click("Text size"); CHECK(findLabel(lv_scr_act(),"Standard"));
@@ -1527,7 +1592,7 @@ int main() {
     backend.mockMotion(false);tick();CHECK(findLabel(lv_scr_act(),"Unlock"));
     click("Sleep");tapPoint(220,180);CHECK(findLabel(lv_scr_act(),"Unlock"));
 
-    shell::model().settings.fall_detection=true;
+    shell::model().settings.fall_detection=true; shell::settingsChanged(); tick();
     backend.mockMotion(true);tick();CHECK(findLabel(lv_scr_act(),"Cancel SOS"));snap("47-fall-sos");
     slide("Cancel SOS",false);CHECK(findLabel(lv_scr_act(),"Cancel SOS"));
     slide("Cancel SOS",true);CHECK(backend.fallAlerts()==0);CHECK(findLabel(lv_scr_act(),"Unlock"));
@@ -1559,12 +1624,27 @@ int main() {
     shell::touchKey(shell::TouchKey::Left);tick();CHECK(findLabel(lv_scr_act(),"Exit game?"));snap("64-game-confirm");
     shell::key(LV_KEY_ENTER);tick();CHECK(!findLabel(lv_scr_act(),"Exit game?"));
     shell::touchKey(shell::TouchKey::Left);tick();CHECK(findLabel(lv_scr_act(),"Exit game?"));shell::touchKey(shell::TouchKey::Left);tick();CHECK(!findLabel(lv_scr_act(),"Exit game?"));
-    shell::back();tick();click("Yes");
-    click("Rebound");tick();CHECK(findLabel(lv_scr_act(),"High scores"));click("New");tick();shell::key('w');shell::key('a');tick();snap("51-rebound");shell::back();tick();click("Yes");
-    click("Stack");tick();CHECK(findLabel(lv_scr_act(),"High scores"));click("New");tick();shell::key('p');shell::key('w');tick();snap("52-stack");shell::back();tick();click("Yes");
+    shell::back();tick();click("Exit");
+    click("Rebound");tick();CHECK(findLabel(lv_scr_act(),"High scores"));click("New");tick();shell::key('w');shell::key('a');tick();snap("51-rebound");shell::back();tick();click("Exit");
+    click("Stack");tick();CHECK(findLabel(lv_scr_act(),"High scores"));click("New");tick();shell::key('p');shell::key('w');tick();snap("52-stack");shell::back();tick();click("Exit");
     {auto scores=backend.highScores(2);CHECK(scores.insert(5000,"---"));CHECK(backend.saveHighScores(2,scores));}
     click("Stack");CHECK(findLabel(lv_scr_act(),"5000"));click("New");CHECK(findLabel(lv_scr_act(),"New high score"));fill("ABC");click("Save");CHECK(findLabel(lv_scr_act(),"ABC"));CHECK(backend.highScores(2).pending()<0);snap("63-high-score-saved");
     shell::back();tick();shell::back();tick();click("Tools");click("Steps");snap("53-steps");CHECK(findLabel(lv_scr_act(),"1243"));
+    click("Step goal"); click("Help"); CHECK(w::helpOpen());
+    shell::key(LV_KEY_ENTER); tick();
+    CHECK(!w::helpOpen() && w::modalOpen()); click("Cancel");
+    click("Stop counting");
+    CHECK(!backend.savedSettings().step_counter && findLabel(lv_scr_act(),"Counting disabled"));
+    CHECK(findLabel(lv_scr_act(),"1243"));
+    snap("steps-stopped");
+    click("Advanced"); click("Motion wake");
+    CHECK(backend.savedSettings().fall_detection && shell::model().motion.available);
+    click("Detect falls");
+    CHECK(!shell::model().motion.available);
+    click("Motion wake");
+    shell::back(); tick();
+    click("Start counting");
+    CHECK(backend.savedSettings().step_counter && findLabel(lv_scr_act(),"1243"));
     singleSide();tick();CHECK(findLabel(lv_scr_act(),"Unlock"));
     for(int i=0;i<5;++i){shell::sideButton();tick();}
     slide("Power off",false);CHECK(findLabel(lv_scr_act(),"Power off"));

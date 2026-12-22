@@ -1298,6 +1298,53 @@ void signalReplies(Rig& r) {
 }
 }
 
+TEST(max_ring_before_sleep_keeps_standby_available) {
+    for (bool reenter : {false, true}) {
+        auto cfg = signalDefaults();
+        cfg.managed_standby = cfg.allow_sleep = true;
+        Rig r(nullptr, cfg);
+        signalReplies(r);
+        CHECK(r.bootToIdle());
+        if (reenter) {
+            r.m->setStandby(true);
+            r.step(6000);
+            CHECK(r.uart.dtr);
+            r.m->setStandby(false);
+            r.step(500);
+        }
+        r.m->setStandby(true);
+        CHECK(!r.uart.dtr);
+        r.feed(L("RING"));
+        CHECK(r.m->state() == ModemState::Incoming);
+        r.feed(L("NO CARRIER"));
+        r.step(6000);
+        CHECK_EQ(r.m->idleCallInterval(), 12000u);
+        CHECK(r.uart.dtr);
+    }
+}
+
+TEST(max_standby_lte_quiets_signal_and_checks_missed_ring) {
+    auto cfg = signalDefaults();
+    cfg.managed_standby = cfg.allow_sleep = true;
+    Rig r(nullptr, cfg);
+    signalReplies(r);
+    CHECK(r.bootToIdle());
+    r.m->setStandby(true);
+    r.step(6000);
+    CHECK(r.uart.dtr);
+    auto reads = count(r, "AT+CSQ") + count(r, "AT+CPSI?");
+    auto calls = count(r, "AT+CLCC");
+    r.step(60000);
+    CHECK_EQ(count(r, "AT+CSQ") + count(r, "AT+CPSI?"), reads);
+    CHECK_EQ(count(r, "AT+CLCC") - calls, 5u);
+    r.resp["AT+CLCC"] = L("+CLCC: 1,1,4,0,0") + L("OK");
+    r.step(12500);
+    CHECK(r.m->state() == ModemState::Incoming);
+    r.feed(L("NO CARRIER"));
+    CHECK_EQ(r.m->idleCallInterval(), 3000u);
+    CHECK(!r.uart.dtr);
+}
+
 TEST(max_rat_reports_only_enabled_on_supported_automatic_attach) {
     for (int scenario = 0; scenario < 5; ++scenario) {
         auto cfg = signalDefaults();

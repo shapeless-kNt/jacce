@@ -8,6 +8,7 @@
 #include "I18n.h"
 #include "Notifications.h"
 #include "../motion/MotionPolicy.h"
+#include "../power/EnergyPolicy.h"
 
 namespace jacce::model {
 
@@ -126,6 +127,8 @@ struct Status {
     int8_t ims_voice=-1, ims_sms=-1;
     enum class ImsRequest : uint8_t { Idle, Requested, Confirmed, Unconfirmed };
     ImsRequest ims_request = ImsRequest::Idle;
+    int16_t battery_ma = 0, battery_avg_ma = 0;
+    uint16_t remaining_mah = 0;
     int16_t gauge_mv = -1;  // BQ27220 sample, 0 = battery absent, -1 = no reading
     std::string modem_event, sms_stage, call_stage, transport, radio_mode, sim_services;
     uint32_t incoming_calls = 0;
@@ -331,6 +334,9 @@ struct Settings {
     bool ntp_enabled = true;
     std::string ntp_server = "pool.ntp.org";
     bool step_counter=true, motion_wake=true, fall_detection=false;
+    EnergyProfile energy_profile = EnergyProfile::Balanced;
+    bool power_log = false;
+    bool vibration_on = true;
     std::string emergency_lxmf;
     bool fall_sms=true, fall_lxmf=true;
     std::string emergency_contact;

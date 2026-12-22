@@ -95,6 +95,8 @@ bool jacceAlertAudio(const jacce::notify::Profile&);
 bool jacceAlertAudioPlaying();
 void jacceStopAlertAudio();
 void jacceAlertVibration(bool);
+void jacceVibrationEnabled(bool enabled);
+void jacceMotionEnabled(bool enabled);
 namespace jacce::fw {
 namespace {
 
@@ -802,6 +804,8 @@ void FirmwareBackend::load(model::Model& m) {
     m.mesh.lora_summary = summary;
     if (mesh::running()) mesh::client().watchConversations();
     loadSettings(m);
+    jacceVibrationEnabled(m.settings.vibration_on);
+    powerlog::enable(m.settings.power_log);
     {Preferences p;if(p.begin("jacce_traffic",true)){utility::DataUsage saved;if(p.getBytesLength("usage")==sizeof(saved)&&p.getBytes("usage",&saved,sizeof saved)==sizeof(saved)&&saved.valid())usage_=saved;}}
 
     loadNotifications();
@@ -813,7 +817,7 @@ void FirmwareBackend::load(model::Model& m) {
     loadPhoneHistory();
     rrc_.begin();
 
-    Serial.printf("[ui] backend: mesh %s, phone %s, cellular %s, 112 %s; power manager and GNSS are stubs\n",
+    Serial.printf("[ui] backend: mesh %s, phone %s, cellular %s, 112 %s\n",
                   mesh::running() ? "on" : "OFF", phone::running() ? "on" : "OFF", JACCE_CELLULAR ? "on" : "off",
                   JACCE_EMERGENCY_CALL ? "on" : "off");
 }
@@ -826,7 +830,9 @@ void FirmwareBackend::pollBattery(model::Model& m, uint32_t now_ms, std::vector<
     on_usb_ = jacceOnUsb();
     static hal::FuelGauge gauge;
     hal::GaugeReading r;
+    const bool showMeasurements = std::strcmp(ui::shell::currentAppId(), "settings") == 0;
     if (!gauge.read(r)) {
+        if (showMeasurements && m.status.gauge_mv != -1) out.push_back({ui::Change::Status});
         m.status.gauge_mv = -1;
         powerlog::sample(nullptr);
         if (battery_failures_++ < 5)
@@ -842,10 +848,13 @@ void FirmwareBackend::pollBattery(model::Model& m, uint32_t now_ms, std::vector<
                       r.voltage_mv, r.current_ma, r.full_mah, r.design_mah, r.present);
     battery_read_ = true;
     m.status.gauge_mv = !r.present ? 0 : r.voltage_mv > 0 && r.voltage_mv < 6000 ? int16_t(r.voltage_mv) : -1;
+    m.status.battery_ma = r.current_ma;
+    m.status.battery_avg_ma = r.avg_current_ma;
+    m.status.remaining_mah = r.remaining_mah;
     const int8_t pct = r.present ? int8_t(r.soc_pct) : -1;
     const bool charging = r.current_ma > 0 && !r.full;
     if(battery_read_&&charging&&!m.status.charging&&m.status.battery_pct>=0)alert(ui::Alert::Charging);
-    if (pct != m.status.battery_pct || charging != m.status.charging) {
+    if (showMeasurements || pct != m.status.battery_pct || charging != m.status.charging) {
         m.status.battery_pct = pct;
         m.status.charging = charging;
         out.push_back({ui::Change::Status});
@@ -854,11 +863,25 @@ void FirmwareBackend::pollBattery(model::Model& m, uint32_t now_ms, std::vector<
 
 void FirmwareBackend::pollPowerLog(const model::Model& m, uint32_t now_ms) {
 
-    pm::hold(pm::Hold::Usb, (on_usb_ || usb_serial_jtag_is_connected()) && !jacceBenchSleep());
-    pm::hold(pm::Hold::Wifi, m.status.wifi != model::WifiState::Off);
+    const bool attached = on_usb_ || usb_serial_jtag_is_connected();
+    pm::hold(pm::Hold::Usb, attached && !jacceBenchSleep());
+    const bool standby = ui::shell::running() && !ui::shell::ownerUnlocked() &&
+                         !attached && !lighting_awake_ &&
+                         m.call.state == model::CallState::Idle && !alertActive();
+    const power::EnergyPolicy policy{m.settings.energy_profile, standby};
+    phone::setStandby(policy.maximum() && pm::lightSleep());
+    mesh::setEnergyPolicy({policy.profile, standby && !utilityworker::networkActive() && !sshworker::active() &&
+                     m.rrc.phase == model::RrcPhase::Off && baseband::ota::state() != baseband::ota::State::Downloading});
+    wifi::setEnergyPolicy({policy.profile, standby && !espnowchat::state.active});
+    pm::hold(pm::Hold::Wifi, espnowchat::state.active || wifi::requiresAwake());
     pm::hold(pm::Hold::Audio, ::jacceMemoForeground());
+    if (!m.settings.power_log) return;
     power::PowerState s;
-    s.usb = on_usb_;
+    s.profile = uint8_t(policy.profile);
+    s.usb = attached;
+    s.standby = standby;
+    s.ri = phone::ringEdges();
+    s.ble = btchat::initializing() || (btchat::currentPhase() != bt::Phase::Off && btchat::currentPhase() != bt::Phase::Error);
     s.lora = m.status.lora_ok;
     s.modem = uint8_t(m.status.modem);
     s.data = uint8_t(m.status.data);
@@ -1272,9 +1295,10 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if(!utility_pending_.empty()&&now_ms-utility_requested_>=90000){utility_pending_.clear();utility_error_=utility::Error::NetworkTimeout;}
 
     auto phase=btchat::currentPhase();
-    pm::hold(pm::Hold::Bluetooth,btchat::initializing()||(phase!=bt::Phase::Off&&phase!=bt::Phase::Error));
+    pm::hold(pm::Hold::Bluetooth,btchat::initializing()||(phase!=bt::Phase::Off&&phase!=bt::Phase::Error&&phase!=bt::Phase::Connected));
     auto incoming=btchat::incomingCount();
     if(incoming!=bt_incoming_){bt_incoming_=incoming;alert(ui::Alert::Bluetooth);}
+    jacceMotionEnabled(power::motionRequired(m.settings.step_counter, m.settings.motion_wake, m.settings.fall_detection));
     hal::motion::configure(m.settings.step_counter,m.settings.motion_wake,m.settings.fall_detection);
     hal::motion::poll(now_ms);
     const auto motion=hal::motion::reading();
@@ -1885,6 +1909,9 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         if(!net::validNtpServer(st.ntp_server))st.ntp_server="pool.ntp.org";
         st.emergency_contact=p.getString("sos_contact","").c_str();
         if(!net::validEmergencyContact(st.emergency_contact))st.emergency_contact.clear();
+        st.energy_profile = power::profileFromStorage(p.getUChar("energy", uint8_t(model::EnergyProfile::Balanced)));
+        st.power_log = p.getBool("power_log", false);
+        st.vibration_on = p.getBool("vibration", true);
         st.step_counter=p.getBool("steps_on",true);st.motion_wake=p.getBool("motion_wake",true);
         st.fall_detection=p.getBool("fall_on",false);st.fall_sms=p.getBool("fall_sms",true);st.fall_lxmf=p.getBool("fall_lxmf",true);
         st.emergency_lxmf=p.getString("sos_lxmf","").c_str();if(!motion::validLxmf(st.emergency_lxmf))st.emergency_lxmf.clear();
@@ -1976,6 +2003,13 @@ void FirmwareBackend::setMasterVolume(uint8_t percent) {
 }
 
 void FirmwareBackend::saveSettings(const model::Settings& s) {
+    powerlog::enable(s.power_log);
+    jacceVibrationEnabled(s.vibration_on);
+    if (!s.vibration_on && alert_vibration_) {
+        alert_vibration_ = false;
+        alert_active_ = alert_audio_;
+        if (!alarm_owns_) pm::hold(pm::Hold::Alert, false);
+    }
     audio::setMasterVolume(alarmBook.ring()?std::max<uint8_t>(75,s.audio_volume):s.mute_audio?0:s.audio_volume);
     Preferences p;
     if (p.begin(kUiNs, false)) {
@@ -2000,6 +2034,9 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
         p.putBool("ntp_on",s.ntp_enabled);
         p.putString("ntp_host",net::validNtpServer(s.ntp_server)?s.ntp_server.c_str():"pool.ntp.org");
         p.putString("sos_contact",net::validEmergencyContact(s.emergency_contact)?s.emergency_contact.c_str():"");
+        p.putUChar("energy", uint8_t(s.energy_profile));
+        p.putBool("power_log", s.power_log);
+        p.putBool("vibration", s.vibration_on);
         p.putBool("steps_on",s.step_counter);p.putBool("motion_wake",s.motion_wake);p.putBool("fall_on",s.fall_detection);
         p.putBool("fall_sms",s.fall_sms);p.putBool("fall_lxmf",s.fall_lxmf);
         p.putString("sos_lxmf",motion::validLxmf(s.emergency_lxmf)?s.emergency_lxmf.c_str():"");
@@ -2293,7 +2330,7 @@ void FirmwareBackend::alarmAudio(bool ring){
  const auto& a=alarmBook.entries[alarmBook.active];
 
  const bool call=model_->call.state!=model::CallState::Idle&&model_->call.state!=model::CallState::Incoming;
- const bool vib=(now-alarm_vib_at_)%1800<300;
+ const bool vib=model_->settings.vibration_on && (now-alarm_vib_at_)%1800<300;
  if(vib!=alarm_haptic_){alarm_haptic_=vib;jacceAlertVibration(vib);}
  if(call){if(utilityworker::alarmPlaying())utilityworker::stop();if(jacceAlertAudioPlaying())jacceStopAlertAudio();alarm_file_=false;return;}
  if(utilityworker::alarmPlaying()&&now-utilityworker::lastAudioProgress()>5000){alarm_fallback_=true;utilityworker::stop();}
@@ -2337,7 +2374,7 @@ void FirmwareBackend::startAlert(const notify::Profile& p,ui::Alert kind,bool re
   (model_->call.state==model::CallState::Idle||model_->call.state==model::CallState::Incoming);
  if(alert_audio_)alert_audio_=jacceAlertAudio(p);else alert_duration_=0;
  vibration_={};
- alert_vibration_=(p.mode&2)&&notify::vibration(p.pattern[0]?p.pattern:notify::buzz(p.vibe),vibration_);
+ alert_vibration_=model_->settings.vibration_on&&(p.mode&2)&&notify::vibration(p.pattern[0]?p.pattern:notify::buzz(p.vibe),vibration_);
  if(alert_vibration_){jacceAlertVibration(true);pm::hold(pm::Hold::Alert,true);alert_duration_=std::max<uint32_t>(alert_duration_,vibration_.total);}
  alert_active_=alert_audio_||alert_vibration_;
  if(repeat){ringing_=true;ring_silenced_=false;ring_started_=alert_since_;}
