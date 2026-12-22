@@ -1103,6 +1103,95 @@ static void checkMessagePath(FakeBackend::Config config) {
     shell::stop();
 }
 
+static void checkRrcCommands(FakeBackend::Config config) {
+    using namespace jacce;
+    config.seed = false;
+    config.pin = "392581";
+    FakeBackend backend(config, {});
+    shell::Options options;
+    options.start_locked = options.auto_lock = false;
+    shell::start(backend, nullptr, {}, options);
+    auto& m = shell::model();
+    m.settings.banners = false;
+    auto& r = m.rrc;
+    r.hub = "7039005a0c3de945a5e6be383cdc3c60";
+    r.hub_name = "Base camp";
+    r.phase = model::RrcPhase::Online;
+    backend.receiveRoomLine("ridge", "09:15");
+    shell::openApp("rrc"); tick();
+    click("#ridge"); tick();
+    const auto count = r.lines.size();
+    CHECK(count == 1);
+    auto back = [] { shell::back(); tick(); };
+    auto submit = [](const char* command) {
+        fill(command);
+        auto* field = findField(lv_scr_act(), "Message");
+        CHECK(field);
+        lv_group_focus_obj(field);
+        CHECK(shell::key(LV_KEY_ENTER)); tick();
+    };
+    submit("  /WHO ");
+    CHECK(backend.lastRoomCommand == "/who ridge");
+    CHECK(r.command_pending && findLabel(lv_scr_act(), "Waiting for a reply..."));
+    tick(); tick(); tick();
+    CHECK(!r.command_pending && r.replies.size() == 2 && r.lines.size() == count);
+    CHECK(findLabel(lv_scr_act(), "Hub replies") && findLabel(lv_scr_act(), "/who #ridge"));
+    CHECK(findLabel(lv_scr_act(), r.replies[0].text) && findLabel(lv_scr_act(), "17"));
+    snap("commands-who");
+    for (int i = 0; i < 6; ++i) { shell::scrollPage(1); tick(); }
+    CHECK(lv_obj_is_visible(findLabel(lv_scr_act(), "17")));
+    click("?"); CHECK(w::helpOpen()); shell::key(LV_KEY_ESC); tick();
+    back(); CHECK(findLabel(lv_scr_act(), "#ridge"));
+    backend.denyRoomCommand = true;
+    submit("/who #side"); tick(); tick(); tick();
+    CHECK(backend.lastRoomCommand == "/who side" && r.lines.size() == count);
+    const auto denied = r.replies.back().text;
+    CHECK(denied.find("Permission denied") == 0 && findLabel(lv_scr_act(), denied));
+    CHECK(lv_obj_get_height(findLabel(lv_scr_act(), denied)) > 2 * lv_font_get_line_height(theme::kFontBody));
+    snap("commands-denied");
+    back();
+    backend.denyRoomCommand = false;
+    submit("/msg");
+    CHECK(w::noticeOpen() && findLabel(lv_layer_top(), "Invalid command. Try /help."));
+    CHECK(r.lines.size() == count);
+    click("OK");
+    submit("/msg unknown private");
+    tick(); tick(); tick();
+    CHECK(findLabel(lv_scr_act(), "Unknown or ambiguous nickname. Use the full 32-digit identity."));
+    CHECK(!findLabel(lv_scr_act(), "private") && r.lines.size() == count);
+    snap("commands-error");
+    back();
+    submit("/help");
+    CHECK(findLabel(lv_scr_act(), "Commands") && findLabel(lv_scr_act(), "/who"));
+    snap("commands-menu");
+    click("/list"); tick(); tick(); tick();
+    CHECK(backend.lastRoomCommand == "/list" && findLabel(lv_scr_act(), "#hut #weather #radio"));
+    back();
+    fill("draft");
+    click("More"); click("Commands"); click("/ping"); tick(); tick(); tick();
+    CHECK(findLabel(lv_scr_act(), "PONG"));
+    back();
+    CHECK(std::string(lv_textarea_get_text(findField(lv_scr_act(), "Message"))) == "draft");
+    submit("/clear"); CHECK(w::modalOpen()); click("Cancel");
+    CHECK(r.lines.size() == count);
+    submit("/disconnect"); CHECK(w::modalOpen()); click("Cancel");
+    CHECK(r.online());
+    submit("/nick Mira"); CHECK(r.nickname == "Mira");
+    submit("/me hello"); CHECK(r.lines.size() == count + 1 && r.lines.back().text == "hello");
+    const std::string full = "An explanation that spans several lines. " + std::string(320, 'A') + " END";
+    shell::toast("Status",full); tick();
+    CHECK(findLabel(lv_layer_top(), "Tap for details"));
+    click("Tap for details");
+    auto* body = findLabel(lv_layer_top(), "Status\n\n" + full);
+    CHECK(w::noticeOpen() && body);
+    auto* viewport = lv_obj_get_parent(body);
+    CHECK(lv_obj_get_scroll_bottom(viewport) > 0);
+    for (unsigned i = 0; i < 20; ++i) { shell::key(LV_KEY_DOWN); tick(); }
+    CHECK(lv_obj_get_scroll_bottom(viewport) <= 1);
+    click("OK");
+    shell::stop();
+}
+
 #include "direct_path.inc"
 #include "nearby_path.inc"
 
@@ -1130,6 +1219,8 @@ int main() {
     if (const char* size=std::getenv("JACCE_FONT_SIZE_TEST")) config.font_size=uint8_t(std::atoi(size));
     if (const char* lang=std::getenv("JACCE_LANGUAGE_TEST")) config.language=i18n::valid(uint8_t(std::atoi(lang)));
     if (!std::getenv("JACCE_LOCK_ONLY") && !std::getenv("JACCE_HELP_ONLY")) {
+        checkRrcCommands(config);
+        if (std::getenv("JACCE_COMMANDS_ONLY")) return 0;
         checkMessagePath(config);
         checkDirectPath(config);
         checkNearbyPath(config);

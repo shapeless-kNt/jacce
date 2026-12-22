@@ -1,4 +1,5 @@
 #include "FakeBackend.h"
+#include "core/protocol/RrcSlash.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -107,6 +108,9 @@ void FakeBackend::rrcConnect(const std::string& hub) {
     const uint32_t gen = ++rrc_gen_;
     for (auto& h : r.hubs) h.active = false;
     r.rooms.clear();
+    r.replies.clear();
+    r.command_pending = false;
+    r.command_error.clear();
     r.directory.clear();
     r.lines.clear();
     r.sending = false;
@@ -315,10 +319,53 @@ void FakeBackend::rrcSend(const std::string& text) {
         emit(Change::Rrc);
         return;
     }
+    using handheld::rrc::SlashKind;
+    const auto cmd = handheld::rrc::parseSlash(text, r.open_room);
+    if (cmd.kind != SlashKind::Text && cmd.kind != SlashKind::Emote) {
+        r.command_error.clear();
+        if (cmd.kind == SlashKind::Invalid || cmd.kind == SlashKind::Local) {
+            r.command_error = "Invalid command. Try /help.";
+            emit(Change::Rrc);
+            return;
+        }
+        lastRoomCommand = cmd.kind == SlashKind::Private ? "/msg" : cmd.body;
+        if (cmd.kind == SlashKind::Join || cmd.kind == SlashKind::Leave)
+            rrcJoin(cmd.room, cmd.kind == SlashKind::Join);
+        r.command_pending = true;
+        emit(Change::Rrc);
+        after(500, [this, gen = rrc_gen_, cmd] {
+            if (gen != rrc_gen_) return;
+            auto& hub = m_->rrc;
+            hub.command_pending = false;
+            if (cmd.kind == SlashKind::Private && cmd.target.size() != 32) {
+                hub.command_error = "Unknown or ambiguous nickname. Use the full 32-digit identity.";
+            } else {
+                auto reply = [&](const std::string& value) {
+                    RrcLine line;
+                    line.id = rrc_next_line_++;
+                    line.time = now();
+                    line.system = true;
+                    line.text = value;
+                    hub.replies.push_back(std::move(line));
+                };
+                if (denyRoomCommand) {
+                    reply("Permission denied. Only a trusted operator may request this list. Contact the hub operator for access.");
+                } else if (cmd.kind == SlashKind::Who) {
+                    reply("#" + cmd.room + " · Ada, Leo, Nora, Elia, Mira, Ivo, Lina, Kai, Zoe, Liv, Teo, Eva, Alex, Sara, Nico, Ezra, Omar");
+                    reply("17");
+                } else if (cmd.kind == SlashKind::Directory) reply("#hut #weather #radio");
+                else if (cmd.kind == SlashKind::Private) reply("OK");
+                else if (cmd.kind == SlashKind::Ping) reply("PONG");
+                else reply("/" + cmd.verb);
+            }
+            emit(Change::Rrc);
+        });
+        return;
+    }
     RrcLine l;
     l.outgoing = true;
     l.nick = r.nickname + " / 6cb2287aedba";
-    l.text = text;
+    l.text = cmd.kind == SlashKind::Emote ? cmd.body : text;
     l.time = now();
     l.state = Delivery::Sending;
     const std::string room = r.open_room;

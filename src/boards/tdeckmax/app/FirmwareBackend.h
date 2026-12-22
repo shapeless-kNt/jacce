@@ -12,6 +12,9 @@
 #include "net/DataPolicy.h"
 #include "net/LinkPolicy.h"
 #include "app/RrcBridge.h"
+#include "app/PhoneJournal.h"
+#include "app/SmsIndex.h"
+#include "modem/ModemEvents.h"
 #include "app/RrcProvision.h"
 #include "voice/MemoUi.h"
 
@@ -63,6 +66,8 @@ public:
     bool sendMessage(uint32_t conv, const std::string& text) override;
     void markRead(uint32_t conv) override;
     bool markVisible(model::Conversation& conv, uint32_t first, uint32_t last) override;
+    bool smsUnreadTarget(uint32_t conv, uint32_t id, int64_t time) const override;
+    void retrySmsHistory() override;
     bool messageHistory(uint32_t conv, HistoryAction action, uint32_t msg = 0) override;
 
     void dial(const std::string& number) override;
@@ -234,10 +239,31 @@ private:
     void pollData(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void loadSettings(model::Model& m);
     void loadPhoneHistory();
-    void persistSms(const model::Conversation&, const model::Message&);
+    using SmsIndex = sms::Index<phonejournal::Locator>;
+    SmsIndex sms_index_;
+    struct SmsView {
+        uint32_t conv = 0, anchor = 0;
+        SmsIndex::Position position = SmsIndex::Position::Open;
+        SmsIndex::Page page;
+        std::vector<model::Message> rows;
+        bool pending = false;
+    } sms_view_;
+    std::vector<model::Message> sms_volatile_;
+    std::vector<uint64_t> sms_arrivals_;
+    phonejournal::ScanCursor sms_scan_;
+    uint8_t sms_source_ = 0;
+    bool sms_dirty_ = false, sms_sd_ = false;
+    uint32_t sms_read_error_at_ = 0;
+    void pollSmsHistory(std::vector<ui::Change>& out);
+    void indexSms(const JsonDocument&, phonejournal::Locator, bool outgoing);
+    bool readSms(const SmsIndex::Record&, model::Message&);
+    void queueSmsPage(model::Conversation&, SmsIndex::Position, uint32_t anchor = 0);
+    bool smsHistory(model::Conversation&, HistoryAction, uint32_t msg);
+    void receiveSms(const modem::ModemEvent&, std::vector<ui::Change>&);
+    void trackSms(model::Conversation&, model::Message, phonejournal::Locator = {});
+    void persistSms(model::Conversation&, model::Message&);
     void persistCall(const model::CallLogEntry&);
     void loadPhoneContacts();
-    std::vector<uint64_t> seen_sms_;
     bool memoOffers(handheld::memo::Ui::Choice c) const;
     model::Conversation& smsConversation(const std::string& number, bool sender_id = false);
 

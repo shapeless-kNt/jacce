@@ -1,16 +1,33 @@
 [Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Download](#download-jacceos) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-10 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-11 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-10 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-11 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-10
+## New in 0.5b-11
+
+Open **Messaging → SMS** and choose a conversation. The MAX searches internal storage and the microSD for received and sent texts, including older pages. For new texts, the MAX remembers what you’ve read across restarts. Older texts without a read status appear as read. You need the original files and their keys to read them. The MAX cannot recover deleted texts or messages it never saved.
+
+In **Messaging → LoRa → RRC Chat**, open a room and choose **More → Commands**, or type `/help` and press Enter. Choose `/who` to ask the hub who’s in the room.
+
+<table>
+<tr>
+<td align="center"><img src="docs/screens/commands-en-menu.png" width="172" alt="RRC room command menu"><br>Room commands</td>
+<td align="center"><img src="docs/screens/commands-en-who.png" width="172" alt="Hub reply to the /who request"><br>Reply to /who</td>
+</tr>
+</table>
+
+Open **More → Hub replies** to scroll through each part of the reply and read any errors. The hub may restrict `/who` to operators. **Known members** lists people your MAX has seen in the room. They may have left since then.
+
+When the MAX is unlocked, choose **Tap for details** on a long system alert to read the full text. Message alerts open the conversation.
+
+### Pick up where you left off
 
 In **Messaging → LoRa**, separate counts show how many unread messages you have in **LXMF Direct** and **RRC Chat**. Open **RRC Chat** and choose a room with a number next to its name. The **Unread** marker shows where to start reading.
 
@@ -43,11 +60,11 @@ Tap the status bar. Each tap on the LTE tile advances to the next mode. To selec
 | Tile | Services on the MAX |
 | --- | --- |
 | **LTE off** | Modem off. |
-| **LTE data** | Mobile data only. The MAX suspends access to ordinary calls and SMS. |
+| **LTE data** | Mobile data only. You can read saved texts. The MAX disables outgoing ordinary calls and SMS sending. |
 | **LTE voice** | Calls and SMS without mobile data. |
 | **LTE v+d** | Calls, SMS and data. Tap again to return to **LTE off**. |
 
-**Data only is a device setting.** The network may still deliver calls and messages. The MAX silences incoming calls without rejecting them and stores incoming SMS without alerts. Calls may appear as missed. Select **LTE voice** or **LTE v+d** to regain access. Emergency controls remain available. When you enable data again, the MAX remembers your choice of **On demand** or **Always on**.
+**Data only is a device setting.** The network may still deliver calls and messages. The MAX silences incoming calls without rejecting them and stores incoming SMS without alerts. Calls may appear as missed. Select **LTE voice** or **LTE v+d** to make calls and send texts. Emergency controls remain available. When you enable data again, the MAX remembers your choice of **On demand** or **Always on**.
 
 ### Gravity and Reticulum routes
 
@@ -129,13 +146,13 @@ Download the [main branch archive](https://github.com/shapeless-kNt/jacce/archiv
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-10-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-10-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-10-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-11-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-11-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-11-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
-You can update just the application over USB from **0.5b-7**, **0.5b-8** or **0.5b-9**. Use the script and application image from the same **0.5b-10** archive to keep your settings and RRC history in internal storage.
+You can update just the application over USB from **0.5b-7**, **0.5b-8**, **0.5b-9** or **0.5b-10**. Use the script and application image from the same **0.5b-11** archive to keep your settings and RRC history in internal storage.
 
 Extract the archive, save your microSD data, close the serial monitor and connect one MAX with a data cable. In PowerShell, from the project directory, replace `COM5` with your own port.
 
@@ -857,7 +874,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-10-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-11-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 

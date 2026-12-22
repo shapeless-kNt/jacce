@@ -18,6 +18,8 @@ public:
     Status status() const { return {}; }
     size_t hubs(HubView*, size_t) const { return 0; }
     size_t rooms(RoomView*, size_t) const { return 0; }
+    uint32_t replyRevision() const { return 0; }
+    size_t replies(uint32_t, ReplyView*, size_t) const { return 0; }
     size_t channels(RoomView*, size_t, size_t = 0) const { return 0; }
     size_t people(const char*, PersonView*, size_t) const { return 0; }
     size_t directory(DirectoryView*, size_t, size_t = 0) const { return 0; }

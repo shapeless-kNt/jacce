@@ -19,6 +19,7 @@ lv_indev_t* s_keypad = nullptr;
 lv_group_t* s_page_group = nullptr;
 
 struct Modal {
+    bool notice = false;
     lv_obj_t* shade = nullptr;
     lv_group_t* group = nullptr;
 } s_modal;
@@ -806,6 +807,7 @@ void keyboardSync() {
 bool helpOpen() { return s_help.shade != nullptr; }
 lv_obj_t* helpBody() { return s_help_body; }
 bool modalOpen() { return s_modal.shade || helpOpen(); }
+bool noticeOpen() { return s_modal.shade && s_modal.notice; }
 
 void closeHelp() {
     if (!helpOpen()) return;
@@ -956,6 +958,7 @@ void confirm(const std::string& title, const std::string& body, const char* ok, 
 
 void notice(const std::string& title,const std::string& body){
     auto* box=modalBox(title,body);
+    s_modal.notice = true;
     auto* btns=buttonRow(box);
     auto* b=button(btns,TR("OK"),[]{later(closeModal);},true);
     lv_obj_set_height(b,36);

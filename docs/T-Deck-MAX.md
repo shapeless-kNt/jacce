@@ -1,4 +1,4 @@
-# jacceOS 0.5b-10 su LILYGO T-Deck MAX
+# jacceOS 0.5b-11 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -13,11 +13,11 @@ Tocca la barra di stato. Il riquadro LTE passa da **LTE off** a **LTE dati**, **
 | Controlli rapidi | Modalità LTE | Servizi sul MAX |
 | --- | --- | --- |
 | **LTE off** | No | Modem spento. |
-| **LTE dati** | Solo dati | Servizi dati. L’accesso a chiamate ordinarie e SMS è sospeso. |
+| **LTE dati** | Solo dati | Servizi dati. Puoi leggere gli SMS salvati. Chiamate ordinarie in uscita e invio di SMS sono disattivati. |
 | **LTE voce** | Voce e SMS | Chiamate e SMS. Il MAX evita le sessioni dati mobili PPP. |
 | **LTE v+d** | Voce, SMS e dati | Chiamate, SMS e dati mobili. |
 
-In **Solo dati**, la rete può comunque inoltrare chiamate e messaggi. Il MAX silenzia le chiamate entranti senza rifiutarle e conserva gli SMS senza avvisi. Le chiamate possono risultare perse. Per accedere di nuovo a chiamate e SMS scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili, con i limiti di copertura e servizio indicati sopra.
+In **Solo dati**, la rete può comunque inoltrare chiamate e messaggi. Il MAX silenzia le chiamate entranti senza rifiutarle e conserva gli SMS senza avvisi. Le chiamate possono risultare perse. Per chiamare e inviare SMS scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili, con i limiti di copertura e servizio indicati sopra.
 
 Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem** oppure **Impostazioni → Connessioni → SIM → Diagnostica modem**. Nella schermata **Modem**, usa il pulsante di aggiornamento per leggere lo stato corrente e **Vai alla sezione** per raggiungere i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile.
 
@@ -33,11 +33,42 @@ Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica
 
 ## Leggere i messaggi salvati
 
+### SMS
+
+1. Apri **Messaggi → SMS**. Durante **Controllo cronologia SMS...** l’elenco può essere incompleto. Il MAX legge a blocchi la posta ricevuta e inviata nella memoria interna e sulla microSD, compresi i vecchi archivi `.old` ancora presenti.
+2. Scegli una conversazione per raggiungere il primo SMS da leggere. Scorri fino a **Messaggi precedenti** o **Messaggi successivi** per sfogliare il resto. Puoi consultare la cronologia anche senza servizio mobile.
+3. Se compare **Impossibile caricare alcuni SMS.**, verifica che la microSD originale sia disponibile e tocca **Riprova**. Se compare **Stato di lettura non salvato**, controlla lo spazio disponibile. Dopo un riavvio il messaggio potrebbe risultare ancora da leggere.
+
+Il MAX registra la lettura dei nuovi SMS quando il testo è visibile sullo schermo sbloccato. Gli SMS delle versioni precedenti senza stato di lettura risultano già letti. Per consultare gli archivi cifrati servono i file e le chiavi originali. L’immagine completa sovrascrive le impostazioni NVS e può rendere illeggibili gli archivi. Prima di aggiornare salva i dati della microSD e segui le istruzioni per l’[aggiornamento della sola applicazione](../README.md#aggiornamento-da-usb).
+
+La cronologia SMS può crescere finché c’è spazio disponibile. Il MAX non può ricostruire gli SMS già eliminati dalle versioni precedenti o mai salvati.
+
+### LXMF e Chat RRC
+
 In **Messaggi → LoRa** il numero accanto a **LXMF diretto** riguarda le conversazioni private. Quello di **Chat RRC** somma i messaggi da leggere nelle stanze con le notifiche attive. Il totale esclude le stanze silenziate.
 
 Apri **Chat RRC** e scegli una stanza. Il MAX cerca il primo messaggio da leggere nella memoria interna, anche se sta ancora cercando il collegamento al server. Puoi usare **Messaggi precedenti** e **Messaggi successivi** per sfogliare le pagine. Se il caricamento fallisce, tocca **Riprova**. Gli avvisi di riconnessione indicano una possibile interruzione nella cronologia.
 
 La memoria riservata a RRC conserva fino a 100 voci per stanza, inclusi gli avvisi di riconnessione. Quando lo spazio si esaurisce, le voci più vecchie possono essere eliminate. L’[aggiornamento della sola applicazione](../README.md#aggiornamento-da-usb) lascia intatto il volume dati.
+
+### Comandi e risposte della Chat RRC
+
+Dentro una stanza apri **Altro → Comandi**. Puoi anche scrivere `/help` e premere Invio per aprire il menu sul MAX. Per chiedere all’hub quali comandi supporta, scegli `/help` **nel menu**.
+
+| Comando | Risultato richiesto |
+| --- | --- |
+| `/who` | Elenco dei partecipanti alla stanza corrente. L’hub può riservare la richiesta agli operatori. |
+| `/topic` | Argomento della stanza. |
+| `/list` | Elenco delle stanze pubbliche. |
+| `/ping` | Risposta dell’hub per verificare il collegamento. |
+
+**Membri noti** raccoglie i nomi già visti dal MAX. L’elenco può essere incompleto e includere persone che hanno lasciato la stanza.
+
+Apri **Altro → Risposte hub** e scorri per leggere in ordine le parti della risposta e gli eventuali motivi di errore. **Risposte precedenti** mostra le risposte più vecchie ancora disponibili. Se il tempo di attesa scade, verifica lo stato della stanza prima di ripetere un comando che la modifica.
+
+### Avvisi completi
+
+Con il MAX sbloccato, scegli **Tocca per i dettagli** su un avviso di sistema lungo. Scorri la schermata **Dettagli** per leggere il testo completo. Gli avvisi dei messaggi aprono la conversazione o la stanza interessata. A schermo bloccato i dettagli restano protetti.
 
 ## APN Internet e registrazione IMS
 

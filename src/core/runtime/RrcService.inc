@@ -61,6 +61,7 @@ void DeviceService::executeRrc(uint8_t slot) {
             pollRrcCommands(); return;
         }
         result.outcome = code == rrc::Code::Ok ? Outcome::Ok : code == rrc::Code::Stale ? Outcome::Stale : Outcome::Failed;
+        result.total = _backend.rrcReplyRevision();
         result.next = uint32_t(code); result.revision = command.revision;
         strlcpy(result.detail, rrc::codeName(code), sizeof result.detail);
         _mailbox.complete(slot, result); return;
@@ -82,6 +83,13 @@ void DeviceService::executeRrc(uint8_t slot) {
         rrc::RoomView rows[rrc::RoomCapacity]{};
         const size_t count = _backend.rrcRooms(rows, rrc::RoomCapacity);
         if (count > rrc::RoomCapacity) { complete(slot, Outcome::Invalid); return; }
+        result.next = _backend.rrcReplyRevision();
+        publish(rows, count, sizeof rows[0]);
+    } else if (request.operation == Operation::RrcReplies) {
+        rrc::ReplyView rows[2]{};
+        const size_t count = _backend.rrcReplies(request.offset, rows, 2);
+        if (count > 2) { complete(slot, Outcome::Invalid); return; }
+        result.next = _backend.rrcReplyRevision();
         publish(rows, count, sizeof rows[0]);
     } else if (request.operation == Operation::RrcPeople) {
         char room[65]{};

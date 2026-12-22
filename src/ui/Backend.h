@@ -175,7 +175,8 @@ public:
         unsigned seen = 0;
         for (size_t i = begin; i <= end; ++i) {
             auto& msg = conv.messages[i];
-            if (msg.outgoing || msg.direct_read || msg.lxmf_preview || msg.lxmf_unavailable || msg.lxmf_more) continue;
+            if (msg.outgoing || msg.direct_read || !msg.sms_durable || msg.sms_unavailable ||
+                msg.lxmf_preview || msg.lxmf_unavailable || msg.lxmf_more) continue;
             msg.direct_read = true;
             ++seen;
         }
@@ -183,7 +184,9 @@ public:
         else conv.unread -= seen;
         return seen != 0;
     }
-    enum class HistoryAction { Older, Newer, Latest, Full, Back, Close };
+    virtual bool smsUnreadTarget(uint32_t, uint32_t, int64_t) const { return false; }
+    virtual void retrySmsHistory() {}
+    enum class HistoryAction { Older, Newer, Latest, Full, Back, Close, Open };
     virtual bool messageHistory(uint32_t, HistoryAction, uint32_t = 0) { return false; }
 
     virtual void dial(const std::string& number) = 0;

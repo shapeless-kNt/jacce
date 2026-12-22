@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Backend.h"
+#include "protocol/RrcSlash.h"
 
 namespace jacce::fw {
 
@@ -34,6 +35,11 @@ private:
     void pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollRead(uint32_t now_ms);
     void pollDetail(model::Rrc& room, uint32_t now_ms);
+    void submitSlash(const handheld::rrc::SlashCommand& cmd, const uint8_t* recipient = nullptr);
+    void commandFailed(const char* reason);
+    void requestKnownMembers();
+    void pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed);
+    void queueReply(model::RrcLine line);
 
     uint32_t status_rev_ = UINT32_MAX, generation_ = UINT32_MAX, alert_rev_ = 0;
     uint32_t hubs_at_ = 0, rooms_retry_ = 0;
@@ -66,6 +72,13 @@ private:
 
     uint32_t send_id_ = 0;
     bool send_done_ = false;
+    std::vector<model::RrcLine> replies_;
+    uint32_t reply_seen_ = 0, reply_target_ = 0, reply_retry_ = 0, reply_id_ = 0;
+    bool replies_busy_ = false;
+    handheld::rrc::SlashKind command_kind_ = handheld::rrc::SlashKind::Invalid;
+    uint32_t command_serial_ = 0, command_at_ = 0, command_after_ = 0;
+    bool command_pending_ = false, members_requested_ = false;
+    std::string command_error_, command_room_, private_target_, private_text_;
 };
 
 }

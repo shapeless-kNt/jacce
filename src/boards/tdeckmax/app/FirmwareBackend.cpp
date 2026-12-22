@@ -440,63 +440,112 @@ template<class Fn> void readPhoneTail(const char* path, Fn fn) {
         }
     }
 }
-void limitPhoneMessages(model::Conversation& c) {
-    while (c.messages.size() > kPhoneRecords) {
-        auto it = c.messages.end();
-        for (auto row = c.messages.begin(); row != c.messages.end(); ++row) {
-            if (row->state == model::Delivery::Sending || (!row->outgoing && !row->direct_read)) continue;
-            if (it == c.messages.end() || row->time < it->time) it = row;
+using PhoneIndex = sms::Index<phonejournal::Locator>;
+using SmsLocator = phonejournal::Locator;
+
+uint64_t smsKey(const JsonDocument& doc) {
+    const char* key = doc["k"] | "";
+    if (strlen(key) != 16 || strspn(key, "0123456789abcdefABCDEF") != 16) return 0;
+    return strtoull(key, nullptr, 16);
+}
+
+// Legacy files remain read-only. Track byte offsets across bounded chunks,
+// including records straddling a chunk boundary, without keeping the bus.
+bool scanLegacySms(bool outgoing, phonejournal::ScanCursor& cursor, const phonejournal::Visitor& visit) {
+    uint8_t bytes[1024];
+    size_t count = 0;
+    {
+        SharedSPILock bus(pdMS_TO_TICKS(8));
+        if (!bus.locked()) {
+            if (++cursor.retries < 16) return false;
+            cursor.failed = true;
+            return true;
         }
-        // Preserve the newest unread arrivals if the entire RAM tail is unread.
-        if (it == c.messages.end()) {
-            it = std::find_if(c.messages.begin(), c.messages.end(),
-                [](const model::Message& row) { return !row.outgoing; });
-            if (it != c.messages.end() && c.unread) --c.unread;
+        cursor.retries = 0;
+        const char* path = outgoing ? kSmsOutbox : kSmsInbox;
+        if (SD.cardType() == CARD_NONE || !SD.exists(path)) {
+            if (cursor.offset) cursor.failed = true;
+            return true;
         }
-        if (it == c.messages.end()) break;
-        c.messages.erase(it);
+        File file = SD.open(path, FILE_READ);
+        if (!file || file.size() > UINT32_MAX) { cursor.failed = true; return true; }
+        if (!cursor.limit) cursor.limit = uint32_t(file.size());
+        if (cursor.offset >= cursor.limit) return true;
+        const auto want = std::min<size_t>(sizeof bytes, cursor.limit - cursor.offset);
+        if (!file.seek(cursor.offset) || (count = file.read(bytes, want)) != want) { cursor.failed = true; return true; }
     }
+    for (size_t i = 0; i < count; ++i) {
+        const char ch = char(bytes[i]);
+        ++cursor.offset;
+        if (ch != '\n' && !cursor.skip) {
+            if (cursor.partial.size() == kPhoneLineBytes) { cursor.skip = cursor.failed = true; cursor.partial.clear(); }
+            else cursor.partial.push_back(ch);
+        }
+        if (ch != '\n' && cursor.offset != cursor.limit) continue;
+        if (!cursor.skip && !cursor.partial.empty()) {
+            JsonDocument doc;
+            if (!deserializeJson(doc, cursor.partial) && doc.is<JsonObject>()) {
+                const auto n = uint16_t(cursor.partial.size());
+                visit(doc, {uint32_t(cursor.offset - n - (ch == '\n')), n,
+                            outgoing ? PhoneIndex::LegacyOutbox : PhoneIndex::LegacyInbox, 0});
+            } else cursor.failed = true;
+        }
+        cursor.partial.clear();
+        cursor.skip = false;
+    }
+    return cursor.offset >= cursor.limit;
+}
+
+bool readLegacySms(const SmsLocator& loc, JsonDocument& doc) {
+    if (!loc.valid() || loc.length > kPhoneLineBytes) return false;
+    std::string line(loc.length, '\0');
+    {
+        SharedSPILock bus(pdMS_TO_TICKS(16));
+        if (!bus.locked() || SD.cardType() == CARD_NONE) return false;
+        File file = SD.open(loc.source == PhoneIndex::LegacyInbox ? kSmsInbox : kSmsOutbox, FILE_READ);
+        if (!file || !file.seek(loc.offset) ||
+            file.read(reinterpret_cast<uint8_t*>(&line[0]), loc.length) != loc.length) return false;
+    }
+    return !deserializeJson(doc, line) && doc.is<JsonObject>();
+}
+
+model::Message smsFromDocument(const JsonDocument& doc, bool outgoing, uint32_t id, bool unread) {
+    model::Message msg;
+    msg.id = id;
+    msg.outgoing = outgoing;
+    msg.direct_read = !unread;
+    msg.via = model::Via::Cellular;
+    msg.time = doc["t"] | int64_t(0);
+    msg.sms_key = outgoing ? 0 : smsKey(doc);
+    msg.text = text::sanitizeUntrusted(doc["text"] | "", 4096);
+    if (msg.text.empty()) msg.text = "(message could not be decoded)";
+    if (doc["incomplete"] | false) msg.text += " [incomplete]";
+    msg.state = !outgoing ? model::Delivery::Received :
+                (doc["sent"] | false) ? model::Delivery::Sent : model::Delivery::Failed;
+    msg.sms_uncertain = outgoing && (doc["uncertain"] | false);
+    if (outgoing && msg.state == model::Delivery::Failed)
+        msg.sms_error = text::sanitizeUntrusted(doc["reason"] | "", 192);
+    return msg;
+}
+
+void smsPreview(model::Conversation& conv, const model::Message& msg) {
+    if (!conv.messages.empty()) {
+        auto& current = conv.messages.back();
+        if (current.id != msg.id) {
+            const bool oldUnread = !current.outgoing && !current.direct_read;
+            const bool newUnread = !msg.outgoing && !msg.direct_read;
+            if (oldUnread != newUnread ? oldUnread : current.time > msg.time) return;
+        }
+    }
+    auto preview = msg;
+    preview.text = text::sanitizeUntrusted(msg.text, 96);
+    conv.messages.assign(1, std::move(preview));
 }
 }
 
 void FirmwareBackend::loadPhoneHistory() {
     if (!model_ || !model_->features.cellular) return;
-    auto readSms = [this](const JsonDocument& doc, bool outgoing) {
-        std::string address = text::sanitizeUntrusted(doc[outgoing ? "to" : "from"] | "", 64);
-        if (address.empty()) address = "(unknown)";
-        if (!outgoing) {
-            const char* key = doc["k"] | "";
-            if (strlen(key) != 16 || strspn(key, "0123456789abcdefABCDEF") != 16) return;
-            uint64_t id = strtoull(key, nullptr, 16);
-            if (std::find(seen_sms_.begin(), seen_sms_.end(), id) != seen_sms_.end()) return;
-            seen_sms_.push_back(id);
-            if (seen_sms_.size() > 160) seen_sms_.erase(seen_sms_.begin());
-        }
-        auto& conv = smsConversation(address, !outgoing && (doc["alnum"] | false));
-        model::Message msg;
-        msg.id = 0x80000000u | next_msg_id_++;
-        msg.outgoing = outgoing;
-        msg.direct_read = !outgoing;
-        msg.via = model::Via::Cellular;
-        msg.time = doc["t"] | int64_t(0);
-        msg.text = text::sanitizeUntrusted(doc["text"] | "", 4096);
-        if (msg.text.empty()) msg.text = "(message could not be decoded)";
-        if (doc["incomplete"] | false) msg.text += " [incomplete]";
-        msg.state = !outgoing ? model::Delivery::Received :
-                    (doc["sent"] | false) ? model::Delivery::Sent : model::Delivery::Failed;
-        msg.sms_uncertain = outgoing && (doc["uncertain"] | false);
-        if (outgoing && msg.state == model::Delivery::Failed)
-            msg.sms_error = text::sanitizeUntrusted(doc["reason"] | "", 192);
-        conv.messages.push_back(std::move(msg));
-        limitPhoneMessages(conv);
-    };
-    readPhoneTail(kSmsInbox, [&](const JsonDocument& doc) { readSms(doc, false); });
-    phonejournal::read(phonejournal::Kind::Inbox,[&](const JsonDocument& doc) { readSms(doc,false); });
-    readPhoneTail(kSmsOutbox, [&](const JsonDocument& doc) { readSms(doc, true); });
-    phonejournal::read(phonejournal::Kind::Outbox,[&](const JsonDocument& doc) { readSms(doc,true); });
-    for (auto& conv : model_->conversations)
-        if (conv.kind == model::Kind::Sms) std::stable_sort(conv.messages.begin(), conv.messages.end(),
-            [](const model::Message& a,const model::Message& b){ return a.time < b.time; });
+    retrySmsHistory();
     auto readCall = [&](const JsonDocument& doc) {
         model::CallLogEntry call;
         call.number = text::sanitizeUntrusted(doc["number"] | "", 64);
@@ -514,12 +563,313 @@ void FirmwareBackend::loadPhoneHistory() {
     phonejournal::read(phonejournal::Kind::Calls,readCall);
 }
 
-void FirmwareBackend::persistSms(const model::Conversation& conv, const model::Message& msg) {
+void FirmwareBackend::retrySmsHistory() {
+    if (!model_ || model_->status.sms_indexing) return;
+    sms_scan_ = {};
+    sms_source_ = 0;
+    sms_dirty_ = true;
+    model_->status.sms_indexing = true;
+    model_->status.sms_index_partial = false;
+}
+
+bool FirmwareBackend::smsUnreadTarget(uint32_t conv, uint32_t id, int64_t time) const {
+    const auto* row = sms_index_.byId(id);
+    return row && row->conv == conv && row->time == time && row->unread();
+}
+
+void FirmwareBackend::indexSms(const JsonDocument& doc, SmsLocator loc, bool outgoing) {
+    const uint64_t key = outgoing ? 0 : smsKey(doc);
+    if (!key && sms_index_.atLocation(loc, outgoing)) return;
+    if (key) {
+        if (auto* stored = sms_index_.byKey(key)) {
+            // A retry can supply the durable copy of a message still on the SIM.
+            // Never promote historical records of unknown age to unread.
+            if (!stored->location.valid()) {
+                const bool unread = (loc.flags & 1) && !phonejournal::isRead(key);
+                stored->location = loc;
+                if (unread) stored->location.flags |= SmsIndex::Unread;
+                else if (auto* conv = find(stored->conv); conv && conv->unread) --conv->unread;
+                const auto id = stored->id;
+                if (auto* conv = find(stored->conv)) {
+                    for (auto& msg : conv->messages) if (msg.id == id) {
+                        msg = smsFromDocument(doc, false, id, unread);
+                        msg.time = stored->time;
+                    }
+                }
+                sms_volatile_.erase(std::remove_if(sms_volatile_.begin(), sms_volatile_.end(),
+                    [id](const model::Message& msg) { return msg.id == id; }), sms_volatile_.end());
+            } else if (stored->unread() && phonejournal::isRead(key)) {
+                // A receipt on a temporarily absent volume can become visible on retry.
+                stored->location.flags &= ~SmsIndex::Unread;
+                if (auto* conv = find(stored->conv)) {
+                    if (conv->unread) --conv->unread;
+                    for (auto& msg : conv->messages) if (msg.id == stored->id) msg.direct_read = true;
+                }
+            }
+            return;
+        }
+    }
+    const auto address = text::sanitizeUntrusted(doc[outgoing ? "to" : "from"] | "", 64);
+    if (address.empty() && !doc["text"].is<const char*>()) return;
+    auto& conv = smsConversation(address.empty() ? "(unknown)" : address, !outgoing && (doc["alnum"] | false));
+    const bool unread = key && (loc.flags & 1) && !phonejournal::isRead(key);
+    const auto id = 0x80000000u | next_msg_id_++;
+    const int64_t time = doc["t"] | int64_t(0);
+    if (!sms_index_.insert({key, time, conv.id, id, loc}, outgoing, unread)) {
+        model_->status.sms_index_partial = true;
+        return;
+    }
+    if (unread && conv.unread < UINT16_MAX) ++conv.unread;
+    if (sms_view_.conv != conv.id || sms_view_.pending)
+        smsPreview(conv, smsFromDocument(doc, outgoing, id, unread));
+}
+
+bool FirmwareBackend::readSms(const SmsIndex::Record& row, model::Message& msg) {
+    const auto loc = row.source();
+    if (!loc.valid()) {
+        for (const auto& live : sms_volatile_) if (live.id == row.id) { msg = live; return true; }
+        return false;
+    }
+    JsonDocument doc;
+    const auto kind = row.outgoing() ? phonejournal::Kind::Outbox : phonejournal::Kind::Inbox;
+    if (!(loc.source >= SmsIndex::LegacyInbox ? readLegacySms(loc, doc) : phonejournal::readAt(kind, loc, doc)))
+        return false;
+    if (row.key && smsKey(doc) != row.key) return false;
+    const auto* conv = find(row.conv);
+    auto address = text::sanitizeUntrusted(doc[row.outgoing() ? "to" : "from"] | "", 64);
+    if (address.empty()) address = "(unknown)";
+    const auto normalized = (doc["alnum"] | false) ? std::string{} : text::mobileNumber(address, true);
+    if (!conv || conv->address != (normalized.empty() ? address : normalized)) return false;
+    const int64_t when = doc["t"] | int64_t(0);
+    if (when && row.time != when) return false;
+    msg = smsFromDocument(doc, row.outgoing(), row.id, row.unread());
+    msg.time = row.time;
+    return true;
+}
+
+void FirmwareBackend::queueSmsPage(model::Conversation& conv, SmsIndex::Position position, uint32_t anchor) {
+    sms_view_ = {};
+    sms_view_.conv = conv.id;
+    sms_view_.position = position;
+    sms_view_.anchor = anchor;
+    sms_view_.pending = true;
+    conv.history_loading = true;
+    conv.history_failed = false;
+}
+
+bool FirmwareBackend::smsHistory(model::Conversation& conv, HistoryAction action, uint32_t target) {
+    using Position = SmsIndex::Position;
+    if (action == HistoryAction::Close) {
+        if (sms_view_.conv != conv.id) return false;
+        sms_view_ = {};
+        conv.history_older = conv.history_newer = conv.history_loading = conv.history_failed = false;
+        const auto* row = sms_index_.preview(conv.id);
+        model::Message preview;
+        if (row) {
+            for (const auto& msg : conv.messages) if (msg.id == row->id) { preview = msg; break; }
+            if (!preview.id && !readSms(*row, preview)) {
+                preview.id = row->id;
+                preview.time = row->time;
+                preview.outgoing = row->outgoing();
+                preview.direct_read = !row->unread();
+                preview.text = TR("Message unavailable");
+            }
+        }
+        std::vector<model::Message>().swap(conv.messages);
+        if (row) smsPreview(conv, preview);
+        return true;
+    }
+    if (action == HistoryAction::Open) {
+        if (sms_view_.conv == conv.id && (!target || target == sms_view_.anchor)) return true;
+        if (auto* old = find(sms_view_.conv); old && old != &conv) smsHistory(*old, HistoryAction::Close, 0);
+        queueSmsPage(conv, Position::Open, target);
+        return true;
+    }
+    if (sms_view_.conv != conv.id || sms_view_.pending) return false;
+    if (action == HistoryAction::Latest && (conv.history_failed ||
+        std::any_of(conv.messages.begin(), conv.messages.end(), [](const auto& msg) { return msg.sms_unavailable; }))) {
+        queueSmsPage(conv, sms_view_.position, sms_view_.anchor);
+        return true;
+    }
+    if (conv.messages.empty()) return false;
+    if (action == HistoryAction::Older && conv.history_older)
+        queueSmsPage(conv, Position::Older, conv.messages.front().id);
+    else if (action == HistoryAction::Newer && conv.history_newer)
+        queueSmsPage(conv, Position::Newer, conv.messages.back().id);
+    else if (action == HistoryAction::Latest) queueSmsPage(conv, Position::Latest);
+    else return false;
+    return true;
+}
+
+void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
+    auto& status = model_->status;
+    if (sms_sd_ != status.storage_ok && !status.sms_indexing) {
+        sms_sd_ = status.storage_ok;
+        if (sms_sd_) retrySmsHistory();
+    }
+    if (sms_dirty_) {
+        sms_dirty_ = false;
+        out.push_back({ui::Change::Conversations});
+    }
+    if (status.sms_indexing) {
+        // Legacy copies predate persistent unread markers. Index them first so
+        // a repeated SIM download cannot make old messages appear new.
+        const bool outgoing = sms_source_ >= 2;
+        auto visit = [this, outgoing](const JsonDocument& doc, SmsLocator loc) { indexSms(doc, loc, outgoing); };
+        const auto kind = outgoing ? phonejournal::Kind::Outbox : phonejournal::Kind::Inbox;
+        const bool done = (sms_source_ & 1) ? phonejournal::scanStep(kind, sms_scan_, visit)
+                                           : scanLegacySms(outgoing, sms_scan_, visit);
+        if (done) {
+            status.sms_index_partial |= sms_scan_.failed;
+            sms_scan_ = {};
+            status.sms_indexing = ++sms_source_ < 4;
+            if (!status.sms_indexing) sms_sd_ = status.storage_ok;
+            out.push_back({ui::Change::Conversations});
+        }
+        return;
+    }
+    if (!sms_arrivals_.empty()) {
+        // A replay can precede the scan of the original journal. Resolve it
+        // against the final index after both inbox sources have been visited.
+        const auto key = sms_arrivals_.back();
+        sms_arrivals_.pop_back();
+        SmsLocator loc;
+        if (phonejournal::lookup(phonejournal::Kind::Inbox, key, loc)) {
+            const auto* known = sms_index_.byKey(key);
+            if (!known || !known->location.valid()) {
+                JsonDocument doc;
+                if (phonejournal::readAt(phonejournal::Kind::Inbox, loc, doc) && smsKey(doc) == key)
+                    indexSms(doc, loc, false);
+                else status.sms_index_partial = true;
+                out.push_back({ui::Change::Conversations});
+            }
+            if (const auto* row = sms_index_.byKey(key); row && row->unread() && (loc.flags & 2))
+                out.push_back({ui::Change::Message, row->conv, row->id, model_->settings.voiceOn()});
+        }
+    }
+    if (!sms_view_.pending || !sms_arrivals_.empty()) return;
+    auto* conv = find(sms_view_.conv);
+    if (!conv) { sms_view_ = {}; return; }
+    auto& view = sms_view_;
+    if (!view.page.count) {
+        view.page = sms_index_.page(conv->id, view.position, view.anchor);
+        view.rows.reserve(view.page.count);
+    }
+    // Never hold the display bus while decoding a whole conversation.
+    if (view.rows.size() < view.page.count) {
+        const auto* row = sms_index_.byId(view.page.ids[view.rows.size()]);
+        model::Message msg;
+        if (!row || row->conv != conv->id) {
+            view.pending = false;
+            conv->history_failed = true;
+            conv->history_loading = false;
+            out.push_back({ui::Change::Message, conv->id, 0, false});
+            return;
+        }
+        if (!readSms(*row, msg)) {
+            // Removing a card must not hide another, still readable record
+            // on this page or turn an I/O failure into a read receipt.
+            msg.id = row->id;
+            msg.time = row->time;
+            msg.via = model::Via::Cellular;
+            msg.outgoing = row->outgoing();
+            msg.direct_read = !row->unread();
+            msg.sms_unavailable = true;
+            msg.text = TR("Message unavailable");
+            status.sms_index_partial = true;
+        }
+        view.rows.push_back(std::move(msg));
+        if (view.rows.size() < view.page.count) return;
+    }
+    conv->messages = std::move(view.rows);
+    conv->history_older = view.page.older;
+    conv->history_newer = view.page.newer;
+    conv->history_loading = view.pending = false;
+    out.push_back({ui::Change::Message, conv->id, 0, false});
+}
+
+void FirmwareBackend::trackSms(model::Conversation& conv, model::Message msg, SmsLocator loc) {
+    const bool unread = !msg.outgoing && !msg.direct_read;
+    if (!sms_index_.insert({msg.sms_key, msg.time, conv.id, msg.id, loc}, msg.outgoing, unread)) {
+        model_->status.sms_index_partial = true;
+        ui::shell::toast(TR("Some SMS could not be loaded."), TR("Try again"));
+    }
+    if (!loc.valid()) sms_volatile_.push_back(msg);
+    if (unread && conv.unread < UINT16_MAX) ++conv.unread;
+    if (sms_view_.conv != conv.id) smsPreview(conv, msg);
+    else if (msg.outgoing) queueSmsPage(conv, SmsIndex::Position::Latest);
+    else if (!conv.history_newer && !sms_view_.pending && conv.unread <= 1)
+        queueSmsPage(conv, SmsIndex::Position::Open, msg.id);
+    else {
+        // Preserve the reader's page and expose a route to new arrivals.
+        if (!conv.messages.empty() && msg.time < conv.messages.front().time)
+            conv.history_older = sms_view_.page.older = true;
+        else if (!conv.messages.empty() && !sms_view_.pending && msg.time < conv.messages.back().time)
+            queueSmsPage(conv, SmsIndex::Position::Anchor, conv.messages.front().id);
+        else
+            conv.history_newer = sms_view_.page.newer = true;
+    }
+}
+
+void FirmwareBackend::receiveSms(const modem::ModemEvent& e, std::vector<ui::Change>& out) {
+    const auto key = e.sms_dedup_key;
+    SmsLocator loc;
+    if (e.sms_durable && key && phonejournal::lookup(phonejournal::Kind::Inbox, key, loc) &&
+        model_->status.sms_indexing) {
+        if (const auto* row = sms_index_.byKey(key); row && row->location.valid() && !(loc.flags & 2)) return;
+        if (std::find(sms_arrivals_.begin(), sms_arrivals_.end(), key) == sms_arrivals_.end())
+            sms_arrivals_.push_back(key);
+        return;
+    }
+    if (auto* row = sms_index_.byKey(key)) {
+        if (!loc.valid() || row->location.valid()) return;
+        row->location = loc;
+        if (auto* conv = find(row->conv)) {
+            if ((loc.flags & 1) && !phonejournal::isRead(key)) row->location.flags |= SmsIndex::Unread;
+            else if (conv->unread) --conv->unread;
+            model::Message updated;
+            if (readSms(*row, updated)) {
+                for (auto& msg : conv->messages) if (msg.id == row->id) msg = updated;
+                out.push_back({ui::Change::Message, conv->id, row->id, false});
+            }
+        }
+        const auto id = row->id;
+        sms_volatile_.erase(std::remove_if(sms_volatile_.begin(), sms_volatile_.end(),
+            [id](const model::Message& m) { return m.id == id; }), sms_volatile_.end());
+        return;
+    }
+    auto& conv = smsConversation(e.number.empty() ? "(unknown)" : e.number, e.sender_alnum);
+    model::Message msg;
+    msg.id = 0x80000000u | next_msg_id_++;
+    msg.text = e.text.empty() ? std::string("(message could not be decoded)") : e.text;
+    if (e.flag) msg.text += " [incomplete]";
+    msg.sms_key = key;
+    msg.sms_durable = loc.valid();
+    if (!msg.sms_durable) msg.text += " [on SIM; not saved]";
+    msg.direct_read = loc.valid() && (!(loc.flags & 1) || phonejournal::isRead(key));
+    msg.time = e.utc ? e.utc : now();
+    msg.via = model::Via::Cellular;
+    const uint32_t id = msg.id;
+    const bool alert = !msg.direct_read && (!loc.valid() || (loc.flags & 2)) && model_->settings.voiceOn();
+    trackSms(conv, std::move(msg), loc);
+    out.push_back({ui::Change::Conversations});
+    out.push_back({ui::Change::Message, conv.id, id, alert});
+}
+
+void FirmwareBackend::persistSms(model::Conversation& conv, model::Message& msg) {
     JsonDocument doc; doc["to"] = conv.address; doc["text"] = msg.text; doc["t"] = msg.time;
     doc["sent"] = msg.state == model::Delivery::Sent;
     if (msg.sms_uncertain) doc["uncertain"] = true;
     if (!msg.sms_error.empty()) doc["reason"] = msg.sms_error;
-    if (!phonejournal::append(phonejournal::Kind::Outbox,doc)) ui::shell::toast(TR("SMS history not saved"), TR("Private journal unavailable; check storage."));
+    SmsLocator loc;
+    if (!phonejournal::append(phonejournal::Kind::Outbox, doc, nullptr, nullptr, &loc)) {
+        ui::shell::toast(TR("SMS history not saved"), TR("Private journal unavailable; check storage."));
+        return;
+    }
+    if (auto* row = sms_index_.byId(msg.id)) {
+        row->location = loc;
+        row->location.flags |= SmsIndex::Outgoing;
+    }
 }
 void FirmwareBackend::persistCall(const model::CallLogEntry& entry) {
     JsonDocument doc; doc["number"] = entry.number; doc["t"] = entry.time;
@@ -654,46 +1004,9 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
             case T::SmsStoreFailed:
 
                 break;
-            case T::SmsReceived: {
-                if (!m.features.cellular) break;
-                if (e.sms_dedup_key && std::find(seen_sms_.begin(), seen_sms_.end(), e.sms_dedup_key) != seen_sms_.end()) {
-
-                    if (e.sms_durable)
-                        Serial.printf("[phone] inbox known slot %u\n", unsigned(e.id));
-                    if (e.sms_durable) for (auto& conv : m.conversations) {
-                        if (conv.kind != model::Kind::Sms) continue;
-                        for (auto& msg : conv.messages) if (msg.sms_key == e.sms_dedup_key && !msg.sms_durable) {
-                            msg.sms_durable = true;
-                            msg.text = e.text.empty() ? "(message could not be decoded)" : e.text;
-                            if (e.flag) msg.text += " [incomplete]";
-                            out.push_back({ui::Change::Message, conv.id, msg.id, false});
-                        }
-                    }
-                    break;
-                }
-                if (e.sms_dedup_key) {
-                    seen_sms_.push_back(e.sms_dedup_key);
-                    if (seen_sms_.size() > 160) seen_sms_.erase(seen_sms_.begin());
-                }
-                auto& c = smsConversation(e.number.empty() ? "(unknown)" : e.number, e.sender_alnum);
-                model::Message msg;
-                msg.id = 0x80000000u | next_msg_id_++;
-                msg.text = e.text.empty() ? std::string("(message could not be decoded)") : e.text;
-                if (e.flag) msg.text += " [incomplete]";
-                msg.sms_key = e.sms_dedup_key;
-                msg.sms_durable = e.sms_durable;
-                if (!e.sms_durable) msg.text += " [on SIM; not saved]";
-                msg.time = e.utc ? e.utc : now();
-                msg.via = model::Via::Cellular;
-                c.messages.push_back(std::move(msg));
-                limitPhoneMessages(c);
-                ++c.unread;
-                Serial.printf("[phone] inbox %s slot %u %s\n", e.sms_durable ? "stored" : "pending",
-                              unsigned(e.id), e.warning == modem::Warning::SmsUndecodable ? "raw" : "decoded");
-                out.push_back({ui::Change::Conversations});
-                out.push_back({ui::Change::Message, c.id, c.messages.back().id, m.settings.voiceOn()});
+            case T::SmsReceived:
+                if (m.features.cellular) receiveSms(e, out);
                 break;
-            }
             case T::SmsSent:
             case T::SmsSendFailed:
                 if (e.type == T::SmsSendFailed) {
@@ -708,15 +1021,21 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                 }
                 for (size_t i = 0; i < pending_sms_.size(); ++i) {
                     if (pending_sms_[i].client_id != e.id) continue;
-                    if (auto* c = find(pending_sms_[i].conv))
-                        for (auto& msg : c->messages)
-                            if (msg.id == pending_sms_[i].msg) {
-                                msg.state = e.type == T::SmsSent ? model::Delivery::Sent : model::Delivery::Failed;
-                                msg.sms_uncertain = e.type == T::SmsSendFailed && e.flag;
-                                if (e.type == T::SmsSendFailed) msg.sms_error = m.status.sms_error;
-                                persistSms(*c, msg);
-                                out.push_back({ui::Change::Message, c->id, msg.id, false});
-                            }
+                    if (auto* c = find(pending_sms_[i].conv)) {
+                        auto live = std::find_if(sms_volatile_.begin(), sms_volatile_.end(),
+                            [id = pending_sms_[i].msg](const model::Message& msg) { return msg.id == id; });
+                        if (live != sms_volatile_.end()) {
+                            live->state = e.type == T::SmsSent ? model::Delivery::Sent : model::Delivery::Failed;
+                            live->sms_uncertain = e.type == T::SmsSendFailed && e.flag;
+                            if (e.type == T::SmsSendFailed) live->sms_error = m.status.sms_error;
+                            persistSms(*c, *live);
+                            for (auto& msg : c->messages) if (msg.id == live->id) msg = *live;
+                            for (auto& msg : sms_view_.rows) if (msg.id == live->id) msg = *live;
+                            out.push_back({ui::Change::Message, c->id, live->id, false});
+                            const auto* row = sms_index_.byId(live->id);
+                            if (row && row->location.valid()) sms_volatile_.erase(live);
+                        }
+                    }
                     pending_sms_.erase(pending_sms_.begin() + i);
                     break;
                 }
@@ -1456,6 +1775,7 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     }
     pollBattery(m, now_ms, out);
     pollGnss(m, now_ms, out);
+    if (m.features.cellular) pollSmsHistory(out);
     if (phone::running()) {
 
         if (desiredModem(m.settings) != applied_modem_power_ && phone::setPower(desiredModem(m.settings)))
@@ -1676,6 +1996,7 @@ uint32_t FirmwareBackend::openConversation(model::Kind kind, const std::string& 
 
 bool FirmwareBackend::messageHistory(uint32_t id, HistoryAction action, uint32_t msg) {
     auto* conv = find(id);
+    if (conv && conv->kind == model::Kind::Sms) return smsHistory(*conv, action, msg);
     if (!conv || conv->kind != model::Kind::Lxmf) return false;
     if (action == HistoryAction::Close) {
         if (id != open_conv_) return false;
@@ -1707,6 +2028,7 @@ bool FirmwareBackend::messageHistory(uint32_t id, HistoryAction action, uint32_t
             }
             break;
         case HistoryAction::Close: break;
+        case HistoryAction::Open: break;
     }
     if (ok) {
         seek_unread_ = false;
@@ -1742,8 +2064,7 @@ bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
         const uint32_t client = next_sms_client_++;
         if (!phone::sendSms(destination, text, client)) return refuse(TR("Modem queue busy. Try again."));
         pending_sms_.push_back({client, conv->id, msg.id});
-        conv->messages.push_back(std::move(msg));
-        limitPhoneMessages(*conv);
+        trackSms(*conv, std::move(msg));
         return true;
     }
     if (!conv || conv->kind != model::Kind::Lxmf || !mesh::running()) {
@@ -1772,12 +2093,39 @@ bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
 }
 
 void FirmwareBackend::markRead(uint32_t id) {
-    model::Conversation* conv = find(id);
-    if (conv && conv->kind == model::Kind::Sms) conv->unread = 0;
+    // SMS receipts are already durable when the in-memory count is cleared.
+    if (auto* conv = find(id); conv && conv->kind == model::Kind::Sms) {
+        const auto* preview = sms_index_.preview(id);
+        if (!preview || !preview->unread()) conv->unread = 0;
+    }
 }
 
 bool FirmwareBackend::markVisible(model::Conversation& conv, uint32_t firstId, uint32_t lastId) {
-    if (conv.kind == model::Kind::Sms) return ui::Backend::markVisible(conv, firstId, lastId);
+    if (conv.kind == model::Kind::Sms) {
+        if (conv.id != sms_view_.conv || conv.history_loading || conv.history_failed || !conv.unread) return false;
+        if (sms_read_error_at_ && uint32_t(millis() - sms_read_error_at_) < 5000) return false;
+        uint32_t ids[SmsIndex::PageSize];
+        size_t count = 0;
+        bool inside = false, complete = false;
+        for (const auto& msg : conv.messages) {
+            if (msg.id == firstId) inside = true;
+            if (!inside) continue;
+            if (!msg.outgoing && !msg.direct_read) {
+                if (!msg.sms_durable || msg.sms_unavailable || count == SmsIndex::PageSize) return false;
+                ids[count++] = msg.id;
+            }
+            if (msg.id == lastId) { complete = true; break; }
+        }
+        if (!complete || !count) return false;
+        if (!sms_index_.markVisible(conv.id, ids, count, phonejournal::markRead)) {
+            sms_read_error_at_ = millis();
+            ui::shell::toast(TR("Read status not saved"), TR("Try again"));
+            return false;
+        }
+        sms_read_error_at_ = 0;
+        sms_dirty_ = true;
+        return ui::Backend::markVisible(conv, firstId, lastId);
+    }
     if (!conv.unread || conv.history_loading || conv.history_failed ||
         conv.id != open_conv_ || !mesh::running() || read_pending_) return false;
     uint32_t first = 0, last = 0;
@@ -1932,7 +2280,7 @@ void FirmwareBackend::pollFallSms(model::Model& m,uint32_t now_ms,std::vector<ui
     if(phone::sendSms(fall_sms_number_,fall_sms_text_,id)){
         auto& c=smsConversation(fall_sms_number_);model::Message msg;
         msg.id=0x80000000u|next_msg_id_++;msg.outgoing=true;msg.text=fall_sms_text_;msg.time=now();msg.via=model::Via::Cellular;msg.state=model::Delivery::Sending;
-        pending_sms_.push_back({id,c.id,msg.id});c.messages.push_back(std::move(msg));limitPhoneMessages(c);
+        pending_sms_.push_back({id,c.id,msg.id});trackSms(c,std::move(msg));
         fall_sms_client_=id;fall_sms_number_.clear();fall_sms_text_.clear();out.push_back({ui::Change::Conversations});
     }
 }

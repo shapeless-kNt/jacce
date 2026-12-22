@@ -20,6 +20,10 @@ uint32_t ServiceClient::requestRrcRooms(RrcCompletion<rrc::RoomView> completion)
     Request request; request.operation = Operation::RrcRooms;
     return rrcQuery<rrc::RoomView, rrc::RoomCapacity>(request, nullptr, 0, std::move(completion));
 }
+uint32_t ServiceClient::requestRrcReplies(uint32_t after, RrcCompletion<rrc::ReplyView> completion) {
+    Request request; request.operation = Operation::RrcReplies; request.offset = after;
+    return rrcQuery<rrc::ReplyView, 2>(request, nullptr, 0, std::move(completion));
+}
 uint32_t ServiceClient::requestRrcChannels(size_t offset, RrcCompletion<rrc::RoomView> completion) {
     if (offset>UINT32_MAX) return 0;
     Request request;request.operation=Operation::RrcChannels;request.offset=offset;

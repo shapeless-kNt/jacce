@@ -169,6 +169,30 @@ TEST(direct_chat_keeps_its_newest_page_policy) {
     CHECK(f.h.visible() && f.h.canOlder() && !f.h.canNewer());
 }
 
+TEST(full_detail_recovers_the_tail_of_a_truncated_preview_only_for_its_room) {
+    Fixture f;
+    const std::string body = std::string(320, 'x') + "\nultima riga · fine";
+    f.page(5, 1, 5, 1);
+    f.record(5, body);
+    CHECK(f.h.visible() && f.h.span(0) && f.h.span(0)->more());
+
+    const std::string payload = "localroomAda" + body;
+    disk::Record record;
+    CHECK(disk::Record::make(record, f.ctx, disk::Kind::Message,
+                             reinterpret_cast<const uint8_t*>(payload.data()), payload.size()));
+    record.counter(5);
+    record.revision(1);
+    record.seal();
+    handheld::rrc::MessageDetail detail{};
+    CHECK(history::detail(record, f.ctx, detail));
+    CHECK_EQ(detail.counter, 5u);
+    CHECK_EQ(detail.length, body.size());
+    CHECK_EQ(std::string(detail.text, detail.length), body);
+    auto other = f.ctx;
+    other.conversation[0] = 9;
+    CHECK(!history::detail(record, other, detail));
+}
+
 TEST(only_complete_visible_incoming_messages_advance_the_cursor) {
     struct Line {
         uint32_t id;

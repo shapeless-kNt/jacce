@@ -47,6 +47,7 @@ struct Message {
     bool lxmf_unavailable = false;
     bool lxmf_more = false;
     bool direct_read = false;
+    bool sms_unavailable = false;
     uint32_t lxmf_counter = 0;
 };
 
@@ -129,6 +130,8 @@ struct Status {
     int16_t lte_band=-1,csq=-1,rsrp=-999,rsrq_x2=-999;
     std::string radio_tech, internet_apn, reg_error, last_error;
     std::string baseband,call_error,sms_error, modem_model;
+    bool sms_indexing = false;
+    bool sms_index_partial = false;
     std::string plmn, ims_profile, tx_power, sms_path;
     std::string voice_diag, eps_loss;
     std::string pdp1, radio_ims, apn_error;
@@ -244,6 +247,10 @@ struct Rrc {
     bool directory_pending = false;
     std::string open_room;
     std::vector<RrcLine> lines;
+    // Replies belong to the current hub, never to the public room history.
+    std::vector<RrcLine> replies;
+    bool command_pending = false;
+    std::string command_error;
     bool history_loading = false, history_error = false;
     bool history_older = false, history_newer = false;
     bool sending = false;

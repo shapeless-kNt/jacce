@@ -820,6 +820,7 @@ public:
         std::snprintf(key, sizeof key, "%016llx", (unsigned long long)sms.dedup_key);
         JsonDocument doc;
         doc["k"] = key;
+        doc["unread"] = true;
         doc["from"] = sms.sender;
         if (sms.sender_alnum) doc["alnum"] = true;
         doc["t"] = sms.sent_utc;

@@ -347,6 +347,10 @@
     "es": "-1 año",
     "it": "-1 anno"
   },
+  "/me action\n/msg identity text\n/join room\n/part room\n/nick name": {
+    "es": "/me acción\n/msg identidad texto\n/join sala\n/part sala\n/nick nombre",
+    "it": "/me azione\n/msg identità testo\n/join stanza\n/part stanza\n/nick nome"
+  },
   "1 = registered, 5 = roaming, ? = unknown. LTE registration alone does not confirm voice service.": {
     "es": "1 = registrado, 5 = itinerancia, ? = sin datos. El registro LTE por sí solo no garantiza el servicio de voz.",
     "it": "1 = registrato, 5 = roaming, ? = dato assente. La registrazione LTE da sola non garantisce il servizio voce."
@@ -702,6 +706,14 @@
   "Ask SIMCom for a delta that matches the exact baseband revision.": {
     "es": "Pide a SIMCom un delta para la revisión exacta de la banda base.",
     "it": "Chiedi a SIMCom un delta per la revisione esatta della baseband."
+  },
+  "Ask the hub": {
+    "es": "Consultar al hub",
+    "it": "Chiedi all’hub"
+  },
+  "Ask the hub for help": {
+    "es": "Pedir ayuda al hub",
+    "it": "Chiedi aiuto all’hub"
   },
   "Asking the hub...": {
     "es": "Consultando al hub...",
@@ -1195,6 +1207,10 @@
     "es": "Comprueba el formato.",
     "it": "Controlla il formato."
   },
+  "Check the hub connection": {
+    "es": "Comprobar la conexión",
+    "it": "Verifica la connessione"
+  },
   "Check the installed version and device information here before reporting a problem.": {
     "es": "Antes de informar de un problema, consulta aquí la versión instalada y los datos del dispositivo.",
     "it": "Prima di segnalare un problema controlla qui la versione installata e le informazioni sul dispositivo."
@@ -1222,6 +1238,10 @@
   "Check the recipient and delivery method before enabling fall alerts. Disabling detection stops automatic fall alerts.": {
     "es": "Comprueba el destinatario y el método de envío antes de activar los avisos de caída. Desactivar la detección detiene los avisos automáticos.",
     "it": "Controlla destinatario e metodo di invio prima di attivare gli avvisi di caduta. Disattivando il rilevamento interrompi gli avvisi automatici."
+  },
+  "Checking SMS history...": {
+    "es": "Comprobando historial de SMS...",
+    "it": "Controllo cronologia SMS..."
   },
   "Checking code...": {
     "es": "Comprobando código...",
@@ -1382,6 +1402,10 @@
   "Command was not transmitted": {
     "es": "Comando no transmitido",
     "it": "Comando non trasmesso"
+  },
+  "Commands": {
+    "es": "Comandos",
+    "it": "Comandi"
   },
   "Compact": {
     "es": "Compacto",
@@ -1710,6 +1734,10 @@
   "Destination path": {
     "es": "Ruta de destino",
     "it": "Percorso di destinazione"
+  },
+  "Details": {
+    "es": "Detalles",
+    "it": "Dettagli"
   },
   "Detect falls": {
     "es": "Detectar caídas",
@@ -2367,10 +2395,6 @@
     "es": "Lista de canales del hub no válida",
     "it": "Lista canali dell'hub non valida"
   },
-  "Hub commands (/...) are not supported here": {
-    "es": "Los comandos del hub (/...) no se admiten aquí",
-    "it": "I comandi hub (/...) non sono supportati qui"
-  },
   "Hub does not support this action": {
     "es": "El hub no admite esta acción",
     "it": "L'hub non supporta questa azione"
@@ -2382,6 +2406,10 @@
   "Hub rejected the greeting": {
     "es": "El hub rechazó el saludo",
     "it": "L'hub ha rifiutato il saluto"
+  },
+  "Hub replies": {
+    "es": "Respuestas del hub",
+    "it": "Risposte hub"
   },
   "Hub sent an unsupported attachment or long greeting. Text chat remains available.": {
     "es": "El hub envió un adjunto no admitido o un saludo largo. El chat de texto sigue disponible.",
@@ -2615,6 +2643,10 @@
     "es": "Código no válido",
     "it": "Codice non valido"
   },
+  "Invalid command. Try /help.": {
+    "es": "Comando no válido. Prueba /help.",
+    "it": "Comando non valido. Prova /help."
+  },
   "Invalid configuration. No changes made.": {
     "es": "Configuración no válida. Sin cambios.",
     "it": "Configurazione non valida. Nessuna modifica."
@@ -2715,13 +2747,13 @@
     "es": "Unirse a sala por nombre",
     "it": "Entra in una stanza per nome"
   },
-  "Join a room to receive messages. Tap a room to read its saved messages even while reconnecting. Scroll to the bottom or top for other pages. If loading fails, tap Try again.": {
-    "es": "Entra en una sala para recibir mensajes. Toca la sala para leer los mensajes guardados incluso durante la reconexión. Desplázate al final o al inicio para cambiar de página. Si falla la carga, toca Reintentar.",
-    "it": "Entra in una stanza per ricevere messaggi. Tocca la stanza per leggere quelli salvati anche durante la riconnessione. Scorri fino in fondo o in cima per cambiare pagina. Se il caricamento fallisce, tocca Riprova."
-  },
   "Join this channel first": {
     "es": "Únete primero a este canal",
     "it": "Entra prima nel canale"
+  },
+  "Joining room": {
+    "es": "Entrando en la sala",
+    "it": "Ingresso nella stanza"
   },
   "Jul": {
     "es": "Jul",
@@ -2770,6 +2802,10 @@
   "Keys, calls, notifications and alarms will no longer vibrate.": {
     "es": "Se desactivará la vibración de las teclas, llamadas, notificaciones y alarmas.",
     "it": "Tasti, chiamate, notifiche e sveglie non produrranno più vibrazioni."
+  },
+  "Known members": {
+    "es": "Miembros conocidos",
+    "it": "Membri noti"
   },
   "Known paths": {
     "es": "Rutas conocidas",
@@ -2955,6 +2991,10 @@
     "es": "Salir de la sala",
     "it": "Esci dalla stanza"
   },
+  "Leaving room": {
+    "es": "Saliendo de la sala",
+    "it": "Uscita dalla stanza"
+  },
   "Left (heart)": {
     "es": "Izquierda (corazón)",
     "it": "Sinistra (cuore)"
@@ -3086,6 +3126,10 @@
   "Melody composer": {
     "es": "Componer melodía",
     "it": "Componi melodia"
+  },
+  "Members of this room": {
+    "es": "Miembros de la sala",
+    "it": "Membri della stanza"
   },
   "Memory integrity check failed": {
     "es": "Falló la comprobación de memoria",
@@ -3527,6 +3571,14 @@
     "es": "Sin nodo de propagación: Ajustes > Reticulum",
     "it": "Nessun nodo di propagazione: Impostazioni > Reticulum"
   },
+  "No replies yet.": {
+    "es": "Aún no hay respuestas.",
+    "it": "Nessuna risposta finora."
+  },
+  "No reply from hub": {
+    "es": "El hub no ha respondido",
+    "it": "Nessuna risposta dall’hub"
+  },
   "No rooms yet: open All rooms, or join one by name.": {
     "es": "Sin salas: abre Todas las salas o únete por nombre.",
     "it": "Nessuna stanza: apri Tutte le stanze o entra per nome."
@@ -3727,9 +3779,9 @@
     "es": "Open Sans",
     "it": "Open Sans"
   },
-  "Open a conversation to see unread SMS. Scroll up or down for other pages. To send, choose LTE voice or LTE v+d and check network service.": {
-    "es": "Abre una conversación para ver los SMS sin leer. Desplázate hacia arriba o abajo para cambiar de página. Para enviar, elige LTE voz o LTE v+d y comprueba la cobertura.",
-    "it": "Apri una conversazione per vedere gli SMS non letti. Scorri in alto o in basso per cambiare pagina. Per inviare scegli LTE voce o LTE v+d e verifica la copertura."
+  "Open a conversation at the first unread SMS. Scroll up or down for other pages. Unread SMS stay unread after restart. Insert the original card to see messages saved on it. Sending requires LTE voice or LTE v+d.": {
+    "es": "Abre la conversación en el primer SMS sin leer. Desplázate hacia arriba o abajo para cambiar de página. Los SMS sin leer se conservan al reiniciar. Inserta la tarjeta original para ver los guardados en ella. Para enviar necesitas LTE voz o LTE v+d.",
+    "it": "Apri la conversazione al primo SMS da leggere. Scorri in alto o in basso per cambiare pagina. Gli SMS non letti restano tali al riavvio. Per leggere quelli salvati su microSD inserisci la scheda originale. Per inviare serve LTE voce o LTE v+d."
   },
   "Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.": {
     "es": "Abre una carpeta y elige un documento. Usa las flechas para cambiar de página. Vuelve atrás para ver la lista.",
@@ -3975,6 +4027,10 @@
     "es": "Parte anterior",
     "it": "Parte precedente"
   },
+  "Previous replies": {
+    "es": "Respuestas anteriores",
+    "it": "Risposte precedenti"
+  },
   "Privacy": {
     "es": "Privacidad",
     "it": "Privacy"
@@ -4026,6 +4082,10 @@
   "Propagation node, LoRa and Wi-Fi": {
     "es": "Nodo de propagación, LoRa y Wi-Fi",
     "it": "Nodo di propagazione, LoRa e Wi-Fi"
+  },
+  "Public rooms": {
+    "es": "Salas públicas",
+    "it": "Stanze pubbliche"
   },
   "Public warning": {
     "es": "Alerta pública",
@@ -4142,6 +4202,10 @@
   "Radios": {
     "es": "Radios",
     "it": "Radio"
+  },
+  "Read status not saved": {
+    "es": "Estado de lectura no guardado",
+    "it": "Stato di lettura non salvato"
   },
   "Ready": {
     "es": "Listo",
@@ -4467,6 +4531,10 @@
     "es": "Nombre de sala",
     "it": "Nome stanza"
   },
+  "Room topic": {
+    "es": "Tema de la sala",
+    "it": "Argomento della stanza"
+  },
   "Rooms are created by the hub. A room the hub does not know may be created when you join.": {
     "es": "El hub crea las salas. Una sala desconocida puede crearse al unirte.",
     "it": "Le stanze sono create dall'hub. Una stanza sconosciuta può essere creata entrando."
@@ -4743,6 +4811,10 @@
     "es": "Bloqueo de pantalla",
     "it": "Blocco schermo"
   },
+  "Scroll to read the entire reply. Known members is a partial local list. Only the hub can confirm membership. A timeout does not mean the command failed. Check before repeating it.": {
+    "es": "Desplázate para leer la respuesta completa. Miembros conocidos es una lista local parcial. Solo el hub puede confirmar quién está presente. Si no llega una respuesta, comprueba el resultado antes de repetir el comando.",
+    "it": "Scorri per leggere tutta la risposta. Membri noti è un elenco locale parziale. Solo l’hub può confermare chi è presente. Se non arriva risposta, verifica l’esito prima di ripetere il comando."
+  },
   "Search settings": {
     "es": "Buscar ajustes",
     "it": "Cerca impostazioni"
@@ -4954,6 +5026,14 @@
   "Snoozed": {
     "es": "Pospuesta",
     "it": "Rinviata"
+  },
+  "Some SMS could not be loaded.": {
+    "es": "No se pudieron cargar algunos SMS.",
+    "it": "Impossibile caricare alcuni SMS."
+  },
+  "Some earlier replies are unavailable.": {
+    "es": "Algunas respuestas anteriores no están disponibles.",
+    "it": "Alcune risposte precedenti non sono disponibili."
   },
   "Sound & vibration": {
     "es": "Sonido y vibración",
@@ -5199,13 +5279,25 @@
     "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",
     "it": "Tocca LTE per passare da spento a solo dati, voce con SMS e infine voce con SMS e dati (v+d). Solo dati blocca chiamate e SMS in uscita, salvo emergenze. Le chiamate in arrivo sono silenziose e potresti perderle. Gli SMS si salvano senza avvisi. SD indica lo stato della scheda. In basso regoli volume e luce."
   },
+  "Tap a query to send it. Type other commands in the message field. Use /msg with a known nickname or the full identity for a private message. The hub may require operator privileges.": {
+    "es": "Toca una consulta para enviarla. Escribe los demás comandos en el campo del mensaje. Usa /msg con un apodo conocido o la identidad completa para un mensaje privado. El hub puede exigir permisos de operador.",
+    "it": "Tocca una richiesta per inviarla. Scrivi gli altri comandi nel campo del messaggio. Usa /msg con un soprannome conosciuto o l’identità completa per un messaggio privato. L’hub può richiedere i permessi di operatore."
+  },
   "Tap a radio to switch it on or off. SD shows card status. Use the lower buttons for volume and light. Find power profiles in Settings.": {
     "es": "Toca una radio para activarla o desactivarla. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz. Los perfiles de energía están en Ajustes.",
     "it": "Tocca una radio per accenderla o spegnerla. SD mostra lo stato della scheda. In basso regoli volume e luce. I profili energetici sono in Impostazioni."
   },
+  "Tap a room to read its saved messages even while reconnecting. Scroll for other pages. Enter /who for members or /help for commands. Open More to review hub replies.": {
+    "es": "Toca una sala para leer los mensajes guardados incluso durante la reconexión. Desplázate para cambiar de página. Escribe /who para ver los miembros o /help para los comandos. Abre Más para consultar las respuestas del hub.",
+    "it": "Tocca una stanza per leggere i messaggi salvati anche durante la riconnessione. Scorri per cambiare pagina. Scrivi /who per i membri o /help per i comandi. Apri Altro per rileggere le risposte dell’hub."
+  },
   "Tap a tile or press its letter to open it. Tap the status bar for quick controls. The arrow takes you back. Tap ? on any page for help.": {
     "es": "Toca un icono o pulsa su letra para abrirlo. Toca la barra superior para los controles rápidos. La flecha vuelve atrás. Toca ? para ver la ayuda de la página.",
     "it": "Tocca un riquadro o premi la sua lettera per aprirlo. Tocca la barra in alto per i comandi rapidi. La freccia torna indietro. Tocca ? per la guida della pagina."
+  },
+  "Tap for details": {
+    "es": "Toca para ver detalles",
+    "it": "Tocca per i dettagli"
   },
   "Task": {
     "es": "Tarea",
@@ -5363,6 +5455,10 @@
     "es": "Sinc. periódica cada",
     "it": "Sync periodico ogni"
   },
+  "To": {
+    "es": "Para",
+    "it": "A"
+  },
   "Today": {
     "es": "Hoy",
     "it": "Oggi"
@@ -5491,6 +5587,10 @@
     "es": "¿Apagar el módem?",
     "it": "Spegnere il modem?"
   },
+  "Type in the message field": {
+    "es": "Escribe en el mensaje",
+    "it": "Scrivi nel messaggio"
+  },
   "URL": {
     "es": "URL",
     "it": "URL"
@@ -5550,6 +5650,10 @@
   "Unknown caller": {
     "es": "Número desconocido",
     "it": "Numero sconosciuto"
+  },
+  "Unknown or ambiguous nickname. Use the full 32-digit identity.": {
+    "es": "Apodo desconocido o ambiguo. Usa la identidad completa de 32 dígitos hexadecimales.",
+    "it": "Soprannome sconosciuto o ambiguo. Usa l’identità completa di 32 cifre esadecimali."
   },
   "Unlock": {
     "es": "Desbloquear",
@@ -5614,6 +5718,10 @@
   "Use /jacce/lfota.txt on microSD? Data charges may apply. Installation requires a separate confirmation.": {
     "es": "¿Usar /jacce/lfota.txt de la microSD? Puede haber cargos por datos. La instalación requiere otra confirmación.",
     "it": "Usare /jacce/lfota.txt su microSD? Il traffico dati può avere un costo. L’installazione richiede un’altra conferma."
+  },
+  "Use /who for this room or /who followed by another room name. The hub decides which commands you can use.": {
+    "es": "Usa /who para esta sala o /who seguido del nombre de otra sala. El hub decide qué comandos puedes usar.",
+    "it": "Usa /who per questa stanza o /who seguito dal nome di un’altra stanza. L’hub decide quali comandi puoi usare."
   },
   "Use 112 only in a real emergency. If a call fails, use another working phone.": {
     "es": "Usa el 112 solo en una emergencia real. Si la llamada falla, usa otro teléfono que funcione.",
@@ -5902,6 +6010,10 @@
   "Waiting for USB": {
     "es": "Esperando USB",
     "it": "In attesa di USB"
+  },
+  "Waiting for a reply...": {
+    "es": "Esperando respuesta...",
+    "it": "In attesa di risposta..."
   },
   "Waiting for configuration over USB…": {
     "es": "Esperando la configuración USB…",

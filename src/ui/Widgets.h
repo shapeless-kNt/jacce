@@ -64,6 +64,7 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,
                 uint8_t volume,Fn down,Fn up,uint8_t light,Fn dim,Fn brighten);
 void choose(const std::string& title, const std::vector<std::pair<std::string, Fn>>& options);
 bool modalOpen();
+bool noticeOpen();
 void closeModal();
 
 void setKeypad(lv_indev_t* kp);

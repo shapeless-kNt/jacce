@@ -1,16 +1,33 @@
 [**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-10 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-11 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-10 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-11 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-10
+## Novità della 0.5b-11
+
+Apri **Messaggi → SMS** e scegli una conversazione. Il MAX cerca gli SMS ricevuti e inviati nella memoria interna e sulla microSD, anche oltre le pagine più recenti. Per i nuovi SMS ricorda quali hai letto anche dopo un riavvio. I vecchi SMS privi di questa informazione risultano già letti. Servono i file originali e le chiavi per leggerli. Gli SMS eliminati o mai salvati non si possono recuperare.
+
+In **Messaggi → LoRa → Chat RRC** apri una stanza e scegli **Altro → Comandi**, oppure scrivi `/help` e premi Invio. Scegli `/who` per chiedere all’hub chi è nella stanza.
+
+<table>
+<tr>
+<td align="center"><img src="docs/screens/commands-it-menu.png" width="172" alt="Menu dei comandi della stanza RRC"><br>Comandi della stanza</td>
+<td align="center"><img src="docs/screens/commands-it-who.png" width="172" alt="Risposta dell’hub alla richiesta /who"><br>Risposta a /who</td>
+</tr>
+</table>
+
+In **Altro → Risposte hub** puoi scorrere tutte le parti della risposta e leggere eventuali errori. L’hub può riservare `/who` agli operatori. **Membri noti** mostra le persone che il MAX ha già visto nella stanza. La loro presenza attuale resta da verificare.
+
+Quando il MAX è sbloccato, scegli **Tocca per i dettagli** sugli avvisi di sistema lunghi per leggere il testo completo. Gli avvisi dei messaggi aprono la conversazione.
+
+### Dove riprendere la lettura
 
 In **Messaggi → LoRa** trovi due contatori separati per **LXMF diretto** e **Chat RRC**. Apri **Chat RRC** e scegli la stanza con il numero accanto al nome. L’etichetta **Da leggere** indica da dove riprendere la lettura.
 
@@ -43,11 +60,11 @@ Tocca la barra di stato. Ogni tocco sul riquadro LTE passa alla modalità succes
 | Riquadro | Servizi sul MAX |
 | --- | --- |
 | **LTE off** | Modem spento. |
-| **LTE dati** | Solo dati mobili. Il MAX sospende l’accesso alle chiamate ordinarie e agli SMS. |
+| **LTE dati** | Solo dati mobili. Puoi consultare gli SMS salvati. Chiamate ordinarie in uscita e invio di SMS sono disattivati. |
 | **LTE voce** | Chiamate e SMS, senza dati mobili. |
 | **LTE v+d** | Chiamate, SMS e dati mobili. Il tocco successivo torna a **LTE off**. |
 
-**Solo dati riguarda il MAX.** La rete può ancora inoltrare chiamate e messaggi. Il MAX silenzia le chiamate in arrivo senza rifiutarle e conserva gli SMS ricevuti senza avvisi. Puoi trovare chiamate perse. Per accedere nuovamente ai servizi scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili. Quando riattivi i dati, il MAX ricorda la scelta tra **Su richiesta** e **Sempre attivo**.
+**Solo dati riguarda il MAX.** La rete può ancora inoltrare chiamate e messaggi. Il MAX silenzia le chiamate in arrivo senza rifiutarle e conserva gli SMS ricevuti senza avvisi. Puoi trovare chiamate perse. Per chiamare e inviare SMS scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili. Quando riattivi i dati, il MAX ricorda la scelta tra **Su richiesta** e **Sempre attivo**.
 
 ### Gravity e percorsi Reticulum
 
@@ -129,13 +146,13 @@ Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacc
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-10-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-10-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-10-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-11-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-11-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-11-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
-Dalla **0.5b-7**, **0.5b-8** o **0.5b-9** puoi aggiornare la sola applicazione via USB. Usa lo script e l’immagine dello stesso archivio **0.5b-10** per conservare le impostazioni e la cronologia RRC nella memoria interna.
+Dalla **0.5b-7**, **0.5b-8**, **0.5b-9** o **0.5b-10** puoi aggiornare la sola applicazione via USB. Usa lo script e l’immagine dello stesso archivio **0.5b-11** per conservare le impostazioni e la cronologia RRC nella memoria interna.
 
 Estrai l’archivio, salva i dati della microSD, chiudi il monitor seriale e collega un solo MAX con un cavo dati. Da PowerShell nella cartella del progetto sostituisci `COM5` con la tua porta.
 
@@ -857,7 +874,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-10-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-11-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

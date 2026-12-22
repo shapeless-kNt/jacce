@@ -105,6 +105,14 @@ struct PersonView {
     char nickname[33]{};
     uint8_t rooms = 0;
 };
+enum class ReplyKind : uint8_t { Hub, Direct, Pong, Failure };
+struct ReplyView {
+    uint32_t sequence = 0, timestamp = 0;
+    uint8_t source[16]{};
+    char nickname[33]{}, text[PacketCapacity + 1]{};
+    ReplyKind kind = ReplyKind::Hub;
+};
+static_assert(sizeof(ReplyView) <= 512, "Two replies fit one mailbox block");
 struct PrivateView {
     uint8_t identity[16]{};
     uint32_t counter=0, unread=0;

@@ -1,5 +1,6 @@
 #pragma once
 #include "protocol/RrcTypes.h"
+#include "protocol/RrcReplyLog.h"
 #include "protocol/RrcResume.h"
 #include "protocol/RustRrcEngineRoutes.h"
 #include "protocol/RrcHubStore.h"
@@ -38,6 +39,10 @@ public:
     size_t storeHubs(uint8_t* out, size_t capacity) const;
     bool restoreHubs(const uint8_t* in, size_t length);
     size_t rooms(handheld::rrc::RoomView*, size_t capacity) const;
+    uint32_t replyRevision() const { return _replies.revision(); }
+    size_t replies(uint32_t after, handheld::rrc::ReplyView* rows, size_t capacity) const {
+        return _replies.read(after, rows, capacity);
+    }
 
     size_t channels(handheld::rrc::RoomView*, size_t capacity, size_t offset = 0) const;
     size_t people(const char* room, handheld::rrc::PersonView*, size_t capacity) const;
@@ -151,6 +156,7 @@ private:
 
     Deps _d;
     handheld::rrc::Status _status;
+    handheld::rrc::ReplyLog _replies;
     Hub _hubs[handheld::rrc::HubCapacity];
     uint32_t _hubsRevision = 0;
     Room _rooms[handheld::rrc::RoomCapacity];

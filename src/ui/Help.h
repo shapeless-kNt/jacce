@@ -37,7 +37,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.");
     }
     if (app == "sms") {
-        return TR("Open a conversation to see unread SMS. Scroll up or down for other pages. To send, choose LTE voice or LTE v+d and check network service.");
+        return TR("Open a conversation at the first unread SMS. Scroll up or down for other pages. Unread SMS stay unread after restart. Insert the original card to see messages saved on it. Sending requires LTE voice or LTE v+d.");
     }
     if (app == "lxmf") {
         return TR("Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.");
@@ -48,11 +48,15 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("The numbers show unread messages. Open LXMF Direct for private messages or RRC Chat for rooms. LXMF node shows your network connections.");
     }
     if (app == "rrc") {
+        if (page("Hub replies"))
+            return TR("Scroll to read the entire reply. Known members is a partial local list. Only the hub can confirm membership. A timeout does not mean the command failed. Check before repeating it.");
+        if (page("Commands"))
+            return TR("Tap a query to send it. Type other commands in the message field. Use /msg with a known nickname or the full identity for a private message. The hub may require operator privileges.");
         if (page("Hub") || page("Available hubs") || page("RRC hub address"))
             return TR("Choose an available hub or enter its address. Disconnect from the current hub before switching.");
         if (page("All rooms") || page("Join a room"))
             return TR("Refresh the list or enter the room name. If the room is private, ask its host for the key.");
-        return TR("Join a room to receive messages. Tap a room to read its saved messages even while reconnecting. Scroll to the bottom or top for other pages. If loading fails, tap Try again.");
+        return TR("Tap a room to read its saved messages even while reconnecting. Scroll for other pages. Enter /who for members or /help for commands. Open More to review hub replies.");
     }
     if (app == "mesh") {
         if (page("Advanced"))

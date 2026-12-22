@@ -86,6 +86,7 @@ internal={'JACCE_UI_AUDIT','[audit] page %d arg %lu: body %d px, overflow %d px\
           'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-',
           '%A %d %b','%a','%d %b','%s --','%s%s %d%%','ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789','%02u','ABCDEFG R#0123456789/','C4','E4','G4','200 ms',' ms','BT'}
 internal.update({"device_name","lxmf_name","rrc_name","hub_host","hub_port","rrc_hub","wifi_ssid","SSID","wifi_password","ntp_server","espnow","ESP-NOW","USB","SIM","PIN","PUK"," KiB / "," KiB","250 ms","%u","%s","CDEF","GABR","CDEFGAB","PIN PUK USSD"})
+internal.update({"/who","/topic","/list","/ping","/help","nick","connect","clear","disconnect","quit","help"})
 internal.update({"A7682E","CMS 332","GPS","WiFi DHCP DNS IPv4",".htm"})
 internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 

@@ -324,28 +324,44 @@ void showToast(const std::string& title, const std::string& body, uint32_t conv,
     lv_obj_set_flex_flow(s.toast, LV_FLEX_FLOW_COLUMN);
     lv_group_remove_obj(s.toast);
 
-    lv_obj_t* t = lv_label_create(s.toast);
-    lv_obj_remove_style_all(t);
-    lv_obj_set_width(t, LV_PCT(100));
-    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(t, lv_font_get_line_height(theme::kFontBody));
-    lv_label_set_text(t, text::foldForFont(title).c_str());
-    if (!body.empty()) {
-        lv_obj_t* b = lv_label_create(s.toast);
-        lv_obj_remove_style_all(b);
-        lv_obj_set_style_text_font(b, theme::kFontSmall, 0);
-        lv_obj_set_width(b, LV_PCT(100));
-        lv_label_set_long_mode(b, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(b, lv_font_get_line_height(theme::kFontSmall));
-        lv_label_set_text(b, text::foldForFont(body).c_str());
-    }
-    w::onClick(s.toast, [conv, room] {
-        defer([conv, room] {
-            hideToast();
-            if (conv) openConversation(conv);
-            else if (room.type == locknotice::Type::Room) followNotice(room, true);
+    const bool opensConversation = conv || room.type == locknotice::Type::Room;
+    bool truncated = false;
+    auto line = [&](const std::string& value, const lv_font_t* font, unsigned rows) {
+        const auto textValue = text::foldForFont(value);
+        auto* label = lv_label_create(s.toast);
+        lv_obj_remove_style_all(label);
+        lv_obj_set_style_text_font(label, font, 0);
+        lv_obj_set_width(label, LV_PCT(100));
+        lv_point_t bounds{};
+        lv_txt_get_size(&bounds, textValue.c_str(), font, 0, 0, w::kScreenW - 20, LV_TEXT_FLAG_NONE);
+        const auto maxHeight = lv_coord_t(lv_font_get_line_height(font) * rows);
+        const bool clipped = bounds.y > maxHeight;
+        truncated |= clipped;
+        lv_label_set_long_mode(label, clipped ? LV_LABEL_LONG_DOT : LV_LABEL_LONG_WRAP);
+        if (clipped) lv_obj_set_height(label, maxHeight);
+        lv_label_set_text(label, textValue.c_str());
+    };
+    line(title, theme::kFontBody, opensConversation ? 1 : 2);
+    if (!body.empty()) line(body, theme::kFontSmall, opensConversation ? 1 : 3);
+    if (truncated && !opensConversation) {
+        line(TR("Tap for details"), theme::kFontStatus, 1);
+        w::onClick(s.toast, [title, body] {
+            defer([title, body] {
+                hideToast();
+                if (s.locked || s.off || w::modalOpen()) return;
+                // Keep the entire alert scrollable even if its title is very long.
+                w::notice(TR("Details"), body.empty() ? title : title + "\n\n" + body);
+            });
         });
-    });
+    } else {
+        w::onClick(s.toast, [conv, room] {
+            defer([conv, room] {
+                hideToast();
+                if (conv) openConversation(conv);
+                else if (room.type == locknotice::Type::Room) followNotice(room, true);
+            });
+        });
+    }
     s.toast_until = s.now_ms + kToastMs;
 }
 
@@ -430,6 +446,13 @@ void followNotice(const locknotice::Target& target, bool fromBanner) {
             return;
         }
         const auto* msg = locknotice::unread(*cv, target);
+        // An arrival can move a lock-screen target out of the resident SMS page.
+        if (!msg && target.type == Type::Sms && cv->kind == Kind::Sms &&
+            s.be->smsUnreadTarget(target.conv, target.msg, target.time)) {
+            app->openMessage(target.conv, target.msg);
+            showApp(app);
+            return;
+        }
         if (!msg || msg->lxmf_preview) return;
         app->openMessage(target.conv, target.msg);
         showApp(app);
@@ -1550,6 +1573,10 @@ bool key(uint32_t k) {
         if (f && text && lv_obj_check_type(f, &lv_textarea_class)) s.hooks.typing();
     }
     if (w::modalOpen()) {
+        if ((k == LV_KEY_UP || k == LV_KEY_DOWN) && w::noticeOpen()) {
+            scrollPage(k == LV_KEY_UP ? -1 : 1);
+            return true;
+        }
         if (k == LV_KEY_ESC) {
             w::closeModal();
             return true;

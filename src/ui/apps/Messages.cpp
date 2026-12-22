@@ -296,7 +296,7 @@ private:
     Kind kind_;
 
     void enterThread(uint32_t conv, uint32_t message = 0) {
-        if (thread_conv_ && thread_conv_ != conv) closeThread();
+        if (thread_conv_ && (kind_ == Kind::Sms || thread_conv_ != conv)) closeThread();
         focus_message_ = message;
         highlight_message_ = message;
         full_message_ = 0;
@@ -305,7 +305,7 @@ private:
     }
 
     void closeThread() {
-        if (kind_ == Kind::Lxmf && thread_conv_) shell::backend().messageHistory(thread_conv_, HistoryAction::Close);
+        if (thread_conv_) shell::backend().messageHistory(thread_conv_, HistoryAction::Close);
         thread_conv_ = 0;
         rows_.clear();
         position_ = nullptr;
@@ -317,6 +317,12 @@ private:
         w::header(pg, name(), TR("+ New"), [this] { push(kNew); });
         body_ = w::scrollBody(pg);
         Model& m = shell::model();
+        if (kind_ == Kind::Sms) {
+            if (m.status.sms_indexing) w::label(body_, TR("Checking SMS history..."), theme::kFontSmall);
+            else if (m.status.sms_index_partial)
+                w::row(body_, TR("Some SMS could not be loaded."), TR("Try again"), LV_SYMBOL_REFRESH,
+                       [] { shell::backend().retrySmsHistory(); });
+        }
         std::vector<const Conversation*> convs;
         for (const auto& c : m.conversations)
             if (c.kind == kind_) convs.push_back(&c);
@@ -341,7 +347,8 @@ private:
             if (c->unread && !time.empty()) preview = time + " · " + preview;
             w::iconRow(body_, 0, c->title, preview, c->unread ? "" : time, [this, id] { enterThread(id); }, c->unread);
         }
-        if (convs.empty()) w::label(body_, TR("No conversations yet. Tap + New."), theme::kFontSmall);
+        if (convs.empty() && (kind_ != Kind::Sms || (!m.status.sms_indexing && !m.status.sms_index_partial)))
+            w::label(body_, TR("No conversations yet. Tap + New."), theme::kFontSmall);
         if (kind_ == Kind::Lxmf)
             w::row(body_, TR("LXMF node"), TR("Announce and network status"), LV_SYMBOL_RIGHT,
                    [] { shell::openApp("mesh"); });
@@ -357,6 +364,7 @@ private:
         }
 
         if (c->kind == Kind::Lxmf) shell::backend().openConversation(c->kind, c->address, c->title);
+        else shell::backend().messageHistory(conv_id, HistoryAction::Open, focus_message_);
         w::header(pg, c->title, TR("Info"), [this, conv_id] { push(kInfo, conv_id); });
         lv_obj_t* link = w::label(pg, linkLine(*c, m), theme::kFontSmall, false);
         link_ = link;
@@ -503,6 +511,7 @@ private:
         lv_obj_t* unreadTag = nullptr;
         lv_obj_t* keep = nullptr;
         lv_obj_t* last = nullptr;
+        bool missingSms = false;
         for (size_t i = first; i < end; ++i) {
             const auto& msg = c->messages[i];
             const bool incomingUnread = i >= unread && !msg.outgoing && !msg.direct_read &&
@@ -511,7 +520,9 @@ private:
             last = bubble(thread_, msg, now);
             if (anchor && msg.id == anchor) keep = last;
             rows_.push_back({last, msg.id, incomingUnread,
-                             !msg.lxmf_more && !msg.lxmf_unavailable && (!msg.text.empty() || msg.audio_ms)});
+                             msg.sms_durable && !msg.sms_unavailable && !msg.lxmf_more && !msg.lxmf_unavailable &&
+                             (!msg.text.empty() || msg.audio_ms)});
+            missingSms |= msg.sms_unavailable;
             if (i == selected) target = last;
             // The one-shot jump and the persistent lock-screen selection are
             // separate. A read receipt must not reset either the border or scroll.
@@ -519,6 +530,7 @@ private:
                 lv_obj_set_style_border_width(lv_obj_get_child(last, 0), 2, 0);
             if (msg.lxmf_more && !c->history_full) pageControl(TR("Full message"), HistoryAction::Full, msg.id);
         }
+        if (missingSms) pageControl(TR("Try again"), HistoryAction::Latest);
         if (end < count) localPage(TR("Newer messages"), end, false);
         else if (c->history_newer) pageControl(c->history_full ? TR("Next part") : TR("Newer messages"), HistoryAction::Newer);
 

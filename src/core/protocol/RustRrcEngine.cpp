@@ -366,6 +366,7 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         if (_status.generation == UINT32_MAX) return Code::Full;
         if (_d.resume) _d.resume->request(command.hub);
         disconnect();
+        _replies.clear();
         ++_status.generation; memcpy(_status.hub, command.hub, 16); memset(_status.identity, 0, 16);
         memset(_rooms, 0, sizeof _rooms); memset(_people, 0, sizeof _people);
         _recentCount = _recentNext = 0; _status.phase = Phase::Finding; _status.notice[0] = 0;
@@ -398,7 +399,10 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         changed();
         return Code::Ok;
     }
-    if (_preferences.step != PreferenceStep::Idle) return Code::Busy;
+    // Hub queries do not depend on a concurrent local read-marker write.
+    if (_preferences.step != PreferenceStep::Idle && command.action != Action::Who &&
+        command.action != Action::Topic && command.action != Action::Directory &&
+        command.action != Action::Advanced) return Code::Busy;
     if (_status.phase != Phase::Online) return Code::Offline;
     switch (command.action) {
     case Action::Join: {
@@ -440,13 +444,19 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
             _status.directoryFailed = false; _status.directoryStale = _status.directoryKnown; _directoryDeadline = now() + wait(8); } return result;
     }
     case Action::Who: case Action::Topic: {
-        if (!item || item->view.phase != RoomPhase::Joined) return Code::NotJoined;
-        const char* value = command.action == Action::Who ? "/who" : "/topic";
-        return control(20, room, reinterpret_cast<const uint8_t*>(value), strlen(value));
+        if (!room[0]) return Code::Invalid;
+        char value[72];
+        const int n = snprintf(value, sizeof value, "%s %s", command.action == Action::Who ? "/who" : "/topic", room);
+        if (n <= 0 || size_t(n) >= sizeof value || n > _status.bodyLimit) return Code::TooLong;
+        return control(20, nullptr, reinterpret_cast<const uint8_t*>(value), size_t(n));
     }
     case Action::Advanced:
-        if (!length || body[0] != '/' || length > _status.bodyLimit) return Code::Invalid;
-        return control(20, room[0] ? room : nullptr, body, length);
+        if (length < 2 || body[0] != '/' || memchr(body, 0, length) ||
+            memchr(body, '\n', length) || memchr(body, '\r', length)) return Code::Invalid;
+        if (length == 5 && !memcmp(body, "/ping", 5)) return control(30, nullptr, nullptr, 0, 0);
+        if (length > _status.bodyLimit) return Code::TooLong;
+        // Unknown hub commands must have no room to fall back to.
+        return control(20, nullptr, body, length);
     case Action::Mute:
         return preference();
     default: return Code::Unsupported;
@@ -668,7 +678,7 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
     rs_handheld_rrc_view_t view{}; if (rs_handheld_rrc_decode(data, length, &view) != RS_HANDHELD_OK) return;
     const auto kind = view.meta.kind;
     const bool hub = !memcmp(view.meta.source, _status.identity, 16);
-    if ((kind == 2 || kind == 11 || kind == 13 || kind == 30 || kind == 40 || kind == 50) && !hub) return;
+    if ((kind == 2 || kind == 11 || kind == 13 || kind == 30 || kind == 31 || kind == 40 || kind == 50) && !hub) return;
     if (view.meta.has_destination && (view.room.length || kind != 21 || memcmp(view.meta.destination, _d.identity, 16))) return;
     uint8_t file[16]; if (!messageKey(view.meta, file)) return;
     if (known(file)) { _d.links->proveRrc(handle, packetHash); return; }
@@ -693,6 +703,12 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
                     nullptr, _pong.packet, _pong.length)) return;
         _pong.born = now(); _pong.token = ++_sequence; _pong.kind = 31;
         _pong.waitMs = wait(4);
+    } else if (kind == 31) {
+        if (_status.phase != Phase::Online) return;
+        ReplyView reply;
+        reply.kind = ReplyKind::Pong;
+        memcpy(reply.text, "PONG", 5);
+        if (_replies.append(file, reply)) changed();
     } else if (kind == 11 || kind == 13) {
         char name[65]; if (!normalized(data + view.room.offset, view.room.length, name, sizeof name)) return;
         auto* room = findRoom(name); if (!room) return; applyRoomControl(data, length, view, *room);
@@ -709,6 +725,20 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         if (kind == 50) room = nullptr;
         char invited[65];
         if(hub && hubText::invitation(data,view,invited)) room=nullptr;
+        // A server can split /who, /list or a long greeting into successive
+        // notices. Surface each validated frame before flash admission. Only
+        // the hub can supply command replies. Private notices stay separate.
+        if ((hub && (kind == 21 || kind == 40 || kind == 50 || (kind == 20 && !view.room.length))) ||
+            (!hub && kind == 21 && view.meta.has_destination)) {
+            ReplyView reply;
+            reply.kind = !hub ? ReplyKind::Direct : kind == 40 ? ReplyKind::Failure : ReplyKind::Hub;
+            if (view.meta.timestamp_ms / 1000 <= UINT32_MAX) reply.timestamp = uint32_t(view.meta.timestamp_ms / 1000);
+            memcpy(reply.source, view.meta.source, 16);
+            if (!hub) text(reply.nickname, sizeof reply.nickname, data + view.nickname.offset, view.nickname.length);
+            if (kind == 50) memcpy(reply.text, UnsupportedResourceText, sizeof UnsupportedResourceText);
+            else text(reply.text, sizeof reply.text, data + view.text.offset, view.text.length);
+            if (_replies.append(file, reply)) changed();
+        }
         Receive* pending = nullptr;
         for (auto& item : _receive) {
             if ((item.ticket.valid() || item.proofPending || item.statusPending) && !memcmp(item.file, file, 16)) return;

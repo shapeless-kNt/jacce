@@ -131,6 +131,12 @@ target_compile_options(test_rrc_history PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZ
 target_link_options(test_rrc_history PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME rrc_history COMMAND test_rrc_history)
 
+add_executable(test_rrc_slash test_rrc_slash.cpp)
+target_include_directories(test_rrc_slash PRIVATE ${JACCE_ROOT}/src/core)
+target_compile_options(test_rrc_slash PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_rrc_slash PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME rrc_slash COMMAND test_rrc_slash)
+
 add_executable(test_propagation_nodes test_propagation_nodes.cpp)
 target_include_directories(test_propagation_nodes PRIVATE ${JACCE_ROOT}/src/core ${JACCE_ROOT}/protocol/include)
 target_compile_options(test_propagation_nodes PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
@@ -224,3 +230,9 @@ target_include_directories(test_lock_preview PRIVATE ${JACCE_ROOT}/src ${JACCE_R
 target_compile_options(test_lock_preview PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 target_link_options(test_lock_preview PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME lock_preview COMMAND test_lock_preview)
+
+add_executable(test_sms_index test_sms_index.cpp)
+target_include_directories(test_sms_index PRIVATE ${JACCE_ROOT}/src/boards/tdeckmax/app)
+target_compile_options(test_sms_index PRIVATE -UNDEBUG ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_sms_index PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME sms_index COMMAND test_sms_index)

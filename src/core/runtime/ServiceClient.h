@@ -78,6 +78,7 @@ public:
     template<class Row> using RrcCompletion = std::function<void(const Result&, const Row*, size_t)>;
     uint32_t requestRrcHubs(RrcCompletion<rrc::HubView>);
     uint32_t requestRrcRooms(RrcCompletion<rrc::RoomView>);
+    uint32_t requestRrcReplies(uint32_t after, RrcCompletion<rrc::ReplyView>);
     uint32_t requestRrcChannels(size_t offset, RrcCompletion<rrc::RoomView>);
     uint32_t requestRrcSavedRooms(const uint8_t hub[16], size_t offset, RrcCompletion<rrc::RoomView>);
     uint32_t requestRrcRoom(const rrc::Conversation&, RrcCompletion<rrc::RoomView>);

@@ -164,11 +164,196 @@ void RrcBridge::clearHistory(const std::string& room) {
     Serial.println("[rrc] clear history asked");
 }
 
+void RrcBridge::commandFailed(const char* reason) {
+    command_pending_ = false;
+    command_error_ = reason && *reason ? reason : "Hub action failed";
+    private_target_.clear();
+    private_text_.clear();
+}
+
+void RrcBridge::queueReply(model::RrcLine line) {
+    line.id = ++reply_id_;
+    replies_.push_back(std::move(line));
+}
+
 void RrcBridge::send(const std::string& body) {
-    if (room_.empty() || body.empty() || send_id_) return;
-    send_done_ = false;
-    command(uint8_t(core::Action::Message), room_, body, true);
-    Serial.printf("[rrc] send %u bytes\n", unsigned(body.size()));
+    using K = core::SlashKind;
+    if (body.empty() || send_id_) return;
+    auto cmd = core::parseSlash(body, room_);
+    if (cmd.kind == K::Text) {
+        if (room_.empty()) return;
+        send_done_ = false;
+        command(uint8_t(core::Action::Message), room_, body, true);
+        return;
+    }
+    if (command_pending_) return;
+    if (cmd.kind == K::Invalid || cmd.kind == K::Local) return commandFailed("Invalid command. Try /help.");
+    if (!mesh::running()) return commandFailed(core::codeName(core::Code::Offline));
+    if (generation_ != client().status().rrc.generation || identity_ != client().status().generation)
+        return commandFailed(core::codeName(core::Code::Stale));
+    command_at_ = millis();
+    command_after_ = UINT32_MAX;
+    command_kind_ = cmd.kind;
+    command_room_ = cmd.room;
+    command_pending_ = true;
+    members_requested_ = false;
+    command_error_.clear();
+    ++command_serial_;
+
+    if (cmd.kind != K::Private) return submitSlash(cmd);
+    uint8_t recipient[16]{};
+    if (parse16(cmd.target, recipient)) return submitSlash(cmd, recipient);
+    // Resolve only exact, unique nicknames within the current hub session.
+    // The full identity is mandatory on the wire, never a nickname or prefix.
+    if (!client().requestRrcPeople("", [this, serial = command_serial_, cmd = std::move(cmd)](
+            const Result& result, const core::PersonView* people, size_t count) {
+            if (serial != command_serial_ || !command_pending_) return;
+            if (result.outcome != Outcome::Ok || result.revision != client().status().rrc.generation)
+                return commandFailed(core::codeName(core::Code::Stale));
+            uint8_t target[16]{};
+            if (!core::uniqueRecipient(cmd.target, people, count, target))
+                return commandFailed("Unknown or ambiguous nickname. Use the full 32-digit identity.");
+            submitSlash(cmd, target);
+        })) commandFailed(core::codeName(core::Code::Busy));
+}
+
+void RrcBridge::submitSlash(const core::SlashCommand& cmd, const uint8_t* recipient) {
+    using K = core::SlashKind;
+    using A = core::Action;
+    const auto& s = client().status().rrc;
+    if (s.generation != generation_ || identity_ != client().status().generation)
+        return commandFailed(core::codeName(core::Code::Stale));
+    core::Command wire;
+    wire.generation = s.generation;
+    std::memcpy(wire.hub, s.hub, 16);
+    switch (cmd.kind) {
+    case K::Who: wire.action = A::Who; break;
+    case K::Join: wire.action = A::Join; break;
+    case K::Leave: wire.action = A::Leave; break;
+    case K::Directory:
+        if (s.directoryPending) { command_after_ = reply_seen_; return; }
+        wire.action = A::Directory;
+        break;
+    case K::Emote: wire.action = A::Emote; break;
+    case K::Private:
+        if (!recipient) return commandFailed("Invalid command. Try /help.");
+        wire.action = A::PrivateNotice;
+        std::memcpy(wire.participant, recipient, 16);
+        break;
+    case K::Topic: case K::Ping: case K::Hub: wire.action = A::Advanced; break;
+    default: return commandFailed("Invalid command. Try /help.");
+    }
+    if (wire.action != A::Advanced && wire.action != A::PrivateNotice) {
+        if (cmd.room.size() >= sizeof wire.room) return commandFailed(core::codeName(core::Code::TooLong));
+        std::memcpy(wire.room, cmd.room.data(), cmd.room.size());
+    }
+    const size_t length = cmd.kind == K::Directory || cmd.kind == K::Who ? 0 : cmd.body.size();
+    if (length > core::PacketCapacity) return commandFailed(core::codeName(core::Code::TooLong));
+    const auto id = client().rrcCommand(wire, reinterpret_cast<const uint8_t*>(cmd.body.data()), length,
+        [this, serial = command_serial_](const Result& result) {
+            if (serial != command_serial_) return;
+            if (result.outcome != Outcome::Ok) {
+                if (command_kind_ == K::Emote || command_kind_ == K::Private) send_done_ = true;
+                return commandFailed(core::codeName(core::Code(result.next)));
+            }
+            command_after_ = result.total;
+            if (command_kind_ == K::Emote) command_pending_ = false;
+            if (command_kind_ == K::Join || command_kind_ == K::Leave) {
+                model::RrcLine ack;
+                ack.system = true;
+                ack.nick = command_kind_ == K::Join ? "Joining room" : "Leaving room";
+                ack.text = "#" + command_room_;
+                queueReply(std::move(ack));
+                rooms_wanted_ = true;
+                command_pending_ = false;
+            }
+        }, true);
+    if (!id) return commandFailed(core::codeName(core::Code::Busy));
+    if (cmd.kind == K::Emote || cmd.kind == K::Private) {
+        send_done_ = false;
+        send_id_ = id;
+        if (cmd.kind == K::Private) {
+            private_target_ = cmd.target;
+            private_text_ = cmd.body;
+        }
+    }
+}
+
+void RrcBridge::requestKnownMembers() {
+    members_requested_ = true;
+    client().requestRrcPeople(command_room_.c_str(), [this, serial = command_serial_](
+            const Result& result, const core::PersonView* people, size_t count) {
+        if (serial != command_serial_ || !command_pending_ || result.outcome != Outcome::Ok ||
+            result.revision != client().status().rrc.generation || !count) return;
+        model::RrcLine members;
+        members.system = true;
+        members.nick = "Known members";
+        members.text = "#" + command_room_;
+        for (size_t i = 0; i < count; ++i) {
+            members.text += '\n';
+            if (people[i].nickname[0]) {
+                members.text += clean(people[i].nickname, sizeof people[i].nickname);
+                members.text += " · ";
+            }
+            members.text += hex16(people[i].identity).substr(0, 12);
+        }
+        queueReply(std::move(members));
+    });
+}
+
+void RrcBridge::pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed) {
+    using K = core::SlashKind;
+    if (reply_seen_ < reply_target_ && !replies_busy_ && due(now_ms, reply_retry_)) {
+        replies_busy_ = client().requestRrcReplies(reply_seen_, [this, generation = generation_](
+                const Result& result, const core::ReplyView* rows, size_t count) {
+            if (generation != generation_) return;
+            replies_busy_ = false;
+            if (result.outcome != Outcome::Ok || result.revision != client().status().rrc.generation || !count) {
+                reply_retry_ = millis() + 500;
+                return;
+            }
+            reply_retry_ = 0;
+            reply_target_ = std::max(reply_target_, result.next);
+            for (size_t i = 0; i < count; ++i) {
+                const auto& row = rows[i];
+                if (row.sequence <= reply_seen_) continue;
+                if (row.sequence != reply_seen_ + 1) command_error_ = "Some earlier replies are unavailable.";
+                reply_seen_ = row.sequence;
+                model::RrcLine line;
+                line.system = row.kind != core::ReplyKind::Direct;
+                if (!line.system) {
+                    const auto id = hex16(row.source);
+                    line.nick = row.nickname[0] ? clean(row.nickname, sizeof row.nickname) + " · " + id.substr(0, 12) : id;
+                }
+                line.time = row.timestamp;
+                line.text = clean(row.text, sizeof row.text);
+                if (command_pending_ && line.system && row.sequence > command_after_ &&
+                    (command_kind_ == K::Who || command_kind_ == K::Topic || command_kind_ == K::Directory ||
+                     command_kind_ == K::Hub || (command_kind_ == K::Ping && row.kind != core::ReplyKind::Hub)))
+                    command_pending_ = false;
+                queueReply(std::move(line));
+            }
+        }) != 0;
+        if (!replies_busy_) reply_retry_ = now_ms + 500;
+    }
+    if (command_pending_) {
+        if (now_ms - command_at_ >= 45000) commandFailed("No reply from hub");
+        else if (command_kind_ == K::Who && !members_requested_ && now_ms - command_at_ >= 1800)
+            requestKnownMembers();
+    }
+    if (!replies_.empty()) {
+        for (auto& line : replies_) {
+            if (room.replies.size() >= 24) room.replies.erase(room.replies.begin());
+            room.replies.push_back(std::move(line));
+        }
+        replies_.clear();
+        changed = true;
+    }
+    if (room.command_error != command_error_ || room.command_pending != command_pending_) {
+        room.command_error = command_error_;
+        room.command_pending = command_pending_;
+        changed = true;
+    }
 }
 
 void RrcBridge::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
@@ -190,6 +375,15 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             }
             identity_ = c.status().generation;
             generation_ = s.generation;
+            ++command_serial_;
+            command_pending_ = members_requested_ = replies_busy_ = false;
+            send_id_ = reply_seen_ = reply_target_ = reply_retry_ = 0;
+            send_done_ = false;
+            command_error_.clear();
+            private_target_.clear();
+            private_text_.clear();
+            replies_.clear();
+            r.replies.clear();
             alert_rev_ = s.alertRevision;
             rooms_retry_ = 0;
             rooms_ready_ = dir_ready_ = false;
@@ -202,7 +396,13 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         r.hub = any ? hex16(s.hub) : std::string();
         r.hub_name = clean(s.name, sizeof s.name);
         r.nickname = clean(s.nickname, sizeof s.nickname);
-        if (s.notice[0]) r.notice = clean(s.notice, sizeof s.notice);
+        if (s.notice[0]) {
+            const auto notice = clean(s.notice, sizeof s.notice);
+            if (command_pending_ && notice != r.notice &&
+                (notice == "Command transmission timed out" || notice == "Command was not transmitted"))
+                commandFailed(notice.c_str());
+            r.notice = notice;
+        }
         r.body_limit = s.bodyLimit;
         r.directory_pending = s.directoryPending;
         hubs_wanted_ = rooms_wanted_ = true;
@@ -249,6 +449,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
                     return;
                 }
                 rooms_retry_ = 0;
+                reply_target_ = std::max(reply_target_, res.next);
                 rooms_.clear();
                 for (size_t i = 0; i < n; ++i) {
                     model::RrcRoom rm;
@@ -338,6 +539,18 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         changed = true;
     }
     if (send_id_ && (send_done_ || (s.sendRevision == send_id_ && s.sendSettled))) {
+        if (!private_target_.empty()) {
+            model::RrcLine sent;
+            sent.nick = std::move(private_target_);
+            sent.text = std::move(private_text_);
+            sent.outgoing = true;
+            sent.state = !send_done_ && s.sending == core::SendPhase::Transmitted
+                ? model::Delivery::Sent : model::Delivery::Failed;
+            queueReply(std::move(sent));
+            private_target_.clear();
+            private_text_.clear();
+            command_pending_ = false;
+        }
         send_id_ = 0;
         send_done_ = false;
         r.sending = false;
@@ -346,6 +559,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         r.sending = send_id_ != 0;
         changed = true;
     }
+    pollReplies(r, now_ms, changed);
     if (changed) out.push_back({ui::Change::Rrc});
 }
 

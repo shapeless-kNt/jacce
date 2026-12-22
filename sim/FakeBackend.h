@@ -206,6 +206,8 @@ public:
     void receiveRoomLine(const std::string& name, const std::string& text);
     bool failRoomHistory = false;
     uint32_t roomDelay = 0;
+    std::string lastRoomCommand;
+    bool denyRoomCommand = false;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
     void wifiScan() override;
