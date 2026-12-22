@@ -1,4 +1,4 @@
 cmake_minimum_required(VERSION 3.16.0)
-set(PROJECT_VER "0.5b-6")
+set(PROJECT_VER "0.5b-7")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(jacce)

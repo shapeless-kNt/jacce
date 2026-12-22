@@ -62,6 +62,7 @@ struct Session {
     }else return false;
    }
    if(hasSsid!=hasPwd||(hasIp&&(!hasSsid||!ip.valid())))return false;
+   s.normalizeLte();
    if(hasSsid){auto& a=s.wifi_networks;a.erase(std::remove_if(a.begin(),a.end(),[&](const auto& w){return w.ssid==ssid;}),a.end());a.insert(a.begin(),model::WifiNetwork{ssid,pwd,ip});if(a.size()>8)a.resize(8);}
    return !fields.empty();
  }

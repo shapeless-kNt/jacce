@@ -1,31 +1,33 @@
-## jacceOS 0.5b-6 · LILYGO T-Deck MAX
+## jacceOS 0.5b-7 · LILYGO T-Deck MAX
 
-**Avvio e ripresa della rete.** Quando il MAX si riavvia con il modem ancora acceso, cerca il canale di comando CMUX già aperto prima di intervenire sul tasto di alimentazione. Dopo una chiamata o il recupero del modem, una richiesta dati attiva può ripartire appena la linea è libera. Il firmware non ricompone il numero.
+[Italiano](https://github.com/shapeless-kNt/jacce/blob/main/README.md) · [English](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md) · [Español](https://github.com/shapeless-kNt/jacce/blob/main/README.es.md)
 
-**Dati LTE.** Se il modem rifiuta ripetutamente la configurazione IPv4 su un profilo a doppia pila, il MAX può passare automaticamente a IPv4 sullo stesso APN Internet. Verifica prima la SIM, la registrazione IMS e le operazioni in corso. Il cambio riavvia brevemente la radio e può interrompere la reperibilità. Il profilo IMS resta invariato.
+### Italiano
 
-**Il modem resta in ascolto anche a schermo bloccato.** Con il modem acceso, tutti i profili mantengono attiva la porta seriale per chiamate e SMS. Quando il modem è inattivo, il MAX programma un controllo chiamate di riserva ogni 3 secondi. Dopo una sessione LTE ricontrolla chiamate e messaggi e può chiudere il solo canale dati. La disponibilità del servizio e di VoLTE dipende da copertura, SIM, operatore e modem.
+- **LTE dai controlli rapidi.** Tocca il riquadro per passare da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. Per scegliere direttamente apri **Impostazioni → Connessioni → Rete mobile → Modalità LTE**.
+- **Solo dati** sospende sul MAX l’accesso alle chiamate ordinarie e agli SMS. La rete può continuare a consegnarli. Il MAX conserva gli SMS senza avvisi e silenzia le chiamate senza rifiutarle. Possono risultare perse. I comandi di emergenza restano disponibili. Con **LTE dati** o **LTE v+d** puoi scegliere fra **Su richiesta** e **Sempre attivo**. Il MAX ricorda la scelta.
+- **Gravity.** In **Connessioni → Reticulum → Avanzate → Gravity** assegna valori con segno a LoRa, TCP via Wi-Fi e TCP via LTE. Il valore iniziale è `0` per tutti. A parità di data di emissione dell’annuncio e con un numero di salti uguale o inferiore, una Gravity superiore può far preferire il nuovo percorso. Un annuncio più recente resta prioritario. La priorità IP si imposta a parte.
+- **Chat RRC.** Il MAX cerca il servizio salvato di norma prima su Wi-Fi, poi su LTE e infine su LoRa. Rispetta le radio abilitate, la priorità IP, i dati disattivati e il silenzio radio. Dopo un’interruzione riprova secondo il profilo energetico e rientra nelle stanze salvate appena possibile. La consegna richiede un servizio raggiungibile.
+- **Guida e configurazione USB** in italiano, inglese e spagnolo. Tocca **?** sul MAX o apri il [configuratore USB](https://shapeless-knt.github.io/jacce/#it).
 
-In **Impostazioni → Gestione energia → Profilo energetico** scegli **Massimo risparmio** per ridurre i controlli facoltativi e il lavoro in background con le radio selezionate. La CPU può scendere a 40 MHz quando il dispositivo è inattivo e le periferiche lo consentono. **Bilanciato** è il profilo predefinito. **Prestazioni** privilegia la rapidità di risposta.
+Per aggiornare un MAX compatibile da 16 MiB con A7682E usa `scripts/update-app.py`. Salva prima i dati della microSD. L’immagine completa sovrascrive le impostazioni NVS. [Istruzioni](https://github.com/shapeless-kNt/jacce/blob/main/README.md#scarica-jacceos)
 
-In **Gestione energia → Attività in background → Dati mobili** scegli **Su richiesta** per collegarti quando serve, oppure **No** se vuoi lasciare acceso il modem solo per chiamate e SMS. In **Gestione energia → Avanzate** controlla corrente e carica residua. Il registro su microSD ti permette di [confrontare i consumi sul tuo MAX](https://github.com/shapeless-kNt/jacce/blob/main/docs/energy.md). L’autonomia effettiva va misurata con la tua rete e le tue app.
+### English
 
-In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
+- **LTE in Quick controls.** Tap the tile to cycle through **LTE off**, **LTE data**, **LTE voice**, **LTE v+d** and back to **LTE off**. Select a mode directly under **Settings → Connections → Mobile network → LTE mode**.
+- **Data only** suspends access to ordinary calls and SMS on the MAX. The network can still deliver them. The MAX stores incoming SMS without alerts and silences calls without rejecting them. Calls may appear as missed. Emergency controls remain available. With **LTE data** or **LTE v+d**, choose **On demand** or **Always on**. The MAX remembers your choice.
+- **Gravity.** In **Connections → Reticulum → Advanced → Gravity**, set signed values for LoRa, TCP via Wi-Fi and TCP via LTE. All three default to `0`. For announces with the same emission timestamp, a new route with the same or fewer hops and a higher Gravity can take priority. A newer announce still wins. Set IP priority separately.
+- **RRC Chat.** By default, the MAX looks for the saved service over Wi-Fi, then LTE, then LoRa. It respects enabled radios, IP priority, disabled mobile data and radio silence. After an interruption it retries according to the power profile and rejoins saved rooms when possible. Delivery requires a reachable service.
+- **Help and USB setup** in English, Italian and Spanish. Tap **?** on the MAX or open the [USB configurator](https://shapeless-knt.github.io/jacce/#en).
 
-Per aggiornare un MAX compatibile da 16 MiB con A7682E usa `scripts/update-app.py`. L’immagine completa sovrascrive le impostazioni NVS. [Istruzioni](https://github.com/shapeless-kNt/jacce/blob/main/README.md)
+Use `scripts/update-app.py` to update a compatible 16 MiB MAX with A7682E. Back up your microSD data first. The full image overwrites NVS settings. [Instructions](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md#download-jacceos)
 
-## English
+### Español
 
-**Network startup and recovery.** When the MAX restarts with a powered modem, it checks for an existing CMUX command channel before using the power key. After a call or modem recovery, a pending data request can resume as soon as the line is free. The firmware never redials the number.
+- **LTE en los controles rápidos.** Toca el botón para pasar de **LTE off** a **LTE datos**, **LTE voz**, **LTE v+d** y de nuevo a **LTE off**. Para elegir directamente, abre **Ajustes → Conexiones → Red móvil → Modo LTE**.
+- **Solo datos** suspende el acceso a las llamadas ordinarias y los SMS en el MAX. La red aún puede entregarlos. El MAX guarda los SMS sin avisar y silencia las llamadas sin rechazarlas. Pueden aparecer como perdidas. Los controles de emergencia siguen disponibles. Con **LTE datos** o **LTE v+d** puedes elegir entre **Bajo demanda** y **Siempre activo**. El MAX recuerda tu elección.
+- **Gravity.** En **Conexiones → Reticulum → Avanzado → Gravity**, asigna valores con signo a LoRa, TCP por Wi-Fi y TCP por LTE. Los tres empiezan en `0`. Si dos anuncios tienen la misma marca temporal de emisión y la ruta nueva tiene los mismos saltos o menos, un valor de Gravity superior puede darle preferencia. Un anuncio más reciente sigue teniendo prioridad. La prioridad IP se configura por separado.
+- **Chat RRC.** De forma predeterminada, el MAX busca el servicio guardado primero por Wi-Fi, después por LTE y por último por LoRa. Respeta las radios habilitadas, la prioridad IP, la desactivación de datos móviles y el silencio de radio. Tras un corte, reintenta la conexión según el perfil energético y vuelve a entrar en las salas guardadas en cuanto es posible. Para entregar mensajes hace falta un servicio accesible.
+- **Ayuda y configuración USB** en español, italiano e inglés. Toca **?** en el MAX o abre el [configurador USB](https://shapeless-knt.github.io/jacce/#es).
 
-**LTE data.** If the modem repeatedly rejects IPv4 negotiation on a dual-stack profile, the MAX can switch to IPv4 on the same Internet APN. It checks the SIM, IMS registration and pending operations first. The change briefly restarts the radio and can interrupt service. It leaves the IMS profile intact.
-
-**The modem keeps listening when the screen is locked.** With the modem on, all profiles keep the serial port active for calls and SMS. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
-
-Choose **Maximum savings** in **Settings → Energy management → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Performance** prioritizes responsiveness.
-
-Under **Energy management → Background activity → Mobile data**, choose **On demand** to connect when needed or **Off** to keep the modem on for calls and SMS only. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](https://github.com/shapeless-kNt/jacce/blob/main/docs/energy.md) (in Italian). Actual battery life depends on your network and apps.
-
-In **Tools → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
-
-Use `scripts/update-app.py` to update a compatible 16 MiB MAX with A7682E. The full image overwrites NVS settings. [Instructions](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md)
+Para actualizar un MAX compatible de 16 MiB con A7682E, usa `scripts/update-app.py`. Haz primero una copia de los datos de la microSD. La imagen completa sobrescribe la configuración NVS. [Instrucciones](https://github.com/shapeless-kNt/jacce/blob/main/README.es.md#descargar-jacceos)

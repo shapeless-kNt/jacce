@@ -1,12 +1,12 @@
 # APN Internet della SIM
 
-**jacceOS 0.5b-6** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+**jacceOS 0.5b-7** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
 
 ## Scegliere l’APN
 
 Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Dati mobili** e controlla **APN Internet** e **PDP 1**.
 
-Per cambiare l’APN, termina le chiamate e attendi la fine delle operazioni sulla SIM. In **Rete mobile** scegli **Dati mobili → No** e attendi che la connessione dati si chiuda. Torna alla sezione **Dati mobili** della diagnostica per scegliere come procedere.
+Per cambiare l’APN, termina le chiamate e attendi la fine delle operazioni sulla SIM. In **Rete mobile** scegli **Modalità LTE → Voce e SMS** e attendi che la connessione dati si chiuda. Torna alla sezione **Dati mobili** della diagnostica per scegliere come procedere.
 
 - **Ricontrolla APN** ripete la selezione automatica. Se la scelta resta ambigua, verifica l’APN Internet con il fornitore della SIM.
 - **APN manuale** accetta al massimo 62 caratteri tra lettere ASCII, cifre, punti e trattini. Inserisci il nome del punto di accesso, scegli **Salva** e conferma. Evita credenziali, indirizzi web e nomi di servizi riservati.

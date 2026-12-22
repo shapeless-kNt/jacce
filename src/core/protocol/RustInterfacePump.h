@@ -63,6 +63,13 @@ public:
     void attachWifiAp(WiFiInterface* wifiAp);
 
     bool loraOnline() const;
+    bool loraTxAllowed() const;
+    void transmitGenerations(uint32_t (&out)[WIFI_AP_IFACE_ID + 1]) const {
+        uint8_t mask = liveTargets();
+        if (!loraTxAllowed()) mask &= uint8_t(~(1u << LORA_IFACE_ID));
+        for (uint8_t id = 0; id <= WIFI_AP_IFACE_ID; ++id)
+            out[id] = mask & (1u << id) ? _generations[id] : 0;
+    }
     uint32_t liveGeneration(uint8_t id) const { return interfaceOnline(id) ? _generations[id] : 0; }
     bool interfaceOnline(uint8_t id) const { return id <= WIFI_AP_IFACE_ID && (liveTargets() & (1u << id)); }
 

@@ -199,6 +199,7 @@ public:
         return r;
     }
     void alert(jacce::ui::Alert a) override;
+    unsigned phoneAlerts() const { return phone_alerts_; }
     bool alertActive() const override {return ringing_;}
     bool silenceAlert() override {bool was=ringing_;ringing_=false;return was;}
     void setFrontlight(uint8_t level) override;
@@ -222,6 +223,7 @@ private:
     jacce::model::Message* message(uint32_t conv, uint32_t msg);
     void deliverOutgoing(uint32_t conv, uint32_t msg);
     std::string nameForNumber(const std::string& number) const;
+    void startCall(const std::string& number);
     void endCall(bool missed);
     void modemOn();
     void pollData(uint32_t now_ms);
@@ -239,6 +241,7 @@ private:
     uint32_t auth_requested_at_=0;
     bool auth_delayed_=false;
     bool ringing_=false;
+    unsigned phone_alerts_ = 0;
     unsigned fallAlerts_=0;
     Config cfg_;
     Boot boot_;

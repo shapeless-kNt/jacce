@@ -876,6 +876,8 @@ fn placement_writer_covers_every_lite_field() {
     } = discoveries;
     let PacketHashTable { entries: _ } = packet_hashes;
     let PathTable {
+        gravity: _,
+        ip_probe: _,
         entries: _,
         generations: _,
         last_generation: _,
@@ -1302,6 +1304,90 @@ fn propagation_announce_has_separate_event_and_never_resurrects_a_replay() {
     assert_eq!(action, 12);
     assert_eq!(event.destination_hash, [0; 16]);
     unsafe { rs_handheld_rns_shutdown(ctx) };
+}
+
+#[test]
+fn gravity_only_breaks_equal_emission_ties_on_equal_or_closer_paths() {
+    let ctx = loaded_ctx();
+    let _node = open_transport_into(ctx, 0);
+    let id = LocalIdentity::from_private_key(&[0x67; 64]);
+    let dest = id.destination_hash("rrc.hub");
+    let ingest = |iface, hops, emission, now_ms| {
+        let rh = compose_random_hash(&RNG_SEED, emission);
+        let mut data = [0; 600];
+        let n = id.create_announce_named("rrc.hub", &rh, None, &[], &mut data).unwrap();
+        let packet = frame_announce_with_route(&data[..n], &dest, hops, Some([42; 16]), PacketContext::None);
+        let mut action = -1;
+        let mut event = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe {
+            rs_handheld_rns_packet_ingest(ctx, packet.as_ptr(), packet.len(), iface, now_ms,
+                &mut action, &mut event, core::ptr::null_mut())
+        }, RsHandheldStatus::Ok);
+        let node = unsafe { (*ctx).node.unwrap().as_ref() };
+        node.path(&dest, now_ms).unwrap().interface_id
+    };
+    let set = |iface, gravity| unsafe { rs_handheld_rns_set_interface_gravity(ctx, iface, gravity) };
+    assert_eq!(set(7, 42), RsHandheldStatus::ErrInvalidArg);
+    assert_eq!(ingest(0, 2, UNIX_SECS, 1000), 0);
+    assert_eq!(ingest(1, 2, UNIX_SECS, 2000), 0);
+    let route = |time| {
+        let mut r = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { rs_handheld_rns_rrc_route(ctx, &dest, time, &mut r) }, RsHandheldStatus::Ok);
+        r.interface_id
+    };
+    assert_eq!(route(2000), 0);
+    unstamped_prs(ctx);
+    assert_eq!(unsafe { rs_handheld_rns_request_path_on(ctx, &dest, &[4; 16], 1, 2100) }, RsHandheldStatus::Ok);
+    assert_eq!(ingest(1, 2, UNIX_SECS - 1, 2200), 0);
+    assert_eq!(route(2200), 0);
+    assert_eq!(ingest(1, 2, UNIX_SECS, 2300), 0);
+    assert_eq!(route(2300), 1);
+    assert_eq!(route(17100), 0);
+    assert_eq!(unsafe { rs_handheld_rns_interface_replaced(ctx, 1) }, RsHandheldStatus::Ok);
+    assert_eq!(route(2400), 0);
+    assert_eq!(set(0, i32::MIN), RsHandheldStatus::Ok);
+    assert_eq!(ingest(1, 3, UNIX_SECS, 3000), 0);
+    assert_eq!(ingest(1, 2, UNIX_SECS, 4000), 1);
+    assert_eq!(set(0, i32::MAX), RsHandheldStatus::Ok);
+    assert_eq!(ingest(0, 1, UNIX_SECS - 1, 5000), 1);
+    assert_eq!(ingest(0, 1, UNIX_SECS, 6000), 0);
+    assert_eq!(ingest(1, 2, UNIX_SECS + 1, 7000), 1);
+    unsafe { rs_handheld_rns_shutdown(ctx) };
+}
+
+#[test]
+fn directed_discovery_never_fans_out_even_after_stamping() {
+    for stamped in [false, true] {
+        let ctx = loaded_ctx();
+        let _node = open_transport_into(ctx, 0);
+        let node = unsafe { (*ctx).node.unwrap().as_mut() };
+        let mut policy = node.stamp_policy();
+        policy.stamp_prs = stamped;
+        policy.pr_value_fp = 256;
+        node.set_stamp_policy(policy);
+        let request = |iface| unsafe { rs_handheld_rns_request_path_on(ctx, &[3; 16], &[4; 16], iface, 1000) };
+        assert_eq!(request(7), RsHandheldStatus::ErrInvalidArg);
+        let result = request(1);
+        let node = unsafe { (*ctx).node.unwrap().as_mut() };
+        if stamped {
+            if ACTIVE_PROFILE == RS_HANDHELD_PROFILE_MICRO {
+                assert_eq!(result, RsHandheldStatus::ErrCapacity);
+                unsafe { rs_handheld_rns_shutdown(ctx) };
+                continue;
+            }
+            assert_eq!(result, RsHandheldStatus::Pending);
+            let mut n = 0u8;
+            node.step_path_request_stamp(1001, 256, |candidate| {
+                n = n.wrapping_add(1);
+                candidate.fill(n);
+            }).unwrap();
+        } else {
+            assert_eq!(result, RsHandheldStatus::Ok);
+        }
+        let queued = node.retained_outbound_select(0, 0, [1; 7]).unwrap();
+        assert_eq!(queued.delivery.pending_targets, 1 << 1);
+        unsafe { rs_handheld_rns_shutdown(ctx) };
+    }
 }
 
 #[test]

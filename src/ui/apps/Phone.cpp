@@ -22,13 +22,16 @@ public:
     char shortcut() const override { return 'p'; }
 
     bool available() const override { return shell::model().features.phone(); }
-    uint32_t badge() const override { return shell::model().missedCalls(); }
+    uint32_t badge() const override {
+        const auto& m = shell::model();
+        return m.settings.lteMode() == LteMode::Data ? 0 : m.missedCalls();
+    }
     void openItem(uint32_t) override { reset(kPad); push(kRecent); }
 
     void onChange(const Change& c) override {
         if (!isOpen()) return;
         if (c.what == Change::CallLog && top().kind == kRecent) invalidate();
-        if (c.what == Change::Status && top().kind == kPad && status_) {
+        if ((c.what == Change::Status || c.what == Change::Settings) && top().kind == kPad && status_) {
             lv_label_set_text(status_, statusLine().c_str());
         }
     }
@@ -59,6 +62,7 @@ protected:
 
 private:
     static std::string statusLine() {
+        if (shell::model().settings.lteMode() == LteMode::Data) return TR("Data only · Voice and SMS off");
         const Status& st = shell::model().status;
         return std::string(TR(LV_SYMBOL_VOLUME_MAX " Speakerphone · ")) +
                (st.modem == ModemState::Idle ? modemText(st) : TR("modem ") + modemText(st));

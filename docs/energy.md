@@ -1,4 +1,4 @@
-# jacceOS 0.5b-6 · Gestione energia sul T-Deck MAX
+# jacceOS 0.5b-7 · Gestione energia sul T-Deck MAX
 
 Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
 
@@ -8,19 +8,33 @@ Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva 
 | Bilanciato | Uso quotidiano, profilo predefinito | Raggruppa il lavoro in background e distanzia i tentativi Wi-Fi fino a 2 min. |
 | Massimo risparmio | Vuoi ridurre il lavoro a batteria con le radio scelte | Meno letture facoltative del segnale, tentativi Wi-Fi distanziati fino a 8 min, finestre GNSS più brevi per l’ora. In condizioni idonee la CPU può scendere a 40 MHz. |
 
-**Quando il modem è acceso, tutti i profili tengono la porta seriale in ascolto per chiamate e SMS.** Il blocco dello schermo e la modalità Riposo lasciano attivi i servizi selezionati. La reperibilità dipende anche dalla SIM, dalla copertura e dalla rete. Il profilo energetico lascia invariati i parametri IMS e non garantisce VoLTE.
+**Quando il modem è acceso, tutti i profili tengono la porta seriale in ascolto.** Per ricevere chiamate e SMS scegli **LTE voce** o **LTE v+d**. Il blocco dello schermo e la modalità Riposo lasciano attivi i servizi selezionati. La reperibilità dipende anche dalla SIM, dalla copertura e dalla rete. Il profilo energetico lascia invariati i parametri IMS e non garantisce VoLTE.
 
 ## Scegliere quando usare i dati LTE
 
-Apri **Gestione energia → Attività in background → Dati mobili** oppure **Impostazioni → Connessioni → Rete mobile → Dati mobili**.
+La modalità LTE e il profilo energetico si scelgono separatamente. Tocca la barra di stato e poi il riquadro LTE per passare da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. In alternativa apri **Gestione energia → Attività in background → Modalità LTE** oppure **Impostazioni → Connessioni → Rete mobile → Modalità LTE**.
+
+- Scegli **LTE off** per spegnere il modem.
+- Scegli **LTE dati** per sospendere sul MAX l’accesso alle chiamate ordinarie e agli SMS. La rete può continuare a consegnarli. Il MAX conserva gli SMS senza avvisi e silenzia le chiamate senza rifiutarle. Possono risultare perse. I comandi di emergenza restano disponibili.
+- Scegli **LTE voce** per usare chiamate e SMS senza sessioni dati PPP.
+- Scegli **LTE v+d** per chiamate, SMS e dati mobili.
+
+Solo **LTE dati** e **LTE v+d** mostrano il controllo **Dati mobili**. Il MAX ricorda la scelta quando riattivi i dati. La prima volta usa **Su richiesta**.
 
 | Scelta | Effetto |
 |---|---|
-| **No** | Lascia acceso il modem se vuoi usare solo chiamate e SMS. Il MAX evita le sessioni dati mobili PPP. |
 | **Su richiesta** | Le app, la sincronizzazione e i messaggi in coda da 15 s possono aprire i dati LTE se la priorità di rete lo permette. **Sync periodico** è disattivato all’origine. Una sessione Chat RRC su TCP può mantenere attivi i dati anche in blocco. |
 | **Sempre attivo** | Mantiene il collegamento dati quando possibile. Usalo per il [tethering USB](USB-LTE.md) o se ti serve una connessione continua. Può aumentare i consumi. |
 
-Il modem può consumare energia anche senza registrazione IMS. Per capire quanto incide la rete, confronta nello stesso luogo LTE con **Dati mobili → No**, LTE prima e dopo una sessione **Su richiesta** e LTE con **Sempre attivo**. Controlla segnale, registrazione e stato del collegamento in [Diagnostica modem](T-Deck-MAX.md#connessione-e-servizi). Una variazione dell’1% nell’indicatore della batteria, da sola, non identifica la causa.
+### Reticulum e Chat RRC
+
+Il MAX cerca il servizio RRC salvato di norma prima su Wi-Fi, poi su LTE e infine su LoRa. Rispetta le radio abilitate, la priorità IP esplicita, i dati disattivati e il silenzio radio. Dopo un’interruzione può servire un nuovo collegamento. Il MAX distanzia i tentativi in base al profilo energetico e rientra nelle stanze salvate appena possibile. La consegna richiede un servizio raggiungibile. Se non ti serve restare collegato, **Disconnetti** sospende il ripristino automatico della sessione.
+
+**Gravity** in **Connessioni → Reticulum → Avanzate** modifica la preferenza tra percorsi Reticulum. La [guida ai percorsi](../README.md#gravity-e-percorsi-reticulum) illustra i valori per LoRa, TCP via Wi-Fi e TCP via LTE. Per scegliere quale rete IP usare apri **Reticulum su IP → Priorità uplink**.
+
+### Confrontare i consumi LTE
+
+Il modem può consumare energia anche senza registrazione IMS. Per capire quanto incide la rete, confronta nello stesso luogo LTE con **Modalità LTE → Voce e SMS**, LTE prima e dopo una sessione **Su richiesta** e LTE con **Sempre attivo**. Controlla segnale, registrazione e stato del collegamento in [Diagnostica modem](T-Deck-MAX.md#connessione-e-servizi). Una variazione dell’1% nell’indicatore della batteria, da sola, non identifica la causa.
 
 ### Se i dati LTE non si collegano
 
@@ -65,7 +79,7 @@ Il firmware impedisce il *light sleep* automatico dell’ESP32-S3 mentre il mode
 1. Annota porta, modello e versione installata. Conserva una copia dei registri precedenti. Per confrontare due versioni mantieni costanti posizione, copertura, SIM, luminosità, servizi e carico.
 2. Verifica il pacchetto con `python scripts/verify-release.py` e segui le [istruzioni di aggiornamento](../README.md#aggiornamento-da-usb). Lo script `update-app.py` senza `--write` controlla il MAX e ne salva una copia privata da 16 MiB. Conserva il backup originale della stessa scheda per il ripristino. Le opzioni disponibili sono elencate da `python scripts/update-app.py --help`.
 3. Attiva il registro e scollega l’USB. Aspetta almeno 2 min dopo l’avvio e la stabilizzazione della rete. Misura almeno 30 min per profilo, ripetendo su più avvii. Separa uso attivo, blocco e riposo. Ripeti per una notte il profilo abituale. Valuta la riduzione ripetibile dei mAh a parità di servizi.
-4. Confronta radio spente, LoRa sola, LTE nelle tre modalità dati, Wi-Fi connesso o assente, BLE connesso, Wi-Fi con LTE, LoRa con LTE e la combinazione abituale. Annota segnale debole, perdita o ritorno della rete, GNSS, navigazione, RRC e audio.
+4. Confronta radio spente, LoRa sola, LTE in ciascuna delle tre modalità attive, con **Su richiesta** e **Sempre attivo** dove disponibili, Wi-Fi connesso o assente, BLE connesso, Wi-Fi con LTE, LoRa con LTE e la combinazione abituale. Annota segnale debole, perdita o ritorno della rete, GNSS, navigazione, RRC e audio.
 5. Con un secondo telefono prova chiamate in entrata brevi e lunghe e SMS in blocco e riposo. Ripeti prima, durante e dopo una sessione dati. Controlla tempi, audio bidirezionale, SMS completi e assenza di duplicati. Apri una nuova sessione dati per verificare la riconnessione. Verifica anche ricezione LoRa, Wi-Fi, BLE, touch, tastiera, gesto di risveglio, allarme, audio, vibrazione e aggiornamenti del display. Interrompi la prova e torna alla configurazione precedente se il servizio peggiora. Evita prove fisiche di caduta.
 
 ## Lettura dei consumi
@@ -78,6 +92,6 @@ Una corrente negativa indica scarica. Per periodi continui dividi il calo di `re
 
 - `profile` vale 0 per Prestazioni, 1 per Bilanciato e 2 per Massimo risparmio.
 - `cpu_mhz` riporta il limite inferiore configurato per la CPU. La frequenza istantanea può essere maggiore.
-- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-6.
+- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-7.
 - `awake` registra i blocchi osservati anche solo per un istante. `ri` conta gli interrupt cumulativi, inclusi quelli estranei alle chiamate. `standby` indica l’idoneità al profilo. `ble` indica attività del servizio.
 - `modem=3` indica un modem inattivo, `data=2` PPP attivo, `wifi=2` Wi-Fi connesso. Il vecchio registro non distingue blocco e BLE. Confronta solo finestre note. I cambi inferiori a 5 s possono essere aggregati.

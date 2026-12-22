@@ -962,16 +962,25 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
     lv_obj_set_style_pad_all(box,0,0);lv_obj_set_style_border_width(box,0,0);
     lv_obj_set_style_radius(box,0,0);lv_obj_align(box,LV_ALIGN_CENTER,0,0);
     lv_obj_clear_flag(box,LV_OBJ_FLAG_SCROLLABLE);
-    auto* heading=rawLabel(box,title,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0));
-    lv_obj_set_width(heading,118);
-    lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);
-    lv_obj_align(heading,LV_ALIGN_TOP_LEFT,8,10);
+    auto fit = [](const char* text, int width, int height, const lv_font_t* preferred) {
+        for (auto* font : {preferred, theme::kFontStatus, theme::kFontKey, theme::fontFor(0,theme::FontRole::Small,0)}) {
+            if (lv_font_get_line_height(font) <= height &&
+                lv_txt_get_width(text, std::strlen(text), font, 0, LV_TEXT_FLAG_NONE) <= width) return font;
+        }
+        return theme::fontFor(3,theme::FontRole::Small,0);
+    };
+    const auto* caption = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0);
+    const auto* titleFont = fit(title.c_str(),118,26,caption);
+    auto* heading=rawLabel(box,title,titleFont);
+    lv_obj_set_size(heading,118,lv_font_get_line_height(titleFont));
+    lv_label_set_long_mode(heading,LV_LABEL_LONG_CLIP);
+    lv_obj_align(heading,LV_ALIGN_TOP_LEFT,8,(40-lv_font_get_line_height(titleFont))/2);
     auto* guide=button(box,"?",[title]{showHelp(title);});
     lv_obj_set_style_pad_all(guide,0,0);
     lv_obj_set_size(guide,32,32);lv_obj_set_pos(guide,129,4);
     auto* close=button(box,TR("Close"),[]{later(closeModal);});lv_obj_set_size(close,68,31);lv_obj_set_pos(close,166,4);
     lv_obj_set_style_pad_all(close,0,0);
-    lv_obj_set_style_text_font(close,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0),0);
+    lv_obj_set_style_text_font(close,fit(TR("Close"),64,26,caption),0);
     lv_group_focus_obj(close);
     auto action=[](Fn f){return [f]{if(f)later([f]{closeModal();f();});};};
     auto icon=[](lv_obj_t* parent,const std::string& glyph){
@@ -982,7 +991,7 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
         const auto& t=tiles[i];auto* b=button(box,"",action(t.toggle),t.selected);
         lv_obj_clean(b);lv_obj_set_size(b,73,55);lv_obj_set_pos(b,6+77*(i%3),40+59*(i/3));lv_obj_set_style_pad_all(b,0,0);
         auto* ic=icon(b,t.icon);lv_obj_align(ic,LV_ALIGN_TOP_MID,0,3);
-        auto* label=rawLabel(b,t.label,theme::kFontStatus);lv_obj_set_size(label,69,15);
+        auto* label=rawLabel(b,t.label,fit(t.label.c_str(),69,15,theme::kFontStatus));lv_obj_set_size(label,69,15);
         lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);lv_label_set_long_mode(label,LV_LABEL_LONG_CLIP);
         lv_obj_align(label,LV_ALIGN_BOTTOM_MID,0,-1);
         if(t.selected){lv_obj_set_style_bg_color(b,theme::ink(),0);lv_obj_set_style_text_color(ic,theme::paper(),0);lv_obj_set_style_text_color(label,theme::paper(),0);}
@@ -992,8 +1001,8 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
         auto* band=lv_obj_create(box);plain(band);lv_obj_set_size(band,228,48);lv_obj_set_pos(band,6,y);
         lv_obj_set_style_border_width(band,1,0);lv_obj_set_style_border_color(band,theme::ink(),0);
         lv_obj_set_style_radius(band,5,0);lv_obj_clear_flag(band,LV_OBJ_FLAG_SCROLLABLE);
-        auto* nameLabel=rawLabel(band,name,theme::kFontStatus);lv_obj_align(nameLabel,LV_ALIGN_TOP_MID,0,3);
-        auto* val=rawLabel(band,value,theme::kFontEmphasis);lv_obj_align(val,LV_ALIGN_BOTTOM_MID,0,-3);
+        auto* nameLabel=rawLabel(band,name,fit(name,114,17,theme::kFontStatus));lv_obj_align(nameLabel,LV_ALIGN_TOP_MID,0,3);
+        auto* val=rawLabel(band,value,fit(value.c_str(),114,22,theme::kFontEmphasis));lv_obj_align(val,LV_ALIGN_BOTTOM_MID,0,-3);
         auto key=[&](int x,const char* glyph,Fn fn){auto* b=button(band,"",action(fn));lv_obj_clean(b);lv_obj_set_size(b,52,42);lv_obj_set_pos(b,x,2);lv_obj_set_style_pad_all(b,0,0);lv_obj_center(icon(b,glyph));if(!fn){lv_obj_add_state(b,LV_STATE_DISABLED);lv_group_remove_obj(b);}};
         key(2,minus,dec);key(172,plus,inc);
     };

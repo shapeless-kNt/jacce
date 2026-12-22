@@ -1,38 +1,67 @@
-[Italiano](README.md) · [**English**](README.en.md) &nbsp; | &nbsp; [Download](#download-jacceos) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
+[Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Download](#download-jacceos) · [USB setup](#usb-setup) · [Illustrated guide](#illustrated-guide) · [Build](#build) · [License](#license-and-credits)
 
-![jacceOS 0.5b-6 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-7 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-6 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-7 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and manage SMS with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
 [![Configure jacceOS over USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-## New in 0.5b-6
+## New in 0.5b-7
+
+### LTE in Quick controls
+
+Tap the status bar. Each tap on the LTE tile advances to the next mode. To select a mode directly, open **Settings → Connections → Mobile network → LTE mode**.
+
+| Tile | Services on the MAX |
+| --- | --- |
+| **LTE off** | Modem off. |
+| **LTE data** | Mobile data only. The MAX suspends access to ordinary calls and SMS. |
+| **LTE voice** | Calls and SMS without mobile data. |
+| **LTE v+d** | Calls, SMS and data. Tap again to return to **LTE off**. |
+
+**Data only is a device setting.** The network may still deliver calls and messages. The MAX silences incoming calls without rejecting them and stores incoming SMS without alerts. Calls may appear as missed. Select **LTE voice** or **LTE v+d** to regain access. Emergency controls remain available. When you enable data again, the MAX remembers your choice of **On demand** or **Always on**.
+
+### Gravity and Reticulum routes
+
+Open **Settings → Connections → Reticulum → Advanced → Gravity**. Enter a signed 32-bit integer for **LoRa**, **TCP via Wi-Fi** and **TCP via LTE**, then tap **Save**. All three default to `0`. Keep them at zero to use the default route preferences.
+
+In this example, LoRa is set to `1`, TCP via Wi-Fi to `2` and TCP via LTE to `-1`. On equivalent routes the MAX favors TCP over LoRa when using Wi-Fi, and LoRa over TCP when using LTE.
+
+When two announces have the same emission timestamp and the new route has the same number of hops or fewer, a strictly higher Gravity value can make the new route preferable. A newer announce still takes priority. **Uplink priority** selects the IP connection separately. Only the active uplink counts for TCP.
+
+<img src="docs/screens/quick-controls-en.png" width="172" alt="Quick controls with voice, SMS and data"> <img src="docs/screens/gravity-en.png" width="172" alt="Gravity for LoRa and TCP">
+
+### Connecting to RRC Chat
+
+1. Open **Messaging → LoRa → RRC Chat**. Choose an announced hub or enter the 32-digit hexadecimal RRC service destination supplied by the operator. For TCP, also set the host and port under **Connections → Reticulum → Reticulum over IP**.
+2. Join the rooms you want to follow. By default, the MAX looks for the saved service over Wi-Fi, then LTE, then LoRa. It respects your enabled radios, IP priority, disabled mobile data and radio silence.
+3. After a restart or an interruption, the MAX tries to reconnect and rejoins saved rooms when possible. The power profile affects the delay between attempts. Delivery requires a working route to a reachable service.
+
+**Leave** removes one room from automatic recovery. **Disconnect** suspends recovery for the entire session. An RRC session over TCP can keep LTE data active while the screen is locked, even in **On demand** mode.
+
+### Help and languages
+
+Choose English, Italian or Spanish in **Settings → Language**. Tap **?** on a screen or **Help** in a selection menu. Look under **Advanced** for less common options. The [USB configurator](https://shapeless-knt.github.io/jacce/#en) also supports all three languages.
+
+### Connectivity and battery life
 
 **Network startup and recovery.** When the MAX restarts with a powered modem, it checks for an existing CMUX command channel before using the power key. After a call or modem recovery, a pending data request can resume as soon as the line is free. The firmware never redials the number.
 
 **LTE data.** If the modem repeatedly rejects IPv4 negotiation on a dual-stack profile, the MAX can switch to IPv4 on the same Internet APN. It checks the SIM, IMS registration and pending operations first. The change briefly restarts the radio and can interrupt service. It leaves the IMS profile intact.
 
-**The modem keeps listening when the screen is locked.** With the modem on, all profiles keep the serial port active for calls and SMS. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
+**The modem keeps listening when the screen is locked.** With the modem on, all power profiles keep the serial port active. To receive calls and SMS, select **LTE voice** or **LTE v+d**. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
 
 Choose **Maximum savings** in **Settings → Energy management → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Performance** prioritizes responsiveness.
 
-Under **Energy management → Background activity → Mobile data**, choose **On demand** to connect when needed or **Off** to keep the modem on for calls and SMS only. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](docs/energy.md) (in Italian). Actual battery life depends on your network and apps.
-
-Tap **?** for help in English, Italian or Spanish. Look under **Advanced** for less common options.
+Select **LTE data** or **LTE v+d** to access **Energy management → Background activity → Mobile data**. Choose **On demand** to connect when needed. **Always on** uses more battery. For calls and SMS only, choose **LTE voice** in Quick controls. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](docs/energy.md) (in Italian). Actual battery life depends on your network and apps.
 
 In **Tools → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
 
 <img src="docs/screens/energy-en.png" width="172" alt="Energy management"> <img src="docs/screens/energy-profiles-en.png" width="172" alt="Power profile"> <img src="docs/screens/steps-stopped-en.png" width="172" alt="Steps paused"> <img src="docs/screens/energy-help-en.png" width="172" alt="Help">
-
-### RRC Chat since 0.5b-3
-
-**Persistent RRC Chat.** Connect to a hub and join the rooms you want to follow. After a restart or a switch between Wi-Fi and LTE, the MAX reconnects and rejoins active rooms as soon as the network allows. After upgrading from 0.5b-2, join the rooms you want to restore once.
-
-**Leave** removes one room from automatic recovery. **Disconnect** stops recovery for the whole session. With on-demand LTE, a TCP-based RRC session can keep mobile data active while the screen is locked. Your network preferences still apply.
 
 ### Tools and web radio
 
@@ -76,9 +105,9 @@ Download the [main branch archive](https://github.com/shapeless-kNt/jacce/archiv
 
 | File | Address | Use |
 | --- | --- | --- |
-| [Full firmware](release/jacce-0.5b-6-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
-| [Application](release/jacce-0.5b-6-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
-| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-6-library-sources.tar.xz) | Computer | File verification and library sources. |
+| [Full firmware](release/jacce-0.5b-7-T-Deck-MAX-full.bin) | `0x0` | First installation. **Overwrites NVS settings** and the application. |
+| [Application](release/jacce-0.5b-7-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and active `app0`. |
+| [SHA-256](release/SHA256SUMS) · [LGPL libraries](release/jacce-0.5b-7-library-sources.tar.xz) | Computer | File verification and library sources. |
 
 ### Update over USB
 
@@ -140,8 +169,8 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/home.png" width="138" alt="Home screen"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Quick controls</strong><br>Tap the status bar for the LTE modem, Wi-Fi, LoRa, GNSS, Bluetooth, audio, keyboard lighting and inversion. The SD icon shows card status. Adjust local playback from 0 to 100% and the frontlight from 0 to 3. Calls have a separate volume control.</td>
-<td align="center"><img src="docs/screens/quick-controls.png" width="138" alt="Quick controls"></td>
+<td width="62%"><strong>Quick controls</strong><br>Tap the status bar for the LTE modem, Wi-Fi, LoRa, GNSS, Bluetooth, audio, keyboard lighting and inversion. Each tap on LTE changes the mode. The SD icon shows card status. Adjust local playback from 0 to 100% and the frontlight from 0 to 3. Calls have a separate volume control.</td>
+<td align="center"><img src="docs/screens/quick-controls-en.png" width="138" alt="Quick controls"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Display inversion</strong><br>Use <code>Invert</code> to swap black and white across the e-paper display. The change applies to the boot screen, PIN pad and games too.</td>
@@ -168,7 +197,7 @@ Open a section to see the controls and native-resolution screens. The simulator 
 
 <table>
 <tr>
-<td width="62%"><strong>Speakerphone calls</strong><br>Enter a number with its country code and tap <code>Call</code>. Ordinary calls need a powered modem, a compatible SIM and registration on your carrier’s network. Mobile data can stay off.</td>
+<td width="62%"><strong>Speakerphone calls</strong><br>Enter a number with its country code and tap <code>Call</code>. For ordinary calls, select <code>LTE voice</code> or <code>LTE v+d</code>. You need a compatible SIM and registration on your carrier’s network.</td>
 <td align="center"><img src="docs/screens/phone.png" width="138" alt="Phone dial pad"></td>
 </tr>
 <tr>
@@ -588,11 +617,11 @@ Open a section to see the controls and native-resolution screens. The simulator 
 <td align="center"><img src="docs/screens/wifi-ip.png" width="122" alt="DHCP and static options"> <img src="docs/screens/wifi-static.png" width="122" alt="Static IPv4 form"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Modem and network registration</strong><br>Check carrier and modem status. Switching the modem off stops ordinary calls, SMS and cellular data. If you need calls and messages, leave the modem on and disable mobile data only.</td>
+<td width="62%"><strong>Modem and network registration</strong><br>Check carrier and modem status. Switching the modem off stops ordinary calls, SMS and cellular data. For calls and SMS without mobile data, select <code>LTE voice</code>.</td>
 <td align="center"><img src="docs/screens/mobile.png" width="122" alt="Mobile network"> <img src="docs/screens/modem-off.png" width="122" alt="Modem shutdown"></td>
 </tr>
 <tr>
-<td width="62%"><strong>On-demand mobile data</strong><br>Choose <code>On demand</code> under <code>Connections → Mobile network → Mobile data</code>. If network priority allows, apps, syncs and messages queued for 15 seconds can start LTE data. <code>Timed sync</code> is off by default. Choose 15 or 30 minutes, 1 hour or 2 hours.</td>
+<td width="62%"><strong>On-demand mobile data</strong><br>Select <code>LTE data</code> or <code>LTE v+d</code>. Choose <code>On demand</code> under <code>Connections → Mobile network → Mobile data</code>. If network priority allows, apps, syncs and messages queued for 15 seconds can start LTE data. <code>Timed sync</code> is off by default. Choose 15 or 30 minutes, 1 hour or 2 hours.</td>
 <td align="center"><img src="docs/screens/mobile-data.png" width="138" alt="Mobile data modes"></td>
 </tr>
 <tr>
@@ -802,7 +831,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-6-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5b-7-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 ### Simulator and tests
 

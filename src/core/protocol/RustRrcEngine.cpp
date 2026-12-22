@@ -47,7 +47,8 @@ void RustRrcEngine::notice(const char* value) {
 uint32_t RustRrcEngine::wait(uint32_t packets) const {
     uint32_t radio = 0;
     if (_d.pump && _interface <= 6) radio = _d.pump->interfaceTxWaitMs(_interface, packets);
-    else if (_d.pump) for (uint8_t i = 0; i <= 6; ++i) if (_d.pump->interfaceOnline(i))
+    else if (_d.pump) for (uint8_t i = 0; i <= 6; ++i) if (_d.pump->interfaceOnline(i) &&
+        (i != RustInterfacePump::LORA_IFACE_ID || _d.pump->loraTxAllowed()))
         radio = std::max(radio, _d.pump->interfaceTxWaitMs(i, packets));
     return std::max(uint32_t(30000), radio > UINT32_MAX - 30000 ? UINT32_MAX : radio + 30000);
 }
@@ -86,6 +87,7 @@ void RustRrcEngine::end() {
 }
 void RustRrcEngine::wipeControl() { wipe(&_control, sizeof _control); _control = {}; }
 void RustRrcEngine::disconnect() {
+    dropCandidate();
     const auto old = _link; _link = {};
     if (_d.links && old.valid()) _d.links->closeRrc(old);
     wipeControl(); _pong = {}; _status.phase = Phase::Disconnected;
@@ -94,7 +96,8 @@ void RustRrcEngine::disconnect() {
     if (!_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
     for (auto& room : _rooms) if (room.used) { room.wanted = false; room.view.phase = RoomPhase::Saved; }
     for (auto& person : _people) person = {};
-    if (_send.length && !_send.confirmed) {
+    if (_send.length && !_send.confirmed && _status.sending != SendPhase::Confirmed &&
+        _status.sending != SendPhase::Transmitted) {
         _status.sending = _send.started ? SendPhase::Unconfirmed : SendPhase::NotSent;
         _send.status = _send.started ? disk::Status::Unconfirmed : disk::Status::Failed;
         _send.statusDirty = true;
@@ -103,16 +106,32 @@ void RustRrcEngine::disconnect() {
 }
 void RustRrcEngine::recover(const char* reason) {
     if (_stopped || _status.phase == Phase::Disconnected) return;
+    dropCandidate();
+    if (_status.phase == Phase::Connecting || _status.phase == Phase::Identifying ||
+        _status.phase == Phase::Greeting) {
+        _routes.failedIp(_interface, now(), false);
+        // A dead cached route can otherwise win every retry, even after
+        // another path to this hub becomes available. Keep a newer route.
+        rs_handheld_route_t route{};
+        if (rs_handheld_rns_route(_d.ctx, _status.hub, now(), &route) == RS_HANDHELD_OK &&
+            route.kind == RS_HANDHELD_ROUTE_DIRECT && route.interface_id == _interface)
+            rs_handheld_rns_drop_path(_d.ctx, _status.hub);
+    }
     const auto old = _link; _link = {}; if (old.valid()) _d.links->closeRrc(old);
     wipeControl(); _pong = {}; _status.phase = Phase::Recovering;
     _status.directoryPending = false; _directoryDeadline = 0; _directoryWanted = false;
     _status.directoryStale = _status.directoryKnown;
     if (!_joinConfirmed) {_joinRoom=UINT8_MAX;_joinPreferenceLength=0;}
-    if (_failures < 8) ++_failures;
-    const uint32_t backoff = std::min(uint32_t(300000), uint32_t(2000) << (_failures - 1));
-    uint8_t random[2]; RustEntropy::fill(random, sizeof random);
-    const int32_t jitter = int32_t((uint32_t(random[0]) << 8 | random[1]) % (backoff / 5 + 1)) - int32_t(backoff / 10);
-    _retryAt = now() + backoff + jitter; _pathRequested = false;
+    _retryAt = now();
+    if (reason) {
+        if (_failures < 9) ++_failures;
+        const uint32_t backoff = std::min(uint32_t(300000), uint32_t(2000) << (_failures - 1));
+        uint8_t random[2]; RustEntropy::fill(random, sizeof random);
+        const uint32_t jitter = (uint32_t(random[0]) << 8 | random[1]) % (backoff / 5 + 1);
+        _retryAt += std::max(_retryFloor, std::min(uint32_t(300000), backoff - backoff / 10 + jitter));
+    }
+    _routes.resetSearch();
+    _checkAt = 0;
     for (auto& room : _rooms) if (room.used && room.wanted) {
         room.deadline = 0;
         room.view.phase = room.view.needsKey && !room.view.keyRemembered ? RoomPhase::NeedsKey : RoomPhase::Recovering;
@@ -120,14 +139,24 @@ void RustRrcEngine::recover(const char* reason) {
         room.view.speaking = Speaking::Unknown;
     }
     for (auto& person : _people) person = {};
-    if (_send.length && !_send.confirmed) {
+    // Keep the original record and deadline only when nothing was offered
+    // to the old transport. An uncertain transmission is never replayed.
+    if (_send.length && !_send.confirmed && _status.sending != SendPhase::Confirmed &&
+        _status.sending != SendPhase::Transmitted &&
+        !SessionRoutes::keepUnsent(_status.sending, _send.admitted, _send.started)) {
         _status.sending = _send.started ? SendPhase::Unconfirmed : SendPhase::NotSent;
         _send.status = _send.started ? disk::Status::Unconfirmed : disk::Status::Failed;
         _send.statusDirty = true;
     }
-    notice(reason);
+    if (reason) notice(reason);
+    else changed();
 }
-void RustRrcEngine::onRrcClosed(Handle handle) { if (live(handle)) recover("Connection lost; reconnecting"); }
+void RustRrcEngine::onRrcClosed(Handle handle) {
+    if (handle.valid() && handle.slot == _candidate.slot && handle.generation == _candidate.generation) {
+        _candidate = {};
+        _routes.failedIp(_routes.takeProbe(), now(), true);
+    } else if (live(handle)) recover("Connection lost; reconnecting");
+}
 RustRrcEngine::Hub* RustRrcEngine::findHub(const uint8_t address[16]) {
     for (auto& hub : _hubs) if (hub.used && !memcmp(hub.view.address, address, 16)) return &hub;
     return nullptr;
@@ -152,6 +181,10 @@ void RustRrcEngine::learn(const rs_handheld_announce_event_t& event) {
         if (!hub || candidate.seen < hub->seen) hub = &candidate;
     }
     if (!hub) return;
+    if (!memcmp(event.destination_hash, _status.hub, 16)) {
+        if (_status.phase == Phase::Finding) _checkAt = 0;
+        if (_status.phase == Phase::Recovering && !_retryFloor && _failures <= 1) _retryAt = now();
+    }
     const bool same = hub->used && !memcmp(hub->view.address, event.destination_hash, 16);
     const bool saved = (same && hub->view.saved) || _bookmarks.find(event.destination_hash) >= 0;
     const Hub before = *hub;
@@ -195,8 +228,10 @@ bool RustRrcEngine::restoreHubs(const uint8_t* in, size_t length) {
 }
 Status RustRrcEngine::status() const {
     auto value = _status;
+    // Report intent only. The backend decides whether the configured IP
+    // uplink is permitted, including when LoRa is carrying the session.
     value.tcpDemand = _status.phase != Phase::Disconnected &&
-        (_status.phase == Phase::Finding || _status.phase == Phase::Recovering ||
+        (_d.resume || _status.phase == Phase::Finding || _status.phase == Phase::Recovering ||
          (_interface >= RustInterfacePump::TCP_IFACE_BASE &&
           _interface < RustInterfacePump::TCP_IFACE_BASE + RustInterfacePump::MAX_TCP));
     value.busy = _control.length || _send.ticket.valid() || _send.statusDirty || _send.length ||
@@ -214,7 +249,8 @@ size_t RustRrcEngine::hubs(HubView* output, size_t capacity) const {
         rs_handheld_route_t route{};
         if (rs_handheld_rns_route(_d.ctx, row.address, now(), &route) == RS_HANDHELD_OK && route.kind == RS_HANDHELD_ROUTE_DIRECT) {
             row.interface = route.interface_id; row.hops = route.hops;
-            row.reachable = _d.pump->interfaceOnline(route.interface_id);
+            row.reachable = _d.pump->interfaceOnline(route.interface_id) &&
+                (route.interface_id != RustInterfacePump::LORA_IFACE_ID || _d.pump->loraTxAllowed());
             row.route=route.interface_id==RustInterfacePump::LORA_IFACE_ID?HubRoute::LoRa:
                 route.interface_id>=RustInterfacePump::TCP_IFACE_BASE && route.interface_id<RustInterfacePump::TCP_IFACE_BASE+RustInterfacePump::MAX_TCP?HubRoute::Tcp:
                 route.interface_id==RustInterfacePump::AUTO_IFACE_ID?HubRoute::LocalWifi:
@@ -327,9 +363,9 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
     if (command.action == Action::Connect) {
         if (!nonzero(command.hub)) return Code::Invalid;
         if (!drained() || _send.length || !_preferences.ready) return Code::Busy;
-        if (_d.resume) _d.resume->select(command.hub);
-        disconnect();
         if (_status.generation == UINT32_MAX) return Code::Full;
+        if (_d.resume) _d.resume->request(command.hub);
+        disconnect();
         ++_status.generation; memcpy(_status.hub, command.hub, 16); memset(_status.identity, 0, 16);
         memset(_rooms, 0, sizeof _rooms); memset(_people, 0, sizeof _people);
         _recentCount = _recentNext = 0; _status.phase = Phase::Finding; _status.notice[0] = 0;
@@ -339,23 +375,25 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         disk::Context scope; context(_status.hub, nullptr, nullptr, scope);
         loadPreferences(PreferenceStep::ReadHub, scope);
         _status.capabilities = 0; _status.bodyLimit = 350; _status.roomLimit = 64; _status.nicknameLimit = 32; _status.roomsLimit = RoomCapacity;
-        _failures = 0; _interface = UINT8_MAX; _pathRequested = false; _deadline = now() + wait();
+        _failures = 0; _interface = UINT8_MAX; _routes = {}; _checkAt = 0; _deadline = now() + wait();
         if (const auto* hub = findHub(command.hub)) memcpy(_status.name, hub->view.name, sizeof _status.name);
         else snprintf(_status.name, sizeof _status.name, "Hub %02x%02x%02x", command.hub[0], command.hub[1], command.hub[2]);
         changed(); return Code::Ok;
     }
     if (memcmp(command.hub, _status.hub, 16)) return Code::Stale;
     if (command.action == Action::Disconnect) { if (_d.resume) _d.resume->clear(); disconnect(); return Code::Ok; }
-    if (command.action == Action::Retry) { if (_status.phase == Phase::Recovering) _retryAt = now(); return Code::Ok; }
+    if (command.action == Action::Retry) {
+        if (_status.phase == Phase::Recovering) { _failures = 0; _retryAt = now(); }
+        return Code::Ok;
+    }
     char room[65]{};
     if (command.room[0] && !normalized(reinterpret_cast<const uint8_t*>(command.room), strnlen(command.room, 65), room, sizeof room)) return Code::Invalid;
     if (strlen(room) > _status.roomLimit) return Code::TooLong;
     auto* item = room[0] ? findRoom(room) : nullptr;
     // Local leave is final even when the previous TCP link is gone.
     if(command.action == Action::Leave && _status.phase != Phase::Online) {
-        if(!item)return Code::NotJoined;
-        item->wanted=false;
-        item->view.phase=RoomPhase::Saved;
+        if(!item && (!_d.resume || !_d.resume->contains(room))) return Code::NotJoined;
+        if(item) { item->wanted=false; item->view.phase=RoomPhase::Saved; }
         if(_d.resume)_d.resume->membership(room,false);
         changed();
         return Code::Ok;
@@ -388,6 +426,10 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         if (!item) return Code::NotJoined;
         const auto result = control(12, room, nullptr, 0, 0); if (result != Code::Ok) return result;
         if (_d.resume) _d.resume->membership(room, false);
+        if (_joinRoom == size_t(item - _rooms) && !_joinConfirmed) {
+            _joinRoom = UINT8_MAX;
+            _joinPreferenceLength = 0;
+        }
         item->wanted = false; item->view.phase = RoomPhase::Leaving; item->deadline = now() + wait(); changed(); return Code::Ok;
     }
     case Action::Message: case Action::PrivateNotice: case Action::Emote: return send(command, body, length);
@@ -453,9 +495,25 @@ void RustRrcEngine::onRrcTransmit(Handle handle, uint32_t token, bool started) {
     if (_control.length && token == _control.token) {
         const auto kind = _control.kind, room = _control.room;
         wipeControl();
-        if (!started) { notice("Command was not transmitted"); if (room < RoomCapacity) _rooms[room].view.phase = RoomPhase::Error; }
+        if (!started) {
+            notice("Command was not transmitted");
+            if (room < RoomCapacity && kind == 10) retryRoom(_rooms[room]);
+            else if (room < RoomCapacity) _rooms[room].view.phase = RoomPhase::Error;
+        }
         else if (kind == 1) { _nicknameDirty = false; _status.phase = Phase::Greeting; _deadline = now() + wait(6); changed(); }
     }
+}
+
+bool RustRrcEngine::sendReady() const {
+    if (_stopped || _status.phase != Phase::Online || !_d.links->rrcIdentified(_link)) return false;
+    rs_handheld_rrc_view_t view{};
+    if (rs_handheld_rrc_decode(_send.packet, _send.length, &view) != RS_HANDHELD_OK) return false;
+    if (view.meta.has_destination) return true;
+    for (const auto& room : _rooms) {
+        if (room.used && room.wanted && room.view.phase == RoomPhase::Joined &&
+            !memcmp(room.view.key, _send.conversation, 16)) return true;
+    }
+    return false;
 }
 
 void RustRrcEngine::pollSend() {
@@ -483,7 +541,8 @@ void RustRrcEngine::pollSend() {
         _send.counter = result.key.counter; _send.revision = result.revision;
         _status.sendSaved = true;
         if (_send.statusWrite) { _send.statusWrite = false; }
-        else if (_status.phase == Phase::Online && !_stopped) _status.sending = SendPhase::Sending;
+        else if (_status.phase != Phase::Disconnected && !_stopped && !_send.statusDirty)
+            _status.sending = SendPhase::Sending;
         else { _send.status = disk::Status::Failed; _send.statusDirty = true; _status.sending = SendPhase::NotSent; }
         changed();
     }
@@ -497,7 +556,7 @@ void RustRrcEngine::pollSend() {
         return;
     }
     if (_send.statusWrite || _send.statusDirty) return;
-    if (_status.sending == SendPhase::Sending && !_send.admitted && !_stopped && _status.phase == Phase::Online) {
+    if (_status.sending == SendPhase::Sending && !_send.admitted && now() < _send.deadline && sendReady()) {
         const auto token = _send.token;
 
         if (_d.links->sendRrc(_link, _send.packet, _send.length, token, _send.born, _send.waitMs) && _send.token == token) _send.admitted = true;
@@ -528,6 +587,7 @@ void RustRrcEngine::applyRoomControl(const uint8_t* data, size_t length, const r
 
         room.view.membersComplete = false;
         room.view.phase = RoomPhase::Joined;
+        room.retries = 0;
         joined(room);
         for (size_t n = 0; n < count; ++n) { uint8_t identity[16]; rs_handheld_rrc_member(data, length, n, identity, &count);
             participant(identity, count == 1 ? data + view.nickname.offset : nullptr, count == 1 ? view.nickname.length : 0, slot); }
@@ -536,6 +596,7 @@ void RustRrcEngine::applyRoomControl(const uint8_t* data, size_t length, const r
         for (size_t n = 0; n < count; ++n) { uint8_t identity[16]; rs_handheld_rrc_member(data, length, n, identity, &count); participant(identity, nullptr, 0, slot, true); }
         if (includesSelf || (room.view.phase == RoomPhase::Leaving && !count)) {
             if (_d.resume) _d.resume->membership(room.view.name, false);
+            if (_joinRoom == slot && !_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
             room.wanted = false; room.view.phase = room.view.restriction==Restriction::None ? RoomPhase::Saved : RoomPhase::Error;
             room.view.membersComplete = false;room.view.speaking=Speaking::Unknown;
             for (auto& person : _people) person.rooms &= uint8_t(~(1u << slot));
@@ -560,7 +621,7 @@ bool RustRrcEngine::roomStatus(Room& room, const uint8_t* bytes, size_t length) 
     text(room.view.topic, sizeof room.view.topic, reinterpret_cast<const uint8_t*>(description.data()), description == "(none)" ? 0 : description.size());
     room.view.registered = registration == "registered" ? 1 : 2;
     if (room.wanted && (room.view.phase == RoomPhase::Joining || room.view.phase == RoomPhase::Error)) {
-        room.view.phase = RoomPhase::Joined; room.view.membersComplete = false;
+        room.view.phase = RoomPhase::Joined; room.view.membersComplete = false; room.retries = 0;
         participant(_d.identity, reinterpret_cast<const uint8_t*>(_status.nickname), strlen(_status.nickname), uint8_t(&room - _rooms));
         joined(room);
     }
@@ -581,6 +642,11 @@ void RustRrcEngine::roomError(Room& room,const uint8_t* bytes,size_t length) {
     if(value=="room is moderated (+m)" || value=="no outside messages (+n)") room.view.speaking=Speaking::Denied;
     const bool removed=restriction==Restriction::Banned || restriction==Restriction::Kicked || restriction==Restriction::Missing;
     if(joining || removed) {
+        if (joining && restriction == Restriction::None && _d.resume && _d.resume->contains(room.view.name)) {
+            if (_control.room == slot && _control.kind == 10) wipeControl();
+            retryRoom(room);
+            return;
+        }
         if (_d.resume && restriction!=Restriction::None) _d.resume->membership(room.view.name, false);
         room.wanted=false;room.view.restriction=restriction;
         room.view.phase=restriction==Restriction::Key ? RoomPhase::NeedsKey : RoomPhase::Error;
@@ -617,7 +683,10 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         if (welcome.limits_present & 8) _status.roomsLimit = uint8_t(std::min(uint32_t(RoomCapacity), welcome.limits[3]));
         _rateLimit = welcome.limits_present & 16 ? welcome.limits[4] : 0;
         resumeRooms();
-        _status.phase = Phase::Online; _onlineAt = now(); _directoryWanted = true; notice("Connected");
+        _status.phase = Phase::Online; _onlineAt = now(); _directoryWanted = true;
+        _checkAt = _onlineAt + 2000;
+        _retryAt = _onlineAt + 120000;
+        notice("Connected");
     } else if (kind == 30) {
         if (_pong.length || _sequence == UINT32_MAX) return;
         if (!encode(31, nullptr, data + view.body.offset, view.body.length, view.body.length ? 2 : 0,
@@ -770,24 +839,175 @@ void RustRrcEngine::resumeRooms() {
     }
 }
 
-void RustRrcEngine::pollTcp() {
-    static_assert(sizeof _tcp / sizeof *_tcp == RustInterfacePump::MAX_TCP);
-    for (size_t i=0; i<RustInterfacePump::MAX_TCP; ++i) {
-        const auto id = uint8_t(RustInterfacePump::TCP_IFACE_BASE+i);
-        const auto event = _tcp[i].observe(_d.pump->liveGeneration(id));
-        if (event == TcpRoute::Event::None) continue;
-        if (_interface == id && _link.valid()) recover("Connection lost; reconnecting");
-        if (event == TcpRoute::Event::Ready && (_status.phase == Phase::Recovering || _status.phase == Phase::Finding)) {
-            _failures = 0;
-            _retryAt = now();
-            _pathRequested = false;
-            _deadline = now() + wait();
+void RustRrcEngine::retryRoom(Room& room) {
+    if (_joinRoom == size_t(&room - _rooms) && !_joinConfirmed) {
+        _joinRoom = UINT8_MAX;
+        _joinPreferenceLength = 0;
+    }
+    if (room.wanted && room.view.restriction == Restriction::None &&
+        _d.resume && _d.resume->contains(room.view.name)) {
+        room.view.phase = RoomPhase::Recovering;
+        room.deadline = now() + std::max(_retryFloor, SessionRoutes::roomRetry(room.retries));
+    } else {
+        room.view.phase = RoomPhase::Error;
+    }
+    changed();
+}
+
+bool RustRrcEngine::canMigrate() const {
+    // Never voluntarily interrupt a transaction or a room which would
+    // need the user to type its password again.
+    if (!drained() || _send.length || _control.length || _pong.length ||
+        _status.directoryPending || _joinRoom != UINT8_MAX) return false;
+    for (const auto& item : _receive) if (item.proofPending) return false;
+    for (const auto& room : _rooms) {
+        if (!room.used) continue;
+        if (room.view.phase == RoomPhase::Joining || room.view.phase == RoomPhase::Leaving ||
+            (room.wanted && room.view.phase == RoomPhase::Joined &&
+             room.view.needsKey && !room.view.keyRemembered)) return false;
+    }
+    return true;
+}
+
+void RustRrcEngine::pollRoutes(uint64_t time) {
+    static_assert(RustInterfacePump::LORA_IFACE_ID == 0 &&
+                  RustInterfacePump::WIFI_AP_IFACE_ID + 1 == SessionRoutes::Count);
+    uint32_t generations[SessionRoutes::Count];
+    _d.pump->transmitGenerations(generations);
+    bool ready = false, lost = false;
+    for (uint8_t id = 0; id < SessionRoutes::Count; ++id) {
+        if (!_routes.observe(id, generations[id])) continue;
+        ready |= generations[id] != 0;
+        lost |= _interface == id && _link.valid();
+    }
+    if (lost) recover("Connection lost; reconnecting");
+    if (!_routes.any()) {
+        if (_status.phase == Phase::Finding) {
+            _status.phase = Phase::Recovering;
+            _retryAt = time;
+            changed();
         }
+        return;
+    }
+    if (ready || lost) {
+        _checkAt = 0;
+        // Replacing a working socket can have no intervening offline tick.
+        // Repeated failed connections keep their increasing backoff.
+        if (_status.phase == Phase::Recovering && _failures <= 1) _retryAt = time;
+    }
+    if (_status.phase == Phase::Recovering && time >= _retryAt) {
+        _status.phase = Phase::Finding;
+        _interface = UINT8_MAX;
+        _deadline = time + wait();
+        _routes.resetSearch();
+        _checkAt = 0;
+        changed();
     }
 }
 
+void RustRrcEngine::dropCandidate() {
+    const auto old = _candidate;
+    _candidate = {};
+    _routes.takeProbe();
+    if (old.valid() && _d.links) _d.links->closeRrc(old);
+}
+
+void RustRrcEngine::pollCandidate(uint64_t time) {
+    if (!_candidate.valid()) return;
+    if (_status.phase != Phase::Online) { dropCandidate(); return; }
+    const bool verified = _d.links->rrcActive(_candidate);
+    switch (_routes.probeState(time, verified, verified && canMigrate())) {
+    case SessionRoutes::Probe::Wait:
+        return;
+    case SessionRoutes::Probe::Cancel:
+        _routes.failedIp(_routes.takeProbe(), time, true);
+        dropCandidate();
+        return;
+    case SessionRoutes::Probe::Promote:
+        break;
+    }
+
+    // The hub proved this exact link. Identify only after closing the old
+    // session, so only one link can ever send chat traffic or join rooms.
+    const auto next = _candidate;
+    _candidate = {};
+    const auto id = _routes.takeProbe();
+    recover(nullptr);
+    _link = next;
+    _interface = id;
+    RustEntropy::fill(_observation, sizeof _observation);
+    _status.phase = Phase::Connecting;
+    _deadline = time + wait(8);
+    changed();
+}
+
+void RustRrcEngine::findHubRoute(uint64_t time) {
+    const bool upgrade = _status.phase == Phase::Online &&
+        _interface == RustInterfacePump::LORA_IFACE_ID && _routes.ip();
+    if (_candidate.valid() || (!upgrade && _status.phase != Phase::Finding) ||
+        _preferences.step == PreferenceStep::ReadHub || time < _checkAt) return;
+    // The local check must run inside the short candidate lifetime. Retry
+    // limits belong to transmission, never to reading an authenticated reply.
+    _checkAt = time + (upgrade ? 2000 : 500);
+    if (upgrade && !canMigrate()) return;
+
+    rs_handheld_route_t route{};
+    bool direct = rs_handheld_rns_rrc_route(_d.ctx, _status.hub, time, &route) == RS_HANDHELD_OK &&
+                  route.kind == RS_HANDHELD_ROUTE_DIRECT;
+    if (direct && (!_routes.usable(route.interface_id) || _routes.deferred(route.interface_id, time))) {
+        // A temporary IP alternative may overlay a healthy LoRa path. Inspect
+        // the actual table before discarding any route or trying fallback.
+        direct = rs_handheld_rns_route(_d.ctx, _status.hub, time, &route) == RS_HANDHELD_OK &&
+                 route.kind == RS_HANDHELD_ROUTE_DIRECT;
+    }
+    const bool viaRadio = direct && route.interface_id == RustInterfacePump::LORA_IFACE_ID;
+    if (direct && (!_routes.usable(route.interface_id) || _routes.deferred(route.interface_id, time))) {
+        // A receive-only or repeatedly failing path must not mask fallback.
+        rs_handheld_rns_drop_path(_d.ctx, _status.hub);
+    } else if (direct && (!viaRadio || (!upgrade && !_routes.waitForIp(time)))) {
+        uint8_t key[64], hop = 0, next[16], identity[16];
+        int32_t has = 0, hasNext = 0;
+        if (rs_handheld_rns_path_info(_d.ctx, _status.hub, time, &has, &hop, next, &hasNext, key) == RS_HANDHELD_OK &&
+            has && rs_handheld_rrc_hub_identity(_status.hub, key, identity) == RS_HANDHELD_OK) {
+            if (upgrade) {
+                if (memcmp(identity, _status.identity, sizeof identity)) return;
+                _candidate = _d.links->prepareRrcIp(_link, key, route);
+                if (_candidate.valid()) _routes.startProbe(route.interface_id, time);
+                else _checkAt = time + std::max(_retryFloor, uint32_t(30000));
+                return;
+            }
+            memcpy(_status.identity, identity, sizeof identity);
+            _interface = route.interface_id;
+            _d.links->openRrc(_status.hub, key, route, _link);
+            if (_link.valid()) {
+                RustEntropy::fill(_observation, sizeof _observation);
+                _status.phase = Phase::Connecting;
+                _deadline = time + wait(8);
+                changed();
+            } else _checkAt = time + std::max(_retryFloor, uint32_t(2000));
+            return;
+        }
+    }
+
+    // A working LoRa link stays up until the hub's verified route changes.
+    // Check an available IP path sparingly, without spending radio airtime.
+    if (upgrade && time >= _retryAt) {
+        _routes.resetSearch();
+        _retryAt = time + 120000;
+    }
+    const auto id = _routes.next(time, upgrade || (viaRadio && _routes.waitForIp(time)), _retryFloor);
+    if (id == SessionRoutes::None) return;
+    uint8_t tag[16];
+    RustEntropy::fill(tag, sizeof tag);
+    const auto result = rs_handheld_rns_request_path_on(_d.ctx, _status.hub, tag, id, time);
+    _routes.attempted(id, time, result == RS_HANDHELD_OK || result == RS_HANDHELD_PENDING);
+}
+
 void RustRrcEngine::loop() {
-    pollReceive(); pollSend(); pollPreferences();
+    pollReceive();
+    pollPreferences();
+    if (!_stopped && _d.links && _status.phase != Phase::Disconnected) pollRoutes(now());
+    pollSend();
     if (_stopped || !_d.links) return;
     if (_status.phase == Phase::Disconnected) {
         if (!_d.resume || !_d.resume->pending() || !_status.preferencesReady || !drained()) return;
@@ -796,26 +1016,12 @@ void RustRrcEngine::loop() {
         request.generation = _status.generation;
         memcpy(request.hub, _d.resume->pending(), 16);
         if (command(request, nullptr, 0) != Code::Ok) return;
+        pollRoutes(now());
     }
-    pollTcp();
     const auto time = now();
-    if (_status.phase == Phase::Recovering && time >= _retryAt) {
-        _status.phase = Phase::Finding; _deadline = time + wait(); _pathRequested = false; changed();
-    }
-    if (_status.phase == Phase::Finding && _preferences.step != PreferenceStep::ReadHub) {
-        rs_handheld_route_t route{}; uint8_t key[64], hop = 0, next[16]; int32_t has = 0, hasNext = 0;
-        if (rs_handheld_rns_route(_d.ctx, _status.hub, time, &route) == RS_HANDHELD_OK && route.kind == RS_HANDHELD_ROUTE_DIRECT &&
-            _d.pump->interfaceOnline(route.interface_id) && rs_handheld_rns_path_info(_d.ctx, _status.hub, time, &has, &hop, next, &hasNext, key) == RS_HANDHELD_OK && has &&
-            rs_handheld_rrc_hub_identity(_status.hub, key, _status.identity) == RS_HANDHELD_OK) {
-            _interface = route.interface_id;
-            _d.links->openRrc(_status.hub, key, route, _link);
-            if (_link.valid()) { RustEntropy::fill(_observation,sizeof _observation);_status.phase = Phase::Connecting; _deadline = time + wait(8); changed(); }
-        } else if (!_pathRequested) {
-            uint8_t tag[16]; RustEntropy::fill(tag, sizeof tag);
-            const auto requested = rs_handheld_rns_request_path(_d.ctx, _status.hub, tag, 0, time);
-            _pathRequested = requested == RS_HANDHELD_OK || requested == RS_HANDHELD_PENDING;
-        }
-    }
+    if (!_routes.any() || _status.phase == Phase::Recovering) return;
+    pollCandidate(time);
+    findHubRoute(time);
     if (_status.phase == Phase::Connecting && _d.links->rrcActive(_link)) {
         _status.phase = Phase::Identifying; _deadline = time + wait(4); changed();
         _identifyBorn = time;
@@ -849,18 +1055,17 @@ void RustRrcEngine::loop() {
     if (_status.directoryPending && time >= _directoryDeadline) { _status.directoryPending = false; _status.directoryFailed = true; notice("Channel list timed out; join by name is available"); }
     for (auto& room : _rooms) {
         if (!room.used) continue;
+        if (room.view.phase == RoomPhase::Error && room.wanted &&
+            room.view.restriction == Restriction::None && _d.resume && _d.resume->contains(room.view.name))
+            retryRoom(room);
         if (room.view.phase == RoomPhase::Recovering && room.wanted && time >= room.deadline && !_control.length && _preferences.step == PreferenceStep::Idle && _joinRoom == UINT8_MAX) {
             disk::Context scope; context(_status.hub, room.view.name, nullptr, scope);
             loadPreferences(PreferenceStep::ReadJoin, scope); _preferences.room = uint8_t(&room - _rooms);
             room.view.phase = RoomPhase::Joining; room.deadline = time + wait(8); changed();
         }
         if ((room.view.phase == RoomPhase::Joining || room.view.phase == RoomPhase::Leaving) && time >= room.deadline) {
-            if (room.wanted && _d.resume && _d.resume->contains(room.view.name)) {
-                room.view.phase = RoomPhase::Recovering;
-                room.deadline = time + 5000;
-            } else room.view.phase = RoomPhase::Error;
+            retryRoom(room);
             notice("Channel request timed out");
-            if (_joinRoom == size_t(&room - _rooms) && !_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
         }
     }
 

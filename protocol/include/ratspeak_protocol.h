@@ -308,12 +308,25 @@ rs_handheld_status_t rs_handheld_rns_route(const rs_handheld_rns_t *ctx,
                                  const uint8_t destination_hash[16], uint64_t now_ms,
                                  rs_handheld_route_t *out_route);
 
+/* A temporary, identity-bound IP candidate for RRC only. Does not publish a path. */
+rs_handheld_status_t rs_handheld_rns_rrc_route(const rs_handheld_rns_t *ctx,
+                                 const uint8_t destination_hash[16], uint64_t now_ms,
+                                 rs_handheld_route_t *out_route);
+
 rs_handheld_status_t rs_handheld_rns_drop_path(rs_handheld_rns_t *ctx,
                                             const uint8_t destination_hash[16]);
 
 rs_handheld_status_t rs_handheld_rns_request_path(rs_handheld_rns_t *ctx, const uint8_t destination_hash[16],
                                         const uint8_t tag[16], uint8_t interface_id,
                                         uint64_t now_ms);
+
+/* Directed discovery remains on one interface even after asynchronous stamping. */
+rs_handheld_status_t rs_handheld_rns_request_path_on(rs_handheld_rns_t *ctx, const uint8_t destination_hash[16],
+                                        const uint8_t tag[16], uint8_t interface_id,
+                                        uint64_t now_ms);
+
+rs_handheld_status_t rs_handheld_rns_set_interface_gravity(rs_handheld_rns_t *ctx,
+                                                          uint8_t interface_id, int32_t gravity);
 
 rs_handheld_status_t rs_handheld_rns_transport_stats(const rs_handheld_rns_t *ctx,
                                            rs_handheld_transport_stats_t *out_stats);

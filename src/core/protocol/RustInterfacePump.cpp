@@ -141,6 +141,7 @@ void RustInterfacePump::attachWifiAp(WiFiInterface* wifiAp) {
 }
 
 bool RustInterfacePump::loraOnline() const { return _lora && _lora->isOnline(); }
+bool RustInterfacePump::loraTxAllowed() const { return _lora && _lora->txAllowed(); }
 
 uint32_t RustInterfacePump::interfaceBitrate(uint8_t ifaceId) const {
     if (ifaceId == LORA_IFACE_ID && _lora) return _lora->bitrate();

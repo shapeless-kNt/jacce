@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "../Shell.h"
+#include "../Cellular.h"
 #include "../CellDiagnostics.h"
 #include "../ClockSettings.h"
 #include "../PasscodePolicy.h"
@@ -58,7 +59,7 @@ enum PageKind {
     kWifiAdd,
     kReticulum,
     kName,kUsb,
-    kAdvanced,
+    kAdvanced, kGravity,
     kIfac,
     kKeys,
     kPrivacy,
@@ -181,18 +182,9 @@ std::string loraState() {
 }
 
 std::string lteState() {
-    const Model& m = shell::model();
-    const Settings& s = m.settings;
-    if (!s.modem_power || m.status.modem == ModemState::Off) return TR("modem off");
+    const Settings& s = cfg();
     if (s.radio_silence) return TR("silenced");
-    if (s.lte_data == LteData::Off) return TR("data off");
-    switch (m.status.data) {
-        case DataLink::Starting: return TR("connecting");
-        case DataLink::Failed: return TR("data failed");
-        case DataLink::Up: return s.hub_host.empty() ? TR("data up") : m.status.hub_up ? TR("hub up") : TR("data up");
-        case DataLink::Down: break;
-    }
-    return s.lte_data == LteData::OnDemand ? TR("on demand") : TR("data down");
+    return cellular::modeLabel(s.lteMode());
 }
 
 std::string wifiState() {
@@ -338,6 +330,7 @@ protected:
             case kName: buildName(pg,p.arg); break;
             case kUsb: buildUsb(pg);break;
             case kAdvanced: buildAdvanced(pg); break;
+            case kGravity: buildGravity(pg); break;
             case kIfac: buildIfac(pg, p.arg); break;
             case kKeys: buildKeys(pg); break;
             case kPrivacy: buildPrivacy(pg); break;
@@ -519,12 +512,14 @@ private:
     void buildEnergyNetwork(lv_obj_t* pg) {
         w::header(pg, TR("Background activity"));
         body_ = w::scrollBody(pg);
+        lteModeOption();
         mobileDataOption();
         timedSyncOption();
         toggleOption(TR("Automatic NTP"), &Settings::ntp_enabled);
         meshOptions::announceInterval(body_);
         meshOptions::propagation(body_);
-        note(body_, TR("Choose On demand for timed sync. Always on uses more battery."));
+        note(body_, cfg().lteData() == LteData::Off ? TR("Choose a mode with data to set when it connects.") :
+             TR("Choose On demand for timed sync. Always on uses more battery."));
         note(body_, TR("Announces let other nodes find you. Off: only when you announce from the Mesh app."));
     }
 
@@ -594,6 +589,7 @@ private:
             {TR("Radio profile"),TR("radio antenna power transmit rx tx transmission frequency potenza antenna frequenza"),kLoraAdvanced},
             {"Wi-Fi",TR("wifi wireless internet ssid password network"),kWifi},
             {TR("Mobile network"),TR("lte 4g calls sms sim modem mobile data apn"),kLte},
+            {TR("LTE mode"),TR("voice calls sms data only"),kLte},
             {TR("USB tethering"),TR("Mobile network"),kMobileAdvanced},
             {"Reticulum",TR("Announce every"),kReticulum},
             {"SIM", "PIN PUK USSD",kSim},
@@ -603,6 +599,7 @@ private:
             {TR("USB Configuration"),"USB",kUsb},
             {TR("Propagation node"),TR("reticulum messages sync propagation relay"),kPropagation},
             {TR("Reticulum advanced"),TR("ifac encryption ratchet stamps advanced reticulum"),kAdvanced},
+            {TR("Gravity"),TR("gravity reticulum routes interfaces lora tcp wifi lte"),kGravity},
             {TR("Screen lock"),TR("pin lock security timeout inactivity auto-lock flash encryption blocco sicurezza"),kSecurity},
             {TR("Change passcode"),TR("pin passcode password unlock change security"),kPasscode},
             {TR("Privacy"),TR("radio silence airplane microphone mic privacy off"),kPrivacy},
@@ -1026,7 +1023,7 @@ private:
         const auto mode = shell::backend().notificationProfiles().get(notify::Event::IncomingCall).mode;
         const unsigned allowed = (cfg().mute_audio || !cfg().audio_volume ? 0u : 1u) |
                                  (cfg().vibration_on ? 2u : 0u);
-        info(body_, TR("Call alerts"), alertMode(mode & allowed));
+        info(body_, TR("Call alerts"), alertMode(cfg().voiceOn() ? mode & allowed : 0u));
     }
 
     void chooseDiagnosticSection() {
@@ -1161,16 +1158,49 @@ private:
         w::button(w::buttonRow(body_),TR("Reset counter"),[this]{w::confirm(TR("Reset counter"),TR("Reset only the counter since last reset?"),TR("Reset"),[this]{if(!shell::backend().resetMobileTrafficTrip())w::notice(TR("Unavailable"),TR("Could not save data usage."));invalidate();});});
         note(body_,TR("PPP bytes, not operator billing. Counts from this firmware version."));
     }
+    void lteModeOption() {
+        option(body_, TR("LTE mode"), lteState(), [] {
+            if (cfg().radio_silence) {
+                w::notice(TR("Radio silence"), TR("Radio silence is active. Change it in Privacy."));
+                return;
+            }
+            auto select = [](LteMode mode) {
+                return [mode] {
+                    if (mode == cfg().lteMode()) return;
+                    auto apply = [mode] {
+                        if (shell::model().call.state != CallState::Idle || cfg().radio_silence) return;
+                        cfg().setLteMode(mode);
+                        changed();
+                    };
+                    if (mode != LteMode::Off) return apply();
+                    w::confirm(TR("Turn the modem off?"),
+                               shell::model().features.emergency_call
+                                   ? TR("Ordinary calls, SMS and data stop. Confirmed 112 can temporarily start the modem.")
+                                   : TR("Calls, SMS and data are unavailable until you turn it on again."),
+                               TR("Turn off"), apply);
+                };
+            };
+            std::vector<std::pair<std::string, w::Fn>> modes{
+                {TR("LTE off"), select(LteMode::Off)}, {TR("Data only"), select(LteMode::Data)}
+            };
+            if (shell::model().features.cellular) {
+                modes.emplace_back(TR("Voice and SMS"), select(LteMode::Voice));
+                modes.emplace_back(TR("Voice, SMS and data"), select(LteMode::Both));
+            }
+            w::choose(TR("LTE mode"), modes);
+        });
+    }
+
     void mobileDataOption() {
+        if (cfg().lteData() == LteData::Off) return;
         option(body_, TR("Mobile data"), dataModeText(cfg().lte_data), [] {
-            w::choose(TR("Mobile data"), {{TR("On demand"), [] { cfg().lte_data = LteData::OnDemand; changed(); }},
-                                      {TR("Always on"), [] { cfg().lte_data = LteData::Always; changed(); }},
-                                      {TR("Off"), [] { cfg().lte_data = LteData::Off; changed(); }}});
+            w::choose(TR("Mobile data"), {{TR("On demand"), [] { cfg().setLteData(LteData::OnDemand); changed(); }},
+                                          {TR("Always on"), [] { cfg().setLteData(LteData::Always); changed(); }}});
         });
     }
 
     void timedSyncOption() {
-        if (cfg().lte_data == LteData::OnDemand) {
+        if (cfg().lteData() == LteData::OnDemand) {
             option(body_, TR("Timed sync"), minutesText(cfg().lte_sync_min), [] {
                 w::choose(TR("Timed sync every"), {{TR("Off (default)"), [] { cfg().lte_sync_min = 0; changed(); }},
                                                {"15 min", [] { cfg().lte_sync_min = 15; changed(); }},
@@ -1213,9 +1243,10 @@ private:
         body_ = w::scrollBody(pg);
         const Model& m = shell::model();
         const Settings& s = cfg();
-        option(body_, TR("Modem"), s.modem_power ? TR("On") : TR("Off"), [] { toggleModem(); });
+        lteModeOption();
         info(body_, TR("Network"), modemText(m.status));
-        if (m.features.cellular) note(body_, TR("Calls and SMS use the modem. Mobile data is independent; calls use speakerphone."));
+        if (s.radio_silence) note(body_, TR("Radio silence is active. Change it in Privacy."));
+        else if (s.lteMode() == LteMode::Data) note(body_, TR("Data only · Voice and SMS off"));
 
         w::section(body_, TR("Data"));
         mobileDataOption();
@@ -1224,7 +1255,7 @@ private:
         link(body_, TR("Advanced"), TR("Modem diagnostics"), kMobileAdvanced);
         const char* kLink[] = {TR("down"), TR("connecting"), TR("up"), TR("failed")};
         info(body_, TR("Data link"), s.lteData() == LteData::Off ? TR("off") : kLink[uint8_t(m.status.data) & 3]);
-        switch (s.lte_data) {
+        switch (s.lteData()) {
             case LteData::OnDemand:
                 note(body_, TR("Apps, syncs and messages still queued after 15 seconds can start a mobile data session. The data link closes after use. This leaves your modem setting unchanged."));
                 break;
@@ -1232,29 +1263,11 @@ private:
                 note(body_, TR("Always on keeps the data connection open when possible and uses more battery. Choose On demand to connect only when needed."));
                 break;
             case LteData::Off:
-                note(body_, shell::model().features.emergency_call
-                                ? TR("Mobile data is off. Calls, SMS and 112 depend on the modem and network service.")
-                                : TR("Reticulum over LTE is off. Calls and SMS can still work while the modem is registered."));
+                note(body_, TR("Choose a mode with data to set when it connects."));
                 break;
         }
 
         note(body_, TR("LTE can carry Reticulum over IP. Check the Internet APN in Modem diagnostics."));
-    }
-
-    static void toggleModem() {
-        if (cfg().modem_power) {
-            w::confirm(TR("Turn the modem off?"),
-                       shell::model().features.emergency_call
-                           ? TR("Ordinary calls, SMS and data stop. Confirmed 112 can temporarily start the modem.")
-                           : TR("Calls, SMS and data are unavailable until you turn it on again."),
-                       TR("Turn off"), [] {
-                           cfg().modem_power = false;
-                           changed();
-                       });
-        } else {
-            cfg().modem_power = true;
-            changed();
-        }
     }
 
     void buildHub(lv_obj_t* pg) {
@@ -1432,7 +1445,7 @@ private:
         link(body_, TR("Propagation node"),
              !s.propagation ? TR("off") : m.mesh.propagation_node.empty() ? TR("auto, none heard yet") : m.mesh.propagation_node,
              kPropagation);
-        link(body_, TR("Advanced"), TR("access codes, stamps, ratchets"), kAdvanced);
+        link(body_, TR("Advanced"), TR("Gravity, IFAC, stamps, ratchets"), kAdvanced);
     }
 
     void buildPropagation(lv_obj_t* pg) {
@@ -1486,10 +1499,11 @@ private:
         w::header(pg, TR("Advanced"));
         body_ = w::scrollBody(pg);
         const Settings& s = cfg();
+        link(body_, TR("Gravity"), TR("Route preferences"), kGravity);
+        w::section(body_, TR("Access codes (IFAC)"));
         note(body_,
              TR("These must match your Reticulum network. A wrong value silently cuts jacceOS off from it: change them "
              "only with the network's settings at hand."));
-        w::section(body_, TR("Access codes (IFAC)"));
         option(body_, "LoRa", s.lora_ifac.on() ? TR("On") : TR("Off"), [this] { push(kIfac, 0); });
         option(body_, TR("TCP transport"), s.hub_ifac.on() ? TR("On") : TR("Off"), [this] { push(kIfac, 1); });
         w::section(body_, TR("Stamps and ratchets"));
@@ -1505,6 +1519,45 @@ private:
         });
         note(body_, TR("On: messages to you that were not encrypted to a ratchet key are refused (forward secrecy). "
                     "Messages over a link are not affected."));
+    }
+
+    void buildGravity(lv_obj_t* pg) {
+        w::header(pg, TR("Gravity"), TR("Save"), [this] { save_(); });
+        body_ = w::scrollBody(pg);
+        lv_obj_set_style_pad_all(body_, 4, 0);
+        lv_obj_set_style_pad_row(body_, 3, 0);
+        const char* labels[] = {"LoRa", TR("TCP via Wi-Fi"), TR("TCP via LTE")};
+        const int32_t values[] = {cfg().gravity_lora, cfg().gravity_wifi, cfg().gravity_lte};
+        for (int i = 0; i < 3; ++i) {
+            w::label(body_, labels[i], theme::kFontSmall);
+            // Leave room for one excess digit so overflow is rejected instead of truncated.
+            fields_[i] = field(labels[i], std::to_string(values[i]), 12);
+            lv_textarea_set_accepted_chars(fields_[i], "+-0123456789");
+        }
+        w::button(w::buttonRow(body_), TR("Reset all to 0"), [this] {
+            for (int i = 0; i < 3; ++i) lv_textarea_set_text(fields_[i], "0");
+        });
+        lv_group_focus_obj(fields_[0]);
+        on_save_ = [this] {
+            int32_t values[3];
+            for (int i = 0; i < 3; ++i) {
+                const auto input = fieldText(i);
+                char* end = nullptr;
+                const auto n = std::strtoll(input.c_str(), &end, 10);
+                if (input.size() > 11 || end == input.c_str() || *end || n < INT32_MIN || n > INT32_MAX) {
+                    lv_group_focus_obj(fields_[i]);
+                    lv_obj_scroll_to_view(fields_[i], LV_ANIM_OFF);
+                    w::notice(TR("Invalid gravity"), TR("Enter a whole number from -2147483648 to 2147483647."));
+                    return false;
+                }
+                values[i] = int32_t(n);
+            }
+            auto& s = cfg();
+            s.gravity_lora = values[0];
+            s.gravity_wifi = values[1];
+            s.gravity_lte = values[2];
+            return true;
+        };
     }
 
     void buildIfac(lv_obj_t* pg, uint32_t which) {

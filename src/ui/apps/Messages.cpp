@@ -63,6 +63,7 @@ std::string linkLine(const Conversation& c, const Model& m) {
             return "LXMF " + text::shortHash(c.address) + " · " + (via.empty() ? TR("no link: sends wait") : via);
         }
         case Kind::Sms:
+            if (m.settings.lteMode() == LteMode::Data) return TR("Data only · SMS sending off");
             return "SMS " + c.address + (m.status.modem == ModemState::Idle ? "" : TR(" · modem ") + modemText(m.status));
     }
     return "";
@@ -76,7 +77,13 @@ public:
     const char* icon() const override { return LV_SYMBOL_ENVELOPE; }
     char shortcut() const override { return kind_==Kind::Sms?'x':'m'; }
     bool available() const override {return kind_==Kind::Lxmf || shell::model().features.cellular;}
-    uint32_t badge() const override {uint32_t count=0;for(const auto& c:shell::model().conversations)if(c.kind==kind_)count+=c.unread;return count;}
+    uint32_t badge() const override {
+        const auto& m = shell::model();
+        if (kind_ == Kind::Sms && m.settings.lteMode() == LteMode::Data) return 0;
+        uint32_t count = 0;
+        for (const auto& c : m.conversations) if (c.kind == kind_) count += c.unread;
+        return count;
+    }
 
     void openItem(uint32_t conv) override {
         openMessage(conv, 0);
@@ -96,7 +103,7 @@ public:
             if (c.incoming) shell::backend().markRead(c.conv);
             refreshThread();
         }
-        if (page == kThread && kind_ == Kind::Sms && link_ && c.what == Change::Status) {
+        if (page == kThread && kind_ == Kind::Sms && link_ && (c.what == Change::Status || c.what == Change::Settings)) {
             const auto& m = shell::model();
             if (const auto* cv = shell::model().conversation(thread_conv_)) {
                 const auto status = linkLine(*cv, m);
@@ -426,10 +433,10 @@ private:
         const uint32_t conv = top().arg;
         Conversation* c = shell::model().conversation(conv);
         if (!c) return;
-        if (c->kind == Kind::Sms && (!shell::model().settings.modemOn() || !shell::model().status.onNetwork())) {
+        if (c->kind == Kind::Sms && (!shell::model().settings.voiceOn() || !shell::model().status.onNetwork())) {
             auto& model = shell::model();
             model.status.sms_error = model.settings.radio_silence ? TR("Radio silence is active.") :
-                !model.settings.modemOn() ? TR("Modem disabled") : modemText(model.status);
+                !model.settings.voiceOn() ? TR("Choose LTE voice or LTE v+d in Quick controls.") : modemText(model.status);
             shell::toast(TR("SMS not sent"), model.status.sms_error);
             return;
         }

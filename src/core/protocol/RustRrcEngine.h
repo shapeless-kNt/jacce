@@ -1,6 +1,7 @@
 #pragma once
 #include "protocol/RrcTypes.h"
 #include "protocol/RrcResume.h"
+#include "protocol/RustRrcEngineRoutes.h"
 #include "protocol/RrcHubStore.h"
 #include "protocol/RrcPreferences.h"
 #include "protocol/RrcDirectory.h"
@@ -27,6 +28,7 @@ public:
     void stop();
     void end();
     void loop();
+    void setRetryFloor(uint32_t ms) { _retryFloor = ms; }
     bool drained() const;
     void learn(const rs_handheld_announce_event_t&);
     handheld::rrc::Status status() const;
@@ -64,6 +66,7 @@ private:
         uint64_t deadline = 0;
         uint8_t observation[16]{};
         bool used = false, wanted = false, observationPending = false;
+        uint8_t retries = 0;
     };
     struct Receive {
         Ticket ticket;
@@ -97,8 +100,16 @@ private:
     void notice(const char*);
     void recover(const char*);
     void resumeRooms();
-    void pollTcp();
-    handheld::rrc::TcpRoute _tcp[4]{};
+    void retryRoom(Room&);
+    void pollRoutes(uint64_t);
+    void findHubRoute(uint64_t);
+    void dropCandidate();
+    void pollCandidate(uint64_t);
+    bool canMigrate() const;
+    bool sendReady() const;
+    handheld::rrc::SessionRoutes _routes;
+    uint64_t _checkAt = 0;
+    uint32_t _retryFloor = 0;
     void disconnect();
     Room* findRoom(const char*);
     const Room* findRoom(const char*) const;
@@ -157,13 +168,13 @@ private:
     uint8_t _invalidKeyRoom = UINT8_MAX;
     bool _joinConfirmed = false, _nicknameDirty = false, _joinFromStored = false;
     handheld::rrc::Directory _directory;
-    Handle _link;
+    Handle _link, _candidate;
     uint64_t _deadline = 0, _retryAt = 0, _onlineAt = 0, _directoryDeadline = 0, _identifyBorn = 0;
     uint32_t _sequence = 0, _rateCount = 0, _rateLimit = 0;
     uint64_t _rateWindow = 0, _nextAlertAt = 0;
     uint8_t _observation[16]{};
     uint8_t _interface = UINT8_MAX, _failures = 0;
-    bool _stopped = true, _pathRequested = false, _directoryWanted = false;
+    bool _stopped = true, _directoryWanted = false;
 };
 static_assert(sizeof(RustRrcEngine) <= (STORAGE_ASYNC_WRITES ? handheld::ResourceBudget::RrcSessionMicro : handheld::ResourceBudget::RrcSessionSmall),
               "Review session residency before adding RRC state");

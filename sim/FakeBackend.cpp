@@ -220,13 +220,13 @@ bool FakeBackend::changePasscode(const std::string& current, const std::string& 
 }
 void FakeBackend::emergencyContactCall() {
     if(!m_->features.cellular || !jacce::net::validEmergencyContact(m_->settings.emergency_contact) || m_->call.state!=CallState::Idle)return;
-    auto before=m_->status.modem;m_->status.modem=ModemState::Idle;dial(m_->settings.emergency_contact);m_->status.modem=before;
+    auto before=m_->status.modem;m_->status.modem=ModemState::Idle;startCall(m_->settings.emergency_contact);m_->status.modem=before;
 }
 void FakeBackend::emergencyCall() {
     if (!m_->features.emergency_call || m_->call.state != CallState::Idle) return;
     const auto before = m_->status.modem;
     m_->status.modem = ModemState::Idle;
-    dial("112");
+    startCall("112");
     m_->status.modem = before;
 }
 bool FakeBackend::unlock(const std::string& pin) {
@@ -289,7 +289,7 @@ uint32_t FakeBackend::openConversation(Kind kind, const std::string& address, co
 
 bool FakeBackend::sendMessage(uint32_t conv, const std::string& text) {
     Conversation* c = m_->conversation(conv);
-    if (!c || (rejectSms && c->kind == Kind::Sms)) return false;
+    if (!c || (c->kind == Kind::Sms && (rejectSms || !m_->settings.voiceOn()))) return false;
     Message x;
     x.id = next_msg_++;
     x.outgoing = true;
@@ -357,6 +357,10 @@ std::string FakeBackend::nameForNumber(const std::string& number) const {
 }
 
 void FakeBackend::dial(const std::string& number) {
+    if (m_->settings.voiceOn()) startCall(number);
+}
+
+void FakeBackend::startCall(const std::string& number) {
     if (m_->call.state != CallState::Idle || m_->status.modem != ModemState::Idle) return;
     Call& c = m_->call;
     c = Call{};
@@ -773,6 +777,7 @@ void FakeBackend::powerOff() {
 }
 
 void FakeBackend::alert(Alert a) {
+    if (a == Alert::Sms || a == Alert::IncomingCall || a == Alert::MissedCall) ++phone_alerts_;
     if(a==Alert::IncomingCall)ringing_=true;
     const char* what = a == Alert::Message ? "message" : a == Alert::MissedCall ? "missed call"
                      : a == Alert::PublicWarning ? "public warning" : "low battery";
@@ -812,6 +817,15 @@ bool FakeBackend::inject(const std::string& name, const std::string& arg) {
     } else if (name == "call") {
         if (m_->call.state != CallState::Idle || st.modem != ModemState::Idle) {
             std::printf("[sim] call ignored: busy or modem not registered\n");
+            return true;
+        }
+        if (!m_->settings.voiceOn()) {
+            CallLogEntry missed;
+            missed.dir = CallDir::Missed;
+            missed.time = now();
+            missed.number = "+39 000 000 0001";
+            m_->call_log.insert(m_->call_log.begin(), missed);
+            emit(Change::CallLog);
             return true;
         }
         Call& c = m_->call;

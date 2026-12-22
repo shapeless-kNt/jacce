@@ -1223,6 +1223,10 @@
     "es": "Verificando código… El primer desbloqueo tras reiniciar puede tardar unos segundos.",
     "it": "Verifica codice… Il primo sblocco dopo il riavvio può richiedere alcuni secondi."
   },
+  "Choose LTE voice or LTE v+d in Quick controls.": {
+    "es": "Elige LTE voz o LTE v+d en Controles rápidos.",
+    "it": "Scegli LTE voce o LTE v+d nei Controlli rapidi."
+  },
   "Choose LXMF contact": {
     "es": "Elegir contacto LXMF",
     "it": "Scegli contatto LXMF"
@@ -1254,6 +1258,14 @@
   "Choose a hub, connect and join a room. Tap a room to read and reply. Use the hub page to disconnect.": {
     "es": "Elige un servidor, conéctate y entra en una sala. Toca la sala para leer y responder. Abre la página del servidor para desconectarte.",
     "it": "Scegli un hub, collegati ed entra in una stanza. Tocca la stanza per leggere e rispondere. Per disconnetterti apri la pagina dell'hub."
+  },
+  "Choose a mode with data to see Mobile data. On demand and fewer syncs save battery. To turn off data and keep calls and SMS, choose LTE voice.": {
+    "es": "Elige un modo con datos para ver Datos móviles. Bajo demanda y las sincronizaciones menos frecuentes ahorran batería. Para desactivar los datos y mantener llamadas y SMS elige LTE voz.",
+    "it": "Seleziona una modalità con dati per vedere Dati mobili. Su richiesta e sincronizzazioni meno frequenti riducono i consumi. Per disattivare i dati e mantenere chiamate e SMS scegli LTE voce."
+  },
+  "Choose a mode with data to set when it connects.": {
+    "es": "Elige un modo con datos para definir cuándo conectarte.",
+    "it": "Seleziona una modalità con dati per decidere quando connetterti."
   },
   "Choose a number to put it on the keypad.": {
     "es": "Toca un número para llevarlo al teclado.",
@@ -1611,6 +1623,18 @@
     "es": "Enlace de datos",
     "it": "Link dati"
   },
+  "Data only": {
+    "es": "Solo datos",
+    "it": "Solo dati"
+  },
+  "Data only · SMS sending off": {
+    "es": "Solo datos · Envío de SMS desactivado",
+    "it": "Solo dati · Invio SMS disattivato"
+  },
+  "Data only · Voice and SMS off": {
+    "es": "Solo datos · Voz y SMS desactivados",
+    "it": "Solo dati · Voce e SMS disattivati"
+  },
   "Data usage": {
     "es": "Uso de datos",
     "it": "Consumo dati"
@@ -1927,6 +1951,10 @@
     "es": "Introduce un año y un mes válidos.",
     "it": "Inserisci anno e mese validi."
   },
+  "Enter a whole number from -2147483648 to 2147483647.": {
+    "es": "Introduce un entero entre -2147483648 y 2147483647.",
+    "it": "Inserisci un intero da -2147483648 a 2147483647."
+  },
   "Enter an emergency number instead.": {
     "es": "Introduce un número de emergencia.",
     "it": "Inserisci invece un numero di emergenza."
@@ -1966,6 +1994,10 @@
   "Enter the number and tap Call. Recent shows your call history. Check mobile service if a call fails.": {
     "es": "Introduce el número y toca Llamar. Recientes muestra el historial. Si la llamada falla, comprueba la red móvil.",
     "it": "Digita il numero e tocca Chiama. Recenti mostra la cronologia. Se la chiamata fallisce, verifica la rete mobile."
+  },
+  "Enter the number and tap Call. Recent shows your call history. Ordinary calls need LTE voice or LTE v+d and network service.": {
+    "es": "Introduce el número y toca Llamar. Recientes muestra el historial. Para las llamadas normales necesitas LTE voz o LTE v+d y servicio de red.",
+    "it": "Digita il numero e tocca Chiama. In Recenti trovi la cronologia. Per le chiamate ordinarie servono LTE voce o LTE v+d e il servizio di rete."
   },
   "Enter the same random room key on both devices. No Internet required.": {
     "es": "Introduce la misma clave aleatoria en ambos dispositivos. No se necesita Internet.",
@@ -2107,6 +2139,10 @@
     "es": "Familia de fuentes",
     "it": "Famiglia font"
   },
+  "For equivalent announcements, Reticulum prefers the interface with the higher value. Zero is the default. Negative values lower preference. TCP uses the value for the active connection. Uplink priority still chooses Wi-Fi or LTE. Tap Save to apply all three values.": {
+    "es": "Con anuncios equivalentes, Reticulum prefiere la interfaz de mayor valor. El valor predeterminado es 0. Los valores negativos reducen la preferencia. TCP usa el valor de la conexión activa. Prioridad de enlace sigue eligiendo entre Wi-Fi y LTE. Toca Guardar para aplicar los tres valores.",
+    "it": "A parità di annuncio, Reticulum preferisce l'interfaccia con il valore più alto. Il valore predefinito è 0. I valori negativi riducono la preferenza. TCP usa il valore della connessione attiva. La scelta tra Wi-Fi e LTE dipende da Priorità uplink. Tocca Salva per applicare i tre valori."
+  },
   "Forget": {
     "es": "Olvidar",
     "it": "Dimentica"
@@ -2206,6 +2242,14 @@
   "Go to section": {
     "es": "Ir a la sección",
     "it": "Vai alla sezione"
+  },
+  "Gravity": {
+    "es": "Gravity",
+    "it": "Gravity"
+  },
+  "Gravity, IFAC, stamps, ratchets": {
+    "es": "Gravity, IFAC, sellos, ratchets",
+    "it": "Gravity, IFAC, stamp, ratchet"
   },
   "Group background tasks and space out Wi-Fi retries when locked.": {
     "es": "Al bloquear, agrupa tareas y espacia los reintentos de Wi-Fi.",
@@ -2579,6 +2623,10 @@
     "es": "Expresión inválida",
     "it": "Espressione non valida"
   },
+  "Invalid gravity": {
+    "es": "Gravity no válida",
+    "it": "Gravity non valida"
+  },
   "Invalid hash": {
     "es": "Hash no válido",
     "it": "Hash non valido"
@@ -2743,9 +2791,17 @@
     "es": "Puedes usar Reticulum sobre IP por LTE. Revisa el APN de Internet en Diagnóstico del módem.",
     "it": "Puoi usare Reticulum su IP tramite LTE. Verifica l'APN Internet in Diagnostica modem."
   },
+  "LTE data": {
+    "es": "LTE datos",
+    "it": "LTE dati"
+  },
+  "LTE mode": {
+    "es": "Modo LTE",
+    "it": "Modalità LTE"
+  },
   "LTE off": {
-    "es": "LTE apagado",
-    "it": "LTE spento"
+    "es": "LTE off",
+    "it": "LTE off"
   },
   "LTE only": {
     "es": "Solo LTE",
@@ -2758,6 +2814,14 @@
   "LTE to GSM": {
     "es": "De LTE a GSM",
     "it": "Da LTE a GSM"
+  },
+  "LTE v+d": {
+    "es": "LTE v+d",
+    "it": "LTE v+d"
+  },
+  "LTE voice": {
+    "es": "LTE voz",
+    "it": "LTE voce"
   },
   "LTE!": {
     "es": "LTE!",
@@ -3747,6 +3811,10 @@
     "es": "Rendimiento",
     "it": "Prestazioni"
   },
+  "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. All profiles keep your LTE mode. Calls and SMS depend on the network.": {
+    "es": "Rendimiento comprueba con más frecuencia. Equilibrado agrupa tareas. Ahorro máximo reduce la actividad en segundo plano y las comprobaciones opcionales. Todos conservan el modo LTE. Las llamadas y los SMS dependen de la red.",
+    "it": "Prestazioni controlla più spesso. Bilanciato raggruppa le attività. Massimo risparmio riduce le attività in background e i controlli facoltativi. Ogni profilo mantiene la modalità LTE scelta. Chiamate e SMS dipendono dalla rete."
+  },
   "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.": {
     "es": "Rendimiento realiza controles más frecuentes. Equilibrado agrupa las tareas. Ahorro máximo reduce la actividad en segundo plano y los controles opcionales. Con el módem encendido, todos los perfiles mantienen activa la recepción de llamadas y SMS. El servicio depende de la red.",
     "it": "Prestazioni esegue controlli più frequenti. Bilanciato raggruppa le attività. Massimo risparmio riduce il lavoro in background e i controlli facoltativi. Con il modem acceso, tutti i profili mantengono attiva la ricezione di chiamate e SMS. Il servizio dipende dalla rete."
@@ -4187,6 +4255,10 @@
     "es": "Reiniciar",
     "it": "Azzera"
   },
+  "Reset all to 0": {
+    "es": "Poner todo a 0",
+    "it": "Azzera tutti"
+  },
   "Reset counter": {
     "es": "Restablecer contador",
     "it": "Azzera contatore"
@@ -4338,6 +4410,10 @@
   "Rooms come back when the hub answers.": {
     "es": "Las salas vuelven cuando el hub responde.",
     "it": "Le stanze tornano quando l'hub risponde."
+  },
+  "Route preferences": {
+    "es": "Preferencias de ruta",
+    "it": "Preferenze di percorso"
   },
   "Run ended": {
     "es": "Partida terminada",
@@ -4879,6 +4955,10 @@
     "es": "Ejecuta jacce-baseband.py en el PC.",
     "it": "Avvia jacce-baseband.py sul PC."
   },
+  "Start with a number or contact. Open a conversation to reply. To send SMS choose LTE voice or LTE v+d and check network service.": {
+    "es": "Introduce un número o elige un contacto. Abre una conversación para responder. Para enviar SMS elige LTE voz o LTE v+d y comprueba la cobertura de red.",
+    "it": "Inserisci un numero o scegli un contatto. Apri una conversazione per rispondere. Per inviare SMS seleziona LTE voce o LTE v+d e verifica la copertura di rete."
+  },
   "Start with a pulse.": {
     "es": "Empieza con un pulso.",
     "it": "Inizia con un impulso."
@@ -5043,9 +5123,21 @@
     "es": "Nodo de transporte TCP",
     "it": "Nodo di trasporto TCP"
   },
+  "TCP via LTE": {
+    "es": "TCP por LTE",
+    "it": "TCP via LTE"
+  },
+  "TCP via Wi-Fi": {
+    "es": "TCP por Wi-Fi",
+    "it": "TCP via Wi-Fi"
+  },
   "TX battery (BQ27220)": {
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
+  },
+  "Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.": {
+    "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",
+    "it": "Tocca LTE per passare da spento a solo dati, voce con SMS e infine voce con SMS e dati (v+d). Solo dati blocca chiamate e SMS in uscita, salvo emergenze. Le chiamate in arrivo sono silenziose e potresti perderle. Gli SMS si salvano senza avvisi. SD indica lo stato della scheda. In basso regoli volume e luce."
   },
   "Tap a radio to switch it on or off. SD shows card status. Use the lower buttons for volume and light. Find power profiles in Settings.": {
     "es": "Toca una radio para activarla o desactivarla. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz. Los perfiles de energía están en Ajustes.",
@@ -5635,9 +5727,21 @@
     "es": "VoLTE en la última llamada",
     "it": "VoLTE ultima chiamata"
   },
+  "Voice and SMS": {
+    "es": "Voz y SMS",
+    "it": "Voce e SMS"
+  },
+  "Voice and SMS off": {
+    "es": "Voz y SMS desactivados",
+    "it": "Voce e SMS disattivati"
+  },
   "Voice clip": {
     "es": "Clip de voz",
     "it": "Clip vocale"
+  },
+  "Voice includes SMS. LTE v+d adds data. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.": {
+    "es": "Voz incluye SMS. LTE v+d añade datos. Solo datos bloquea llamadas normales y SMS salientes. El teléfono silencia las llamadas sin rechazarlas y podrías perderlas. Los SMS se guardan sin avisos. Puedes seguir intentando usar SOS y 112. Se recuerda la opción de datos Bajo demanda o Siempre activo. Puede haber cargos.",
+    "it": "Voce include gli SMS. LTE v+d aggiunge i dati. Solo dati blocca chiamate ordinarie e SMS in uscita. Il telefono non squilla e non rifiuta le chiamate in arrivo, che potresti perdere. Gli SMS si salvano senza avvisi. Puoi ancora provare SOS e 112. Per i dati resta memorizzata la scelta tra Su richiesta e Sempre attivo. Possibili costi."
   },
   "Voice message": {
     "es": "Nota de voz",
@@ -5658,6 +5762,10 @@
   "Voice notes": {
     "es": "Notas de voz",
     "it": "Note vocali"
+  },
+  "Voice, SMS and data": {
+    "es": "Voz, SMS y datos",
+    "it": "Voce, SMS e dati"
   },
   "Voice-note microphone": {
     "es": "Micrófono de notas de voz",
@@ -5982,6 +6090,10 @@
   "font typography text typeface open sans atkinson dejavu proggy progcleanco carattere font": {
     "es": "font tipografía fuente texto open sans atkinson dejavu proggy progcleanco",
     "it": "font tipografia caratteri testo open sans atkinson dejavu proggy progcleanco"
+  },
+  "gravity reticulum routes interfaces lora tcp wifi lte": {
+    "es": "gravity gravedad reticulum rutas interfaces lora tcp wifi lte",
+    "it": "gravity gravità reticulum percorsi interfacce lora tcp wifi lte"
   },
   "hub up": {
     "es": "hub activo",
@@ -6354,6 +6466,10 @@
   "vibration keys sound feedback microphone": {
     "es": "vibración teclas sonido respuesta micrófono",
     "it": "vibrazione tasti suono feedback microfono"
+  },
+  "voice calls sms data only": {
+    "es": "voz llamadas sms solo datos",
+    "it": "voce chiamate sms solo dati"
   },
   "waiting": {
     "es": "en espera",

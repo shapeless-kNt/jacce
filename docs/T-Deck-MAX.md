@@ -1,10 +1,21 @@
-# jacceOS 0.5b-6 su LILYGO T-Deck MAX
+# jacceOS 0.5b-7 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
 **Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
 
 ## Connessione e servizi
+
+Tocca la barra di stato. Il riquadro LTE passa da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. Per scegliere direttamente apri **Impostazioni → Connessioni → Rete mobile → Modalità LTE**. Durante una chiamata o con il silenzio radio attivo il riquadro non cambia modalità.
+
+| Controlli rapidi | Modalità LTE | Servizi sul MAX |
+| --- | --- | --- |
+| **LTE off** | No | Modem spento. |
+| **LTE dati** | Solo dati | Servizi dati. L’accesso a chiamate ordinarie e SMS è sospeso. |
+| **LTE voce** | Voce e SMS | Chiamate e SMS. Il MAX evita le sessioni dati mobili PPP. |
+| **LTE v+d** | Voce, SMS e dati | Chiamate, SMS e dati mobili. |
+
+In **Solo dati**, la rete può comunque inoltrare chiamate e messaggi. Il MAX silenzia le chiamate entranti senza rifiutarle e conserva gli SMS senza avvisi. Le chiamate possono risultare perse. Per accedere di nuovo a chiamate e SMS scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili, con i limiti di copertura e servizio indicati sopra.
 
 Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem** oppure **Impostazioni → Connessioni → SIM → Diagnostica modem**. Nella schermata **Modem**, usa il pulsante di aggiornamento per leggere lo stato corrente e **Vai alla sezione** per raggiungere i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile.
 
@@ -25,7 +36,7 @@ Il firmware legge il contesto Internet 1 con `AT+CGDCONT?` e, quando disponibile
 Per la [ricerca locale](apn-directory.md) jacceOS usa la rete di origine della SIM e il nome del fornitore, se disponibile. Ricava il codice di rete da `AT+CIMI` e dalla lunghezza del codice operatore in `EF_AD`. Se la lunghezza manca, può usare il codice numerico di `AT+COPS?` solo quando coincide con il prefisso della SIM e `CEREG` conferma la registrazione sulla rete di origine. Se all’avvio mancano dati, può ripetere una volta la ricerca al primo aggancio LTE.
 
 1. In **Diagnostica modem** scegli **Vai alla sezione → Dati mobili** e controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
-2. Per modificare il profilo, termina le chiamate, scegli **Rete mobile → Dati mobili → No** e torna alla sezione **Dati mobili** della diagnostica. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
+2. Per modificare il profilo, termina le chiamate, scegli **Rete mobile → Modalità LTE → Voce e SMS** e torna alla sezione **Dati mobili** della diagnostica. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
 3. Attendi il riaggancio prima di usare i servizi mobili. Il cambio può passare per `AT+CFUN=0` e `AT+CFUN=1`. Il firmware rilegge il profilo e verifica la SIM. Un risultato incerto richiede un controllo del profilo attuale. I contesti protetti, il contesto 8 e il centro servizi SMS restano invariati.
 4. Controlla **Radio / IMS** nella sezione **Dati mobili** e **IMS registrato** nel riepilogo in alto. Scegli **Vai alla sezione → IMS e chiamate** per verificare **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
 
@@ -41,7 +52,7 @@ In **Impostazioni → Gestione energia → Profilo energetico** scegli il compor
 
 Con il modem acceso, tutti i profili mantengono DTR basso e chiedono al modulo di tenere la UART in ascolto con `AT+CSCLK=0`. Il MAX segue le notifiche e, a modem inattivo, programma un controllo chiamate di riserva ogni 3 secondi. L’intervallo può allungarsi se la porta è occupata. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
 
-In **Connessioni → Rete mobile → Dati mobili** scegli **Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **No**.
+Con **LTE dati** o **LTE v+d** compare la voce **Connessioni → Rete mobile → Dati mobili**. Scegli **Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **Modalità LTE → Voce e SMS**.
 
 Se il misuratore della batteria è disponibile, **Gestione energia → Avanzate** mostra la corrente attuale e media in mA e la carica residua in mAh. Per confrontare i profili puoi attivare **Registro consumi** durante la [prova di autonomia](energy.md).
 

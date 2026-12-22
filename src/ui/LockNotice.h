@@ -47,8 +47,9 @@ inline Notice current(const model::Model& m) {
     Notice result;
     if (!enabled(m)) return result;
     auto& t = result.target;
+    const bool showPhone = m.features.cellular && m.settings.lteMode() != model::LteMode::Data;
     for (const auto& c : m.conversations) {
-        if (!c.id || !c.unread || (c.kind == model::Kind::Sms && !m.features.cellular)) continue;
+        if (!c.id || !c.unread || (c.kind == model::Kind::Sms && !showPhone)) continue;
         for (auto it = c.messages.rbegin(); it != c.messages.rend(); ++it) {
             if (!incoming(*it)) continue;
             result.count += c.unread;
@@ -74,7 +75,7 @@ inline Notice current(const model::Model& m) {
             t.hub = m.rrc.hub;
         }
     }
-    if (!result.count && (result.count = m.missedCalls())) t.type = Type::Missed;
+    if (showPhone && !result.count && (result.count = m.missedCalls())) t.type = Type::Missed;
     return result;
 }
 

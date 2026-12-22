@@ -86,6 +86,7 @@ public:
     size_t propagationNodes(handheld::propagation::NodeView*, size_t) const override;
     handheld::propagation::SyncView propagationStatus() const override;
     bool propagationSync() override;
+    void setRrcRetryFloor(uint32_t ms) { _rrc.setRetryFloor(ms); }
     handheld::rrc::Status rrcStatus() const override { return _rrc.status(); }
     void rrcStopAdmissions() override { _rrc.stop(); }
     bool rrcDrained() const override { return _rrc.drained(); }

@@ -16,3 +16,4 @@ fetch rsReticulumLite cc28bcf0a51d1eb17bad1932afdba58d70db4542
 fetch rsLXMFLite      c1a352b2316b476e21406e64b7564c3d0f0e303e
 fetch rsReticulum     184bbfe59f1e089af802df2de706688b82dd49d2
 fetch rsLXMF          2520ee1594034ee522f06301670fbe8e5064f28d
+bash scripts/prepare-rns.sh

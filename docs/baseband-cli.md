@@ -1,6 +1,6 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5b-6** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5b-7** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni da SIMCom o LILYGO la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
@@ -9,7 +9,7 @@ Per configurare la rete consulta prima [APN Internet e registrazione IMS](T-Deck
 ## Prima della manutenzione
 
 - Usa un cavo USB dati stabile e lascia inserita la batteria, carica almeno al **60%**. Evita hub instabili, sospensione del computer, riavvii e scollegamenti. Se il modem si spegne o compaiono avvisi di tensione, verifica prima l’alimentazione.
-- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima del riavvio in manutenzione scegli **Impostazioni → Connessioni → Rete mobile → Dati mobili → No** e attendi la chiusura di PPP.
+- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima del riavvio in manutenzione scegli **Impostazioni → Connessioni → Rete mobile → Modalità LTE → Voce e SMS** e attendi la chiusura di PPP.
 - Il dispositivo richiede una batteria rilevata, tensione tra 3.800 e 4.400 mV, temperatura tra 5 e 45 °C e memoria PSRAM contigua sufficiente per la scrittura. Durante la manutenzione i normali servizi mobili restano indisponibili.
 
 ## Leggere la revisione dal computer

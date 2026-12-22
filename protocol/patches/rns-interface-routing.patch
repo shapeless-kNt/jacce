@@ -1,0 +1,249 @@
+--- a/src/tables.rs
++++ b/src/tables.rs
+@@ -222,8 +222,35 @@
+     }
+ }
+ 
++// Track the selected slot instead of duplicating a complete path.
++// Any replacement of that slot invalidates the probe.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub struct IpProbe {
++    slot: u16,
++    until_seconds: u32,
++    next_hop: Hash16,
++    interface: InterfaceId,
++    hops: Option<u8>,
++}
++
++impl IpProbe {
++    pub const EMPTY: Self = Self {
++        slot: u16::MAX, until_seconds: 0, next_hop: [0; 16], interface: 0, hops: None,
++    };
++    pub fn retire(&mut self, id: InterfaceId) {
++        if id == 0 || id == self.interface { *self = Self::EMPTY; }
++    }
++}
++
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub struct PathTable<const N: usize> {
++    /// Per-interface preference, read at decision time for both paths.
++    #[doc(hidden)]
++    pub gravity: [i32; 7],
++    /// Short-lived, validated response to the active targeted IP discovery.
++    /// This is not a second published path or an announce cache entry.
++    #[doc(hidden)]
++    pub ip_probe: IpProbe,
+     #[doc(hidden)]
+     pub entries: [Option<PathEntry>; N],
+     /// Placement-only bookkeeping. Do not reset while owner-held tokens exist.
+@@ -234,14 +261,40 @@
+ }
+ 
+ impl<const N: usize> PathTable<N> {
++    pub fn probe_ip(&mut self, dest: &Hash16, interface: InterfaceId, now_ms: u64) {
++        let slot = self.entries.iter().position(|e| e.is_some_and(|p| {
++            &p.destination_hash == dest && p.interface_id == 0 && p.is_live(now_ms)
++        })).and_then(|i| u16::try_from(i).ok()).unwrap_or(u16::MAX);
++        self.ip_probe = IpProbe {
++            slot, interface,
++            until_seconds: (now_ms / 1000).saturating_add(15).min(u64::from(u32::MAX)) as u32,
++            ..IpProbe::EMPTY
++        };
++    }
++
++    pub fn ip_candidate(&self, dest: &Hash16, now_ms: u64) -> Option<(InterfaceId, Hash16, u8)> {
++        let probe = self.ip_probe;
++        let hops = probe.hops?;
++        if now_ms / 1000 >= u64::from(probe.until_seconds)
++            || probe.slot == u16::MAX || &self.entries.get(usize::from(probe.slot))?.as_ref()?.destination_hash != dest { return None; }
++        Some((probe.interface, probe.next_hop, hops))
++    }
++
++    fn affinity(&self, id: InterfaceId) -> i32 {
++        self.gravity.get(usize::from(id)).copied().unwrap_or(0)
++    }
++
+     /// Clear entries in their final storage, without a capacity-sized temporary.
+     pub fn clear(&mut self) {
++        self.ip_probe = IpProbe::EMPTY;
+         self.entries.fill(None);
+     }
+ 
+     pub const fn new() -> Self {
+         Self {
+             entries: [None; N],
++            gravity: [0; 7],
++            ip_probe: IpProbe::EMPTY,
+             generations: [0; N],
+             last_generation: 0,
+         }
+@@ -350,6 +403,9 @@
+     /// Immediately remove a failed route, like trusted rns-transport's
+     /// PathTable::expire(destination). Known identities are stored separately.
+     pub fn drop_path(&mut self, destination_hash: &Hash16) -> bool {
++        if self.entries.get(usize::from(self.ip_probe.slot)).is_some_and(|e| e.is_some_and(|p| &p.destination_hash == destination_hash)) {
++            self.ip_probe = IpProbe::EMPTY;
++        }
+         if let Some(slot) = self.entries.iter_mut().find(|slot| {
+             slot.as_ref()
+                 .is_some_and(|entry| &entry.destination_hash == destination_hash)
+@@ -379,8 +435,8 @@
+     }
+ 
+     /// Insert an already-validated announce's path after expiring old routes.
+-    /// For a retained destination, require a different random hash and a newer
+-    /// 40-bit emission value; no earlier announce history survives route removal.
++    /// Prefer a newer emission. An equal timebase may switch to a higher
++    /// gravity interface with no more hops. Older emissions never win.
+     /// New destinations use free space or the bulk-aware eviction policy. Returns
+     /// `false` for a rejected replacement, no eligible slot, or generation exhaustion.
+     /// The caller checks signatures, key binding and the new entry's expiry.
+@@ -402,8 +458,11 @@
+             let old_emitted = announce_emitted(&old.random_hash);
+             let random_seen = entry.random_hash == old.random_hash;
+             let should_replace = if entry.hops <= old.hops {
+-                // Equal-or-closer hop: accept only an unseen, more-recently-emitted announce.
+-                !random_seen && new_emitted > old_emitted
++                // Transport.py: compare gravity only for an equal timebase,
++                // even if the exact same announcement arrived here later.
++                (!random_seen && new_emitted > old_emitted)
++                    || (new_emitted == old_emitted
++                        && self.affinity(entry.interface_id) > self.affinity(old.interface_id))
+             } else if !old.is_live(now_ms) || new_emitted > old_emitted {
+                 // Farther hop: accept only if the path expired or the announce is newer.
+                 !random_seen
+@@ -411,6 +470,20 @@
+                 // Transport.py: the same emission replaces only an unresponsive route.
+                 new_emitted == old_emitted && old.unresponsive
+             };
++            // RRC may try a validated IP response while its LoRa session stays
++            // live, even when gravity correctly keeps the general LoRa path.
++            if !should_replace && old.interface_id == 0 && entry.interface_id != 0
++                && new_emitted == old_emitted && old.public_key == entry.public_key
++            {
++                let probe = &mut self.ip_probe;
++                if probe.slot != u16::MAX && usize::from(probe.slot) == idx
++                    && probe.interface == entry.interface_id && now_ms / 1000 < u64::from(probe.until_seconds)
++                    && (entry.hops <= 1 || entry.next_hop.is_some())
++                {
++                    probe.next_hop = entry.next_hop.unwrap_or_default();
++                    probe.hops = Some(entry.hops);
++                }
++            }
+             return should_replace && self.replace_entry(idx, entry);
+         }
+ 
+@@ -427,6 +500,9 @@
+     }
+ 
+     fn replace_entry(&mut self, idx: usize, entry: PathEntry) -> bool {
++        if idx == usize::from(self.ip_probe.slot) {
++            self.ip_probe = IpProbe::EMPTY;
++        }
+         // A fresh announce over the same live route does not invalidate queued bytes.
+         // Removal/expiry clears the slot first, so a later relearn still mints a new owner.
+         if self.entries[idx].is_some_and(|old| {
+--- a/src/pr_stamper.rs
++++ b/src/pr_stamper.rs
+@@ -24,6 +24,8 @@
+ pub enum PathRequestTarget {
+     /// One interface, as `request_path(on_interface=...)`.
+     Interface(InterfaceId),
++    /// A handheld request that must not fan out to any other interface.
++    Directed(InterfaceId),
+     /// Every outbound interface except the given one.
+     AllExcept(InterfaceId),
+ }
+@@ -42,9 +44,10 @@
+ 
+ impl PathRequestStampJob {
+     /// Python keys on the destination, plus the interface when one is given.
+-    fn key(&self) -> (Hash16, Option<InterfaceId>) {
++    fn key(&self) -> (Hash16, Option<(InterfaceId, bool)>) {
+         match self.target {
+-            PathRequestTarget::Interface(id) => (self.destination_hash, Some(id)),
++            PathRequestTarget::Interface(id) => (self.destination_hash, Some((id, false))),
++            PathRequestTarget::Directed(id) => (self.destination_hash, Some((id, true))),
+             PathRequestTarget::AllExcept(_) => (self.destination_hash, None),
+         }
+     }
+--- a/src/transport.rs
++++ b/src/transport.rs
+@@ -850,11 +850,12 @@
+         if let StamperStep::Ready { job, stamp } = step {
+             let ext = stamped_path_request_ext(&stamp);
+             match job.target {
+-                PathRequestTarget::Interface(interface_id) => {
++                PathRequestTarget::Interface(interface_id) | PathRequestTarget::Directed(interface_id) => {
+                     self.send_path_request(
+                         &job.destination_hash,
+                         &job.tag,
+                         interface_id,
++                        matches!(job.target, PathRequestTarget::Directed(_)),
+                         Some(&ext),
+                         now_ms,
+                     )?;
+@@ -941,21 +942,38 @@
+         interface_id: InterfaceId,
+         now_ms: u64,
+     ) -> Result<PathRequestOutcome, TransportError> {
++        self.request_path_scoped(destination_hash, tag, interface_id, false, now_ms)
++    }
++
++    /// Keep a directed discovery on its selected interface, including
++    /// after a delayed stamp. The ordinary endpoint request still fans out.
++    pub fn request_path_scoped(
++        &mut self,
++        destination_hash: &Hash16,
++        tag: &[u8; 16],
++        interface_id: InterfaceId,
++        directed: bool,
++        now_ms: u64,
++    ) -> Result<PathRequestOutcome, TransportError> {
+         self.clock_ms = now_ms;
+         self.expire_outbound(now_ms);
+         if !self.config.stamp_policy.stamp_prs {
+-            self.send_path_request(destination_hash, tag, interface_id, None, now_ms)?;
++            self.send_path_request(destination_hash, tag, interface_id, directed, None, now_ms)?;
+             return Ok(PathRequestOutcome::Queued);
+         }
+         if let Some(stamp) = self.pr_stamper.cached(destination_hash, tag) {
+             let ext = stamped_path_request_ext(&stamp);
+-            self.send_path_request(destination_hash, tag, interface_id, Some(&ext), now_ms)?;
++            self.send_path_request(destination_hash, tag, interface_id, directed, Some(&ext), now_ms)?;
+             return Ok(PathRequestOutcome::Queued);
+         }
+         self.queue_path_request_stamp(
+             *destination_hash,
+             *tag,
+-            PathRequestTarget::Interface(interface_id),
++            if directed {
++                PathRequestTarget::Directed(interface_id)
++            } else {
++                PathRequestTarget::Interface(interface_id)
++            },
+         )?;
+         Ok(PathRequestOutcome::AwaitingStamp)
+     }
+@@ -983,14 +1001,20 @@
+         destination_hash: &Hash16,
+         tag: &[u8; 16],
+         interface_id: InterfaceId,
++        directed: bool,
+         ext: Option<&[u8; PR_EXT_PAYLOAD_LENGTH]>,
+         now_ms: u64,
+     ) -> Result<(), TransportError> {
+         let request = self.build_path_request(*destination_hash, tag, ext)?;
+         // Send before recording: a request that never queued must not burn the
+         // duplicate gate or register its tag (trusted send-before-record ordering).
+-        if !self.enqueue(interface_id, request, OutboundReason::PathRequest) {
++        // The retained output owner delivers Local to precisely one interface.
++        let reason = if directed { OutboundReason::Local } else { OutboundReason::PathRequest };
++        if !self.enqueue(interface_id, request, reason) {
+             return Err(self.egress_error(interface_id, request.len()));
++        }
++        if directed && interface_id != 0 {
++            self.paths.probe_ip(destination_hash, interface_id, now_ms);
+         }
+         self.path_request_times.record(*destination_hash, now_ms);
+         let mut tag_key = [0u8; 32];

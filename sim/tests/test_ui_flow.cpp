@@ -4,6 +4,7 @@
 #include "ui/CalendarTasks.h"
 #include "ui/Cellular.h"
 #include "ui/CellDiagnostics.h"
+#include "ui/LockNotice.h"
 #include "Shell.h"
 #include "DisplayPolarity.h"
 #include "Theme.h"
@@ -554,6 +555,127 @@ static void captureReleaseTour(FakeBackend::Config config) {
     checkDiagnosticRow("IMS registered","Yes");
     CHECK(st.last_error.empty());
     snap("tour-modem");
+    shell::stop();
+}
+
+static void checkLteAndGravity(FakeBackend::Config config) {
+    using namespace jacce;
+    using Mode = model::LteMode;
+    using Data = model::LteData;
+    config.seed = false;
+    FakeBackend backend(config, {});
+    shell::Options options;
+    options.start_locked = false;
+    options.auto_lock = false;
+    shell::start(backend, nullptr, {}, options);
+    auto& m = shell::model();
+    auto& s = m.settings;
+    const auto& saved = backend.savedSettings();
+    auto back = [] { shell::back(); tick(); };
+    auto mode = [&](Mode expected, const char* text) {
+        CHECK(w::modalOpen() && saved.lteMode() == expected);
+        for (auto* name : {text, "Quick controls", "Keyboard", "Invert", "Audio"}) {
+            auto* label = findLabel(lv_layer_top(), name);
+            CHECK(label && std::string(lv_label_get_text(label)) == TR(name));
+            auto* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+            CHECK(lv_txt_get_width(TR(name), std::strlen(TR(name)), font, 0, LV_TEXT_FLAG_NONE) <= lv_obj_get_width(label));
+            CHECK(lv_font_get_line_height(font) <= lv_obj_get_height(label));
+        }
+        CHECK(saved.modemOn() == (expected != Mode::Off));
+        CHECK(saved.voiceOn() == (expected == Mode::Voice || expected == Mode::Both));
+        CHECK((saved.lteData() != Data::Off) == (expected == Mode::Data || expected == Mode::Both));
+    };
+    s.setLteMode(Mode::Off);
+    shell::settingsChanged();
+    shell::openApp("settings"); tick();
+    tapPoint(120,11); mode(Mode::Off, "LTE off");
+    tapPoint(42,65); mode(Mode::Data, "LTE data");
+    CHECK(saved.lteData() == Data::OnDemand);
+    tapPoint(42,65); mode(Mode::Voice, "LTE voice");
+    tapPoint(42,65); mode(Mode::Both, "LTE v+d");
+    snap("quick-lte");
+    click("?"); CHECK(w::helpOpen() && hasLabelText(w::helpBody(), "v+d"));
+    shell::key(LV_KEY_ESC); tick();
+    tapPoint(42,65); mode(Mode::Off, "LTE off");
+    click("Close");
+    click("Connections"); click("Mobile network"); click("LTE mode");
+    click("Voice, SMS and data"); CHECK(saved.lteMode() == Mode::Both);
+    click("LTE mode"); click("LTE off"); click("Cancel");
+    CHECK(saved.lteMode() == Mode::Both);
+    click("Mobile data"); click("Always on");
+    CHECK(saved.lteData() == Data::Always);
+    click("LTE mode"); click("Voice and SMS");
+    CHECK(saved.voiceOn() && saved.lteData() == Data::Off);
+    tapPoint(120,11); click("LTE voice"); mode(Mode::Both, "LTE v+d");
+    CHECK(saved.lteData() == Data::Always);
+    click("Close"); click("LTE mode"); click("Data only");
+    CHECK(!saved.voiceOn() && saved.lteData() == Data::Always);
+    click("Mobile data"); click("On demand");
+    CHECK(saved.lteData() == Data::OnDemand);
+    s.radio_silence = true;
+    shell::settingsChanged(); tick();
+    tapPoint(120,11); tapPoint(42,65);
+    CHECK(w::modalOpen() && saved.lteMode() == Mode::Data && !saved.modemOn() && saved.lteData() == Data::Off);
+    click("Close");
+    s.radio_silence = false;
+    shell::settingsChanged(); tick();
+    CHECK(saved.lteMode() == Mode::Data && saved.lteData() == Data::OnDemand);
+    click("Advanced"); click("Modem diagnostics");
+    checkDiagnosticRow("Call alerts", TR("Silent"));
+    back(); back();
+    back(); click("Reticulum"); click("Advanced"); click("Gravity");
+    auto value = [](const char* name) {
+        auto* field = findField(lv_scr_act(), name);
+        CHECK(field);
+        return std::string(lv_textarea_get_text(field));
+    };
+    CHECK(value("LoRa") == "0" && value("TCP via Wi-Fi") == "0" && value("TCP via LTE") == "0");
+    auto priority = saved.uplink_priority;
+    fillField("LoRa", "1"); fillField("TCP via Wi-Fi", "2"); fillField("TCP via LTE", "-1");
+    click("?"); CHECK(w::helpOpen() && hasLabelText(w::helpBody(), "Reticulum"));
+    click("Close"); tick();
+    CHECK(value("TCP via LTE") == "-1");
+    snap("gravity");
+    for (auto invalid : {"", "-", "1+2", "2147483648", "-2147483649", "-21474836480"}) {
+        fillField("TCP via LTE", invalid); click("Save");
+        CHECK(w::modalOpen() && findLabel(lv_layer_top(), "Invalid gravity"));
+        CHECK(!s.gravity_lora && !s.gravity_wifi && !s.gravity_lte);
+        click("OK");
+    }
+    fillField("LoRa", "+1"); fillField("TCP via Wi-Fi", "2147483647"); fillField("TCP via LTE", "-2147483648");
+    click("Save");
+    CHECK(saved.gravity_lora == 1 && saved.gravity_wifi == INT32_MAX && saved.gravity_lte == INT32_MIN);
+    CHECK(saved.uplink_priority == priority && saved.lteMode() == Mode::Data);
+    click("Gravity"); click("Reset all to 0"); back();
+    CHECK(saved.gravity_lte == INT32_MIN);
+    click("Gravity"); click("Reset all to 0"); click("Save");
+    CHECK(!saved.gravity_lora && !saved.gravity_wifi && !saved.gravity_lte);
+
+    s.banners = true;
+    s.lock_preview = model::LockPreview::Full;
+    shell::settingsChanged(); tick();
+    m.status.modem = model::ModemState::Idle;
+    m.status.registration = 1;
+    CHECK(backend.inject("sms","") && backend.inject("call","")); tick();
+    CHECK(m.unreadTotal() == 1 && m.missedCalls() == 1 && backend.phoneAlerts() == 0);
+    CHECK(!locknotice::current(m).count && !hasLabelText(lv_layer_top(),"Bob"));
+    shell::dial("+390000001234"); tick();
+    CHECK(m.call.state == model::CallState::Idle && findLabel(lv_layer_top(),"Voice and SMS off"));
+    shell::dial("112"); tick();
+    CHECK(w::modalOpen()); click("Call 112");
+    CHECK(m.call.state == model::CallState::Dialing && m.call.number == "112");
+    tapPoint(120,11); CHECK(!w::modalOpen() && saved.lteMode() == Mode::Data);
+    backend.hangUp(); tick();
+    CHECK(saved.lteMode() == Mode::Data && !saved.voiceOn());
+    s.emergency_contact = "+390000001234";
+    backend.emergencyContactCall(); tick();
+    CHECK(m.call.state == model::CallState::Dialing && m.call.number == s.emergency_contact);
+    backend.hangUp(); tick();
+    CHECK(!s.voiceOn());
+    s.setLteMode(Mode::Voice);
+    shell::settingsChanged(); tick();
+    CHECK(locknotice::current(m).target.type == locknotice::Type::Sms);
+    CHECK(m.unreadTotal() == 1 && m.missedCalls() == 1);
     shell::stop();
 }
 
@@ -1507,6 +1629,11 @@ int main() {
         CHECK(findField(lv_scr_act(),"SMS"));
         const auto id=backend.openConversation(model::Kind::Sms,"+390000001234","test");
         auto* cv=m.conversation(id);CHECK(cv && cv->messages.empty());
+        m.settings.setLteMode(model::LteMode::Data);shell::settingsChanged();tick();
+        fill("Bench SMS");shell::key(LV_KEY_ENTER);tick();
+        CHECK(cv->messages.empty() && findLabel(lv_layer_top(),"SMS not sent"));
+        CHECK(std::string(lv_textarea_get_text(findField(lv_scr_act(),"SMS")))=="Bench SMS");
+        m.settings.setLteMode(model::LteMode::Voice);shell::settingsChanged();tick();
         m.status.modem=model::ModemState::Registering;
         fill("Bench SMS");shell::key(LV_KEY_ENTER);tick();
         CHECK(cv->messages.empty());
@@ -1671,6 +1798,7 @@ int main() {
     CHECK(i18n::current()==config.language);
     CHECK(shell::model().settings.language==config.language);
     shell::stop();
+    checkLteAndGravity(config);
     checkLockPopups(config);
     FakeBackend::Config slowConfig; slowConfig.pin="392581"; slowConfig.auth_delay_ms=120000;
     FakeBackend slow(slowConfig,{});

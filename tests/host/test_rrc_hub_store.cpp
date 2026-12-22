@@ -1,10 +1,12 @@
 #include <cstring>
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "check.h"
 #include "protocol/RrcHubStore.h"
 #include "protocol/RrcResume.h"
+#include "protocol/RustRrcEngineRoutes.h"
 
 using handheld::rrc::HubStore;
 using handheld::rrc::StoredHub;
@@ -103,6 +105,25 @@ TEST(resume_only_confirmed_session) {
     CHECK(r.flush(&flash,5000,false));r.load(&flash,me);CHECK(r.pending()&&!memcmp(r.pending(),hubB,16));
     r.clear();CHECK(r.flush(&flash,5001,false));r.load(&flash,me);CHECK(!r.pending());
 }
+TEST(resume_unreachable_destination_without_unconfirmed_memberships) {
+    using handheld::rrc::Resume;
+    LocalFlash flash;
+    uint8_t me[16]={11}, hub[16]={22};
+    Resume r;
+    r.load(&flash,me);
+    r.request(hub);
+    r.membership("unconfirmed",true);
+    CHECK(r.flush(&flash,0,false));
+    r.load(&flash,me);
+    CHECK(r.pending() && !memcmp(r.pending(),hub,16));
+    CHECK(!r.contains("unconfirmed"));
+    r.request(hub);
+    CHECK(r.flush(&flash,1,false) && flash.writes==1);
+    r.clear();
+    CHECK(r.flush(&flash,2,false));
+    r.load(&flash,me);
+    CHECK(!r.pending());
+}
 TEST(repeated_tcp_replacements) {
     using handheld::rrc::TcpRoute;
     using Event=TcpRoute::Event;
@@ -115,5 +136,189 @@ TEST(repeated_tcp_replacements) {
             CHECK(link.observe(0)==Event::None);
         }
     }
+}
+
+TEST(rrc_prefers_the_tcp_socket_and_tracks_wifi_lte_replacements) {
+    using handheld::rrc::SessionRoutes;
+    SessionRoutes paths;
+    constexpr uint8_t tcp = 1, radio = 0;
+    CHECK(!paths.any() && !paths.ip());
+    CHECK_EQ(paths.next(0, false), SessionRoutes::None);
+    CHECK(paths.observe(radio, 7));
+    CHECK(paths.observe(tcp, 10)); // Wi-Fi
+    CHECK(!paths.observe(tcp, 10));
+    CHECK(paths.waitForIp(0));
+    CHECK_EQ(paths.next(0, false), tcp);
+    paths.attempted(tcp, 0, true);
+    CHECK_EQ(paths.next(1999, false), SessionRoutes::None);
+    CHECK(paths.waitForIp(1999) && !paths.waitForIp(2000));
+    CHECK_EQ(paths.next(2000, false), radio);
+    CHECK(paths.observe(tcp, 11)); // LTE, same socket slot without a down tick
+    CHECK_EQ(paths.next(2000, false), tcp);
+    paths.attempted(tcp, 2000, true);
+    CHECK(paths.observe(tcp, 0));
+    CHECK(!paths.ip() && !paths.waitForIp(2001));
+    CHECK(paths.usable(radio) && !paths.usable(tcp));
+    paths.resetSearch();
+    CHECK_EQ(paths.next(2001, false), radio);
+    paths.attempted(radio, 2001, true);
+    CHECK_EQ(paths.next(5000, true), SessionRoutes::None);
+    CHECK(paths.observe(tcp, 12)); // Wi-Fi back while LoRa remains live
+    CHECK_EQ(paths.next(5000, true), tcp);
+    CHECK(paths.usable(radio));
+    paths.attempted(tcp, 5000, true);
+    CHECK_EQ(paths.next(8000, true), SessionRoutes::None);
+}
+
+TEST(rrc_discovery_avoids_disabled_radios_and_repeat_broadcasts) {
+    using handheld::rrc::SessionRoutes;
+    SessionRoutes paths;
+    const uint64_t start = UINT32_MAX - 1000;
+    CHECK(!paths.observe(0, 0)); // off or receive only
+    CHECK(!paths.observe(SessionRoutes::None, 42));
+    CHECK(!paths.usable(SessionRoutes::Count));
+    CHECK_EQ(paths.next(start, false), SessionRoutes::None);
+    CHECK(paths.observe(1, 5) && paths.observe(2, 9));
+    paths.attempted(1, start, true);
+    CHECK_EQ(paths.next(start + 1999, false), SessionRoutes::None);
+    CHECK_EQ(paths.next(start + 2000, false), 2);
+    paths.attempted(2, start + 2000, true);
+    CHECK_EQ(paths.next(start + 600000, false), SessionRoutes::None);
+    CHECK(paths.observe(0, 3));
+    CHECK_EQ(paths.next(start + 600000, true), SessionRoutes::None);
+    CHECK_EQ(paths.next(start + 600000, false), 0);
+    CHECK(paths.observe(0, 0) && paths.observe(1, 0) && paths.observe(2, 0));
+    paths.resetSearch();
+    CHECK(!paths.any());
+    CHECK_EQ(paths.next(start + 900000, false), SessionRoutes::None);
+}
+
+TEST(rrc_full_queue_allows_one_retry_without_starving_lora) {
+    using handheld::rrc::SessionRoutes;
+    SessionRoutes paths;
+    CHECK(paths.observe(1, 23) && paths.observe(0, 7));
+    paths.attempted(1, 0, false);
+    CHECK_EQ(paths.next(1999, false), SessionRoutes::None);
+    CHECK_EQ(paths.next(2000, false), 0);
+    paths.attempted(0, 2000, true);
+    CHECK(!paths.waitForIp(2001));
+    CHECK_EQ(paths.next(4000, false), 1);
+    paths.attempted(1, 4000, false);
+    CHECK_EQ(paths.next(6000, false), SessionRoutes::None);
+    paths.resetSearch();
+    CHECK_EQ(paths.next(6001, false), 1);
+}
+
+TEST(rrc_standby_slows_retries_without_blocking_a_new_path) {
+    using handheld::rrc::SessionRoutes;
+    for (auto floor : {15000u, 30000u}) {
+        SessionRoutes paths;
+        CHECK(paths.observe(1, 21));
+        paths.attempted(1, 500, false);
+        CHECK_EQ(paths.next(2500, false, floor), SessionRoutes::None);
+        CHECK(paths.observe(0, 7));
+        CHECK_EQ(paths.next(2500, false, floor), 0);
+        paths.attempted(0, 2500, true);
+        CHECK_EQ(paths.next(2499 + floor, false, floor), SessionRoutes::None);
+        CHECK_EQ(paths.next(2500 + floor, false, floor), 1);
+        paths.attempted(1, 2500 + floor, false);
+        CHECK_EQ(paths.next(2500 + 2 * floor, false, floor), SessionRoutes::None);
+    }
+}
+
+TEST(rrc_authenticated_upgrade_requires_an_idle_session_and_the_same_socket) {
+    using handheld::rrc::SessionRoutes;
+    using Probe = SessionRoutes::Probe;
+    SessionRoutes paths;
+    const uint64_t start = UINT32_MAX - 1000;
+    CHECK(paths.observe(0, 7) && paths.observe(1, 21));
+    CHECK(paths.probeState(start, true, true) == Probe::Cancel);
+    paths.startProbe(1, start);
+    CHECK(paths.probeState(start, false, true) == Probe::Wait); // A path is not a proof.
+    CHECK(paths.probeState(start + 3000, true, false) == Probe::Wait); // Send pending.
+    CHECK(paths.probeState(start + 4000, true, true) == Probe::Promote);
+    CHECK_EQ(paths.takeProbe(), 1);
+    CHECK_EQ(paths.takeProbe(), SessionRoutes::None);
+    paths.startProbe(1, start + 5000);
+    CHECK(paths.observe(1, 22)); // Wi-Fi to LTE even if socket index is unchanged.
+    CHECK(paths.probeState(start + 5100, true, true) == Probe::Cancel);
+    CHECK_EQ(paths.takeProbe(), SessionRoutes::None);
+    CHECK(paths.usable(0) && paths.usable(1));
+    paths.startProbe(1, start + 6000);
+    CHECK(paths.probeState(start + 20999, false, true) == Probe::Wait);
+    CHECK(paths.probeState(start + 21000, true, true) == Probe::Cancel);
+    paths.failedIp(paths.takeProbe(), start + 21000, true);
+    CHECK_EQ(paths.next(start + 21001, true), SessionRoutes::None);
+    CHECK_EQ(paths.next(start + 140999, true), SessionRoutes::None);
+    CHECK_EQ(paths.next(start + 141000, true), 1);
+    CHECK(paths.usable(0));
+}
+
+TEST(rrc_dead_tcp_gateway_does_not_hide_radio_or_another_live_uplink) {
+    using handheld::rrc::SessionRoutes;
+    SessionRoutes paths;
+    CHECK(paths.observe(0, 9) && paths.observe(1, 2));
+    paths.failedIp(1, 1000, false);
+    paths.resetSearch();
+    CHECK(paths.deferred(1, 3000));
+    CHECK(!paths.waitForIp(3000));
+    CHECK_EQ(paths.next(3000, false), 0);
+    CHECK_EQ(paths.next(3000, true), SessionRoutes::None);
+    CHECK(paths.observe(2, 1));
+    CHECK_EQ(paths.next(3001, false), 2);
+    CHECK(!paths.deferred(1, 31000));
+    CHECK_EQ(paths.next(31000, false), 1);
+    paths.failedIp(1, 32000, true);
+    CHECK(paths.observe(0, 0)); // Never wait on an unavailable LoRa link.
+    CHECK_EQ(paths.next(32001, false), 1);
+    CHECK(paths.observe(0, 10));
+    CHECK_EQ(paths.next(32002, false), 2);
+    CHECK(paths.observe(1, 3));
+    CHECK_EQ(paths.next(32003, false), 1);
+}
+
+TEST(rrc_retries_only_unsent_messages_and_backs_off_one_room_at_a_time) {
+    using namespace handheld::rrc;
+    for (auto phase : {SendPhase::Saving, SendPhase::Sending}) {
+        CHECK(SessionRoutes::keepUnsent(phase, false, false));
+        CHECK(!SessionRoutes::keepUnsent(phase, true, false));
+        CHECK(!SessionRoutes::keepUnsent(phase, true, true));
+    }
+    for (auto phase : {SendPhase::Idle, SendPhase::Awaiting, SendPhase::Transmitted,
+                       SendPhase::Unconfirmed, SendPhase::NotSent, SendPhase::Confirmed})
+        CHECK(!SessionRoutes::keepUnsent(phase, false, false));
+    uint8_t first = 0, second = 0;
+    for (auto delay : {5000u, 10000u, 20000u, 40000u, 80000u, 160000u, 300000u, 300000u})
+        CHECK_EQ(SessionRoutes::roomRetry(first), delay);
+    CHECK_EQ(SessionRoutes::roomRetry(second), 5000u);
+    CHECK_EQ(SessionRoutes::roomRetry(first), 300000u);
+}
+
+TEST(rrc_reboot_preserves_all_confirmed_rooms_until_explicit_leave_or_disconnect) {
+    using namespace handheld::rrc;
+    LocalFlash flash;
+    uint8_t local[16] = {19}, target[16] = {61};
+    Resume saved;
+    saved.load(&flash, local);
+    saved.welcomed(target);
+    for (size_t i = 0; i < RoomCapacity; ++i)
+        saved.membership(("channel" + std::to_string(i)).c_str(), true);
+    CHECK(saved.flush(&flash, 20, false));
+    Resume reboot;
+    reboot.load(&flash, local);
+    CHECK(reboot.pending() && !memcmp(reboot.pending(), target, 16));
+    reboot.select(target);
+    reboot.membership("channel0", false);
+    reboot.welcomed(target);
+    CHECK(reboot.flush(&flash, 21, false));
+    reboot.load(&flash, local);
+    CHECK(!reboot.contains("channel0"));
+    for (size_t i = 1; i < RoomCapacity; ++i)
+        CHECK(reboot.contains(("channel" + std::to_string(i)).c_str()));
+    reboot.clear();
+    CHECK(reboot.flush(&flash, 22, false));
+    reboot.load(&flash, local);
+    CHECK(!reboot.pending());
+    for (size_t i = 0; i < RoomCapacity; ++i) CHECK(!reboot.room(i)[0]);
 }
 int main() { return jacce_test::runAll(); }

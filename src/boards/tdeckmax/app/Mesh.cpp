@@ -72,8 +72,12 @@ TCPClientInterface* hub = nullptr;
 int hubId = -1;
 std::atomic<bool> hubUp{false};
 std::atomic<bool> hubSet{false};
-std::atomic<bool> uplinkUp{false};
-std::atomic<bool> hubReconnect{false};
+std::atomic<net::Uplink> requestedUplink{net::Uplink::None};
+// Only the protocol owner may retire TCP generations or change route weights.
+net::Uplink appliedUplink = net::Uplink::None;
+bool switchingUplink = false;
+std::atomic<bool> addressChanged{false};
+bool importRrc = false;
 
 std::mutex netLock;
 NetSettings pendingNet;
@@ -94,6 +98,9 @@ NetSettings loadNet() {
         ns.lora_ifac_pass = p.getString("l_pass", "").c_str();
         ns.hub_ifac_name = p.getString("h_net", "").c_str();
         ns.hub_ifac_pass = p.getString("h_pass", "").c_str();
+        ns.gravity_lora = p.getInt("g_lora", 0);
+        ns.gravity_wifi = p.getInt("g_wifi", 0);
+        ns.gravity_lte = p.getInt("g_lte", 0);
         ns.stamps_enforced = p.getBool("stamps", false);
         ns.ratchets_enforced = p.getBool("ratchets", true);
         p.end();
@@ -113,6 +120,9 @@ void storeNet(const NetSettings& ns) {
         p.putString("l_pass", ns.lora_ifac_pass.c_str());
         p.putString("h_net", ns.hub_ifac_name.c_str());
         p.putString("h_pass", ns.hub_ifac_pass.c_str());
+        p.putInt("g_lora", ns.gravity_lora);
+        p.putInt("g_wifi", ns.gravity_wifi);
+        p.putInt("g_lte", ns.gravity_lte);
         p.putBool("stamps", ns.stamps_enforced);
         p.putBool("ratchets", ns.ratchets_enforced);
         p.end();
@@ -151,7 +161,19 @@ void configureIfac(uint8_t id, const std::string& name, const std::string& pass,
     if (st != RS_HANDHELD_OK) Serial.printf("[rns] IFAC on interface %u: configure failed (%d)\n", id, int(st));
 }
 
+void applyGravity(const NetSettings& ns) {
+    auto* ctx = protocolRuntime.context();
+    if (!ctx) return;
+    const auto rc = rs_handheld_rns_set_interface_gravity(ctx, RustInterfacePump::LORA_IFACE_ID, ns.gravity_lora);
+    const int32_t tcp = appliedUplink == net::Uplink::Wifi ? ns.gravity_wifi :
+                        appliedUplink == net::Uplink::Lte ? ns.gravity_lte : 0;
+    if (rc != RS_HANDHELD_OK || (hubId >= 0 &&
+        rs_handheld_rns_set_interface_gravity(ctx, uint8_t(hubId), tcp) != RS_HANDHELD_OK))
+        Serial.println("[rns] interface gravity unavailable");
+}
+
 void applyPolicy(const NetSettings& ns) {
+    applyGravity(ns);
     rs_handheld_rns_t* ctx = protocolRuntime.context();
     if (!ctx) return;
     configureIfac(RustInterfacePump::LORA_IFACE_ID, ns.lora_ifac_name, ns.lora_ifac_pass, handheld::ifac::LoraTagBytes);
@@ -172,19 +194,19 @@ bool applyHub(const NetSettings& ns) {
     hubSet = !ns.hub_host.empty() && ns.hub_port;
     if (!hub) {
         if (!hubSet) {
-            Serial.println("[lte] no Reticulum hub set (Settings > Interfaces > LTE, or console: hub <host> <port>)");
+            Serial.println("[lte] no Reticulum hub set (Settings > Connections > Reticulum, or console: hub <host> <port>)");
             return true;
         }
-        TCPClientInterface::setLinkUp([] { return uplinkUp.load(); });
-        hub = new TCPClientInterface(ns.hub_host.c_str(), ns.hub_port, "LTE hub");
+        TCPClientInterface::setLinkUp([] { return appliedUplink != net::Uplink::None && !switchingUplink; });
+        hub = new TCPClientInterface(ns.hub_host.c_str(), ns.hub_port, "Reticulum hub");
         hubId = protocolRuntime.pump().attachTcp(hub);
         const bool ok = hubId >= 0 && hub->start();
-        Serial.printf("[lte] Reticulum TCP interface %s (connects while the LTE data link is up)\n",
+        Serial.printf("[lte] Reticulum TCP interface %s (connects over the active uplink)\n",
                       ok ? "ready" : "FAILED");
         return true;
     }
     if (std::strcmp(hub->host(), ns.hub_host.c_str()) == 0 && hub->port() == ns.hub_port) return true;
-    if (!hub->retarget(ns.hub_host.c_str(), ns.hub_port)) return false;
+    if (!hub->canDestroy() || !hub->retarget(ns.hub_host.c_str(), ns.hub_port)) return false;
     protocolRuntime.pump().replaceTcp(size_t(hubId - RustInterfacePump::TCP_IFACE_BASE));
     hubUp = false;
     if (hub->valid()) hub->start();
@@ -201,8 +223,8 @@ void pollNetSettings() {
     }
     if (!applyHub(want)) return;
     applyPolicy(want);
-    current = want;
     std::lock_guard<std::mutex> g(netLock);
+    current = want;
     if (pendingNet == want) netPending = false;
 }
 
@@ -367,27 +389,33 @@ void networkPoll() {
         else if(radioOnline&&userConfig.settings().loraEnabled)loraIface.start();
     }
 
+    pollNetSettings();
+    const auto wanted = requestedUplink.load();
+    if (addressChanged.exchange(false) || switchingUplink || appliedUplink != wanted) {
+        switchingUplink = true;
+        hubUp = false;
+        // stop() can defer until an in-flight connect task has exited. Keep
+        // servicing LoRa and retry, even if the preferred route changes back.
+        const bool attached = hub && hubId >= 0;
+        if (!attached || (hub->canDestroy() && hub->retarget(current.hub_host.c_str(), current.hub_port))) {
+            if (attached) protocolRuntime.pump().replaceTcp(size_t(hubId - RustInterfacePump::TCP_IFACE_BASE));
+            appliedUplink = wanted;
+            applyGravity(current);
+            switchingUplink = false;
+            if (attached && hub->valid()) hub->start();
+        }
+    }
+
     if (now - lastRns >= 10 || radio.packetAvailable) {
         lastRns = now;
         const int64_t t0 = esp_timer_get_time();
+        const power::EnergyPolicy energy{idleProfile.load(), true};
+        protocolRuntime.setRrcRetryFloor(energy.rrcRetryFloorMs());
         backend->loop();
         protoUs = uint32_t(esp_timer_get_time() - t0);
         protoRan = true;
     }
-    pollNetSettings();
-    if (hub && hubReconnect) {
-
-        const std::string host = hub->host();
-        const uint16_t port = hub->port();
-        if (hub->retarget(host.c_str(), port)) {
-            hubReconnect = false;
-            hubUp = false;
-            protocolRuntime.pump().replaceTcp(size_t(hubId - RustInterfacePump::TCP_IFACE_BASE));
-            if (hub->valid()) hub->start();
-            Serial.println("[net] hub reconnecting over the new uplink");
-        }
-    }
-    if (hub) {
+    if (hub && !switchingUplink) {
         hub->loop();
 
         const bool up = hub->isConnected();
@@ -452,7 +480,7 @@ void networkPoll() {
             probing = probeAsked || probeWaiting;
         }
         const uint16_t why = uint16_t(
-            (gps.isRunning() ? 1 : 0) | (loraIface.busy() ? 2 : 0) | (uplinkUp.load() ? 4 : 0) |
+            (gps.isRunning() ? 1 : 0) | (loraIface.busy() ? 2 : 0) | (appliedUplink != net::Uplink::None ? 4 : 0) |
             (announceRequested ? 8 : 0) | (probing ? 16 : 0) |
             (protocolRuntime.stampBusy() || protocolRuntime.pump().pathRequestStampBusy() ? 32 : 0) |
             (protocolRuntime.incomingPending() ? 64 : 0) | (messageStore.writeQueue().drainCount() > 0 ? 128 : 0) |
@@ -577,6 +605,9 @@ bool begin() {
         Serial.println("[mesh] settings recovery required; no interface started");
         return false;
     }
+    // Import pre-resume USB settings only once. An existing record, even
+    // an explicit disconnect or another identity's record, takes precedence.
+    importRrc = !flash.exists("/transport/rrc_resume.bin");
     applyRadio(userConfig.settings(), "committed");
 
     { Preferences p;
@@ -645,8 +676,11 @@ void setEnergyPolicy(power::EnergyPolicy policy) {
 void setRadioAvailability(bool lora,bool gnss){loraAllowed=lora;gnssAllowed=gnss;}
 void setLoraTxAllowed(bool allowed) { loraIface.setTxAllowed(allowed); }
 bool hubConfigured() { return hubSet; }
-void setUplinkUp(bool up) { uplinkUp = up; }
-void reconnectHub() { hubReconnect = true; }
+bool needsRrcImport() { return importRrc; }
+void setUplink(net::Uplink uplink, bool newAddress) {
+    requestedUplink = uplink;
+    if (newAddress) addressChanged = true;
+}
 bool hubConnected() { return hubUp; }
 void fallLocation(bool enabled) {fallLocationWanted.store(enabled);}
 jacce::motion::Fix lastFallFix(){std::lock_guard<std::mutex> g(fallFixLock);return fallLocationWanted.load()?fallFix:jacce::motion::Fix{};}

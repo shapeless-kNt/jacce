@@ -37,15 +37,15 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5b-6")
-        self.assertIn('PROJECT_VER "0.5b-6"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5b-6"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5b-7")
+        self.assertIn('PROJECT_VER "0.5b-7"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5b-7"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5b-6-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5b-6", text(".github/workflows/release.yml"))
+                         {"jacce-0.5b-7-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5b-7", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
-        for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "CMakeLists.txt",
+        for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "README.es.md", "CMakeLists.txt",
                      "THIRD_PARTY_NOTICES.md", "web", "docs", "scripts", "boards", "release", "src",
                      "sim", "tests", ".github", "config"):
             item = ROOT / name
@@ -59,11 +59,14 @@ class CheckMax(unittest.TestCase):
                     self.assertIsNone(OLD.search(file.read_bytes()), rel)
 
     def test_docs(self):
-        for name in ("README.md", "README.en.md", "docs/T-Deck-MAX.md", "release/NOTES.md"):
+        for name in ("README.md", "README.en.md", "README.es.md", "docs/T-Deck-MAX.md", "release/NOTES.md"):
             doc = ROOT / name
             data = text(doc)
             self.assertIn("T-Deck MAX", data)
             if name.startswith("README"):
+                self.assertIn("0.5b-7", data)
+                for home in ("README.md", "README.en.md", "README.es.md"):
+                    self.assertIn(f"]({home})", data.splitlines()[0])
                 sections = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
                             for h in re.findall(r"^## (.+)$", data, re.M)}
                 for anchor in re.findall(r"\]\(#([^)]+)\)", data.splitlines()[0]):
@@ -75,10 +78,13 @@ class CheckMax(unittest.TestCase):
                 if not path or "://" in path or path.startswith("mailto:"):
                     continue
                 self.assertTrue((doc.parent / path).exists(), (name, path))
+        notices = text("THIRD_PARTY_NOTICES.md")
+        self.assertIn("release/jacce-0.5b-7-library-sources.tar.xz", notices)
+        self.assertTrue((ROOT / "web/configure-es.svg").is_file())
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5b-6", web)
+        self.assertIn("0.5b-7", web)
 
 
 if __name__ == "__main__":

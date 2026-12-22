@@ -20,6 +20,9 @@ struct EnergyPolicy {
 
     constexpr bool batch() const { return standby && profile != EnergyProfile::Performance; }
     constexpr bool maximum() const { return standby && profile == EnergyProfile::Maximum; }
+    constexpr uint32_t rrcRetryFloorMs() const {
+        return maximum() ? 30000u : batch() ? 15000u : 0u;
+    }
     constexpr uint32_t wifiRetryMs(unsigned failures) const {
         const unsigned cap = maximum() ? 4 : batch() ? 2 : 0;
         return 30000u << (failures > cap ? cap : failures);

@@ -1,38 +1,67 @@
-[**Italiano**](README.md) · [English](README.en.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
+[**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; | &nbsp; [Scarica](#scarica-jacceos) · [Configura](#configurazione-usb) · [Guida illustrata](#guida-illustrata) · [Compila](#compilazione) · [Licenza](#licenza-e-ringraziamenti)
 
-![jacceOS 0.5b-6 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-7 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-6 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-7 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy) per **LILYGO T-Deck MAX**. Il suo sistema operativo, **jacceOS**, permette di scambiare messaggi e note vocali tramite Reticulum e LXMF, partecipare alle stanze RRC e gestire gli SMS con il modem A7682E. Puoi scrivere con la tastiera fisica o sullo schermo a inchiostro elettronico. L’interfaccia è disponibile in italiano, inglese e spagnolo.
 
 [![Configura jacceOS via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-## Novità della 0.5b-6
+## Novità della 0.5b-7
+
+### LTE dai controlli rapidi
+
+Tocca la barra di stato. Ogni tocco sul riquadro LTE passa alla modalità successiva. Puoi anche sceglierla direttamente in **Impostazioni → Connessioni → Rete mobile → Modalità LTE**.
+
+| Riquadro | Servizi sul MAX |
+| --- | --- |
+| **LTE off** | Modem spento. |
+| **LTE dati** | Solo dati mobili. Il MAX sospende l’accesso alle chiamate ordinarie e agli SMS. |
+| **LTE voce** | Chiamate e SMS, senza dati mobili. |
+| **LTE v+d** | Chiamate, SMS e dati mobili. Il tocco successivo torna a **LTE off**. |
+
+**Solo dati riguarda il MAX.** La rete può ancora inoltrare chiamate e messaggi. Il MAX silenzia le chiamate in arrivo senza rifiutarle e conserva gli SMS ricevuti senza avvisi. Puoi trovare chiamate perse. Per accedere nuovamente ai servizi scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili. Quando riattivi i dati, il MAX ricorda la scelta tra **Su richiesta** e **Sempre attivo**.
+
+### Gravity e percorsi Reticulum
+
+Apri **Impostazioni → Connessioni → Reticulum → Avanzate → Gravity**. Inserisci un numero intero con segno a 32 bit per **LoRa**, **TCP via Wi-Fi** e **TCP via LTE**, poi tocca **Salva**. I tre valori partono da `0`. Lasciali a zero per mantenere le preferenze predefinite.
+
+Nell’esempio, LoRa vale `1`, TCP via Wi-Fi `2` e TCP via LTE `-1`. A parità di percorso il MAX preferisce TCP a LoRa quando usa il Wi-Fi, e LoRa a TCP quando usa LTE.
+
+Se due annunci hanno lo stesso istante di emissione e il nuovo percorso ha un numero di salti uguale o inferiore, un valore Gravity strettamente maggiore può far preferire il nuovo percorso. Un annuncio più recente resta prioritario. **Priorità uplink** sceglie separatamente il collegamento IP. Per TCP conta solo quello attivo.
+
+<img src="docs/screens/quick-controls-it.png" width="172" alt="Controlli rapidi con voce, SMS e dati"> <img src="docs/screens/gravity-it.png" width="172" alt="Gravity per LoRa e TCP">
+
+### Collegarsi a Chat RRC
+
+1. In **Messaggi → LoRa → Chat RRC** scegli un hub annunciato o inserisci la destinazione del servizio RRC di 32 cifre esadecimali fornita dal gestore. Se usi TCP, imposta anche host e porta in **Connessioni → Reticulum → Reticulum su IP**.
+2. Entra nelle stanze che vuoi seguire. Il MAX cerca il servizio salvato di norma prima via Wi-Fi, poi via LTE e infine via LoRa. Rispetta le radio abilitate, la priorità IP scelta, i dati disattivati e il silenzio radio.
+3. Dopo un riavvio o un’interruzione, il MAX prova a ristabilire il collegamento e rientra nelle stanze salvate appena possibile. I tempi tra i tentativi dipendono dal profilo energetico. La consegna richiede un percorso e un servizio raggiungibile.
+
+**Esci** rimuove una stanza dal ripristino automatico. **Disconnetti** lo sospende per l’intera sessione. Una sessione RRC via TCP può mantenere attivi i dati LTE anche con **Su richiesta** e lo schermo bloccato.
+
+### Guida e lingue
+
+In **Impostazioni → Lingua** scegli italiano, inglese o spagnolo. Tocca **?** nella schermata o **Aiuto** nel menu di scelta. Le opzioni meno frequenti si trovano in **Avanzate**. Il [configuratore USB](https://shapeless-knt.github.io/jacce/#it) ha gli stessi tre selettori di lingua.
+
+### Connessione e autonomia
 
 **Avvio e ripresa della rete.** Quando il MAX si riavvia con il modem ancora acceso, cerca il canale di comando CMUX già aperto prima di intervenire sul tasto di alimentazione. Dopo una chiamata o il recupero del modem, una richiesta dati attiva può ripartire appena la linea è libera. Il firmware non ricompone il numero.
 
 **Dati LTE.** Se il modem rifiuta ripetutamente la configurazione IPv4 su un profilo a doppia pila, il MAX può passare automaticamente a IPv4 sullo stesso APN Internet. Verifica prima la SIM, la registrazione IMS e le operazioni in corso. Il cambio riavvia brevemente la radio e può interrompere la reperibilità. Il profilo IMS resta invariato.
 
-**Il modem resta in ascolto anche a schermo bloccato.** Con il modem acceso, tutti i profili mantengono attiva la porta seriale per chiamate e SMS. Quando il modem è inattivo, il MAX programma un controllo chiamate di riserva ogni 3 secondi. Dopo una sessione LTE ricontrolla chiamate e messaggi e può chiudere il solo canale dati. La disponibilità del servizio e di VoLTE dipende da copertura, SIM, operatore e modem.
+**Il modem resta in ascolto anche a schermo bloccato.** Con il modem acceso, tutti i profili energetici mantengono attiva la porta seriale. Per ricevere chiamate e SMS seleziona **LTE voce** o **LTE v+d**. Quando il modem è inattivo, il MAX programma un controllo chiamate di riserva ogni 3 secondi. Dopo una sessione LTE ricontrolla chiamate e messaggi e può chiudere il solo canale dati. La disponibilità del servizio e di VoLTE dipende da copertura, SIM, operatore e modem.
 
 In **Impostazioni → Gestione energia → Profilo energetico** scegli **Massimo risparmio** per ridurre i controlli facoltativi e il lavoro in background con le radio selezionate. La CPU può scendere a 40 MHz quando il dispositivo è inattivo e le periferiche lo consentono. **Bilanciato** è il profilo predefinito. **Prestazioni** privilegia la rapidità di risposta.
 
-In **Gestione energia → Attività in background → Dati mobili** scegli **Su richiesta** per collegarti quando serve, oppure **No** se vuoi lasciare acceso il modem solo per chiamate e SMS. In **Gestione energia → Avanzate** controlla corrente e carica residua. Il registro su microSD ti permette di [confrontare i consumi sul tuo MAX](docs/energy.md). L’autonomia effettiva va misurata con la tua rete e le tue app.
-
-Tocca **?** per la guida della schermata in italiano, inglese o spagnolo. Le opzioni meno frequenti si trovano in **Avanzate**.
+Scegli **LTE dati** o **LTE v+d** per visualizzare **Gestione energia → Attività in background → Dati mobili**. Seleziona **Su richiesta** per collegarti quando serve. **Sempre attivo** consuma di più. Per le sole chiamate e gli SMS scegli **LTE voce** nei controlli rapidi. In **Gestione energia → Avanzate** controlla corrente e carica residua. Il registro su microSD ti permette di [confrontare i consumi sul tuo MAX](docs/energy.md). L’autonomia effettiva va misurata con la tua rete e le tue app.
 
 In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
 
 <img src="docs/screens/energy-it.png" width="172" alt="Gestione energia"> <img src="docs/screens/energy-profiles-it.png" width="172" alt="Profilo energetico"> <img src="docs/screens/steps-stopped-it.png" width="172" alt="Contapassi disattivato"> <img src="docs/screens/energy-help-it.png" width="172" alt="Aiuto">
-
-### Chat RRC dalla 0.5b-3
-
-**Chat RRC persistente.** Entra nell’hub e nelle stanze che vuoi seguire. Al riavvio, o quando passi da Wi-Fi a LTE e viceversa, il MAX si ricollega e rientra nelle stanze attive appena la rete lo consente. Dopo l’aggiornamento dalla 0.5b-2, entra una volta nelle stanze da ripristinare.
-
-**Esci** rimuove la singola stanza dal ripristino. **Disconnetti** lo disattiva per l’intera sessione. In modalità LTE su richiesta, una sessione RRC via TCP può mantenere attivi i dati mobili anche a schermo bloccato. Restano valide le preferenze di rete.
 
 ### Strumenti e radio web
 
@@ -76,9 +105,9 @@ Scarica [l’archivio del ramo principale](https://github.com/shapeless-kNt/jacc
 
 | File | Destinazione | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-6-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
-| [Applicazione](release/jacce-0.5b-6-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
-| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-6-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
+| [Firmware completo](release/jacce-0.5b-7-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. **Sovrascrive le impostazioni NVS** e l’applicazione. |
+| [Applicazione](release/jacce-0.5b-7-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot attivo `app0`. |
+| [SHA-256](release/SHA256SUMS) · [Librerie LGPL](release/jacce-0.5b-7-library-sources.tar.xz) | Computer | Verifica dei download e sorgenti delle librerie. |
 
 ### Aggiornamento da USB
 
@@ -140,8 +169,8 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/home.png" width="138" alt="Avvio app"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Controlli rapidi</strong><br>Tocca la barra di stato per gestire modem LTE, Wi-Fi, LoRa, GNSS, Bluetooth, audio, luce della tastiera e inversione. L’icona SD indica lo stato della scheda. Regola il volume locale da 0 a 100% e la luce dello schermo da 0 a 3. La chiamata ha un volume separato.</td>
-<td align="center"><img src="docs/screens/quick-controls.png" width="138" alt="Controlli rapidi"></td>
+<td width="62%"><strong>Controlli rapidi</strong><br>Tocca la barra di stato per gestire modem LTE, Wi-Fi, LoRa, GNSS, Bluetooth, audio, luce della tastiera e inversione. Ogni tocco su LTE cambia modalità. L’icona SD indica lo stato della scheda. Regola il volume locale da 0 a 100% e la luce dello schermo da 0 a 3. La chiamata ha un volume separato.</td>
+<td align="center"><img src="docs/screens/quick-controls-it.png" width="138" alt="Controlli rapidi"></td>
 </tr>
 <tr>
 <td width="62%"><strong>Inversione dello schermo</strong><br>Con <code>Inverti</code> scambi il bianco e il nero su tutto il pannello a inchiostro elettronico. L’effetto si estende alla schermata di avvio, al tastierino del PIN e ai giochi.</td>
@@ -168,7 +197,7 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 
 <table>
 <tr>
-<td width="62%"><strong>Chiamate in vivavoce</strong><br>Inserisci il numero con il prefisso internazionale e tocca <code>Chiama</code>. Per le chiamate ordinarie servono modem acceso, SIM compatibile e registrazione alla rete dell’operatore. I dati mobili possono restare disattivati.</td>
+<td width="62%"><strong>Chiamate in vivavoce</strong><br>Inserisci il numero con il prefisso internazionale e tocca <code>Chiama</code>. Per le chiamate ordinarie seleziona <code>LTE voce</code> o <code>LTE v+d</code>. Servono una SIM compatibile e la registrazione alla rete dell’operatore.</td>
 <td align="center"><img src="docs/screens/phone.png" width="138" alt="Composizione"></td>
 </tr>
 <tr>
@@ -588,11 +617,11 @@ Le schermate del simulatore usano dati di esempio. Apri una sezione per vedere i
 <td align="center"><img src="docs/screens/wifi-ip.png" width="122" alt="DHCP o IPv4 statica"> <img src="docs/screens/wifi-static.png" width="122" alt="Configurazione IPv4"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Modem e registrazione</strong><br>Controlla operatore e stato del modem. Spegnere il modem interrompe chiamate ordinarie, SMS e dati cellulari. Se ti servono chiamate e messaggi lascia il modem acceso e disattiva solo i dati.</td>
+<td width="62%"><strong>Modem e registrazione</strong><br>Controlla operatore e stato del modem. Spegnere il modem interrompe chiamate ordinarie, SMS e dati cellulari. Se ti servono chiamate e SMS senza dati scegli <code>LTE voce</code>.</td>
 <td align="center"><img src="docs/screens/mobile.png" width="122" alt="Rete mobile"> <img src="docs/screens/modem-off.png" width="122" alt="Spegni modem"></td>
 </tr>
 <tr>
-<td width="62%"><strong>Dati mobili su richiesta</strong><br>In <code>Connessioni → Rete mobile → Dati mobili</code> scegli <code>Su richiesta</code>. Se la priorità di rete lo permette, le app, la sincronizzazione e i messaggi in coda da 15 secondi possono avviare i dati LTE. <code>Sync periodico</code> è disattivato per impostazione iniziale. Puoi scegliere 15 o 30 minuti, 1 o 2 ore.</td>
+<td width="62%"><strong>Dati mobili su richiesta</strong><br>Seleziona <code>LTE dati</code> o <code>LTE v+d</code>. In <code>Connessioni → Rete mobile → Dati mobili</code> scegli <code>Su richiesta</code>. Se la priorità di rete lo permette, le app, la sincronizzazione e i messaggi in coda da 15 secondi possono avviare i dati LTE. <code>Sync periodico</code> è disattivato per impostazione iniziale. Puoi scegliere 15 o 30 minuti, 1 o 2 ore.</td>
 <td align="center"><img src="docs/screens/mobile-data.png" width="138" alt="Modalità dati mobili"></td>
 </tr>
 <tr>
@@ -802,7 +831,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5b-6-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5b-7-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 ### Simulatore e test
 

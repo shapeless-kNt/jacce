@@ -225,8 +225,20 @@ void quickRadios(){
     std::vector<Tile> tiles;
     auto add=[&](unsigned icon,const char* name,w::Fn fn){tiles.push_back({statusGlyph(icon),name,std::move(fn)});};
     auto toggle=[](bool Settings::* field){return [field]{s.m.settings.*field=!(s.m.settings.*field);settingsChanged();quickRadios();};};
-    const bool cellUnavailable=!m.features.phone()||c.radio_silence;
-    add(cellUnavailable?0xe140:c.modem_power?0xe120:0xe121,st.modem==ModemState::NoSim?TR("No SIM"):TR("LTE"),cellUnavailable?w::Fn{}:toggle(&Settings::modem_power));
+    const bool cellUnavailable = !m.features.phone() || c.radio_silence;
+    const auto mode = cellUnavailable ? LteMode::Off : c.lteMode();
+    const auto cellIcon = cellUnavailable || st.modem == ModemState::NoSim ? 0xe140 :
+                          mode == LteMode::Off ? 0xe121 : 0xe120;
+    add(cellIcon, cellular::modeLabel(mode), cellUnavailable ? w::Fn{} : w::Fn([] {
+        // A call or an SOS can preempt this deferred button action.
+        if (s.locked || s.off || s.sos_open || s.fall_countdown.active ||
+            s.m.call.state != CallState::Idle || s.m.settings.radio_silence) return;
+        auto& settings = s.m.settings;
+        if (s.m.features.cellular) settings.cycleLteMode();
+        else settings.setLteMode(settings.modem_power ? LteMode::Off : LteMode::Data);
+        settingsChanged();
+        quickRadios();
+    }));
     add(c.wifiOn()?0xe122:0xe123,"Wi-Fi",c.radio_silence?w::Fn{}:toggle(&Settings::wifi_on));
     add(c.lora_power?0xe124:0xe125,"LoRa",toggle(&Settings::lora_power));
     add(c.gnss_on?0xe126:0xe127,"GNSS",toggle(&Settings::gnss_on));
@@ -1280,6 +1292,7 @@ bool bannersAllowed() {
 void notifyMessage(const Change& c) {
     Conversation* cv = s.m.conversation(c.conv);
     if (!cv) {s.be->alert(Alert::Lxmf);return;}
+    if (cv->kind == Kind::Sms && s.m.settings.lteMode() == LteMode::Data) return;
     const Message* msg = nullptr;
     for (const auto& mm : cv->messages)
         if (mm.id == c.msg) msg = &mm;
@@ -1356,6 +1369,7 @@ void handle(const Change& c) {
                 s.m.call_log.front().time != s.last_missed_seen) {
                 const auto& e = s.m.call_log.front();
                 s.last_missed_seen = e.time;
+                if (s.m.settings.lteMode() == LteMode::Data) break;
                 s.be->alert(Alert::MissedCall);
                 if (bannersAllowed()) showToast(TR(LV_SYMBOL_CALL " Missed call"), e.name.empty() ? e.number : e.name, 0);
             }
@@ -1367,6 +1381,7 @@ void handle(const Change& c) {
         auto* cv=s.m.conversation(c.conv);
         if (cv) for (const auto& msg:cv->messages) {
             if (msg.id!=c.msg || !msg.outgoing || msg.state!=Delivery::Failed) continue;
+            if (cv->kind == Kind::Sms && s.m.settings.lteMode() == LteMode::Data) break;
             s.be->alert(Alert::DeliveryFailed);
             if (cv->kind==Kind::Sms && !s.locked && s.shown==Screen::App && s.app && std::string(s.app->id())=="sms")
                 showToast(msg.sms_uncertain?TR("SMS unconfirmed"):TR("SMS not sent"),
@@ -1841,7 +1856,7 @@ void dial(const std::string& number) {
         return;
     }
     if (s.m.settings.radio_silence) { showToast(TR("Modem disabled"),TR("Radio silence is active."),0); return; }
-    if (!s.m.settings.modemOn()) { showToast(TR("Modem disabled"), TR("Enable the mobile modem in Settings > Connectivity."), 0); return; }
+    if (!s.m.settings.voiceOn()) { showToast(TR("Voice and SMS off"), TR("Choose LTE voice or LTE v+d in Quick controls."), 0); return; }
     if (!s.m.status.onNetwork()) {
         s.m.status.call_error = s.m.status.sim_lock ?
             (s.m.status.sim_lock==1 ? TR("Enter SIM PIN") : s.m.status.sim_lock==2 ? TR("Unblock SIM (PUK)") : TR("SIM error")) :

@@ -17,12 +17,14 @@ TEST(all_profiles_preserve_active_work) {
     for (unsigned i = 0; i < 3; ++i) {
         EnergyPolicy p{Profile(i), false};
         CHECK(!p.maximum() && !p.batch());
+        CHECK_EQ(p.rrcRetryFloorMs(), 0u);
         CHECK_EQ(p.serviceWaitMs(0), 100u);
         CHECK_EQ(p.wifiRetryMs(255), 30000u);
         p.standby = true;
         CHECK_EQ(p.maximum(), i == 2);
         CHECK_EQ(p.batch(), i != 0);
         CHECK_EQ(p.serviceWaitMs(0), i == 2 ? 500u : i ? 250u : 100u);
+        CHECK_EQ(p.rrcRetryFloorMs(), i == 2 ? 30000u : i ? 15000u : 0u);
         CHECK_EQ(p.serviceWaitMs(4), i == 2 ? 80u : i ? 40u : 10u);
         for (unsigned mask = 1; mask < 512; ++mask)
             if (mask != 4) CHECK_EQ(p.serviceWaitMs(mask), 10u);

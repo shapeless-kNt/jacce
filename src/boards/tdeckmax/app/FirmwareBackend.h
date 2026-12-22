@@ -254,6 +254,8 @@ private:
     std::vector<PendingSms> pending_sms_;
     uint32_t next_sms_client_ = 1;
     bool call_incoming_ = false;
+    bool quiet_incoming_ = false;
+    std::string quiet_number_;
     uint32_t emergency_at_ = 0;
     bool rejecting_ = false;
 
@@ -279,6 +281,7 @@ private:
     uint32_t battery_at_ = 0;
 
     net::DataPolicy data_;
+    net::HubFailover hub_failover_;
     uint16_t sync_min_ = 0;
     uint8_t sync_status_ = 0;
     size_t wifi_nets_ = SIZE_MAX;

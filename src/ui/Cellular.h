@@ -7,6 +7,16 @@
 
 namespace jacce::ui::cellular {
 
+inline const char* modeLabel(model::LteMode mode) {
+    switch (mode) {
+        case model::LteMode::Data: return TR("LTE data");
+        case model::LteMode::Voice: return TR("LTE voice");
+        case model::LteMode::Both: return TR("LTE v+d");
+        case model::LteMode::Off: return TR("LTE off");
+    }
+    return TR("LTE off");
+}
+
 inline model::ModemState uiState(modem::ModemState s) {
     switch (s) {
         case modem::ModemState::Off: return model::ModemState::Off;

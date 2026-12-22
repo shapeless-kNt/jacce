@@ -43,6 +43,7 @@ public:
     void setRrcSink(RrcSink* sink) { _rrcSink = sink; }
     bool openRrc(const uint8_t dest[16], const uint8_t pubkey[64],
                   const rs_handheld_route_t&, Handle&);
+    Handle prepareRrcIp(Handle current, const uint8_t pubkey[64], const rs_handheld_route_t&);
     bool rrcActive(Handle) const;
     bool rrcIdentified(Handle) const;
     bool identifyRrc(Handle, uint64_t bornMs, uint32_t waitMs);
@@ -162,6 +163,7 @@ private:
 
     Link* findByDest(const uint8_t dest[16], Owner owner = Owner::Delivery);
     bool ensureOwnedLink(const uint8_t[16], const uint8_t[64], const rs_handheld_route_t&, Owner);
+    bool startOwnedLink(Link*, const uint8_t[16], const uint8_t[64], const rs_handheld_route_t&, Owner);
     Handle handle(const Link& l) const { return {_generations[&l - _links], uint8_t(&l - _links)}; }
     Link* rrcLink(Handle);
     const Link* rrcLink(Handle) const;

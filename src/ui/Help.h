@@ -11,7 +11,7 @@ namespace jacce::ui::help {
 inline const char* guide(std::string_view app, std::string_view title) {
     auto page = [title](const char* key) { return title == TR(key); };
     if (page("Quick controls"))
-        return TR("Tap a radio to switch it on or off. SD shows card status. Use the lower buttons for volume and light. Find power profiles in Settings.");
+        return TR("Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.");
     if (page("Power"))
         return TR("Restart reloads the system. Power off shuts the device down. Save your work first.");
     if (app == "") {
@@ -31,13 +31,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Choose a recent number to act on it. Opening this list marks missed calls as seen.");
         if (page("Emergency call"))
             return TR("Use 112 only in a real emergency. If a call fails, use another working phone.");
-        return TR("Enter the number and tap Call. Recent shows your call history. Check mobile service if a call fails.");
+        return TR("Enter the number and tap Call. Recent shows your call history. Ordinary calls need LTE voice or LTE v+d and network service.");
     }
     if (app == "contacts") {
         return TR("Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.");
     }
     if (app == "sms") {
-        return TR("Start a message with a phone number or contact. Open a conversation to reply. Sending SMS requires mobile service.");
+        return TR("Start with a number or contact. Open a conversation to reply. To send SMS choose LTE voice or LTE v+d and check network service.");
     }
     if (app == "lxmf") {
         return TR("Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.");
@@ -143,13 +143,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Energy management"))
             return TR("Choose a profile for standby, then review sensors, sounds and background work. Tap the status bar to control radios and lights separately.");
         if (page("Power profile"))
-            return TR("Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.");
+            return TR("Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. All profiles keep your LTE mode. Calls and SMS depend on the network.");
         if (page("Motion sensor"))
             return TR("Counting, wake gestures and fall detection share a sensor. Switch off all three to power it down. Touch still wakes the screen.");
         if (page("Sound & vibration"))
             return TR("Adjust key sounds, vibration and voice recording independently. Switching off vibration also affects alarms and calls.");
         if (page("Background activity") || page("Timed sync every") || page("Mobile data"))
-            return TR("Always on uses more battery. Choose On demand and space out syncs to save power. Turning off mobile data leaves the modem setting unchanged.");
+            return TR("Choose a mode with data to see Mobile data. On demand and fewer syncs save battery. To turn off data and keep calls and SMS, choose LTE voice.");
         if (page("Language"))
             return TR("Choose the language for all menus, buttons and guides.");
         if (page("Find a setting"))
@@ -176,7 +176,9 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.");
         if (page("USB tethering"))
             return TR("Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.");
-        if (page("Mobile network") || page("Data usage"))
+        if (page("Mobile network") || page("LTE mode"))
+            return TR("Voice includes SMS. LTE v+d adds data. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.");
+        if (page("Data usage"))
             return TR("Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.");
         if (page("Wi-Fi") || page("Add network") || page("Other network"))
             return TR("Scan for a network or enter its name manually. Save the details and check that the device connects.");
@@ -184,6 +186,8 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Use automatic addressing unless your network requires a fixed address. For a static address check the gateway, subnet and DNS.");
         if (page("Reticulum") || page("Propagation node") || page("Announce every"))
             return TR("Announcements let other nodes find you. A propagation node can hold messages until you sync. Fewer automatic announcements reduce radio activity.");
+        if (page("Gravity"))
+            return TR("For equivalent announcements, Reticulum prefers the interface with the higher value. Zero is the default. Negative values lower preference. TCP uses the value for the active connection. Uplink priority still chooses Wi-Fi or LTE. Tap Save to apply all three values.");
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
         if (page("USB Configuration"))

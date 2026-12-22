@@ -289,6 +289,8 @@ pub(super) fn init_node_in<
         addr_of_mut!((*p).known_destinations).write(KnownDestinations::new());
         fill_none(addr_of_mut!((*p).packet_hashes.entries));
         fill_none(addr_of_mut!((*p).paths.entries));
+        addr_of_mut!((*p).paths.gravity).write([0; 7]);
+        addr_of_mut!((*p).paths.ip_probe).write(rns_lite_core::tables::IpProbe::EMPTY);
 
         addr_of_mut!((*p).paths.generations).write_bytes(0, 1);
         addr_of_mut!((*p).paths.last_generation).write(0);
@@ -1004,6 +1006,7 @@ pub unsafe extern "C" fn rs_handheld_rns_outbound_retire_interface(
             Some(mut p) => unsafe { p.as_mut() },
             None => return RsHandheldStatus::ErrNotReady,
         };
+        node.paths.ip_probe.retire(interface);
         node.retained_outbound_retire_interface(interface);
         RsHandheldStatus::Ok
     })
@@ -1022,6 +1025,7 @@ pub unsafe extern "C" fn rs_handheld_rns_interface_replaced(
             Some(mut p) => unsafe { p.as_mut() },
             None => return RsHandheldStatus::ErrNotReady,
         };
+        node.paths.ip_probe.retire(interface);
         node.retire_replaced_interface(interface);
         RsHandheldStatus::Ok
     })
@@ -1348,6 +1352,26 @@ pub unsafe extern "C" fn rs_handheld_rns_route(
     now_ms: u64,
     out_route: *mut RsHandheldRoute,
 ) -> RsHandheldStatus {
+    unsafe { route_inner(ctx, destination_hash, now_ms, out_route, false) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rs_handheld_rns_rrc_route(
+    ctx: *const RsHandheldRns,
+    destination_hash: *const [u8; DESTINATION_LENGTH],
+    now_ms: u64,
+    out_route: *mut RsHandheldRoute,
+) -> RsHandheldStatus {
+    unsafe { route_inner(ctx, destination_hash, now_ms, out_route, true) }
+}
+
+unsafe fn route_inner(
+    ctx: *const RsHandheldRns,
+    destination_hash: *const [u8; DESTINATION_LENGTH],
+    now_ms: u64,
+    out_route: *mut RsHandheldRoute,
+    rrc: bool,
+) -> RsHandheldStatus {
     guard(|| {
         if ctx.is_null() || destination_hash.is_null() || out_route.is_null() {
             return RsHandheldStatus::ErrInvalidArg;
@@ -1363,7 +1387,23 @@ pub unsafe extern "C" fn rs_handheld_rns_route(
             next_hop: [0; DESTINATION_LENGTH],
             hops: 0,
         };
-        let route = match node.path(unsafe { &*destination_hash }, now_ms) {
+        let dest = unsafe { &*destination_hash };
+        let path = node.path(dest, now_ms);
+        if rrc && path.is_some_and(|p| p.interface_id == 0) {
+            if let Some((id, next_hop, hops)) = node.paths.ip_candidate(dest, now_ms) {
+                unsafe {
+                    *out_route = RsHandheldRoute {
+                        kind: ROUTE_DIRECT,
+                        interface_id: id,
+                        header_type: u8::from(hops > 1),
+                        next_hop: if hops > 1 { next_hop } else { [0; DESTINATION_LENGTH] },
+                        hops,
+                    };
+                }
+                return RsHandheldStatus::Ok;
+            }
+        }
+        let route = match path {
             Some(entry) if entry.hops <= 1 => RsHandheldRoute {
                 kind: ROUTE_DIRECT,
                 interface_id: entry.interface_id,
@@ -1407,11 +1447,54 @@ pub unsafe extern "C" fn rs_handheld_rns_drop_path(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn rs_handheld_rns_set_interface_gravity(
+    ctx: *mut RsHandheldRns,
+    interface_id: u8,
+    gravity: i32,
+) -> RsHandheldStatus {
+    guard(|| {
+        if ctx.is_null() || interface_id >= 7 {
+            return RsHandheldStatus::ErrInvalidArg;
+        }
+        let Some(mut ptr) = (unsafe { (*ctx).node }) else {
+            return RsHandheldStatus::ErrNotReady;
+        };
+        unsafe { ptr.as_mut() }.paths.gravity[interface_id as usize] = gravity;
+        RsHandheldStatus::Ok
+    })
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn rs_handheld_rns_request_path(
     ctx: *mut RsHandheldRns,
     destination_hash: *const [u8; DESTINATION_LENGTH],
     tag: *const [u8; DESTINATION_LENGTH],
     interface_id: u8,
+    now_ms: u64,
+) -> RsHandheldStatus {
+    unsafe { request_path_inner(ctx, destination_hash, tag, interface_id, false, now_ms) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rs_handheld_rns_request_path_on(
+    ctx: *mut RsHandheldRns,
+    destination_hash: *const [u8; DESTINATION_LENGTH],
+    tag: *const [u8; DESTINATION_LENGTH],
+    interface_id: u8,
+    now_ms: u64,
+) -> RsHandheldStatus {
+    if interface_id >= 7 {
+        return RsHandheldStatus::ErrInvalidArg;
+    }
+    unsafe { request_path_inner(ctx, destination_hash, tag, interface_id, true, now_ms) }
+}
+
+unsafe fn request_path_inner(
+    ctx: *mut RsHandheldRns,
+    destination_hash: *const [u8; DESTINATION_LENGTH],
+    tag: *const [u8; DESTINATION_LENGTH],
+    interface_id: u8,
+    directed: bool,
     now_ms: u64,
 ) -> RsHandheldStatus {
     guard(|| {
@@ -1423,10 +1506,11 @@ pub unsafe extern "C" fn rs_handheld_rns_request_path(
             Some(mut p) => unsafe { p.as_mut() },
             None => return RsHandheldStatus::ErrNotReady,
         };
-        match node.request_path(
+        match node.request_path_scoped(
             unsafe { &*destination_hash },
             unsafe { &*tag },
             interface_id,
+            directed,
             now_ms,
         ) {
             Ok(PathRequestOutcome::Queued) => RsHandheldStatus::Ok,

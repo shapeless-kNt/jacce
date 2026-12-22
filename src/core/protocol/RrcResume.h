@@ -14,7 +14,7 @@ class Resume {
         uint8_t checksum[4]{};
     } data_;
     static constexpr const char* path="/transport/rrc_resume.bin";
-    bool dirty_=false, pending_=false;
+    bool dirty_=false, pending_=false, welcomed_=false;
     uint64_t retry_=0;
     static uint32_t checksum(const Record& r) {
         const auto* p=reinterpret_cast<const uint8_t*>(&r);
@@ -58,7 +58,7 @@ public:
     const uint8_t* pending() const { return pending_?data_.hub:nullptr; }
     const char* room(size_t n) const { return data_.rooms[n]; }
     void clear() {
-        pending_=false;
+        pending_=welcomed_=false;
         if(!active())return;
         memset(data_.hub,0,sizeof data_.hub);
         memset(data_.rooms,0,sizeof data_.rooms);
@@ -68,16 +68,23 @@ public:
         pending_=false;
         if(memcmp(data_.hub,hub,16))clear();
     }
-    void welcomed(const uint8_t* hub) {
+    // A selected destination survives a reboot while unreachable. Joining
+    // rooms still requires confirmation by this hub after authentication.
+    void request(const uint8_t* hub) {
         select(hub);
+        welcomed_=false;
         if(!active()){memcpy(data_.hub,hub,16);dirty_=true;}
+    }
+    void welcomed(const uint8_t* hub) {
+        request(hub);
+        welcomed_=true;
     }
     bool contains(const char* name) const {
         for(const auto& room:data_.rooms)if(room[0]&&!strcmp(room,name))return true;
         return false;
     }
     void membership(const char* name,bool joined) {
-        if(!active()||!name||!*name||strlen(name)>64)return;
+        if(!active()||(joined&&!welcomed_)||!name||!*name||strlen(name)>64)return;
         char* freeSlot=nullptr;
         for(auto& room:data_.rooms){
             if(!strcmp(room,name)){

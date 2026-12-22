@@ -1,9 +1,9 @@
-name: jacceOS 0.5b-6 T-Deck MAX
+name: jacceOS 0.5b-7 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5b-6']
+    tags: ['0.5b-7']
 
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
           python3 tests/test_update_app.py
           python3 tests/test_baseband_tool.py
           python3 tests/test_energy_log.py
-          for unit in rrc_hub_store data_policy energy_policy; do
+          for unit in rrc_hub_store link_policy data_policy energy_policy; do
             c++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc -Isrc/core "tests/host/test_$unit.cpp" -o "/tmp/test_$unit"
             "/tmp/test_$unit"
           done
@@ -79,7 +79,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Publish 0.5b-6 if missing
+      - name: Publish 0.5b-7 if missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -91,30 +91,30 @@ jobs:
           fi
           (cd release && sha256sum --check SHA256SUMS)
           assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt)
-          if gh release view 0.5b-6 --json tagName > /dev/null; then
-            ref=refs/tags/0.5b-6
-            git diff --exit-code refs/tags/0.5b-6 HEAD -- release/SHA256SUMS
+          if gh release view 0.5b-7 --json tagName > /dev/null; then
+            ref=refs/tags/0.5b-7
+            git diff --exit-code refs/tags/0.5b-7 HEAD -- release/SHA256SUMS
           else
             ref=HEAD
-            if git rev-parse --verify --quiet refs/tags/0.5b-6 >/dev/null; then
-              test "$(git rev-list -n1 refs/tags/0.5b-6)" = "$GITHUB_SHA"
+            if git rev-parse --verify --quiet refs/tags/0.5b-7 >/dev/null; then
+              test "$(git rev-list -n1 refs/tags/0.5b-7)" = "$GITHUB_SHA"
             fi
-            git archive --format=zip --prefix=jacce-0.5b-6/ --output=jacce-0.5b-6.zip HEAD
-            gh release create 0.5b-6 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-6 · T-Deck MAX' --latest \
-              --notes-file release/NOTES.md jacce-0.5b-6.zip "${assets[@]}"
+            git archive --format=zip --prefix=jacce-0.5b-7/ --output=jacce-0.5b-7.zip HEAD
+            gh release create 0.5b-7 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-7 · T-Deck MAX' --latest \
+              --notes-file release/NOTES.md jacce-0.5b-7.zip "${assets[@]}"
           fi
           # An existing tag can predate later documentation changes on main.
           # Check its files against the tagged revision, never overwrite them.
           verify_assets() {
             local json file digest
-            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5b-6") || return 1
+            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5b-7") || return 1
             jq -e '.draft == false and .prerelease == false and
-              any(.assets[]; .name == "jacce-0.5b-6.zip" and .state == "uploaded" and .size > 0)' \
+              any(.assets[]; .name == "jacce-0.5b-7.zip" and .state == "uploaded" and .size > 0)' \
               <<<"$json" >/dev/null || return 1
             if [[ "$ref" == HEAD ]]; then
-              digest=$(sha256sum jacce-0.5b-6.zip | cut -d' ' -f1) || return 1
+              digest=$(sha256sum jacce-0.5b-7.zip | cut -d' ' -f1) || return 1
               jq -e --arg sha "sha256:$digest" \
-                'any(.assets[]; .name == "jacce-0.5b-6.zip" and .digest == $sha)' \
+                'any(.assets[]; .name == "jacce-0.5b-7.zip" and .digest == $sha)' \
                 <<<"$json" >/dev/null || return 1
             fi
             for file in "${assets[@]}"; do
@@ -128,5 +128,5 @@ jobs:
             sleep "$delay"
             if verify_assets; then exit 0; fi
           done
-          echo "::error::Release 0.5b-6 is incomplete or its checksums differ from the tag"
+          echo "::error::Release 0.5b-7 is incomplete or its checksums differ from the tag"
           exit 1

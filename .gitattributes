@@ -12,3 +12,4 @@ protocol/prebuilt/** linguist-generated
 tests/host/fuzz/corpus/** binary
 
 src/ui/assets/bitmap-fonts/*.bdf whitespace=-blank-at-eol linguist-vendored
+protocol/patches/*.patch whitespace=-blank-at-eol

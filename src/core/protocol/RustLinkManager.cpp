@@ -224,6 +224,12 @@ bool RustLinkManager::ensureOwnedLink(const uint8_t dest[16], const uint8_t pubk
         l = nullptr;
     }
     if (!l) l = allocLink(owner != Owner::Voice);
+    startOwnedLink(l, dest, pubkey, route, owner);
+    return false; // Pending until the peer proves the link.
+}
+
+bool RustLinkManager::startOwnedLink(Link* l, const uint8_t dest[16], const uint8_t pubkey[64],
+                                    const rs_handheld_route_t& route, Owner owner) {
     if (!l) return false;
 
     uint8_t x25519[32], ed25519[32];
@@ -279,7 +285,7 @@ bool RustLinkManager::ensureOwnedLink(const uint8_t dest[16], const uint8_t pubk
     Serial.printf("[RUST-LINK] initiator LINKREQUEST sent (bitrate=%lu timeout=%lums)\n",
                   (unsigned long)firstHopBitrate,
                   (unsigned long)l->establishmentTimeoutMs);
-    return false;
+    return true;
 }
 
 void RustLinkManager::onLrProof(Link& l, const rs_handheld_local_frame_t& f) {
@@ -882,6 +888,28 @@ bool RustLinkManager::openRrc(const uint8_t dest[16], const uint8_t pubkey[64],
     if (!l) return false;
     out = handle(*l);
     return rrcActive(out);
+}
+
+RustLinkManager::Handle RustLinkManager::prepareRrcIp(Handle current, const uint8_t pubkey[64],
+                                                     const rs_handheld_route_t& route) {
+    const auto* old = rrcLink(current);
+    if (!old || !rrcIdentified(current) || !_rrcSink || _rrcTx.sequence ||
+        old->iface != RustInterfacePump::LORA_IFACE_ID || memcmp(old->pubkey, pubkey, 64) ||
+        route.kind != RS_HANDHELD_ROUTE_DIRECT || route.interface_id < RustInterfacePump::TCP_IFACE_BASE ||
+        route.interface_id > RustInterfacePump::WIFI_AP_IFACE_ID || !_d.pump->interfaceGeneration(route.interface_id) ||
+        _request.sink || (_d.resources && _d.resources->activeTransfers())) return {};
+
+    // Keep a free slot for incoming traffic and never evict a pending responder.
+    size_t available = 0;
+    for (const auto& link : _links) {
+        if (link.state == State::Closed || link.state == State::Free) {
+            if (_generations[&link - _links] != UINT32_MAX) ++available;
+        } else if (link.owner == Owner::Voice || (link.owner == Owner::Rrc && &link != old)) return {};
+    }
+    if (available < 2) return {};
+    auto* candidate = allocLink(false);
+    if (!startOwnedLink(candidate, old->peerDest, old->pubkey, route, Owner::Rrc)) return {};
+    return handle(*candidate);
 }
 
 bool RustLinkManager::rrcActive(Handle h) const {

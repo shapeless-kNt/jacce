@@ -609,7 +609,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                 Serial.printf("[phone] inbox %s slot %u %s\n", e.sms_durable ? "stored" : "pending",
                               unsigned(e.id), e.warning == modem::Warning::SmsUndecodable ? "raw" : "decoded");
                 out.push_back({ui::Change::Conversations});
-                out.push_back({ui::Change::Message, c.id, c.messages.back().id, true});
+                out.push_back({ui::Change::Message, c.id, c.messages.back().id, m.settings.voiceOn()});
                 break;
             }
             case T::SmsSent:
@@ -651,7 +651,37 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                     if (e.call_phase == modem::CallPhase::Ended) rejecting_ = false;
                     break;
                 }
+                // Data-only is a local service choice. Never reject a network call
+                // or deregister IMS just to mute alerts. Keep emergency callbacks.
                 auto& call = m.call;
+                if (e.call_phase == modem::CallPhase::Incoming && !m.settings.voiceOn() &&
+                    !emergency_window_ && !emergency_pending_ && !emergency_queued_ &&
+                    call.state == model::CallState::Idle && !call.preparing) {
+                    if (!quiet_incoming_) ++m.status.incoming_calls;
+                    quiet_incoming_ = true;
+                    quiet_number_ = e.number;
+                    break;
+                }
+                if (quiet_incoming_) {
+                    quiet_incoming_ = false;
+                    if (e.call_phase == modem::CallPhase::Ended) {
+                        data_.afterTelephony();
+                        model::CallLogEntry entry;
+                        entry.number = quiet_number_;
+                        entry.time = now();
+                        entry.dir = model::CallDir::Missed;
+                        entry.seen = false;
+                        for (const auto& k : m.contacts)
+                            if (!k.phone.empty() && k.phone == entry.number) entry.name = k.name;
+                        quiet_number_.clear();
+                        persistCall(entry);
+                        m.call_log.insert(m.call_log.begin(), entry);
+                        if (m.call_log.size() > kPhoneRecords) m.call_log.pop_back();
+                        out.push_back({ui::Change::CallLog});
+                        break;
+                    }
+                    quiet_number_.clear();
+                }
                 if (e.call_phase == modem::CallPhase::Dialing ||
                     (e.call_phase == modem::CallPhase::Incoming && !call_incoming_)) {
                     m.status.call_volte = -1;
@@ -880,7 +910,9 @@ void FirmwareBackend::pollPowerLog(const model::Model& m, uint32_t now_ms) {
                             !phone::dataStarting() && !datalink::closing();
     pm::setStandbyFloor(policy.maximum() && mobileIdle && !::jacceMemoForeground());
     mesh::setEnergyPolicy({policy.profile, standby && !utilityworker::networkActive() && !sshworker::active() &&
-                     m.rrc.phase == model::RrcPhase::Off && baseband::ota::state() != baseband::ota::State::Downloading});
+                     !m.rrc.sending && !m.rrc.directory_pending &&
+                     m.rrc.phase != model::RrcPhase::Connecting && m.rrc.phase != model::RrcPhase::Identifying &&
+                     m.rrc.phase != model::RrcPhase::Greeting && baseband::ota::state() != baseband::ota::State::Downloading});
     wifi::setEnergyPolicy({policy.profile, standby && !espnowchat::state.active});
     pm::hold(pm::Hold::Wifi, espnowchat::state.active || wifi::requiresAwake());
     pm::hold(pm::Hold::Audio, ::jacceMemoForeground());
@@ -1056,7 +1088,9 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     li.priority = net::Priority(uint8_t(set.uplink_priority));
     li.wifi_enabled = set.wifiOn();
     li.wifi_connected = wifi::state() == wifi::State::Connected;
-    li.lte_up = datalink::state() == datalink::State::Up;
+    const bool ltePermitted = phone::running() && set.lteData() != model::LteData::Off && !emergency_pending_ &&
+                              !emergency_queued_ && !emergency_window_;
+    li.lte_up = ltePermitted && datalink::state() == datalink::State::Up;
     auto link = net::decide(li);
     wifi::setAllowed(link.wifi_allowed);
     if (set.radio_silence && wifi::cancelScan()) {
@@ -1066,13 +1100,23 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     }
     wifi::poll(now_ms);
     li.wifi_connected=wifi::state()==wifi::State::Connected;
-    link=net::decide(li);
-
     net::DataInputs in;
-    in.mode = link.lte_allowed && set.modemOn() && !emergency_pending_ && !emergency_queued_ && !emergency_window_ ? net::DataMode(uint8_t(set.lteData())) : net::DataMode::Off;
+    in.hub_set = mesh::running() && mesh::hubConfigured();
+    bool rrcDemand = false;
+    if (mesh::running()) {
+        const auto& st = mesh::client().status();
+        in.queued = st.queued > 0 ? uint32_t(st.queued) : 0;
+        in.sync_busy = st.propagation.busy;
+        rrcDemand = st.rrc.tcpDemand;
+    }
+    const bool standby = ui::shell::running() && !ui::shell::ownerUnlocked() && !lighting_awake_ &&
+                         !on_usb_ && !usb_serial_jtag_is_connected();
+    link = hub_failover_.step(li, now_ms, in.hub_set && (rrcDemand || in.queued || in.sync_busy),
+                              mesh::hubConnected(), ltePermitted, {set.energy_profile, standby});
+    in.mode = link.lte_allowed && ltePermitted ? net::DataMode(uint8_t(set.lteData())) : net::DataMode::Off;
     // DataPolicy uses this to gate new sessions only. Never start PPP while
     // the modem is handling voice or a queued SMS/SIM operation.
-    in.registered = m.status.onNetwork() && m.call.state == model::CallState::Idle &&
+    in.registered = !quiet_incoming_ && m.status.onNetwork() && m.call.state == model::CallState::Idle &&
                     pending_sms_.empty() && !m.status.sim_busy && !m.status.ussd_busy &&
                     m.status.pdp1 != "CHECKING" && m.status.radio_ims != "RESTART";
     in.utility_active = link.active!=net::Uplink::Wifi && (!utility_pending_.empty()||utilityworker::networkActive()||ssh_waiting_||sshworker::active());
@@ -1096,15 +1140,10 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     in.link = net::LinkState(uint8_t(datalink::state()));
     if ((in.link == net::LinkState::Down || in.link == net::LinkState::Failed) && phone::dataStarting())
         in.link = net::LinkState::Starting;
-    in.hub_set = mesh::running() && mesh::hubConfigured();
-    if (mesh::running()) {
-        const auto& st = mesh::client().status();
-        in.queued = st.queued > 0 ? uint32_t(st.queued) : 0;
-        in.sync_busy = st.propagation.busy;
-        // An active RRC session needs its TCP transport even with no queued messages.
-        if (in.hub_set && link.active != net::Uplink::Wifi && st.rrc.tcpDemand)
-            in.utility_active = true;
-    }
+    // Keep on-demand PPP while a saved RRC hub needs IP, including a Wi-Fi trial.
+    if (link.tcp_lte_demand || (in.hub_set && rrcDemand &&
+        (link.active != net::Uplink::Wifi || li.priority == net::Priority::LteFirst)))
+        in.utility_active = true;
 
     if (link.active == net::Uplink::Wifi && mesh::running() && mesh::hubConnected()) in.queued = 0;
     switch (data_.step(in, now_ms)) {
@@ -1118,7 +1157,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
             break;
         case net::DataPolicy::Action::None: break;
     }
-    phone::setDataRecoveryAllowed(data_.wantUp() && m.call.state == model::CallState::Idle &&
+    phone::setDataRecoveryAllowed(!quiet_incoming_ && data_.wantUp() && m.call.state == model::CallState::Idle &&
         !m.call.preparing && pending_sms_.empty() && !fall_sms_client_ && fall_sms_number_.empty() &&
         !m.status.ussd_busy && !m.status.sim_busy && !m.status.sim_lock && m.status.gauge_mv > 0);
 
@@ -1157,17 +1196,19 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     if (active != m.status.uplink) {
         Serial.printf("[net] uplink %s\n", active == model::Uplink::Wifi ? "Wi-Fi" : active == model::Uplink::Lte ? "LTE" : "none");
         m.status.uplink = active;
-        if (mesh::running()) {
-            mesh::setUplinkUp(active != model::Uplink::None);
-            if (active != model::Uplink::None) mesh::reconnectHub();
-        }
+        if (mesh::running()) mesh::setUplink(link.active);
         changed = true;
     }
 
     const auto ws = model::WifiState(uint8_t(wifi::state()));
     const std::string ssid = text::sanitizeUntrusted(wifi::ssid(), 32);
     const auto ip=wifi::address();
-    if(ip!=m.status.wifi_ip){m.status.wifi_ip=ip;changed=true;}
+    if (ip != m.status.wifi_ip) {
+        if (mesh::running() && active == model::Uplink::Wifi && !ip.empty() && !m.status.wifi_ip.empty())
+            mesh::setUplink(link.active, true);
+        m.status.wifi_ip=ip;
+        changed=true;
+    }
     const int8_t rssi = wifi::rssi();
     if (ws != m.status.wifi || ssid != m.status.wifi_ssid || (ws == model::WifiState::Connected &&
                                                               std::abs(rssi - m.status.wifi_rssi) >= 6)) {
@@ -1332,13 +1373,27 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     }
     if(m.call.state!=model::CallState::Incoming&&ringing_){stopAlert(false);ringing_=ring_silenced_=false;}
     pollAlert(now_ms);
-    if (phone::running()) pollData(m, now_ms, out);
+    pollData(m, now_ms, out);
     if (!mesh::running()) return;
     pollMesh(m, out);
     pollConversationList(m, out);
     pollHistory(out);
     pollMemo(m, out);
+    const auto changesBeforeRrc = out.size();
     rrc_.poll(m, now_ms, out);
+    // Transition diagnostics never include a hub address, channel or identity.
+    static int lastPhase = -1;
+    static unsigned lastJoined = 0;
+    if (out.size() != changesBeforeRrc || lastPhase != int(m.rrc.phase)) {
+        unsigned joined = 0;
+        for (const auto& room : m.rrc.rooms)
+            if (room.state == model::RrcRoomState::Joined) ++joined;
+        if (lastPhase != int(m.rrc.phase) || lastJoined != joined) {
+            lastPhase = int(m.rrc.phase);
+            lastJoined = joined;
+            Serial.printf("[rrc] phase %d joined %u\n", lastPhase, joined);
+        }
+    }
     if(mesh::client().status().rrc.preferencesReady){
         if(rrc_name_migrate_){
             rrc_name_migrate_=false;const auto& old=m.rrc.nickname;
@@ -1526,7 +1581,7 @@ bool FirmwareBackend::sendMessage(uint32_t id, const std::string& text) {
         const auto destination = text::mobileNumber(conv->address, true);
         if (conv->sms_sender_id || destination.empty()) return refuse(TR("Check the phone number."));
         if (model_->settings.radio_silence) return refuse(TR("Radio silence is active."));
-        if (!model_->features.cellular || !model_->settings.modemOn()) return refuse(TR("Modem disabled"));
+        if (!model_->features.cellular || !model_->settings.voiceOn()) return refuse(TR("Voice and SMS off"));
         if (!phone::running()) return refuse(TR("Modem task unavailable"));
         if (!model_->status.onNetwork()) return refuse(TR("The modem is not registered"));
         model::Message msg;
@@ -1752,7 +1807,7 @@ void FirmwareBackend::dial(const std::string& number) {
         model_->status.last_error = reason;
         ui::shell::toast(TR("Cannot call"), reason);
     };
-    if (!model_->settings.modemOn() || !model_->features.cellular) return refuse(TR("Modem disabled"));
+    if (!model_->settings.voiceOn() || !model_->features.cellular) return refuse(TR("Voice and SMS off"));
     if (!phone::running()) return refuse(TR("Modem task unavailable"));
     if (!model_->status.onNetwork()) return refuse(TR("The modem is not registered"));
     const auto clean = text::mobileNumber(number, false);
@@ -1942,6 +1997,9 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         }
         st.wifi_on = p.getBool("wifi", st.wifi_on);
         st.modem_power = p.getBool("modem", st.modem_power);
+        st.lte_voice = p.getBool("ltevoice", true);
+        st.lte_data_preference = model::LteData(p.getUChar("ltelast", uint8_t(model::LteData::OnDemand)));
+        st.normalizeLte();
         applied_modem_power_ = st.modemOn();
         st.lora_tx = p.getBool("loratx", true);
         st.uplink_priority = model::UplinkPriority(p.getUChar("uplink", uint8_t(st.uplink_priority)) % 4);
@@ -1976,6 +2034,7 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         m.settings.lxmf_name=p.getString("lxmf_name","").c_str();
         m.settings.rrc_hub=p.getString("rrc_hub","").c_str();
         if(!ui::usbconfig::hex(m.settings.rrc_hub,32))m.settings.rrc_hub.clear();
+        else if (mesh::running() && mesh::needsRrcImport()) rrc_provision_.start(m.settings.rrc_hub, millis());
         rrc_name_migrate_=!p.isKey("rrc_name");m.settings.rrc_name=p.getString("rrc_name","").c_str();
         m.settings.bt_name=p.getString("bt_name","").c_str();
         m.settings.espnow_name=p.getString("espnow_name","").c_str();p.end();
@@ -1987,6 +2046,9 @@ void FirmwareBackend::loadSettings(model::Model& m) {
     m.settings.hub_ifac = {ns.hub_ifac_name, ns.hub_ifac_pass};
     m.settings.stamps_enforced = ns.stamps_enforced;
     m.settings.ratchets_enforced = ns.ratchets_enforced;
+    m.settings.gravity_lora = ns.gravity_lora;
+    m.settings.gravity_wifi = ns.gravity_wifi;
+    m.settings.gravity_lte = ns.gravity_lte;
     if (mesh::running()) {
         const auto& u = mesh::client().config.settings();
         if (!hasDevice&&u.displayName.length()) m.settings.display_name = u.displayName.c_str();
@@ -2058,6 +2120,8 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
         p.putBool("mic", s.mic);
         p.putBool("silence", s.radio_silence);
         p.putUChar("ltedata", uint8_t(s.lte_data));
+        p.putUChar("ltelast", uint8_t(s.lte_data_preference));
+        p.putBool("ltevoice", s.lte_voice);
         p.putUShort("ltesync", s.lte_sync_min);
         for (int i = 0; i < 3; ++i) {
             const char key[4] = {'t', 'k', char('0' + i), 0};
@@ -2106,6 +2170,9 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
     ns.hub_ifac_pass = s.hub_ifac.passphrase;
     ns.stamps_enforced = s.stamps_enforced;
     ns.ratchets_enforced = s.ratchets_enforced;
+    ns.gravity_lora = s.gravity_lora;
+    ns.gravity_wifi = s.gravity_wifi;
+    ns.gravity_lte = s.gravity_lte;
     if (mesh::running() && ns != mesh::netSettings()) mesh::setNetSettings(ns);
     if (phone::running() && model_ && desiredModem(s) != applied_modem_power_) {
         if (phone::setPower(desiredModem(s))) applied_modem_power_ = desiredModem(s);

@@ -281,6 +281,7 @@ struct WifiNetwork {
 };
 
 enum class LteData : uint8_t { Off, OnDemand, Always };
+enum class LteMode : uint8_t { Off, Data, Voice, Both };
 
 struct Ifac {
     std::string network;
@@ -308,7 +309,9 @@ struct Settings {
     bool propagation = true;
 
     bool modem_power = false;
+    bool lte_voice = true;
     LteData lte_data = LteData::Off;
+    LteData lte_data_preference = LteData::OnDemand;
     uint16_t lte_sync_min = 0;
     std::string rrc_hub; // USB service destination, independent of TCP transport
     std::string hub_host;
@@ -318,6 +321,8 @@ struct Settings {
     std::vector<WifiNetwork> wifi_networks;
     UplinkPriority uplink_priority = UplinkPriority::WifiFirst;
 
+    // Reticulum has one TCP interface. Its gravity follows the active uplink.
+    int32_t gravity_lora = 0, gravity_wifi = 0, gravity_lte = 0;
     Ifac lora_ifac, hub_ifac;
     bool stamps_enforced = false;
     bool ratchets_enforced = true;
@@ -357,8 +362,40 @@ struct Settings {
     KeyAction touch_keys[3] = {KeyAction::Back, KeyAction::Home, KeyAction::Action};
 
     bool loraTransmits() const { return lora_power && lora_tx && !radio_silence; }
-    LteData lteData() const { return radio_silence ? LteData::Off : lte_data; }
     bool modemOn() const { return modem_power && !radio_silence; }
+    LteData lteData() const { return modemOn() ? lte_data : LteData::Off; }
+    bool voiceOn() const { return modemOn() && lte_voice; }
+    // Radio silence overrides both services without changing the saved mode.
+    LteMode lteMode() const {
+        if (!modem_power) return LteMode::Off;
+        if (lte_data == LteData::Off) return lte_voice ? LteMode::Voice : LteMode::Off;
+        return lte_voice ? LteMode::Both : LteMode::Data;
+    }
+    void normalizeLte() {
+        if (lte_data != LteData::Off) lte_data_preference = lte_data;
+        if (lte_data_preference != LteData::Always) lte_data_preference = LteData::OnDemand;
+        if (!lte_voice && lte_data == LteData::Off) modem_power = false;
+    }
+    void setLteData(LteData data) {
+        lte_data = data;
+        normalizeLte();
+    }
+    void setLteMode(LteMode mode) {
+        normalizeLte();
+        modem_power = mode != LteMode::Off;
+        if (!modem_power) return;
+        lte_voice = mode != LteMode::Data;
+        lte_data = mode == LteMode::Voice ? LteData::Off : lte_data_preference;
+    }
+    void cycleLteMode() {
+        if (radio_silence) return;
+        switch (lteMode()) {
+            case LteMode::Off:   setLteMode(LteMode::Data); break;
+            case LteMode::Data:  setLteMode(LteMode::Voice); break;
+            case LteMode::Voice: setLteMode(LteMode::Both); break;
+            case LteMode::Both:  setLteMode(LteMode::Off); break;
+        }
+    }
     bool wifiOn() const { return wifi_on && !radio_silence; }
 };
 

@@ -18,6 +18,10 @@ for name in rsReticulumLite rsLXMFLite rsReticulum rsLXMF; do
     dir="$repo/third_party/$name"
     test -d "$dir/.git" || { echo "ERROR: $dir missing; run scripts/fetch-core-sources.sh" >&2; exit 1; }
     test "$(git -C "$dir" rev-parse HEAD)" = "${pins[$name]}" || { echo "ERROR: $name is not at ${pins[$name]}" >&2; exit 1; }
+    if [[ $name == rsReticulumLite ]]; then
+        bash "$repo/scripts/prepare-rns.sh"
+        continue
+    fi
     git -C "$dir" diff --quiet HEAD && test -z "$(git -C "$dir" status --porcelain)" \
         || { echo "ERROR: $name has local changes" >&2; exit 1; }
 done
@@ -57,6 +61,7 @@ test "$lxst_hits" = "0" || { echo "ERROR: $lxst_hits LXST/Codec2 strings in the 
     for name in rsReticulumLite rsLXMFLite rsReticulum rsLXMF; do
         echo "$name: ${pins[$name]}"
     done
+    echo "routing-patch.sha256: $(sha256sum patches/rns-interface-routing.patch | cut -d' ' -f1)"
     echo "lxst-strings: $lxst_hits"
     echo "small.sha256: $(sha256sum "$out/libratspeak_protocol.a" | cut -d' ' -f1)"
 } > "$out/../PROVENANCE.txt"

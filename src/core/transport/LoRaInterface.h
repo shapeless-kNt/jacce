@@ -19,6 +19,7 @@ public:
     bool start();
 
     void setTxAllowed(bool allowed) { _txAllowed.store(allowed); }
+    bool txAllowed() const { return _txAllowed.load(); }
     void stop();
     void loop();
 
