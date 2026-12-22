@@ -7,30 +7,120 @@ on:
       - web/**
       - .github/workflows/pages.yml
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+    env:
+      PAGES_NAME: github-pages-${{ github.run_attempt }}
+    outputs:
+      artifact_name: ${{ env.PAGES_NAME }}
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check USB configuration flow
         run: node --test tests/usb_web/serial.test.cjs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - id: upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: ${{ env.PAGES_NAME }}
           path: web
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Wait for this run's Pages artifact
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_NAME: ${{ needs.build.outputs.artifact_name }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$PAGES_NAME" =~ ^github-pages-[0-9]+$ ]]
+          url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_NAME"
+          for delay in 0 2 4 8 16 32; do
+            sleep "$delay"
+            result=$(curl --fail --silent --show-error --retry 2 --max-time 10 \
+              -H "Authorization: Bearer $GH_TOKEN" "$url")
+            if jq -e '.total_count == 0' <<<"$result" >/dev/null; then
+              continue
+            fi
+            jq -e --arg id "$ARTIFACT_ID" --arg name "$PAGES_NAME" '
+              .total_count == 1 and (.artifacts | length) == 1 and
+              (.artifacts[0] | (.id | tostring) == $id and .name == $name and
+                .expired == false and .size_in_bytes > 0)
+            ' <<<"$result" >/dev/null || { echo "::error::Invalid or ambiguous Pages artifact"; exit 1; }
+            exit 0
+          done
+          echo "::error::Pages artifact $ARTIFACT_ID did not become visible"
+          exit 1
+
+      # deploy-pages uses Actions' listArtifacts, which can lag behind REST.
+      # An exact pattern allows an empty listing. Other download errors fail the job.
+      - name: Check visibility in the Actions artifact service
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ needs.build.outputs.artifact_name }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/pages-check
+      - name: Allow a delayed listing to catch up
+        id: listing
+        run: |
+          if [[ ! -f "$RUNNER_TEMP/pages-check/artifact.tar" ]]; then
+            echo "::notice::Pages artifact not yet listed by Actions. Retrying in 60 seconds."
+            sleep 60
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Require the uploaded artifact by ID on retry
+        if: steps.listing.outputs.retry == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/pages-check
+
+      - name: Skip superseded site content
+        id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/pages-check/artifact.tar"
+          # A commit outside web/ may have advanced main without triggering Pages.
+          site_tree() {
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" \
+              --jq '.tree[] | select(.type == "tree" and .path == "web") | .sha'
+          }
+          built=$(site_tree "$GITHUB_SHA")
+          current=$(site_tree main)
+          [[ -n "$built" && -n "$current" ]]
+          if [[ "$built" == "$current" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::A newer version of web/ is on main. Skipping deployment."
+          fi
       - id: deployment
-        uses: actions/deploy-pages@v4
+        if: steps.site.outputs.current == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}

@@ -113,6 +113,11 @@ public:
 
     bool wantUp() const { return want_; }
 
+    // Drop a stale IPCP retry timer after telephony interrupted the
+    // link. This never creates demand, enables a radio or bypasses the
+    // registration and busy checks in step().
+    void afterTelephony() { resetRetry(); }
+
     bool takeSyncOnConnect() {
         const bool s = sync_wanted_;
         sync_wanted_ = false;

@@ -37,12 +37,12 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5b-5")
-        self.assertIn('PROJECT_VER "0.5b-5"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5b-5"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5b-6")
+        self.assertIn('PROJECT_VER "0.5b-6"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5b-6"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5b-5-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5b-5", text(".github/workflows/release.yml"))
+                         {"jacce-0.5b-6-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5b-6", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
         for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "CMakeLists.txt",
@@ -63,6 +63,11 @@ class CheckMax(unittest.TestCase):
             doc = ROOT / name
             data = text(doc)
             self.assertIn("T-Deck MAX", data)
+            if name.startswith("README"):
+                sections = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+                            for h in re.findall(r"^## (.+)$", data, re.M)}
+                for anchor in re.findall(r"\]\(#([^)]+)\)", data.splitlines()[0]):
+                    self.assertIn(anchor, sections, name)
             self.assertNotIn("releases/tag/0.5a)", data)
             links = re.findall(r'\]\(([^)]+)\)|src="([^"]+)"', data)
             for pair in links:
@@ -73,7 +78,7 @@ class CheckMax(unittest.TestCase):
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5b-5", web)
+        self.assertIn("0.5b-6", web)
 
 
 if __name__ == "__main__":

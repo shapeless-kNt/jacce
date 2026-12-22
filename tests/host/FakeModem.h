@@ -38,6 +38,8 @@ struct Uart : ModemTransport {
     bool in_write = false;
     int mux_entered = 0;
     bool mux_ok = true;
+    bool retained = false;
+    bool retainedMux() const override { return retained; }
     bool enterMux() override {
         ++mux_entered;
         return mux_ok;

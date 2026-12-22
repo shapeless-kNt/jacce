@@ -491,6 +491,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
         switch (e.type) {
             case T::State:
                 ui::cellular::state(m.status, e);
+                if (e.state == modem::ModemState::Booting) data_.afterTelephony();
                 out.push_back({ui::Change::Status});
                 break;
             case T::Diagnostics:
@@ -537,6 +538,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                 else if (e.id == 10) {
                     if (m.status.apn_request == model::Status::ApnRequest::Requested) m.status.sim_busy = false;
                     const bool confirmed = e.value == 1;
+                    if (confirmed) data_.afterTelephony();
                     m.status.apn_request = confirmed ? model::Status::ApnRequest::Confirmed : model::Status::ApnRequest::Failed;
                     m.status.apn_error = confirmed ? std::string{} : text::modemDetail(e.text);
                 }
@@ -687,6 +689,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                         call.state = model::CallState::Active;
                         break;
                     case modem::CallPhase::Ended: {
+                        data_.afterTelephony();
                         model::CallLogEntry entry;
                         entry.number = call.number;
                         entry.name = call.name;
@@ -1115,6 +1118,9 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
             break;
         case net::DataPolicy::Action::None: break;
     }
+    phone::setDataRecoveryAllowed(data_.wantUp() && m.call.state == model::CallState::Idle &&
+        !m.call.preparing && pending_sms_.empty() && !fall_sms_client_ && fall_sms_number_.empty() &&
+        !m.status.ussd_busy && !m.status.sim_busy && !m.status.sim_lock && m.status.gauge_mv > 0);
 
     uint32_t dns[2] = {0, 0};
     if (link.active == net::Uplink::Wifi) {

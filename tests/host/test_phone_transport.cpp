@@ -3,9 +3,153 @@
 #include "check.h"
 
 using jacce::fw::phone::DeferredData;
+using jacce::fw::phone::InheritedPpp;
 using jacce::fw::phone::MuxOpening;
 using jacce::fw::phone::setVerified;
 using Action = DeferredData::Action;
+
+TEST(retained_probe_only_with_a_silent_first_at_and_an_existing_rail) {
+    using jacce::fw::phone::RetainedProbe;
+    RetainedProbe probe;
+    probe.plainAt(50);
+    CHECK(!probe.sendFramed(750));
+    probe.arm();
+    probe.plainAt(1000);
+    CHECK(!probe.decode('\r'));
+    CHECK(!probe.sendFramed(1500));
+    probe.arm();
+    probe.plainAt(UINT32_MAX-200);
+    CHECK(!probe.sendFramed(298));
+    CHECK(probe.sendFramed(299));
+    CHECK(!probe.sendFramed(300));
+    CHECK(probe.decode(0xf9));
+    CHECK(probe.decode(0x07));
+    probe.cancel();
+    CHECK(!probe.decode(0xf9));
+    probe.arm();
+    CHECK(!probe.decode('O'));
+    CHECK(!probe.enabled());
+}
+
+TEST(recovered_mux_retires_only_the_old_ppp_session) {
+    for (bool ack : {false,true}) {
+        MuxOpening m;
+        m.adoptAt();
+        CHECK_EQ(m.mask(),3);
+        CHECK(!m.releaseOrphan(0,false));
+        CHECK(!m.releaseOrphan(0,true));
+        CHECK_EQ(m.next(0),-1);
+        CHECK(m.resumeData());
+        CHECK_EQ(m.next(0),2);
+        CHECK(!m.acknowledge(1));
+        CHECK(!m.releaseOrphan(0,true));
+        CHECK(m.acknowledge(2));
+        CHECK(m.orphan());
+        CHECK(!m.releaseOrphan(0,false));
+        CHECK(m.releaseOrphan(1,true));
+        CHECK(!m.releaseOrphan(2,true));
+        CHECK(!m.resumeData());
+        CHECK(!m.closedData(1));
+        CHECK(!m.acknowledge(2));
+        CHECK(ack ? m.closedData(2) : m.expireClose(2001));
+        CHECK(m.resumeData());
+        CHECK_EQ(m.next(2010),2);
+        CHECK(m.acknowledge(2));
+        CHECK(m.orphan());
+        m.verifiedDataPort();
+        CHECK(m.hasAt() && m.hasData() && !m.orphan());
+    }
+}
+
+TEST(inherited_ppp_traffic_confirms_only_the_old_channel) {
+    MuxOpening m;
+    m.adoptAt();
+    m.observeOldData();
+    CHECK_EQ(m.next(0),-1);
+    CHECK(!m.parkData(0,true,true,0));
+    CHECK(!m.releaseOrphan(1,false));
+    CHECK(m.releaseOrphan(2,true));
+    m.observeOldData();
+    CHECK(!m.hasData() && m.hasAt() && m.closing());
+}
+
+TEST(inherited_port_probes_before_terminating_or_dialling) {
+    using Step = InheritedPpp::Action;
+    for (bool echo : {true,false}) {
+        InheritedPpp p;
+        MuxOpening m;
+        m.adoptAt();
+        m.verifiedDataPort();
+        CHECK(m.orphan());
+        m.observeOldData();
+        CHECK(p.next(0,false) == Step::Wait);
+        CHECK(p.next(50,true) == Step::Probe);
+        std::string answer = echo ? "\rAT\r\r\nOK\r\n" : "\r\nNO CARRIER\r\nERROR\r\nOK\r\n";
+        for (uint8_t b : answer) p.receive(&b,1);
+        CHECK(p.next(70,false) == Step::Wait);
+        CHECK(p.next(71,true) == Step::Ready);
+        m.verifiedDataPort();
+        CHECK(!m.orphan() && m.hasData());
+        CHECK(!m.releaseOrphan(75,true));
+    }
+}
+
+TEST(inherited_ppp_ends_once_and_requires_a_new_command_response) {
+    using Step = InheritedPpp::Action;
+    for (bool ready : {true,false}) {
+        InheritedPpp p;
+        CHECK(p.next(UINT32_MAX-499,true) == Step::Probe);
+        const uint8_t noise[] = {0x7e,0xff,3,'\r','O','K','\r',0x7e};
+        const uint8_t ok[] = {'\r','O','K','\r'};
+        p.receive(noise,sizeof noise);
+        CHECK(p.next(999,true) == Step::Wait);
+        CHECK(p.next(1000,false) == Step::Wait);
+        CHECK(p.next(1100,true) == Step::Terminate);
+        p.receive(ok,sizeof ok);
+        CHECK(p.next(5099,true,true) == Step::Wait);
+        CHECK(p.next(5100,true,true) == Step::Probe);
+        if (ready) p.receive(ok,sizeof ok);
+        CHECK(p.next(6600,false) == Step::Wait);
+        CHECK(p.next(6601,true) == (ready ? Step::Ready : Step::Escape));
+        if (ready) continue;
+        p.receive(ok,sizeof ok);
+        CHECK(p.next(7800,true) == Step::Wait);
+        CHECK(p.next(7801,true) == Step::Probe);
+        CHECK(p.next(9301,true) == Step::Close);
+        CHECK(p.next(9400,true) == Step::Probe);
+        CHECK(p.next(10900,true) == Step::Refuse);
+        CHECK(p.next(70000,true) == Step::Probe);
+        p.receive(ok,sizeof ok);
+        CHECK(p.next(70100,true) == Step::Ready);
+    }
+}
+
+TEST(silent_reopened_port_never_becomes_a_dial_target) {
+    MuxOpening m;
+    m.adoptAt();
+    m.observeOldData();
+    m.refuseOrphan();
+    CHECK(m.hasAt() && !m.hasData() && m.failed());
+    m.deferDataRetry();
+    CHECK(m.parked() && m.orphan() && !m.failed());
+    CHECK(m.resumeData());
+    CHECK_EQ(m.next(100),2);
+    CHECK(m.acknowledge(2));
+    CHECK(m.orphan());
+}
+
+TEST(inherited_ppp_distinguishes_echo_and_corrupt_ack_from_termination) {
+    jacce::fw::phone::IpcpGuard g;
+    g.feed(InheritedPpp::terminate,sizeof InheritedPpp::terminate,0);
+    CHECK(!g.terminated());
+    uint8_t ack[] = {0x7e,0xff,0x7d,0x23,0xc0,0x21,0x7d,0x26,0x47,0x7d,0x20,0x7d,0x24,0x5f,0x32,0x7e};
+    ack[13] ^= 1;
+    g.feed(ack,sizeof ack,1);
+    CHECK(!g.terminated());
+    ack[13] ^= 1;
+    for (auto byte : ack) g.feed(&byte,1,2);
+    CHECK(g.terminated() && !g.stalled());
+}
 
 TEST(max_sense_uses_only_input_bias_and_restores_both_pad_registers) {
     using jacce::fw::phone::MaxModemInputs;

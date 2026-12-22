@@ -36,6 +36,7 @@ bool sendSms(const std::string& number, const std::string& text, uint32_t client
 bool setPower(bool on);
 
 bool dataStarting();
+void setDataRecoveryAllowed(bool allowed);
 bool dataUp();
 bool dataDown();
 

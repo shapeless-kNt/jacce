@@ -78,7 +78,53 @@ struct Phone : Rig {
 };
 }
 
-TEST(ppp_requires_explicit_request_and_known_owner_then_preserves_only_existing_ipv4) {
+TEST(ipcp_repair_requires_verified_dual_stack_inactive_ims_and_idle_home_network) {
+    for (unsigned scenario = 0; scenario < 11; ++scenario) {
+        Store db;
+        Phone p(&db);
+        const auto unregistered = L("+CIREG: 2,0,0") + L("OK");
+        p.resp["AT+CIREG?"] = unregistered;
+        p.records = ctx("internet.net");
+        CHECK(p.bootToIdle());
+        CHECK(p.m->requestMux());
+        p.step(2000);
+        CHECK(p.m->muxReady());
+        CHECK(!p.m->tryPppRecovery(true));
+        p.m->noteIpcpLoop();
+        CHECK(!p.m->tryPppRecovery(true));
+        p.step(10500);
+        if (scenario == 1) p.feed(L("+CIREGU: 1,1"));
+        if (scenario == 2) p.resp["AT+CIREG?"] = L("ERROR");
+        if (scenario == 3) p.resp["AT+CIREG?"] = L("+CIREG: 2,1,1") + L("OK");
+        if (scenario == 4) p.records = ctx("changed.net");
+        if (scenario == 5) p.resp["AT+CLCC"] = L("OK") + L("RING");
+        if (scenario == 6) p.feed(L("+CEREG: 5"));
+        if (scenario == 7) db.bound = false;
+        if (scenario == 8) p.resp["AT+CLCC"] = L("OK") + L("+CIREGU: 1,1");
+        if (scenario == 9) p.m->tryPppRecovery(false);
+        if (scenario == 10) p.resp["AT+CLCC"] = L("OK") + L("+CMTI: \"SM\",2");
+        const bool tried = p.m->tryPppRecovery(true);
+        p.step(2500);
+        if (!scenario) {
+            CHECK(tried);
+            CHECK(p.order({"AT+CGDCONT?", "AT+CIREG?", "AT+CLCC", "AT+CFUN=0", "AT+CGDCONT?",
+                           "AT+CGDCONT=1,\"IP\",\"internet.net\"", "AT+CGDCONT?", "AT+CFUN=1", "AT+CFUN?"}));
+            CHECK_EQ(p.status(12),"IPV4 / PPP");
+            CHECK(db.remembered);
+            CHECK_EQ(p.sent("AT+CFUN=0"),1);
+            p.m->noteIpcpLoop();
+            p.step(11000);
+            CHECK(!p.m->tryPppRecovery(true));
+        } else {
+            CHECK_EQ(p.sent("AT+CFUN=0"),0);
+            CHECK_EQ(p.prefix("AT+CGDCONT="),0);
+            CHECK(!db.remembered);
+        }
+        CHECK_EQ(p.prefix("AT+CGDCONT=8"),0);
+    }
+}
+
+TEST(ppp_manual_change_requires_known_owner_then_preserves_only_existing_ipv4) {
     Store db;
     Phone p(&db);
     p.records=ctx("office.net");

@@ -1203,8 +1203,8 @@ private:
                     },TR("Cancel"));
             };
             if(shell::backend().usbShareStatus()!=Share::Off) request(0);
-            else w::choose(TR("USB tethering"),{{TR("RNDIS (Windows)"),[request]{request(1);}},
-                                                {TR("ECM (Linux, macOS)"),[request]{request(2);}}});
+            else w::choose(TR("USB tethering"),{{TR("RNDIS"),[request]{request(1);}},
+                                                {TR("ECM"),[request]{request(2);}}});
         });
     }
 

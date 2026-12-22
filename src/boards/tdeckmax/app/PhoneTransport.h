@@ -37,6 +37,107 @@ struct MaxModemInputs {
     }
 };
 
+// An ESP32 reset can leave the A7682E in CMUX. Only try framed AT on
+// a retained rail and within the first plain AT timeout. A regular AT
+// reply, boot text or a new power-key pulse disarms the probe.
+class RetainedProbe {
+public:
+    void arm() { framing_ = false; state_ = Armed; }
+    void cancel() { state_ = Off; }
+    void plainAt(uint32_t now) {
+        if (state_ != Armed) return;
+        sentAt_ = now;
+        state_ = Waiting;
+    }
+    bool sendFramed(uint32_t now) {
+        if (state_ != Waiting || uint32_t(now - sentAt_) < 500) return false;
+        if (uint32_t(now - sentAt_) >= 1250) { cancel(); return false; }
+        state_ = Probing;
+        return true;
+    }
+    bool decode(uint8_t first) {
+        if (state_ == Off) return false;
+        if (first == 0xf9) framing_ = true;
+        if (!framing_ && first != 0) cancel();
+        return framing_;
+    }
+    bool enabled() const { return state_ != Off; }
+private:
+    enum State : uint8_t { Off, Armed, Waiting, Probing } state_ = Off;
+    uint32_t sentAt_ = 0;
+    bool framing_ = false;
+};
+
+// DISC closes the virtual channel, but the peer may keep the underlying
+// PPP session. Only use this handshake on a confirmed inherited DLCI 2.
+class InheritedPpp {
+public:
+    enum class Action : uint8_t { Wait, Probe, Terminate, Escape, Ready, Close, Refuse };
+    // RFC 1661/1662, LCP Terminate-Request ID 71, no user data, escaped
+    // control octets and FCS. No line terminator or AT command.
+    static constexpr uint8_t terminate[] = {
+        0x7e,0xff,0x7d,0x23,0xc0,0x21,0x7d,0x25,0x47,0x7d,0x20,0x7d,0x24,0x92,0x7d,0x37,0x7e
+    };
+
+    Action next(uint32_t now, bool safe, bool acknowledged = false) {
+        if (!safe) return Action::Wait;
+        const uint32_t elapsed = now - sent_;
+        if (awaiting()) {
+            if (ok_) return Action::Ready;
+            if (elapsed < 1500) return Action::Wait;
+            sent_ = now;
+            if (state_ == State::Final || state_ == State::Escaped) {
+                const bool final = state_ == State::Final;
+                state_ = State::Reopen;
+                return final ? Action::Refuse : Action::Close;
+            }
+            if (state_ == State::Recheck) {
+                state_ = State::Guard;
+                return Action::Escape;
+            }
+            state_ = State::Ending;
+            return Action::Terminate;
+        }
+        // An ACK precedes the peer leaving LCP Stopping. The escape
+        // sequence requires at least one second of silence on each side.
+        if (state_ == State::Ending && elapsed < (acknowledged ? 4000u : 3000u)) return Action::Wait;
+        if (state_ == State::Guard && elapsed < 1200) return Action::Wait;
+        state_ = state_ == State::Ending ? State::Recheck :
+                 state_ == State::Guard ? State::Escaped :
+                 state_ == State::Reopen ? State::Final : State::First;
+        sent_ = now;
+        used_ = 0;
+        return Action::Probe;
+    }
+
+    void receive(const uint8_t* bytes, size_t n) {
+        if (!awaiting()) return;
+        // Accept an isolated modem result with optional command echo.
+        // A substring of a binary packet is never an AT confirmation.
+        for (size_t i = 0; i < n; ++i) {
+            uint8_t b = bytes[i];
+            if (b == '\r' || b == '\n') {
+                if (!used_) continue;
+                const std::string_view line(line_,used_);
+                if (line == "OK") { ok_ = true; return; }
+                if (line != "AT" && line != "NO CARRIER" && line != "ERROR") return;
+                used_ = 0;
+            } else if (used_ < sizeof line_) line_[used_++] = char(b);
+            else return;
+        }
+    }
+private:
+    enum class State : uint8_t { New, First, Ending, Recheck, Guard, Escaped, Reopen, Final } state_ = State::New;
+    bool awaiting() const {
+        return state_ == State::First || state_ == State::Recheck ||
+               state_ == State::Escaped || state_ == State::Final;
+    }
+    uint32_t sent_ = 0;
+    char line_[11]{};
+    uint8_t used_ = 0;
+    bool ok_ = false;
+};
+
 // Negotiate control, AT and data in order. Never retry a payload (especially
 // an SMS), only the SABM that opens a channel.
 class MuxOpening {
@@ -44,6 +145,40 @@ public:
     static constexpr uint8_t at = 1, data = 2;
     static constexpr uint32_t retryMs = 500;
     static constexpr uint8_t maxAttempts = 3;
+
+    // An FCS-checked AT frame confirms 0/1. DLCI 2 can still belong to
+    // a PPP client that no longer exists. Never send ATD into that stream.
+    void adoptAt() {
+        *this = MuxOpening{};
+        channel_ = data;
+        parked_ = true;
+        orphan_ = true;
+    }
+    // A resumed AT channel proves nothing about DLCI 2. Require an
+    // inbound UIH or a response to our own SABM before sending DISC.
+    bool orphan() const { return orphan_; }
+    void verifiedDataPort() {
+        if (hasData()) orphan_ = false;
+    }
+    void observeOldData() {
+        if (!orphan_ || failed_ || closing_) return;
+        channel_ = data + 1;
+        attempts_ = 0;
+        parked_ = false;
+    }
+    bool releaseOrphan(uint32_t now, bool safe) {
+        if (!orphan_ || !hasData() || !safe) return false;
+        // Even a fresh UA only verifies framing. Require a new AT reply.
+        channel_ = data;
+        parked_ = closing_ = true;
+        sentAt_ = now;
+        return true;
+    }
+    void refuseOrphan() {
+        if (!orphan_ || !hasData()) return;
+        channel_ = data;
+        failed_ = true;
+    }
 
     int next(uint32_t now) {
         if (parked_ || failed_ || channel_ > data) return -1;
@@ -61,7 +196,7 @@ public:
     // multiplexer) or 1 (AT, including voice and SMS indications).
     static constexpr uint32_t closeWaitMs = 2000;
     bool parkData(uint32_t now, bool idle, bool safeToSend, uint32_t idleMs) {
-        if (!idle || !hasData()) {
+        if (!idle || orphan_ || !hasData()) {
             timingIdle_ = false;
             return false;
         }
@@ -121,7 +256,7 @@ public:
 
 private:
     uint32_t sentAt_ = 0, idleAt_ = 0;
-    bool timingIdle_ = false, parked_ = false, closing_ = false;
+    bool timingIdle_ = false, parked_ = false, closing_ = false, orphan_ = false;
     uint8_t channel_ = 0, attempts_ = 0;
     bool failed_ = false;
 };

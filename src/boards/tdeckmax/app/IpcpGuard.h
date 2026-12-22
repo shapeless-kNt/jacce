@@ -47,6 +47,7 @@ public:
     }
 
     bool stalled() const { return refusals_ >= limit; }
+    bool terminated() const { return terminated_; }
 
 private:
     void finish(uint32_t now) {
@@ -55,9 +56,13 @@ private:
         if (size_ < 8) return;
         const unsigned offset = header_[0] == 0xff && header_[1] == 3 ? 2 : 0;
         const auto* p = header_ + offset;
-        if (size_ < offset + 8 || p[0] != 0x80 || p[1] != 0x21) return;
+        if (size_ < offset + 8 || p[1] != 0x21) return;
         const unsigned length = (unsigned(p[4]) << 8) | p[5];
         if (length < 4 || length + offset + 4 != size_) return;
+        // The one LCP Terminate-Request used after a host reset has ID 71.
+        // An echoed request, an unrelated reply or bad FCS cannot confirm it.
+        if (p[0] == 0xc0 && p[2] == 6 && p[3] == 71) terminated_ = true;
+        if (p[0] != 0x80) return;
         if (p[2] == 2) {
             refusals_ = 0;
         } else if (p[2] == 3 || p[2] == 4) {
@@ -73,7 +78,7 @@ private:
     uint16_t fcs_ = 0xffff;
     unsigned size_ = 0, refusals_ = 0;
     uint32_t first_ = 0;
-    bool inside_ = false, escaped_ = false;
+    bool inside_ = false, escaped_ = false, terminated_ = false;
 };
 
 } // namespace jacce::fw::phone

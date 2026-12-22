@@ -96,6 +96,22 @@ TEST(two_byte_length_frames_from_the_modem) {
     CHECK(r.data[0].second == big);
 }
 
+TEST(incomplete_data_cannot_absorb_later_call_and_sms_indications) {
+    Rig r;
+    r.mux.expirePartial();
+    auto packet = frame(2,Cmux::kUih,std::string(1400,'x'));
+    r.mux.feed(packet.data(),17);
+    r.mux.expirePartial();
+    r.feed(frame(1,Cmux::kUih,"RING\r\n"));
+    r.mux.expirePartial();
+    auto sms = frame(1,Cmux::kUih,"+CMTI: \"SM\",1\r\n");
+    r.mux.feed(sms.data()+1,sms.size()-1);
+    CHECK_EQ(r.mux.badFrames(),1u);
+    CHECK_EQ(r.data.size(),size_t(2));
+    CHECK_EQ(r.data[0].second,"RING\r\n");
+    CHECK_EQ(r.data[1].second,"+CMTI: \"SM\",1\r\n");
+}
+
 TEST(short_fcs_variant_is_accepted_and_counted) {
     Rig r;
     std::vector<uint8_t> f = frame(1, 0xEF, std::string(200, 'q'));

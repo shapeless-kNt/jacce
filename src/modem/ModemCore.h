@@ -109,6 +109,8 @@ public:
     // Modem task only. Coalesce recovery reads without sending synchronously.
     void requestSmsRescan();
     void reconcileAfterData();
+    void noteIpcpLoop();
+    bool tryPppRecovery(bool wanted);
     void setStandby(bool enabled);
     bool standbySleepReady() const;
     uint32_t idleCallInterval() const;
@@ -213,17 +215,21 @@ private:
 
     enum class PdpOp : uint8_t {
         Read, Dynamic, Mnc, HomeReg, Format, Operator, RestoreFormat, Provider, LineFree,
-        Write, Verify, Minimum, Detached, Online, Function
+        Write, Verify, Minimum, Detached, Online, Function, CheckIms
     };
     struct PdpWork {
         bool busy = false, requested = false, other_sim = false, dual = false;
         bool want_ipv4 = false, was_ipv4 = false, known_owner = false;
         bool check_offline = false, cycling = false, valid = false, off_ok = false;
         bool online_retry = false, sim_removed = false, await_identity = false;
+        bool repair = false;
         std::string saved, home, name, label;
     } pdp_;
     bool pdp_seen_ = false, pdp_radio_error_ = false, sim_changed_ = false;
     SimDigest pdp_seen_sim_;
+    bool ipcp_refused_ = false, repair_used_ = false, dual_verified_ = false;
+    uint32_t ipcp_refused_at_ = 0;
+    std::string verified_apn_;
     bool dial_reboot_ = false, pdp_after_attach_ = false, pdp_retried_ = false;
     bool beginPdp(bool requested, std::string_view manual, bool changed, bool ipv4 = false);
     void pdpNext(PdpOp op);
@@ -309,6 +315,7 @@ private:
     BootPhase boot_ = BootPhase::None;
     uint32_t boot_t_ = 0, boot_start_ = 0, next_probe_ = 0;
     bool rail_cut_ = false;
+    bool boot_rx_seen_ = false;
     uint32_t pulse_ms_ = 0;
     uint8_t consecutive_timeouts_ = 0;
     uint8_t sim_retries_ = 0;
@@ -320,6 +327,8 @@ private:
     bool registration_retry_ = false, early_retry_used_ = false;
     uint32_t last_early_retry_ = 0;
     bool idle_watch_ = false, idle_silent_ = false;
+    uint32_t mux_watch_epoch_ = 0;
+    bool mux_release_checked_ = false;
     bool idle_recovery_ = false, idle_probe_ok_ = false, idle_key_checked_ = false;
     uint32_t cpin_retry_at_ = 0;
     bool cpin_retry_ = false;

@@ -1,6 +1,6 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5b-5** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5b-6** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni da SIMCom o LILYGO la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
@@ -14,7 +14,7 @@ Per configurare la rete consulta prima [APN Internet e registrazione IMS](T-Deck
 
 ## Leggere la revisione dal computer
 
-Il [programma per PC](../scripts/jacce-baseband.py) richiede Python 3.9 o successivo e pySerial per il collegamento USB. Esegui i comandi PowerShell dalla **radice del repository**, dove si trova la directory `scripts`. Su Linux e macOS usa `python3`, il percorso `scripts/jacce-baseband.py` e la porta del sistema.
+Il [programma per PC](../scripts/jacce-baseband.py) richiede Python 3.9 o successivo e pySerial per il collegamento USB. Esegui i comandi PowerShell dalla **radice del repository**, dove si trova la directory `scripts`. Se il tuo sistema usa `python3`, sostituisci `py` con `python3` e indica la porta seriale del MAX.
 
 ```powershell
 py -m pip install pyserial==3.5
@@ -31,7 +31,7 @@ py ./scripts/jacce-baseband.py --port $porta --offline
 
 Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine richiede il riavvio normale. Ripeti l’ingresso in manutenzione per ogni nuovo comando con `--port` e aggiorna `$porta` se è cambiata.
 
-Senza `--offline`, la sola lettura con `--port` può anche scaricare nella directory corrente il [pacchetto completo MADL](#archivio-completo-madl) quando trova una revisione candidata. La richiesta inviata a Google riguarda il file pubblico e omette identificativi del dispositivo e della SIM.
+Senza `--offline`, la sola lettura con `--port` può anche scaricare nella directory corrente il [pacchetto completo MADL](#archivio-completo-madl) quando trova una revisione candidata. La richiesta al servizio esterno indicato in [`MADL_URL`](../scripts/jacce-baseband.py) riguarda il file pubblico e omette gli identificativi del dispositivo e della SIM.
 
 Per ottenere una bozza in inglese da sottoporre a [SIMCom](https://www.simcom.com/contact.html), usa il comando seguente. La bozza resta sul computer. Il programma non invia messaggi e non scarica file.
 
@@ -62,7 +62,7 @@ $destinazione = Read-Host "Revisione completa di arrivo"
 py ./scripts/jacce-baseband.py --fetch-delta $url --catalog $catalogo --source $origine --target $destinazione
 ```
 
-Usa un URL senza segreti o credenziali. Il programma confronta entrambe le revisioni con il catalogo, verifica il certificato TLS e rifiuta reindirizzamenti, risposte parziali o compresse. Controlla dimensione, formato e SHA-256 prima di rendere disponibile il file accanto al catalogo. Se il file esiste, lo verifica senza sostituirlo. Su Linux e macOS la cartella deve supportare collegamenti fisici.
+Usa un URL senza segreti o credenziali. Il programma confronta entrambe le revisioni con il catalogo, verifica il certificato TLS e rifiuta reindirizzamenti, risposte parziali o compresse. Controlla dimensione, formato e SHA-256 prima di rendere disponibile il file accanto al catalogo. Se il file esiste, lo verifica senza sostituirlo. Sui sistemi POSIX la cartella deve supportare i collegamenti fisici.
 
 **Verifica senza trasferimento.** Entra in **Baseband USB** ed esegui il comando seguente. Il programma seleziona il delta per l’esatta revisione letta dal modem.
 

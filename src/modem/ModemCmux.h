@@ -34,6 +34,9 @@ public:
     void send(uint8_t dlci, const uint8_t* data, size_t len);
     void feed(const uint8_t* data, size_t len);
     void reset();
+    void expirePartial() {
+        if (st_ != St::Hunt && st_ != St::Address) drop();
+    }
 
     uint32_t badFrames() const { return bad_; }
     uint32_t goodFrames() const { return good_; }

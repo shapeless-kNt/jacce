@@ -44,6 +44,7 @@ namespace jacce::fw::phone {
 namespace {
 
 std::atomic<bool> standbyRequested{false};
+std::atomic<bool> dataRecoveryAllowed{false};
 std::atomic<uint32_t> rxOverruns{0}, rxLineErrors{0}, txShortWrites{0};
 std::atomic<bool> senseFault{false};
 portMUX_TYPE senseLock = portMUX_INITIALIZER_UNLOCKED;
@@ -196,9 +197,39 @@ class Uart final : public ModemTransport, public Cmux::Sink {
 public:
     enum class Data : uint8_t { Idle, Dialing, Ppp, Command, Dns, Closing };
 
+    void checkRetainedRail(hal::Xl9555& io) {
+        constexpr uint16_t en = 1u << XL9555_MODEM_EN;
+        constexpr uint16_t mask = en | (1u << XL9555_MODEM_PWRKEY);
+        uint16_t out, cfg, in;
+        if (io.readConfig(cfg) && !(cfg & mask) && io.readOutputs(out) &&
+            (out & mask) == en && io.readInputs(in) && (in & mask) == en)
+            probe_.arm();
+    }
+    void cancelProbe() { probe_.cancel(); }
+    bool retainedMux() const override { return mux_ && opening_.hasAt(); }
+    uint32_t muxRxEpoch() const override { return muxRxEpoch_; }
+    bool leaveMuxAfterLoss() override {
+        if (!mux_ || !opening_.hasAt() || opening() || opening_.closing() ||
+            !pending_.empty() || Serial1.available() || senseFault.load() ||
+            (data_ != Data::Idle && data_ != Data::Ppp && data_ != Data::Closing)) return false;
+        // Core already proved loss on both sense lines. Stop lwIP outside
+        // tx_ (its callbacks also take tx_), then fence the last writer.
+        if (data_ == Data::Ppp) dataDown();
+        {
+            std::lock_guard<std::mutex> g(tx_);
+            if (Serial1.available() || senseFault.load()) return false;
+            pppTx_ = false;
+        }
+        leaveMux();
+        Serial.println("[modem] CMUX lost / UART probe without rail cut");
+        return true;
+    }
+
     void write(const uint8_t* data, size_t len) override {
         txWindow.observe(data, len);
         if (!mux_) {
+            if (len == 3 && !std::memcmp(data, "AT\r", 3)) probe_.plainAt(millis());
+            else probe_.cancel();
             writeSerial(data, len);
         } else if (opening_.hasAt()) {
             std::lock_guard<std::mutex> g(tx_);
@@ -219,6 +250,7 @@ public:
         digitalWrite(MODEM_DTR, LOW);
     }
     bool enterMux() override {
+        probe_.cancel();
         mux_ = true;
         opening_ = MuxOpening{};
         pending_.clear();
@@ -232,7 +264,40 @@ public:
         if (!mux_) return;
         if (opening_.expireClose(now))
             report(kTransportDiagnostic, "CMUX data close unconfirmed / AT active");
-        if (needData) opening_.resumeData();
+        // Allow the rest of the last AT reply to drain before changing
+        // the state of an inherited virtual port. Ignore old PPP traffic.
+        const bool reclaim = mayPark && uint32_t(now - lastAtRx_) >= 120;
+        if (opening_.orphan() && opening_.hasData()) {
+            using Step = InheritedPpp::Action;
+            const auto step = inherited_.next(now, reclaim, ipcp_.terminated());
+            if (step == Step::Probe) {
+                static constexpr uint8_t at[] = {'\r','A','T','\r'};
+                std::lock_guard<std::mutex> g(tx_);
+                cmux_.send(kDataDlci, at, sizeof at);
+                Serial.println("[modem] checking inherited data port");
+            } else if (step == Step::Ready) {
+                opening_.verifiedDataPort();
+                Serial.println("[modem] data port ready");
+            } else if (step == Step::Terminate) {
+                ipcp_ = IpcpGuard{};
+                std::lock_guard<std::mutex> g(tx_);
+                cmux_.send(kDataDlci, InheritedPpp::terminate, sizeof InheritedPpp::terminate);
+                Serial.println("[modem] retiring previous PPP session");
+            } else if (step == Step::Escape) {
+                static constexpr uint8_t escape[] = {'+','+','+'};
+                std::lock_guard<std::mutex> g(tx_);
+                cmux_.send(kDataDlci, escape, sizeof escape);
+                Serial.println("[modem] leaving previous data mode");
+            } else if (step == Step::Refuse) {
+                opening_.refuseOrphan();
+                Serial.println("[modem] data port silent / AT active");
+            } else if (step == Step::Close && opening_.releaseOrphan(now, reclaim)) {
+                std::lock_guard<std::mutex> g(tx_);
+                cmux_.disc(kDataDlci);
+                Serial.println("[modem] CMUX clearing inherited DLCI 2");
+            }
+        }
+        if (needData && (!opening_.orphan() || reclaim)) opening_.resumeData();
         if (opening_.parkData(now, !needData && data_ == Data::Idle && !redial_ &&
                               !datalink::closing(), mayPark, standby ? 10000u : 30000u)) {
             line_.clear();
@@ -245,6 +310,13 @@ public:
     }
 
     void openTick() {
+        if (!mux_ && probe_.enabled() && !Serial1.available() && probe_.sendFramed(millis())) {
+            // Only a harmless AT. No SABM on the live AT channel, no
+            // disconnect of DLCI 0 and no modem power key.
+            static constexpr uint8_t at[] = {'A', 'T', '\r'};
+            cmux_.send(kAtDlci, at, sizeof at);
+            Serial.println("[modem] checking retained CMUX");
+        }
         if (!mux_ || opening_.parked() || opening_.failed() || opening_.hasData()) return;
         // The text reader accepts CR as a terminator. Let the final LF and
         // the modem's own transition to framed mode finish before SABM.
@@ -263,12 +335,17 @@ public:
     bool needRecovery() const { return mux_ && opening_.failed() && !opening_.hasAt(); }
     void deferDataRetry() { opening_.deferDataRetry(); }
     bool dataUnavailable() const { return mux_ && opening_.failed(); }
-    bool dataOpen() const { return mux_ && opening_.hasData(); }
+    bool dataOpen() const { return mux_ && opening_.hasData() && !opening_.orphan(); }
     bool opening() const { return mux_ && !opening_.parked() && !opening_.failed() && !opening_.hasData(); }
     void leaveMux() {
-        if (mux_) Serial.println("[modem] CMUX off (modem rail off)");
+        probe_.cancel();
+        if (mux_) Serial.println("[modem] CMUX detached");
         if (data_ == Data::Ppp) datalink::stop();
         datalink::closeDone();
+        {
+            std::lock_guard<std::mutex> g(tx_);
+            pppTx_ = false;
+        }
         data_ = Data::Idle;
         redial_ = false;
         mux_ = false;
@@ -279,11 +356,18 @@ public:
         // resets the decoder before reuse. Ignore trailing frames meanwhile.
     }
     void rx(const uint8_t* data, size_t len) {
-        if (!mux_) {
+        if (!len) return;
+        if (!mux_ && !probe_.decode(data[0])) {
             if (theModem) theModem->onBytes(data, len);
             return;
         }
+        if (std::any_of(data, data + len, [](uint8_t b) { return b != 0; })) ++muxRxEpoch_;
         const auto errors = cmux_.badFrames();
+        // A maximum-size frame takes about 131 ms at 115200 baud. A
+        // truncated length must not consume later AT or SMS indications.
+        const uint32_t now = millis();
+        if (uint32_t(now - lastMuxRx_) >= 500) cmux_.expirePartial();
+        lastMuxRx_ = now;
         cmux_.feed(data, len);
         if (cmux_.badFrames() != errors) requestRecovery();
     }
@@ -307,10 +391,29 @@ public:
     }
 
     void onCmuxData(uint8_t dlci, const uint8_t* data, size_t len) override {
+        if (!mux_ && dlci == kAtDlci && len && probe_.enabled()) {
+            // The CMUX decoder invokes this only after a complete frame
+            // with a valid header FCS. The normal AT reader still requires
+            // the final result before starting modem initialization.
+            probe_.cancel();
+            mux_ = true;
+            opening_.adoptAt();
+            inherited_ = InheritedPpp{};
+            ipcp_ = IpcpGuard{};
+            report(kTransportDiagnostic, "CMUX AT resumed");
+            Serial.println("[modem] CMUX AT resumed");
+        }
         if (!mux_) return;
         if (dlci == kAtDlci) {
+            lastAtRx_ = millis();
             if (theModem) theModem->onBytes(data, len);
-        } else if (dlci == kDataDlci && opening_.hasData()) {
+        } else if (dlci == kDataDlci && opening_.orphan()) {
+            opening_.observeOldData();
+            inherited_.receive(data, len);
+            const bool ended = ipcp_.terminated();
+            ipcp_.feed(data, len, millis());
+            if (!ended && ipcp_.terminated()) Serial.println("[modem] previous PPP termination confirmed");
+        } else if (dlci == kDataDlci && dataOpen()) {
             data_in_ += len;
             onDataDlci(data, len);
         } else {
@@ -326,7 +429,7 @@ public:
         }
         if (type == Cmux::kUa && opening_.acknowledge(dlci)) {
             Serial.printf("[modem] CMUX DLCI %u open\n", unsigned(dlci));
-            if (opening_.hasData()) report(kTransportDiagnostic, "CMUX 1 AT / 2 data / DTR low");
+            if (dataOpen()) report(kTransportDiagnostic, "CMUX 1 AT / 2 data / DTR low");
             if (dlci == kAtDlci && !pending_.empty()) {
                 std::lock_guard<std::mutex> g(tx_);
                 cmux_.send(kAtDlci, pending_.data(), pending_.size());
@@ -470,10 +573,11 @@ public:
                 const uint32_t elapsed = millis() - dial_at_;
                 dataDown(true);
                 if (data_ != Data::Ppp) {
-                    if (ipcp_.stalled())
+                    if (ipcp_.stalled()) {
+                        if (theModem) theModem->noteIpcpLoop();
                         Serial.printf("[lte] IPCP refusal loop stopped after %lu ms\n",
                                       (unsigned long)elapsed);
-                    else Serial.println("[lte] PPP negotiation timed out");
+                    } else Serial.println("[lte] PPP negotiation timed out");
                 }
             } else if (state != datalink::State::Starting && state != datalink::State::Up) {
                 data_ = Data::Idle;
@@ -526,9 +630,13 @@ private:
                     ipcp_ = IpcpGuard{};
                     dial_at_ = millis();
                     Serial.println("[lte] CONNECT: starting PPP");
+                    {
+                        std::lock_guard<std::mutex> g(tx_);
+                        pppTx_ = true;
+                    }
                     datalink::start([this](const uint8_t* p, size_t len) {
                         std::lock_guard<std::mutex> g(tx_);
-                        cmux_.send(kDataDlci, p, len);
+                        if (pppTx_) cmux_.send(kDataDlci, p, len);
                     });
 
                     if (i + 1 < n) receivePpp(d + i + 1, n - i - 1);
@@ -546,6 +654,10 @@ private:
 
     Cmux cmux_{writeSerial, *this};
     std::mutex tx_;
+    bool pppTx_ = false;
+    RetainedProbe probe_;
+    InheritedPpp inherited_;
+    uint32_t muxRxEpoch_ = 0, lastMuxRx_ = 0, lastAtRx_ = 0;
     Data data_ = Data::Idle;
     IpcpGuard ipcp_;
     std::string line_;
@@ -587,6 +699,7 @@ public:
         Serial.printf("[modem] rail command %s, latch %s\n", on ? "ON" : "OFF", ok ? "OK" : "unknown");
     }
     void setPowerKey(bool pressed) override {
+        if (pressed) uart_.cancelProbe();
         pulsing_ = pressed;
         if (!drive(io_, XL9555_MODEM_PWRKEY, pressed))
             report(0, pressed ? "XL9555 PWRKEY press failed" : "XL9555 PWRKEY release failed");
@@ -777,6 +890,7 @@ std::atomic<bool> modemOff{true};
 bool startAtBoot = false;
 
 class Sink final : public ModemEventSink {
+    int imsSwitch_ = -1, imsReg_ = -1, imsVoice_ = -1;
 public:
     void onModemEvent(const ModemEvent& e) override {
         if (e.type == ModemEvent::Type::State) modemOff = e.state == ModemState::Off;
@@ -787,7 +901,20 @@ public:
             e.type == ModemEvent::Type::SmsSent) foreground.note(millis());
         if (e.type == ModemEvent::Type::State)
             Serial.printf("[modem] state %s (error reason %d)\n", stateName(e.state), int(e.error));
-        else if (e.type == ModemEvent::Type::Warning && e.warning != Warning::MuteApplied &&
+        else if (e.type == ModemEvent::Type::VoiceService) {
+            const int voice = e.id ? int((e.id - 1) & 1) : -1;
+            if (e.value != imsSwitch_ || e.value2 != imsReg_ || voice != imsVoice_) {
+                imsSwitch_ = e.value;
+                imsReg_ = e.value2;
+                imsVoice_ = voice;
+                Serial.printf("[modem] IMS enabled %d registered %d voice %d\n", imsSwitch_, imsReg_, imsVoice_);
+            }
+        } else if (e.type == ModemEvent::Type::Diagnostics && e.id == 12) {
+            const char* status = e.text == "IPV4 / PPP" ? "IPv4" :
+                                 e.text.rfind("IPV4V6 / ", 0) == 0 ? "dual" :
+                                 e.text == "CHECKING" ? "pending" : "failed";
+            Serial.printf("[modem] PDP 1 %s\n", status);
+        } else if (e.type == ModemEvent::Type::Warning && e.warning != Warning::MuteApplied &&
                  e.warning != Warning::VolumeApplied)
             Serial.printf("[modem] warning %d value %ld\n", int(e.warning), long(e.value));
         std::lock_guard<std::mutex> g(mtx);
@@ -868,6 +995,7 @@ void serviceData(Modem& m, Uart& uart) {
         m.disableMuxAndRestart();
     }
     if (!JACCE_LTE_DATA || uart.dataUnavailable() || state == ModemState::Off || state == ModemState::Error ||
+        (state == ModemState::Booting && uart.retainedMux() && !m.muxReady()) ||
         state == ModemState::NoSim || powerDownPending) {
         deferred.clear();
         uart.dataDown();
@@ -879,7 +1007,7 @@ void serviceData(Modem& m, Uart& uart) {
     const uint32_t now = millis();
     const bool ready = state == ModemState::Idle && m.registered() && !m.autoNetworkPending() &&
                        !foreground.recent(now) && uart.data() == Data::Idle;
-    uart.manageDataChannel(now, !deferred.pending() && ready && m.canParkMuxData(),
+    uart.manageDataChannel(now, ready && m.canParkMuxData(),
                            deferred.pending() && ready && m.muxReady(), standbyRequested.load());
     uart.openTick();
     const auto action = deferred.next(now, ready, m.muxPending(), m.muxReady(), uart.dataOpen());
@@ -901,6 +1029,12 @@ void serviceData(Modem& m, Uart& uart) {
         m.holdAwake(false);
         if (!powerDownPending && m.muxReady()) m.reconcileAfterData();
     }
+    const bool wanted = dataRecoveryAllowed.load() && !powerDownPending && !calling &&
+                        !foreground.recent(now) && datalink::state() != datalink::State::Up;
+    const bool quiet = !deferred.pending() && !riMasked && !uart.opening() &&
+                       uart.data() == Data::Idle && !datalink::closing();
+    if ((!wanted || quiet) && m.tryPppRecovery(wanted))
+        Serial.println("[lte] checking IPv4 fallback after repeated IPCP refusals");
     preparingData = deferred.wantsUp() || uart.data() == Data::Dns || uart.data() == Data::Dialing;
 }
 
@@ -1065,7 +1199,10 @@ void taskMain(void* arg) {
     theUart = &uart;
     theSink = &sink;
     probeHardware(io);
-    if (startAtBoot) modem.start();
+    if (startAtBoot) {
+        uart.checkRetainedRail(io);
+        modem.start();
+    }
     else Serial.println("[modem] kept off: switched off in Settings (112 requires confirmation)");
     uint32_t lastStats = millis();
 
@@ -1264,6 +1401,7 @@ bool sendSms(const std::string& number, const std::string& text, uint32_t client
 }
 bool setPower(bool on) { return push({Request::Op::Power, {}, {}, 0, on ? 1 : 0}); }
 bool dataStarting() { return preparingData.load(); }
+void setDataRecoveryAllowed(bool allowed) { dataRecoveryAllowed = allowed; }
 bool dataUp() { return push({Request::Op::DataUp, {}, {}, 0, 0}); }
 bool dataDown() { return push({Request::Op::DataDown, {}, {}, 0, 0}); }
 bool pdp(const std::string& apn) {

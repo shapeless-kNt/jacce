@@ -1,6 +1,6 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5b-5** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5b-6** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
@@ -8,7 +8,7 @@ Con **jacceOS 0.5b-5** il T-Deck MAX con A7682E può condividere la connessione 
 
 1. Apri **Impostazioni → Connessioni → Rete mobile**. Attiva **Modem** e imposta **Dati mobili → Sempre attivo**.
 2. Torna in **Connessioni** e apri **Reticulum → Reticulum su IP**. Se è collegato anche il Wi-Fi, scegli **Priorità uplink → LTE, poi Wi-Fi**. Attendi che **Connessione** indichi **via LTE**. Le tacche di segnale indicano solo la ricezione radio.
-3. Collega un cavo USB-C dati. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS (Windows)** oppure **ECM (Linux, macOS)** e conferma con **Avvia**.
+3. Collega un cavo USB-C dati. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS** oppure **ECM** in base al driver di rete USB del computer e conferma con **Avvia**. Se il computer non rileva una scheda di rete, riavvia il MAX e prova l’altra modalità.
 4. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
 5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Alla ripartenza torna disponibile la porta seriale USB. Ripristina la modalità dati e la priorità di rete precedenti.
 

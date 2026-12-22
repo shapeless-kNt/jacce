@@ -15,6 +15,12 @@ public:
     virtual void setDtr(bool high) = 0;
 
     virtual bool enterMux() { return false; }
+    virtual bool retainedMux() const { return false; }
+
+    // Include every non-NUL receive burst, even outside the decoded AT
+    // channel. Only detach a proven lost transport once all writers stop.
+    virtual uint32_t muxRxEpoch() const { return 0; }
+    virtual bool leaveMuxAfterLoss() { return false; }
 };
 
 class ModemClock {

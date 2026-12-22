@@ -1,15 +1,15 @@
 jacceOS Internet APN directory
 =============================
 
-The generated file src/modem/ApnDirectoryData.inc includes adapted data from
-the Android Open Source Project, licensed under Apache License 2.0 below.
+The generated file src/modem/ApnDirectoryData.inc includes adapted data
+licensed under Apache License 2.0 below.
 
 Copyright 2006, The Android Open Source Project
 
-Android sample APN settings
+Sample APN settings
 https://android.googlesource.com/device/sample/+/b0ec3566e78bd0d60125ed280787ce95a498829e/etc/apns-full-conf.xml
 
-Android TelephonyProvider carrier identities
+TelephonyProvider carrier identities
 https://android.googlesource.com/platform/packages/providers/TelephonyProvider/+/4fc2038d0f5ef1267c38d9e8348c56eca59bb33a/assets/latest_carrier_id/carrier_list.textpb
 
 Changes by the jacceOS project: filtered public Internet settings, joined

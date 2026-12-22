@@ -332,6 +332,146 @@ TEST(voice_handover_preserves_same_peer_and_ignores_old_leg_release) {
     CHECK_EQ(r.tr.find("RAIL OFF"), -1L);
 }
 
+namespace {
+struct LossTransport final : ModemTransport {
+    explicit LossTransport(fake::Uart& port) : io(port) {}
+    fake::Uart& io;
+    uint32_t epoch = 0;
+    unsigned detaches = 0;
+    bool safe = true;
+    bool enterMux() override { return io.enterMux(); }
+    void setDtr(bool high) override { io.setDtr(high); }
+    void write(const uint8_t* d, size_t n) override { io.write(d, n); }
+    uint32_t muxRxEpoch() const override { return epoch; }
+    bool leaveMuxAfterLoss() override { ++detaches; return safe; }
+};
+
+struct LossRig : Rig {
+    LossTransport transport{uart};
+    LossRig() {
+        cfg.auto_pdp = cfg.managed_standby = cfg.guard_manual_restart = true;
+        cfg.recovery_pulse_ms = 200;
+        cfg.restart_off_ms = 2300;
+        cfg.pwrkey_pulse_ms = 50;
+        m = std::make_unique<Modem>(ModemDeps{transport, clock, board, sms, *sim, events, nullptr}, cfg);
+        resp["AT+CGMM"] = L("A7682E") + L("OK");
+        resp["AT+CGDCONT?"] = L("+CGDCONT: 1,\"IPV4V6\",\"saved.example\",\"\",0,0,,,,") + L("OK");
+        resp["AT+CNMP?"] = L("+CNMP: 2") + L("OK");
+        resp["AT+CEMODE?"] = L("+CEMODE: 2") + L("OK");
+        resp["AT+CIREG?"] = L("+CIREG: 2,0,0") + L("OK");
+        CHECK(bootToIdle());
+        CHECK(m->requestMux());
+        step(1200);
+        CHECK(m->muxReady());
+    }
+
+    void silentClcc(bool ppp, int phase = 2) {
+        if (ppp) CHECK(m->holdAwake(true));
+        CHECK(m->dial(number));
+        step(100);
+        CHECK_EQ(sent(*this, atd), 1);
+        feed(L("+CLCC: 1,0," + std::to_string(phase) + ",0,0"));
+        serve();
+        board.lines_low = true;
+        powered = false;
+        const auto before = sent(*this, "AT+CLCC");
+        for (int i = 0; i < 500 && sent(*this, "AT+CLCC") == before; ++i) step(10);
+        CHECK_EQ(sent(*this, "AT+CLCC"), before + 1);
+        CHECK_EQ(uart.cmds.back(), std::string("AT+CLCC"));
+    }
+};
+}
+
+TEST(cmux_silent_fallback_confirms_loss_before_detach_without_redial_or_sms_replay) {
+    for (bool ppp : {false, true}) {
+        LossRig r;
+        r.silentClcc(ppp);
+        const auto mark = r.uart.cmds.size();
+        CHECK(r.m->sendSms(number, "queued", 7));
+        r.step(11400);
+        CHECK(r.cmdsFrom(mark) == (std::vector<std::string>{"AT", "AT"}));
+        CHECK_EQ(r.board.sense_count, 3);
+        CHECK(r.m->error() == ErrorReason::Unresponsive);
+        CHECK_EQ(r.m->msUntilNextWork(), r.cfg.reg_poll_ms);
+        CHECK_EQ(r.events.of(ModemEvent::Type::SmsSendFailed).size(), 1u);
+        r.step(r.cfg.reg_poll_ms);
+        CHECK_EQ(r.transport.detaches, 0u);
+        CHECK_EQ(r.board.sense_count, 4);
+        r.needs_pwrkey = ppp;
+        r.powered = true;
+        r.step(5000);
+        CHECK_EQ(r.transport.detaches, 1u);
+        CHECK(!r.m->muxReady() && r.m->state() == ModemState::Idle);
+        CHECK_EQ(r.board.pulses, int(ppp));
+        CHECK_EQ(sent(r, atd), 1);
+        CHECK_EQ(r.tr.find("RAIL OFF"), -1L);
+        CHECK(std::none_of(r.uart.cmds.begin(), r.uart.cmds.end(),
+                           [](const std::string& c) { return c.rfind("AT+CMGS=", 0) == 0; }));
+    }
+}
+
+TEST(cmux_fallback_vetoes_detach_on_other_traffic_late_ring_or_busy_writer) {
+    for (int veto = 0; veto < 5; ++veto) {
+        LossRig r;
+        r.silentClcc(true);
+        if (veto == 0) ++r.transport.epoch;
+        if (veto == 1) r.board.lines_low = false;
+        r.step(11400 + r.cfg.reg_poll_ms);
+        if (veto == 2) ++r.transport.epoch;
+        if (veto == 3) r.transport.safe = false;
+        if (veto == 4) r.feed(L("RING"));
+        r.step(1000);
+        CHECK_EQ(r.transport.detaches, veto == 3 ? 1u : 0u);
+        CHECK_EQ(sent(r, atd), 1);
+        CHECK(r.board.rail && !r.board.key && !r.board.pulses && r.m->muxReady());
+        if (veto == 4) CHECK(r.m->state() == ModemState::Incoming);
+    }
+}
+
+TEST(cmux_alerting_and_connected_calls_never_arm_early_transport_recovery) {
+    for (int phase : {3, 0}) {
+        LossRig r;
+        r.silentClcc(true, phase);
+        r.step(15000);
+        CHECK_EQ(r.transport.detaches, 0u);
+        CHECK_EQ(r.board.sense_count, 0);
+        CHECK(r.board.rail && !r.board.key && !r.board.pulses && r.board.audio);
+        CHECK(r.m->state() == (phase ? ModemState::Outgoing : ModemState::Active));
+    }
+}
+
+TEST(cmux_matching_call_urc_during_last_probe_survives_missing_at_final) {
+    for (int phase : {3, 0}) {
+        LossRig r;
+        r.silentClcc(true);
+        r.step(10200);
+        CHECK_EQ(r.uart.cmds.back(), std::string("AT"));
+        r.feed(L("+CLCC: 1,0," + std::to_string(phase) + ",0,0"));
+        r.step(1500);
+        CHECK(r.m->state() == (phase ? ModemState::Outgoing : ModemState::Active));
+        CHECK(r.m->muxReady() && r.board.audio && !r.board.pulses);
+        CHECK_EQ(r.transport.detaches, 0u);
+        CHECK_EQ(sent(r, atd), 1);
+    }
+}
+
+TEST(framed_reboot_banner_reprobes_the_existing_cmux_without_a_second_power_cycle) {
+    LossRig r;
+    CHECK(r.m->dial(number));
+    r.step(100);
+    CHECK_EQ(sent(r, atd), 1);
+    r.feed(L("RDY"));
+    CHECK(!r.m->muxReady() && !r.board.audio);
+    r.step(2000);
+    CHECK(r.m->state() == ModemState::Idle && r.m->muxReady());
+    CHECK_EQ(sent(r, atd), 1);
+    CHECK_EQ(sent(r, "AT+CMUX=0"), 1);
+    CHECK_EQ(sent(r, "AT+CATR=4"), 2);
+    CHECK_EQ(r.transport.detaches, 0u);
+    CHECK_EQ(r.tr.find("RAIL OFF"), -1L);
+    CHECK(!r.board.pulses);
+}
+
 TEST(ambiguous_packet_disconnect_on_cmux_is_checked_against_voice) {
     Rig r;
     CHECK(r.bootToIdle());

@@ -951,6 +951,71 @@ TEST(boot_timeout_retries_back_off) {
     CHECK(r.m->msUntilNextWork() == UINT32_MAX);
 }
 
+TEST(max_first_silent_boot_timeout_shortens_only_the_first_wait_and_respects_rail_guard) {
+    for (uint32_t minimum : {2300u, 4600u}) {
+        ModemConfig cfg;
+        cfg.guard_manual_restart = true;
+        cfg.restart_off_ms = minimum;
+        cfg.recovery_pulse_ms = 200;
+        Rig r(nullptr, cfg);
+        r.clock.t = UINT32_MAX - cfg.boot_timeout_ms - 1500;
+        r.powered = false;
+        r.m->start();
+        r.step(cfg.boot_timeout_ms);
+        CHECK(r.m->error() == ErrorReason::BootTimeout);
+        CHECK(!r.board.rail);
+        const uint32_t first = std::max<uint32_t>(3000, minimum);
+        CHECK_EQ(r.m->msUntilNextWork(), first);
+        r.step(first - 10);
+        CHECK(!r.board.rail);
+        r.step(10);
+        CHECK(r.board.rail);
+        r.step(cfg.boot_timeout_ms);
+        CHECK(r.m->error() == ErrorReason::BootTimeout);
+        CHECK_EQ(r.m->msUntilNextWork(), 2 * cfg.error_retry_ms);
+        r.m->powerOff();
+        r.step(2 * cfg.error_retry_ms + 100);
+        CHECK(!r.board.rail && r.m->state() == ModemState::Off);
+    }
+}
+
+TEST(max_partial_boot_response_preserves_the_full_boot_backoff) {
+    ModemConfig cfg;
+    cfg.guard_manual_restart = true;
+    cfg.recovery_pulse_ms = 200;
+    Rig r(nullptr, cfg);
+    r.powered = false;
+    r.m->start();
+    r.step(5000);
+    r.feed("R");
+    r.step(cfg.boot_timeout_ms - 5000);
+    CHECK(r.m->error() == ErrorReason::BootTimeout);
+    CHECK_EQ(r.m->msUntilNextWork(), cfg.error_retry_ms);
+}
+
+TEST(retained_cmux_on_first_probe_or_poll_never_pulses_key_or_repeats_cmux) {
+    for (bool configured : {false, true}) {
+        ModemConfig cfg;
+        cfg.cmux = configured;
+        for (const auto& first : {L("OK"), L("RDY") + L("OK"), L("RDY"), L("+CEREG: 1")}) {
+            Rig r(nullptr, cfg);
+            r.hook = [&](const std::string& cmd) -> std::optional<std::string> {
+                if (cmd != "AT" || r.uart.retained) return std::nullopt;
+                r.uart.retained = true;
+                return first;
+            };
+            CHECK(r.bootToIdle());
+            CHECK(r.m->muxReady());
+            CHECK_EQ(r.board.pulses, 0);
+            CHECK_EQ(r.uart.mux_entered, 0);
+            CHECK_EQ(r.tr.find("RAIL OFF"), -1L);
+            CHECK_EQ(r.tr.find("TX AT+CMUX=0"), -1L);
+            CHECK_EQ(r.tr.find("TX AT+CATR=1"), -1L);
+            CHECK(r.tr.find("TX AT+CATR=4") >= 0);
+        }
+    }
+}
+
 TEST(cmux_is_entered_right_after_the_base_init_when_configured) {
     ModemConfig c;
     c.cmux = true;

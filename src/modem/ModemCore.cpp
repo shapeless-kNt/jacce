@@ -327,6 +327,11 @@ void Modem::pump() {
 void Modem::send(Command c) {
     if (c.kind == Cmd::Pdp) {
         const auto op = PdpOp(c.arg);
+        if (pdp_.repair && !pdp_.cycling && (!registered_ || cereg_ != 1 || ims_registered_ != 0 ||
+            ri_scan_pending_ || queued(Cmd::Cmgr) || queued(Cmd::Cmgd) || queued(Cmd::Cmgl))) {
+            pdpInterrupt();
+            return;
+        }
         if (!pdp_.cycling && (supply_alarm_ || inCall() || hold_awake_ || queued(Cmd::Cmgs))) {
             pdpInterrupt();
             return;
@@ -398,12 +403,17 @@ void Modem::send(Command c) {
     }
     if (c.kind == Cmd::Pdp || c.kind == Cmd::ApnInfo) c.client = reader_.droppedLines();
     if (!idle_recovery_ && c.kind != Cmd::HealthProbe) {
+        // A PPP connection can outlive a dead modem. Only an unconfirmed
+        // outgoing fallback can qualify on a fully established multiplexer.
+        const bool watchMux = mux_active_ && mux_ready_ && state_ == ModemState::Outgoing;
         idle_watch_ = c.kind == Cmd::Clcc && canWatchClccLoss() &&
-                      !consecutive_timeouts_ && !pdp_.busy && !hold_awake_ &&
-                      !mux_active_ && !supply_alarm_ && a7682e_ && cfg_.recovery_pulse_ms &&
+                      !consecutive_timeouts_ && !pdp_.busy &&
+                      (watchMux || (!mux_active_ && !hold_awake_)) &&
+                      !supply_alarm_ && a7682e_ && cfg_.recovery_pulse_ms &&
                       cfg_.max_consecutive_timeouts >= 3;
         idle_silent_ = idle_watch_ && cfg_.max_consecutive_timeouts == 3 &&
                        (!early_retry_used_ || uint32_t(now_ - last_early_retry_) >= 300000u);
+        if (idle_silent_ && watchMux) mux_watch_epoch_ = d_.uart.muxRxEpoch();
     }
     pending_.cmd = std::move(c);
     last_activity_ = now_;
@@ -425,6 +435,7 @@ void Modem::finish(const Result& r) {
 void Modem::start() {
     now_ = d_.clock.nowMs();
     if (state_ != ModemState::Off && state_ != ModemState::Error) return;
+    ipcp_refused_ = false;
     if (rail_cut_ && railOffRemaining()) {
         // A second request shares the original deadline. powerOff() cancels
         // the queued start without forgetting the time of the last cut.
@@ -488,6 +499,7 @@ void Modem::start() {
     dtr_high_ = false;
     waking_ = false;
     boot_ = BootPhase::RailSettle;
+    boot_rx_seen_ = false;
     boot_t_ = boot_start_ = d_.clock.nowMs();
     last_activity_ = now_;
     setState(ModemState::Booting);
@@ -537,11 +549,10 @@ void Modem::unexpectedBoot(bool at_ready) {
     interruptedCall("modem reboot");
     if (pending_.active) pending_.awaiting_prompt = false;
     cancelSms();
-    if (mux_active_) {
-        // The data transport has to return to plain UART before any more AT.
-        disableMuxAndRestart();
-        return;
-    }
+    // A banner decoded on DLCI 1 proves framing is still in use. Probe on
+    // that channel and rebuild the AT session without a second power cycle.
+    mux_ready_ = false;
+    boot_rx_seen_ = true;
     setState(ModemState::Booting);
     queue_.clear();
     pending_ = Pending{};
@@ -683,8 +694,11 @@ void Modem::onBytes(const uint8_t* data, size_t len) {
     if (state_ == ModemState::Off || draining_power_) return;
     // A partial line can already be the beginning of RING. A zero from a
     // released level shifter is not proof of life.
-    if (len && idle_silent_ && std::any_of(data, data + len, [](uint8_t b) { return b != 0; }))
+    if (len && (idle_silent_ || (state_ == ModemState::Booting && !boot_rx_seen_)) &&
+        std::any_of(data, data + len, [](uint8_t b) { return b != 0; })) {
         idle_silent_ = false;
+        if (state_ == ModemState::Booting) boot_rx_seen_ = true;
+    }
     reading_uart_ = true;
     reader_.push(data, len, *this);
     reading_uart_ = false;
@@ -699,6 +713,7 @@ void Modem::onBytes(const uint8_t* data, size_t len) {
 
 void Modem::onRingIndicator() {
     now_ = d_.clock.nowMs();
+    if (pdp_.repair && !pdp_.cycling) pdpInterrupt();
     last_activity_ = now_;
     if (static_cast<uint32_t>(now_ - ri_window_start_) >= cfg_.ri_window_ms) {
         ri_window_start_ = now_;
@@ -737,10 +752,11 @@ bool Modem::canWatchClccLoss() const {
 }
 
 uint32_t Modem::retryAt() const {
-    // Keep the original deadline for repeat failures, a late power warning
-    // or an explicit shutdown. Only the first plain-UART retry can move up.
-    const bool idleLost = idle_recovery_ && idle_silent_ && !hold_awake_;
-    if ((registration_retry_ || idleLost) && live_rail_retry_ && !supply_alarm_ && !mux_active_ &&
+    // An established DLCI may still have a nominal PPP hold. Any incoming
+    // transport traffic, even an undecodable fragment, vetoes an early exit.
+    const bool idleLost = idle_recovery_ && idle_silent_ &&
+        (mux_active_ ? mux_ready_ && d_.uart.muxRxEpoch() == mux_watch_epoch_ : !hold_awake_);
+    if (((registration_retry_ && !mux_active_) || idleLost) && live_rail_retry_ && !supply_alarm_ &&
         !powering_off_ && error_backoff_ms_ > cfg_.reg_poll_ms &&
         (!early_retry_used_ || uint32_t(now_ - last_early_retry_) >= 300000u))
         return error_retry_at_ - error_backoff_ms_ + cfg_.reg_poll_ms;
@@ -763,6 +779,20 @@ void Modem::tick() {
         if (idle_recovery_ && !due(error_retry_at_) && !d_.board.maySenseModem()) {
             idle_silent_ = false;
             return;
+        }
+        if (mux_active_ && idle_recovery_ && !due(error_retry_at_)) {
+            // Confirm once more after the grace period. Return to the RX
+            // loop before detaching, so a late frame can cancel the retry.
+            if (!mux_release_checked_) {
+                mux_release_checked_ = d_.board.modemInputsReleased();
+                if (!mux_release_checked_) idle_silent_ = false;
+                return;
+            }
+            if (!d_.uart.leaveMuxAfterLoss()) {
+                idle_silent_ = false;
+                return;
+            }
+            mux_active_ = mux_ready_ = hold_awake_ = false;
         }
         if (live_rail_retry_ && !supply_alarm_ && !mux_active_ && !powering_off_) {
             if (!due(error_retry_at_)) {
@@ -801,6 +831,13 @@ void Modem::tick() {
             break;
         case BootPhase::KeyRelease:
             if (due(boot_t_ + cfg_.pwrkey_release_ms)) {
+                // A valid DLCI 1 frame proves the modem is already running,
+                // even if it carried only a URC and the first OK was lost.
+                if (d_.uart.retainedMux()) {
+                    boot_ = BootPhase::Poll;
+                    next_probe_ = now_;
+                    return;
+                }
                 if (idle_recovery_) {
                     if (!idle_silent_ || supply_alarm_ || powering_off_ || hold_awake_ ||
                         mux_active_ || !d_.board.maySenseModem() ||
@@ -833,8 +870,21 @@ void Modem::tick() {
             break;
         case BootPhase::Poll:
             if (due(boot_start_ + cfg_.boot_timeout_ms)) {
+                // A cold MAX that stayed silent for the full boot window
+                // has already waited 30 s. Allow one shorter wait after the
+                // cut, preserving the electrical guard and normal backoff.
+                const bool retrySoon = cfg_.guard_manual_restart && cfg_.recovery_pulse_ms &&
+                    cfg_.boot_timeout_ms >= 30000u && !error_backoff_ms_ && !boot_rx_seen_ &&
+                    !mux_active_ && !supply_alarm_ && !powering_off_ &&
+                    (!early_retry_used_ || uint32_t(now_ - last_early_retry_) >= 300000u);
                 hardOff();
                 setState(ModemState::Error, ErrorReason::BootTimeout);
+                const uint32_t firstWait = std::max<uint32_t>(3000, cfg_.restart_off_ms);
+                if (retrySoon && error_backoff_ms_ > firstWait) {
+                    early_retry_used_ = true;
+                    last_early_retry_ = d_.clock.nowMs();
+                    error_retry_at_ = last_early_retry_ + firstWait;
+                }
                 return;
             }
             if (!pending_.active && queue_.empty() && due(next_probe_)) push(make(Cmd::Probe));
@@ -852,9 +902,10 @@ void Modem::tick() {
             // Keep the entire CLCC deadline and the independent AT probes.
             // Observe both lines at each expiry, not just at the last one.
             if (idle_watch_ && (!canWatchClccLoss() || pdp_.busy ||
-                hold_awake_ || pending_.cancelled))
+                (!mux_active_ && hold_awake_) || pending_.cancelled))
                 idle_watch_ = idle_silent_ = false;
-            if (idle_watch_ && idle_silent_ && (powering_off_ || supply_alarm_ || mux_active_ ||
+            if (idle_watch_ && idle_silent_ && (powering_off_ || supply_alarm_ ||
+                (mux_active_ && (!mux_ready_ || d_.uart.muxRxEpoch() != mux_watch_epoch_)) ||
                 (k != Cmd::Clcc && k != Cmd::HealthProbe) || !d_.board.modemInputsReleased()))
                 idle_silent_ = false;
             const bool regPoll = state_ == ModemState::Registering && !pdp_.busy &&
@@ -869,7 +920,8 @@ void Modem::tick() {
             // A silent MAX can leave RI asserted with no subsequent banner.
             // After a full CLCC or registration deadline, spend the remaining budget
             // on harmless AT probes. Don't send queued user traffic into it.
-            if (a7682e_ && cfg_.recovery_pulse_ms && !mux_active_ && !powering_off_ &&
+            const bool silentMux = mux_active_ && idle_watch_ && idle_silent_;
+            if (a7682e_ && cfg_.recovery_pulse_ms && (!mux_active_ || silentMux) && !powering_off_ &&
                 !supply_alarm_ && !pdp_.busy && !pending_.active &&
                 (state_ == ModemState::Idle || state_ == ModemState::Registering || inCall()) &&
                 (regPoll || k == Cmd::Clcc || k == Cmd::HealthProbe) &&
@@ -885,7 +937,7 @@ void Modem::tick() {
                     setState(ModemState::Off);
                 } else if (k == Cmd::HealthProbe || state_ == ModemState::Booting) {
                     live_rail_retry_ = cfg_.recovery_pulse_ms && a7682e_ &&
-                                       k == Cmd::HealthProbe && !mux_active_ && !supply_alarm_;
+                                       k == Cmd::HealthProbe && (!mux_active_ || silentMux) && !supply_alarm_;
                     if (live_rail_retry_ && cfg_.auto_pdp && state_ == ModemState::Outgoing &&
                         call_.setup_sent && !call_.local_hangup && !isEmergencyNumber(call_.number)) {
                         // Apply the same per-SIM fallback guard as a modem reboot.
@@ -1982,7 +2034,8 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
                 if (registered_ && n == 2 && at::parseIntRange(fields[0], 0, 1, report) && in(1, 8)) {
                     // Only the automatic attach read can opt in. Keep an
                     // explicit SIM status refresh strictly read-only.
-                    if (c.arg && cfg_.auto_pdp && a7682e_ && report == 0) access_report_due_ = true;
+                    if (c.arg && cfg_.auto_pdp && a7682e_ && report == 0 && !mux_active_)
+                        access_report_due_ = true;
                     if (code == 1 && (radio_tech_ == "GPRS" || radio_tech_ == "EDGE")) return;
                     radio_tech_ = code == 0 ? "-" : accessName(code);
                     diagnostic(14, radio_tech_ == "-" ? "" : radio_tech_, -1);
@@ -2280,6 +2333,9 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
 }
 
 void Modem::beginInit(bool echoSent) {
+    // The host may have rebooted while the modem stayed in framed mode.
+    // Select the URC port before queuing any initialization commands.
+    if (d_.uart.retainedMux()) mux_active_ = true;
     boot_ = BootPhase::Init;
     if (!echoSent || !idle_recovery_) consecutive_timeouts_ = 0;
     if (!echoSent) {
@@ -2292,7 +2348,7 @@ void Modem::beginInit(bool echoSent) {
     idle_silent_ = idle_recovery_ = false;
     push(make(Cmd::Cmee));
     if (!cfg_.allow_sleep) push(make(Cmd::Csclk));
-    if (cfg_.cmux) push(make(Cmd::CmuxEnable));
+    if (cfg_.cmux && !mux_active_) push(make(Cmd::CmuxEnable));
     else push(make(Cmd::Catr));
     push(make(Cmd::Cgmr));
     push(make(Cmd::Cgmm));
@@ -2614,7 +2670,9 @@ void Modem::onRegistration() {
         if (pending_.active && (pending_.cmd.kind == Cmd::Cpsi || pending_.cmd.kind == Cmd::AccessTech ||
                                 pending_.cmd.kind == Cmd::Csq))
             pending_.sim_invalidated = true;
-        cell_refresh_ = reg;
+        // As with periodic samples, keep optional serving-cell traffic out
+        // of a resumed CMUX session. Explicit diagnostics remain available.
+        cell_refresh_ = reg && !mux_active_;
         if (!reg) access_report_due_ = false;
         sample_lte_ = false;
         reportCell({});
@@ -3063,7 +3121,7 @@ bool Modem::inCall() const {
 
 bool Modem::canTakeIncoming() const {
     if (state_ == ModemState::Idle || state_ == ModemState::Registering) return true;
-    if (!idle_recovery_ || supply_alarm_ || powering_off_ || mux_active_) return false;
+    if (!idle_recovery_ || supply_alarm_ || powering_off_ || (mux_active_ && !mux_ready_)) return false;
     if (state_ == ModemState::Error) return live_rail_retry_ && error_ == ErrorReason::Unresponsive;
     return state_ == ModemState::Booting &&
            (boot_ == BootPhase::RailSettle || boot_ == BootPhase::FirstProbe ||
@@ -3431,6 +3489,10 @@ bool Modem::applyCallInfo(const at::Clcc& v) {
     }
     call_.id = v.id;
     call_.absent = 0;
+    // A validated voice leg can arrive as a URC during the last AT probe.
+    // Its missing final must not retire a call that just resumed.
+    if (v.stat < 5 && pending_.active && pending_.cmd.kind == Cmd::HealthProbe)
+        consecutive_timeouts_ = 0;
     if (v.validity > 0) {
         call_.withheld = true;
         if (!call_.number.empty()) {
@@ -3521,6 +3583,7 @@ void Modem::setState(ModemState s, ErrorReason err) {
     if (s == ModemState::Registering) reg_poll_delay_ms_ = cfg_.reg_poll_ms;
     registration_retry_ = false;
     idle_watch_ = idle_silent_ = idle_recovery_ = idle_key_checked_ = false;
+    mux_release_checked_ = false;
     if (recoverable()) {
         error_backoff_ms_ = error_backoff_ms_ ? std::min(error_backoff_ms_ * 2, cfg_.error_retry_max_ms)
                                               : cfg_.error_retry_ms;

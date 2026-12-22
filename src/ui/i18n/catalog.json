@@ -1231,6 +1231,10 @@
     "es": "Elige Bajo demanda para la sincronización periódica. Siempre activo consume más batería.",
     "it": "Scegli Su richiesta per il sync periodico. Sempre attivo consuma più batteria."
   },
+  "Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.": {
+    "es": "Elige RNDIS o ECM según el controlador de red USB del ordenador. Si no aparece un adaptador de red, reinicia el MAX y prueba el otro modo. El tráfico de datos puede tener un coste.",
+    "it": "Scegli RNDIS o ECM in base al driver di rete USB del computer. Se non compare una scheda di rete, riavvia il MAX e prova l’altra modalità. Il traffico dati può avere un costo."
+  },
   "Choose a contact or enter an LXMF destination. Open a conversation to reply. Check the node and interfaces if messages stay queued.": {
     "es": "Elige un contacto o escribe un destino LXMF. Abre una conversación para responder. Si los mensajes siguen en cola, comprueba el nodo y las interfaces.",
     "it": "Scegli un contatto o inserisci una destinazione LXMF. Apri una conversazione per rispondere. Se i messaggi restano in coda, controlla il nodo e le interfacce."
@@ -1759,9 +1763,9 @@
     "es": "La tinta electrónica conserva la última imagen aun apagada. Usa recuentos u oculta vistas previas por privacidad.",
     "it": "L'e-ink conserva l'ultima immagine anche da spento. Usa i conteggi o nascondi le anteprime per la privacy."
   },
-  "ECM (Linux, macOS)": {
-    "es": "ECM (Linux, macOS)",
-    "it": "ECM (Linux, macOS)"
+  "ECM": {
+    "es": "ECM",
+    "it": "ECM"
   },
   "EU rules: 868.0-868.6 MHz allows 25 mW ERP (about 14 dBm) at 1% duty cycle, and the network's 868 MHz ": {
     "es": "Normas UE: 868,0-868,6 MHz permite 25 mW ERP (unos 14 dBm) al 1% de ciclo de trabajo; el canal de red de 868 MHz ",
@@ -3939,9 +3943,9 @@
     "es": "REINICIO",
     "it": "RIAVVIO"
   },
-  "RNDIS (Windows)": {
-    "es": "RNDIS (Windows)",
-    "it": "RNDIS (Windows)"
+  "RNDIS": {
+    "es": "RNDIS",
+    "it": "RNDIS"
   },
   "RRC Chat": {
     "es": "Chat RRC",

@@ -174,7 +174,9 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Refresh to check registration and signal. Use the sections to inspect voice service, messages and data. A signal alone does not confirm IMS registration.");
         if (page("SIM") || page("Enter SIM PIN") || page("Unblock SIM (PUK)") || page("USSD services"))
             return TR("Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.");
-        if (page("Mobile network") || page("Data usage") || page("USB tethering"))
+        if (page("USB tethering"))
+            return TR("Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.");
+        if (page("Mobile network") || page("Data usage"))
             return TR("Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.");
         if (page("Wi-Fi") || page("Add network") || page("Other network"))
             return TR("Scan for a network or enter its name manually. Save the details and check that the device connects.");

@@ -1298,6 +1298,21 @@ void signalReplies(Rig& r) {
 }
 }
 
+TEST(max_retained_mux_defers_optional_cell_queries_until_explicit_refresh) {
+    Rig r(nullptr, signalDefaults());
+    signalReplies(r);
+    r.uart.retained = true;
+    CHECK(r.bootToIdle());
+    r.step(3500);
+    CHECK(r.m->muxReady() && r.m->registered());
+    CHECK_EQ(count(r, "AT+CNSMOD=1"), 0u);
+    CHECK_EQ(count(r, "AT+CPSI?"), 0u);
+    CHECK_EQ(r.board.pulses, 0);
+    CHECK(r.m->simService(SimAction::Info));
+    r.step(2000);
+    CHECK_EQ(count(r, "AT+CPSI?"), 1u);
+}
+
 TEST(max_ring_before_sleep_keeps_standby_available) {
     for (bool reenter : {false, true}) {
         auto cfg = signalDefaults();

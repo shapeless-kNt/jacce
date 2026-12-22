@@ -108,7 +108,7 @@ test('no serial access in unsupported, insecure or embedded contexts',async()=>{
   for(const key of ['unsupported','insecure','embedded']){
     const x=fixture({[key]:true});
     assert.equal(x.nodes.connect.disabled,true);await x.start();
-    assert.deepEqual(x.calls,[]);assert.match(x.status(),/Chrome/);
+    assert.deepEqual(x.calls,[]);assert.match(x.status(),/Web Serial/);
   }
 });
 

@@ -1,6 +1,6 @@
 # APN Internet della SIM
 
-**jacceOS 0.5b-5** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+**jacceOS 0.5b-6** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
 
 ## Scegliere l’APN
 
@@ -16,7 +16,11 @@ Il cambio può riavviare la radio e interrompere temporaneamente il servizio. Il
 
 ## IPv4 per PPP
 
-Il profilo predefinito richiede IPv4 e IPv6. Se il modem risponde `CONNECT` ma PPP resta senza indirizzo, disattiva i dati mobili. In **Diagnostica modem** tocca **Vai alla sezione → Dati mobili**, poi **IPv4 per PPP**. Conferma solo se puoi interrompere la rete. **Il riavvio della radio può rendere indisponibili IPv6 o VoLTE.** Per tornare alla modalità predefinita, disattiva i dati e scegli **Ricontrolla APN**.
+Il MAX parte con IPv4 e IPv6. Se riceve almeno 32 risposte IPCP negative valide in meno di 3 secondi, attende almeno 10 secondi per la registrazione IMS e le operazioni in corso. Può provare automaticamente IPv4 una sola volta per avvio, sulla rete di origine, se i dati sono ancora richiesti e il modem conferma che IMS è disconnesso. Un normale timeout non attiva la procedura.
+
+Il MAX ricontrolla il profilo Internet e la linea prima di sospendere la radio. Il cambio rende temporaneamente indisponibili chiamate e SMS e può influire su IPv6 e VoLTE. Il contesto IMS è separato e resta invariato. Se il controllo non riesce, consulta la diagnostica prima di modificare il profilo.
+
+Per scegliere manualmente, disattiva i dati mobili. In **Diagnostica modem** tocca **Vai alla sezione → Dati mobili**, poi **IPv4 per PPP**. Conferma solo se puoi interrompere la rete. Per tornare alla modalità predefinita, disattiva i dati e scegli **Ricontrolla APN**.
 
 Il firmware conserva l’APN Internet della SIM e modifica soltanto un profilo semplice. Prima della scrittura lo rilegge a radio scollegata, poi controlla il risultato e verifica che la SIM sia la stessa. Un’impronta salvata in memoria non volatile consente di mantenere il profilo IPv4 autorizzato per quella SIM. Il passaggio a un’altra SIM richiede una nuova selezione.
 
@@ -44,7 +48,7 @@ La tabella mostra il risultato della ricerca locale. Verifica le condizioni dell
 | 22236 | DIGI oppure assente | `digi.mobile` |
 | 22250 | iliad oppure assente | `iliad` |
 | 22253 | CoopVoce oppure assente | `internet.coopvoce.it` |
-| 22288 o 22299 | [WINDTRE](https://www.windtre.it/configurazioni-smartphone/cosa-devo-fare-per-configurare-l-apn-e-navigare-in-internet-dal-mio-smartphone-con-la-sim-windtre), [Very](https://verymobile.it/supporto/configurare-i-nostri-servizi/configurare-internet/il-mio-smartphone-android-e-di-qualche-anno-fa-come-posso-navigare-in-internet-con-la-sim-very) o Very Mobile | `internet.it` |
+| 22288 o 22299 | [WINDTRE](https://www.windtre.it/configurazioni-smartphone/cosa-devo-fare-per-configurare-l-apn-e-navigare-in-internet-dal-mio-smartphone-con-la-sim-windtre), [Very](https://verymobile.it/supporto/configurare-i-nostri-servizi/configurare-internet) o Very Mobile | `internet.it` |
 | 22299 | FASTWEB | `apn.fastweb.it` |
 | 22201, 22210, 22233, 22288 o 22299 | assente | nessuna scelta |
 | 22235 | Lycamobile | nessuna scelta, profilo con credenziali |
@@ -53,13 +57,13 @@ La tabella mostra il risultato della ricerca locale. Verifica le condizioni dell
 
 ## Fonti e licenze
 
-- Il [file APN Android](https://android.googlesource.com/device/sample/+/b0ec3566e78bd0d60125ed280787ce95a498829e/etc/apns-full-conf.xml) e il [registro degli operatori](https://android.googlesource.com/platform/packages/providers/TelephonyProvider/+/4fc2038d0f5ef1267c38d9e8348c56eca59bb33a/assets/latest_carrier_id/carrier_list.textpb) derivano da AOSP. Android [descrive il file come campione](https://source.android.com/docs/core/connect/update). Il [generatore](../scripts/generate-apn-directory.py) seleziona i profili abilitati con tipo `default` adatti all’accesso Internet. Scarta credenziali, proxy dati, profili nascosti, vincoli sulla tecnologia radio e nomi di servizio. Due candidati incompatibili per la stessa chiave impediscono la selezione.
+- Il [file di esempio degli APN e il registro degli operatori](../licenses/ApnDirectory.txt) provengono da AOSP. Il [generatore](../scripts/generate-apn-directory.py) seleziona i profili abilitati con tipo `default` adatti all’accesso Internet. Scarta credenziali, proxy dati, profili nascosti, vincoli sulla tecnologia radio e nomi di servizio. Due candidati incompatibili per la stessa chiave impediscono la selezione.
 - Per usare il solo PLMN occorre un’identità univoca, senza restrizioni né operatori virtuali noti nelle fonti. Le identità basate su IMSI, GID o ICCID restano escluse dalle corrispondenze generiche. Il generatore elenca gli alias italiani in `ITALY`. Per il PLMN 22250 verifica separatamente il profilo Internet senza GID nei [dati GNOME](https://github.com/GNOME/mobile-broadband-provider-info/blob/873ae11bd72214463188ef5d24eccf9f6f18cd66/serviceproviders.xml).
 - I dati adattati da AOSP sono distribuiti con licenza Apache 2.0. Il record GNOME è di pubblico dominio. Conserva [licenze e attribuzioni](../licenses/ApnDirectory.txt) insieme alle distribuzioni.
 
 ## Aggiornare la tabella
 
-La compilazione ordinaria usa il file già generato. Per confrontarlo con le tre fonti fissate nel generatore, esegui dalla radice del repository con Python 3.9 o successivo e un compilatore C++17 su Linux o macOS.
+La compilazione ordinaria usa il file già generato. Per confrontarlo con le tre fonti fissate nel generatore, esegui dalla radice del repository con Python 3.9 o successivo e un compilatore C++17 in una shell POSIX.
 
 ```sh
 python3 scripts/generate-apn-directory.py --check

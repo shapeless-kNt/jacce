@@ -101,7 +101,7 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
 <main>
   <aside>
     <div>
-      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-5</span>
+      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-6</span>
       <h1 data-en="USB setup">Configurazione USB</h1>
       <p data-en="Connect jacceOS to a Reticulum TCP hub and an RRC chat server. Ask the operator for both addresses and the access details.">Collega jacceOS a un hub TCP Reticulum e a un server di chat RRC. Chiedi al gestore i due indirizzi e i dati di accesso.</p>
     </div>
@@ -164,7 +164,7 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
     </div>
   </form>
 </main>
-<footer><a href="https://github.com/shapeless-kNt/jacce" target="_blank" rel="noopener noreferrer">shapeless-kNt/jacce</a><a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-5</a><span>USB Serial / 115200</span></footer>
+<footer><a href="https://github.com/shapeless-kNt/jacce" target="_blank" rel="noopener noreferrer">shapeless-kNt/jacce</a><a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-6</a><span>USB Serial / 115200</span></footer>
 <script>
 (() => {
   'use strict';
@@ -183,7 +183,7 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
   const controls = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const messages = {
-    unsupported: ['Apri questa pagina in Chrome o Edge per computer via HTTPS, oppure apri il file HTML locale in una finestra dedicata. Serve il supporto Web Serial.', 'Use desktop Chrome or Edge over HTTPS, or open the local HTML file in a separate window. Web Serial support is required.'],
+    unsupported: ['Usa un browser per computer con supporto Web Serial. Apri questa pagina via HTTPS o il file HTML locale in una finestra dedicata.', 'Use a desktop browser that supports Web Serial. Open this page over HTTPS or open the local HTML file in a separate window.'],
     host: ['Inserisci un nome host o un IPv4 valido. Indica la porta nel campo separato.', 'Enter a valid hostname or IPv4 address. Use the separate port field.'],
     port: ['Inserisci una porta TCP tra 1 e 65535.', 'Enter a TCP port from 1 to 65535.'],
     rrc: ['Inserisci i 32 caratteri esadecimali della destinazione RRC.', 'Enter all 32 hexadecimal characters of the RRC destination.'],
@@ -194,7 +194,7 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
     opening: ['Apertura della porta USB…', 'Opening USB port…'],
     ready: ['Porta USB aperta. Compila i campi e poi sul MAX sbloccato apri Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì. Se avevi già premuto Avvia, annulla sul MAX e riavvia la configurazione.', 'USB port open. Fill in the form, then on the unlocked MAX choose Settings → Device & controls → USB Configuration → Start → Yes. If already listening, cancel on the MAX and start USB configuration again.'],
     armed: ['MAX pronto. Premi Invia configurazione e conferma sul dispositivo entro due minuti da Avvia.', 'MAX ready. Click Send settings and confirm on the device within two minutes of tapping Start.'],
-    blocked: ['Il browser blocca la porta. Apri la pagina direttamente in Chrome o Edge per computer e consenti l’accesso alle porte seriali nelle impostazioni del sito.', 'The browser blocked serial access. Open this page directly in desktop Chrome or Edge and allow serial ports in site settings.'],
+    blocked: ['Il browser blocca la porta. Apri la pagina in una scheda dedicata e consenti l’accesso alle porte seriali nelle impostazioni del sito.', 'The browser blocked serial access. Open this page in its own tab and allow serial ports in the site settings.'],
     busy: ['Impossibile aprire la porta. Chiudi i monitor seriali e le altre schede collegate al MAX, quindi riprova.', 'Cannot open the port. Close serial monitors and other tabs connected to the MAX, then retry.'],
     disconnected: ['Connessione USB persa. Controlla il cavo e lo stato del MAX prima di riconnetterti.', 'USB connection lost. Check the cable and MAX before reconnecting.'],
     mismatch: ['La porta selezionata non corrisponde alla USB Serial/JTAG del MAX.', 'The selected port does not match the USB Serial/JTAG port on the MAX.'],

@@ -1,4 +1,4 @@
-# jacceOS 0.5b-5 · Gestione energia sul T-Deck MAX
+# jacceOS 0.5b-6 · Gestione energia sul T-Deck MAX
 
 Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
 
@@ -24,7 +24,7 @@ Il modem può consumare energia anche senza registrazione IMS. Per capire quanto
 
 ### Se i dati LTE non si collegano
 
-Se il modem rifiuta ripetutamente la configurazione IPv4, il MAX interrompe il tentativo dati. Non riavvia la radio e non cambia APN, IPv6 o IMS. Se la richiesta rimane attiva e i tentativi continuano a fallire, la pausa tra gli avvii passa da 1 a 2, 4 e infine 8 minuti. Un nuovo avvio manuale, una connessione riuscita o la fine della richiesta azzerano l'attesa progressiva. Chiamate e SMS non aspettano questo timer.
+Se il modem rifiuta ripetutamente la configurazione IPv4, il MAX interrompe il tentativo dati. Può quindi provare [IPv4 sullo stesso APN](apn-directory.md#ipv4-per-ppp) se la linea è libera e IMS risulta disconnesso. Il cambio di profilo comporta una breve interruzione del servizio. Se i tentativi continuano a fallire, la pausa tra gli avvii passa da 1 a 2, 4 e infine 8 minuti. L'attesa si azzera dopo una chiamata, una nuova inizializzazione del modem, un cambio di profilo riuscito, una richiesta manuale, una connessione riuscita o la fine della richiesta. Chiamate e SMS non aspettano questo timer.
 
 Il messaggio seriale `IPCP refusal loop stopped` indica che durante l'avvio di PPP sono arrivati almeno 32 rifiuti o controproposte IPv4 in meno di 3 secondi senza conferma intermedia. Il controllo verifica le trame [PPP](https://www.rfc-editor.org/rfc/rfc1662) e riconosce le risposte [IPCP](https://www.rfc-editor.org/rfc/rfc1332). Per altri casi senza IPv4 rimane il limite di 45 secondi. Controlla la [configurazione dati](apn-directory.md) prima di intervenire sul profilo della SIM.
 
@@ -78,6 +78,6 @@ Una corrente negativa indica scarica. Per periodi continui dividi il calo di `re
 
 - `profile` vale 0 per Prestazioni, 1 per Bilanciato e 2 per Massimo risparmio.
 - `cpu_mhz` riporta il limite inferiore configurato per la CPU. La frequenza istantanea può essere maggiore.
-- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-5.
+- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-6.
 - `awake` registra i blocchi osservati anche solo per un istante. `ri` conta gli interrupt cumulativi, inclusi quelli estranei alle chiamate. `standby` indica l’idoneità al profilo. `ble` indica attività del servizio.
 - `modem=3` indica un modem inattivo, `data=2` PPP attivo, `wifi=2` Wi-Fi connesso. Il vecchio registro non distingue blocco e BLE. Confronta solo finestre note. I cambi inferiori a 5 s possono essere aggregati.

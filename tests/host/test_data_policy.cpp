@@ -79,6 +79,25 @@ TEST(failed_without_starting_counts_once_and_success_clears_the_backoff) {
     CHECK(p.step(in, 240002) == A::Up);
 }
 
+TEST(recovered_phone_clears_failed_ppp_delay_without_starting_unwanted_data) {
+    DataPolicy p;
+    auto in = base(DataMode::Always);
+    CHECK(p.step(in, 0) == A::Up);
+    in.link = LinkState::Failed;
+    CHECK(p.step(in, 60000) == A::Up);
+    CHECK(p.step(in, 62000) == A::None);
+    p.afterTelephony();
+    in.registered = false;
+    CHECK(p.step(in, 63000) == A::None);
+    in.registered = true;
+    CHECK(p.step(in, 64000) == A::Up);
+    in.mode = DataMode::Off;
+    p.afterTelephony();
+    CHECK(p.step(in, 65000) == A::None);
+    in.mode = DataMode::OnDemand;
+    CHECK(p.step(in, 66000) == A::None);
+}
+
 TEST(unaccepted_data_requests_keep_the_first_interval) {
     DataPolicy p;
     auto in = base(DataMode::Always);

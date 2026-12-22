@@ -1,12 +1,16 @@
-name: jacceOS 0.5b-5 T-Deck MAX
+name: jacceOS 0.5b-6 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5b-5']
+    tags: ['0.5b-6']
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: max-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   telephony:
@@ -14,19 +18,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check call, SMS, CMUX and data channel transitions
         run: |
           cmake -S tests/host -B build/phone -DJACCE_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build/phone --parallel 4 --target test_core test_calls_a7682 test_sim_network test_sms_a7682 test_sms_stress test_cmux test_phone_transport
-          ctest --test-dir build/phone --output-on-failure -R '^(core|calls_a7682|sim_network|sms_a7682|sms_stress|cmux|phone_transport)$'
+          cmake --build build/phone --parallel 4 --target test_core test_apn test_calls_a7682 test_sim_network test_sms_a7682 test_sms_stress test_cmux test_phone_transport
+          ctest --test-dir build/phone --no-tests=error --output-on-failure -R '^(core|apn|calls_a7682|sim_network|sms_a7682|sms_stress|cmux|phone_transport)$'
   release:
     needs: telephony
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -38,6 +42,8 @@ jobs:
           python3 scripts/check-packed-ink.py
       - name: Validate images
         run: |
+          python3 -m pip install --disable-pip-version-check --retries 4 esptool==5.7.0
+          python3 -c 'from esptool import cmds'
           (cd release && sha256sum --check SHA256SUMS)
           python3 scripts/verify-release.py
           python3 tests/test_max_target.py
@@ -62,19 +68,65 @@ jobs:
             JACCE_HELP_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
             JACCE_LOCK_ONLY=1 JACCE_LANGUAGE_TEST="$lang" build/sim/test_ui_flow
           done
-      - name: Publish 0.5b-5 if missing
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+  publish:
+    needs: release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Publish 0.5b-6 if missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify --quiet refs/tags/0.5b-5 >/dev/null; then
-            test "$(git rev-list -n1 refs/tags/0.5b-5)" = "$(git rev-parse HEAD)"
-          fi
-          if gh release view 0.5b-5 --json tagName > /dev/null; then
-            echo "Release 0.5b-5 already exists. Validation complete."
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "A newer revision of main is waiting for validation."
             exit 0
           fi
-          git archive --format=zip --prefix=jacce-0.5b-5/ --output=jacce-0.5b-5.zip HEAD
-          gh release create 0.5b-5 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-5 · T-Deck MAX' --latest \
-            --notes-file release/NOTES.md jacce-0.5b-5.zip release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt
+          (cd release && sha256sum --check SHA256SUMS)
+          assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt)
+          if gh release view 0.5b-6 --json tagName > /dev/null; then
+            ref=refs/tags/0.5b-6
+            git diff --exit-code refs/tags/0.5b-6 HEAD -- release/SHA256SUMS
+          else
+            ref=HEAD
+            if git rev-parse --verify --quiet refs/tags/0.5b-6 >/dev/null; then
+              test "$(git rev-list -n1 refs/tags/0.5b-6)" = "$GITHUB_SHA"
+            fi
+            git archive --format=zip --prefix=jacce-0.5b-6/ --output=jacce-0.5b-6.zip HEAD
+            gh release create 0.5b-6 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-6 · T-Deck MAX' --latest \
+              --notes-file release/NOTES.md jacce-0.5b-6.zip "${assets[@]}"
+          fi
+          # An existing tag can predate later documentation changes on main.
+          # Check its files against the tagged revision, never overwrite them.
+          verify_assets() {
+            local json file digest
+            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5b-6") || return 1
+            jq -e '.draft == false and .prerelease == false and
+              any(.assets[]; .name == "jacce-0.5b-6.zip" and .state == "uploaded" and .size > 0)' \
+              <<<"$json" >/dev/null || return 1
+            if [[ "$ref" == HEAD ]]; then
+              digest=$(sha256sum jacce-0.5b-6.zip | cut -d' ' -f1) || return 1
+              jq -e --arg sha "sha256:$digest" \
+                'any(.assets[]; .name == "jacce-0.5b-6.zip" and .digest == $sha)' \
+                <<<"$json" >/dev/null || return 1
+            fi
+            for file in "${assets[@]}"; do
+              digest=$(git show "$ref:$file" | sha256sum | cut -d' ' -f1) || return 1
+              jq -e --arg name "${file##*/}" --arg sha "sha256:$digest" \
+                'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $sha)' \
+                <<<"$json" >/dev/null || return 1
+            done
+          }
+          for delay in 0 2 4 8 16; do
+            sleep "$delay"
+            if verify_assets; then exit 0; fi
+          done
+          echo "::error::Release 0.5b-6 is incomplete or its checksums differ from the tag"
+          exit 1
