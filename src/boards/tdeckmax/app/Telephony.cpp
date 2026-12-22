@@ -1,6 +1,7 @@
 #include "app/Telephony.h"
 #include "app/PhoneJournal.h"
 #include "app/PhoneTransport.h"
+#include "app/IpcpGuard.h"
 
 #include <Arduino.h>
 #include <esp_rom_sys.h>
@@ -320,6 +321,7 @@ public:
         if (!mux_) return;
         if ((type == Cmux::kUa || type == Cmux::kDm) && opening_.closedData(dlci)) {
             report(kTransportDiagnostic, "CMUX data closed / AT active");
+            Serial.println("[modem] CMUX data closed / AT active");
             return;
         }
         if (type == Cmux::kUa && opening_.acknowledge(dlci)) {
@@ -421,11 +423,11 @@ public:
         Serial.println("[lte] reading PDP contexts");
         return true;
     }
-    void dataDown() {
+    void dataDown(bool onlyIfStarting = false) {
         redial_ = false;
         if (data_ == Data::Closing) return;
         if (data_ == Data::Ppp) {
-            datalink::stop();
+            if (!datalink::stop(onlyIfStarting) && onlyIfStarting) return;
             if (datalink::closing()) {
                 data_ = Data::Closing;
                 dial_at_ = millis();
@@ -462,11 +464,17 @@ public:
         }
         if (data_ == Data::Ppp) {
             const auto state = datalink::state();
-            if (state == datalink::State::Starting && uint32_t(millis() - dial_at_) >= 45000) {
-                // No IPv4 event (including a silent IPCP failure). Release
-                // this session so that DataPolicy can retry with its backoff.
-                Serial.println("[lte] PPP negotiation timed out");
-                dataDown();
+            if (state == datalink::State::Starting &&
+                (ipcp_.stalled() || uint32_t(millis() - dial_at_) >= 45000)) {
+                // Release just PPP. No change to CID 1, IMS, radio or AT.
+                const uint32_t elapsed = millis() - dial_at_;
+                dataDown(true);
+                if (data_ != Data::Ppp) {
+                    if (ipcp_.stalled())
+                        Serial.printf("[lte] IPCP refusal loop stopped after %lu ms\n",
+                                      (unsigned long)elapsed);
+                    else Serial.println("[lte] PPP negotiation timed out");
+                }
             } else if (state != datalink::State::Starting && state != datalink::State::Up) {
                 data_ = Data::Idle;
             }
@@ -475,9 +483,15 @@ public:
     Data data() const { return data_; }
 
 private:
+    void receivePpp(const uint8_t* d, size_t n) {
+        if (data_ == Data::Ppp && datalink::state() == datalink::State::Starting)
+            ipcp_.feed(d, n, millis());
+        datalink::input(d, n);
+    }
+
     void onDataDlci(const uint8_t* d, size_t n) {
         if (data_ == Data::Ppp || data_ == Data::Closing) {
-            datalink::input(d, n);
+            receivePpp(d, n);
             return;
         }
         for (size_t i = 0; i < n; ++i) {
@@ -509,6 +523,7 @@ private:
             } else if (data_ == Data::Dialing) {
                 if (line_ == "CONNECT" || line_.rfind("CONNECT ", 0) == 0) {
                     data_ = Data::Ppp;
+                    ipcp_ = IpcpGuard{};
                     dial_at_ = millis();
                     Serial.println("[lte] CONNECT: starting PPP");
                     datalink::start([this](const uint8_t* p, size_t len) {
@@ -516,7 +531,7 @@ private:
                         cmux_.send(kDataDlci, p, len);
                     });
 
-                    if (i + 1 < n) datalink::input(d + i + 1, n - i - 1);
+                    if (i + 1 < n) receivePpp(d + i + 1, n - i - 1);
                     line_.clear();
                     return;
                 }
@@ -532,6 +547,7 @@ private:
     Cmux cmux_{writeSerial, *this};
     std::mutex tx_;
     Data data_ = Data::Idle;
+    IpcpGuard ipcp_;
     std::string line_;
     uint32_t dns_[2] = {};
     bool redial_ = false;

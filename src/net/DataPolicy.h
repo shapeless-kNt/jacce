@@ -46,7 +46,10 @@ public:
                 sync_wanted_ = true;
                 extend(now, kLingerMs);
                 break;
-            case Reason::Manual: hold_ = true; break;
+            case Reason::Manual:
+                hold_ = true;
+                resetRetry();
+                break;
         }
     }
 
@@ -83,14 +86,24 @@ public:
         if (session_ && (in.queued > 0 || in.sync_busy) && now - session_at_ < kLimitSessionMs) extend(now, kLingerMs);
 
         want_ = wants(in, now);
+        if (!want_ || in.link == LinkState::Up) resetRetry();
         if (want_) {
+            // Up is a request to the modem task. A full command queue can
+            // leave the link Down without ever starting an attempt.
+            if (up_sent_ && (in.link == LinkState::Starting || in.link == LinkState::Failed))
+                attempt_seen_ = true;
             if (!in.registered || up_or_starting) return Action::None;
-            if (up_sent_ && now - up_at_ < kRetryMs) return Action::None;
+            if (up_sent_) {
+                // Count one failure per observed attempt, never per poll.
+                // Include negotiation time in the 60/120/240/480 s interval.
+                if (now - up_at_ < (kRetryMs << retry_shift_)) return Action::None;
+                if (attempt_seen_ && retry_shift_ < 3) ++retry_shift_;
+            }
             up_sent_ = true;
+            attempt_seen_ = false;
             up_at_ = now;
             return Action::Up;
         }
-        up_sent_ = false;
         if (!up_or_starting) return Action::None;
         if (down_sent_ && now - down_at_ < kDownRepeatMs) return Action::None;
         down_sent_ = true;
@@ -107,6 +120,11 @@ public:
     }
 
 private:
+    void resetRetry() {
+        up_sent_ = attempt_seen_ = false;
+        retry_shift_ = 0;
+    }
+
     bool wants(const DataInputs& in, uint32_t now) {
         switch (in.mode) {
             case DataMode::Off: return false;
@@ -130,6 +148,8 @@ private:
 
     uint32_t interval_ms_ = 0, last_timed_ = 0;
     uint32_t send_at_ = 0, until_ = 0, session_at_ = 0, up_at_ = 0, down_at_ = 0;
+    uint8_t retry_shift_ = 0;
+    bool attempt_seen_ = false;
     bool send_pending_ = false, sync_wanted_ = false, hold_ = false, until_valid_ = false;
     bool session_ = false, up_sent_ = false, down_sent_ = false, want_ = false;
 };

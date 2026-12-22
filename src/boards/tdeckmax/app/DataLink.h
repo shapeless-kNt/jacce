@@ -17,7 +17,7 @@ utility::Bytes takeTraffic();
 bool init();
 void start(Writer toModem);
 void input(const uint8_t* data, size_t len);
-void stop();
+bool stop(bool onlyIfStarting = false);
 
 bool closing();
 void closeDone();

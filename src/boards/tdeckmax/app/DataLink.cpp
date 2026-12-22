@@ -183,16 +183,18 @@ void input(const uint8_t* data, size_t len) {
     if (netif && (active() || closingNow.load())) {account(len,true);esp_netif_receive(netif, const_cast<uint8_t*>(data), len, nullptr);}
 }
 
-void stop() {
+bool stop(bool onlyIfStarting) {
     {
         std::lock_guard<std::mutex> lock(lifecycle);
-        if (!netif || st == State::Down) return;
+        // An IP event may have won the race with a negotiation timeout.
+        if (!netif || st == State::Down || (onlyIfStarting && st != State::Starting)) return false;
         closingNow = active();
         st = State::Down;
         clearAddress();
     }
     // Never hold lifecycle across lwIP APIs. LCP termination can call transmit().
     esp_netif_action_stop(netif, nullptr, 0, nullptr);
+    return true;
 }
 
 bool closing() { return closingNow.load(); }

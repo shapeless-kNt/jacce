@@ -45,7 +45,8 @@ for command in (b"JACCE7 ", b"AT+SIMCOMATI", b"AT+LFOTA=?", b"AT+LFOTA=0,", b"AT
                 b"AT+CIREG?", b"AT+CAVIMS?", b"AT+CIREP?", b"AT+CEMODE?",
                 b"AT+CGDCONT?", b"AT+CGCONTRDP", b"AT+CFUN=0", b"AT+CFUN=1", b"IPV4V6"):
     check(command in app, "Missing A7682E service in this release: " + command.decode())
-for feature in (b"/jacce/power/energy.csv", b"AT+CSCLK=0", b"CMUX data closed / AT active", b"CSCLK off unconfirmed / DTR low", b"/transport/rrc_resume.bin", b"rrc_hub", b"PING", b"TRACEROUTE", b"min/avg/max", b"MAX LTE RNDIS", b"MAX LTE ECM", b"JACCE_USB", b"PPP up", b"USB tethering",
+for feature in (b"/jacce/power/energy.csv", b"AT+CSCLK=0", b"CMUX data closed / AT active",
+                b"IPCP refusal loop stopped", b"CSCLK off unconfirmed / DTR low", b"/transport/rrc_resume.bin", b"rrc_hub", b"PING", b"TRACEROUTE", b"min/avg/max", b"MAX LTE RNDIS", b"MAX LTE ECM", b"JACCE_USB", b"PPP up", b"USB tethering",
                 b"/jacce/lfota.txt", b"/jacce/lfota-stage.bin", b"IMS without voice",
                 b"UART lost / warm probe"):
     check(feature in app, "Missing 0.5b-5 feature in application: " + feature.decode())

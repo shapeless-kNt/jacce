@@ -3,7 +3,7 @@
 import json,re,ast,subprocess,pathlib,sys
 root=pathlib.Path(__file__).resolve().parents[1]
 subprocess.run([sys.executable,str(root/'scripts/generate-localizations.py'),'--check'],check=True)
-d=json.loads((root/'src/ui/i18n/catalog.json').read_text())
+d=json.loads((root/'src/ui/i18n/catalog.json').read_text(encoding='utf-8'))
 
 symbols={
     'LV_SYMBOL_BULLET': '•',
@@ -91,12 +91,12 @@ internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 
 internal.update({"alarm","library","calc","calendar","tasks","player","stream","notes","files","navigation","ping","traceroute","PING","TRACEROUTE","DNS...","USB · ","ssh","rss","stepgoal","game_audio","BLE ","%.12g","DEG","RAD","AC","SCI","pi","ans","sin(","cos(","tan(","sqrt(","log(","ln(","exp(","abs(","%04d-%02d-%02d","/Voice","/Voice/voice-","/Voice/",".wav","SSH","RSS","https://","http://","/extracted-file",".copy",".pbm",".zip",".epub",".html",".xhtml",".txt",".md",".csv",".log",".bounds","%lf %lf %lf %lf","%.5f, %.5f"})
 internal.update({"\nT-Deck MAX / A7682E", "Metro Olografix\nAbruzzo Off-Grid", "Reticulum License"})
-internal.update(re.findall(r'"([^"\n]*)"', '\n'.join(l for l in (root/'src/ui/apps/Settings.cpp').read_text().splitlines() if 'auto* credit = line(' in l or 'std::string upstream = ' in l)))
+internal.update(re.findall(r'"([^"\n]*)"', '\n'.join(l for l in (root/'src/ui/apps/Settings.cpp').read_text(encoding='utf-8').splitlines() if 'auto* credit = line(' in l or 'std::string upstream = ' in l)))
 files=list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
 extra=[root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
 unclassified=[];missing=[];count=0
 for p in files+extra:
- s=p.read_text();ms=list(token.finditer(s));i=0
+ s=p.read_text(encoding='utf-8');ms=list(token.finditer(s));i=0
  while i<len(ms):
   m=ms[i]
   if not literal(m.group()):i+=1;continue

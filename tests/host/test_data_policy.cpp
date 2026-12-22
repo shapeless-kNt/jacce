@@ -40,6 +40,86 @@ TEST(always_up_while_registered) {
     CHECK(p.step(in, 3 + DataPolicy::kRetryMs) == A::Up);
 }
 
+TEST(failed_negotiations_back_off_from_each_attempt_across_clock_wrap) {
+    DataPolicy p;
+    auto in = base(DataMode::Always);
+    uint32_t t = UINT32_MAX - 10000u;
+    CHECK(p.step(in, t) == A::Up);
+    const uint32_t delays[] = {60000, 120000, 240000, 480000, 480000};
+    for (uint32_t wait : delays) {
+        in.link = LinkState::Starting;
+        CHECK(p.step(in, t + 50) == A::None);
+        CHECK(p.step(in, t + 44000) == A::None);
+        // A negotiation timeout can end directly in Down.
+        in.link = LinkState::Down;
+        CHECK(p.step(in, t + 45000) == A::None);
+        CHECK(p.step(in, t + wait - 1) == A::None);
+        t += wait;
+        CHECK(p.step(in, t) == A::Up);
+    }
+}
+
+TEST(failed_without_starting_counts_once_and_success_clears_the_backoff) {
+    DataPolicy p;
+    auto in = base();
+    in.utility_active = true;
+    CHECK(p.step(in, 0) == A::Up);
+    in.link = LinkState::Failed;
+    for (uint32_t t = 1; t < 60000; t += 250) CHECK(p.step(in, t) == A::None);
+    CHECK(p.step(in, 60000) == A::Up);
+    CHECK(p.step(in, 60001) == A::None);
+    CHECK(p.step(in, 179999) == A::None);
+    CHECK(p.step(in, 180000) == A::Up);
+    in.link = LinkState::Up;
+    CHECK(p.step(in, 180001) == A::None);
+    in.link = LinkState::Down;
+    CHECK(p.step(in, 180002) == A::Up);
+    in.link = LinkState::Failed;
+    CHECK(p.step(in, 240001) == A::None);
+    CHECK(p.step(in, 240002) == A::Up);
+}
+
+TEST(unaccepted_data_requests_keep_the_first_interval) {
+    DataPolicy p;
+    auto in = base(DataMode::Always);
+    for (uint32_t t = 0; t < 600000; t += 60000) {
+        CHECK(p.step(in, t) == A::Up);
+        CHECK(p.step(in, t + 59999) == A::None);
+    }
+    in.link = LinkState::Starting;
+    CHECK(p.step(in, 600000) == A::None);
+    in.link = LinkState::Down;
+    CHECK(p.step(in, 600001) == A::Up);
+    CHECK(p.step(in, 720000) == A::None);
+    CHECK(p.step(in, 720001) == A::Up);
+}
+
+TEST(ending_demand_resets_retries_while_manual_retries_still_require_registration) {
+    DataPolicy p;
+    auto in = base();
+    in.utility_active = true;
+    CHECK(p.step(in, 0) == A::Up);
+    in.link = LinkState::Failed;
+    CHECK(p.step(in, 60000) == A::Up);
+    CHECK(p.step(in, 120000) == A::None);
+    in.utility_active = false;
+    CHECK(p.step(in, 120001) == A::None);
+    in.utility_active = true;
+    CHECK(p.step(in, 120002) == A::Up);
+    CHECK(p.step(in, 180002) == A::Up);
+    CHECK(p.step(in, 240002) == A::None);
+    in.registered = false;
+    p.request(R::Manual, 240003);
+    CHECK(p.step(in, 240003) == A::None);
+    in.registered = true;
+    CHECK(p.step(in, 240004) == A::Up);
+    CHECK(p.step(in, 300003) == A::None);
+    CHECK(p.step(in, 300004) == A::Up);
+    in.link = LinkState::Starting;
+    p.request(R::Manual, 300005);
+    CHECK(p.step(in, 300005) == A::None);
+}
+
 TEST(idle_on_demand_stays_down) {
     DataPolicy p;
     auto in = base();

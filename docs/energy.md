@@ -22,6 +22,12 @@ Apri **Gestione energia → Attività in background → Dati mobili** oppure **I
 
 Il modem può consumare energia anche senza registrazione IMS. Per capire quanto incide la rete, confronta nello stesso luogo LTE con **Dati mobili → No**, LTE prima e dopo una sessione **Su richiesta** e LTE con **Sempre attivo**. Controlla segnale, registrazione e stato del collegamento in [Diagnostica modem](T-Deck-MAX.md#connessione-e-servizi). Una variazione dell’1% nell’indicatore della batteria, da sola, non identifica la causa.
 
+### Se i dati LTE non si collegano
+
+Se il modem rifiuta ripetutamente la configurazione IPv4, il MAX interrompe il tentativo dati. Non riavvia la radio e non cambia APN, IPv6 o IMS. Se la richiesta rimane attiva e i tentativi continuano a fallire, la pausa tra gli avvii passa da 1 a 2, 4 e infine 8 minuti. Un nuovo avvio manuale, una connessione riuscita o la fine della richiesta azzerano l'attesa progressiva. Chiamate e SMS non aspettano questo timer.
+
+Il messaggio seriale `IPCP refusal loop stopped` indica che durante l'avvio di PPP sono arrivati almeno 32 rifiuti o controproposte IPv4 in meno di 3 secondi senza conferma intermedia. Il controllo verifica le trame [PPP](https://www.rfc-editor.org/rfc/rfc1662) e riconosce le risposte [IPCP](https://www.rfc-editor.org/rfc/rfc1332). Per altri casi senza IPv4 rimane il limite di 45 secondi. Controlla la [configurazione dati](apn-directory.md) prima di intervenire sul profilo della SIM.
+
 ## Altri controlli
 
 - **Strumenti → Contapassi → Ferma conteggio** conserva il totale. Scegli **Avvia conteggio** per riprendere. In **Avanzate** gestisci il risveglio con movimento e il rilevamento cadute. Il sensore si spegne solo con tutte e tre le funzioni disattivate. Se disattivi il rilevamento cadute perdi gli avvisi automatici.
