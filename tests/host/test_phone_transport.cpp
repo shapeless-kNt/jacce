@@ -451,4 +451,17 @@ TEST(ipcp_guard_ignores_noise_other_protocols_and_delayed_replies) {
     }
 }
 
+TEST(modem_rx_bursts_leave_time_for_idle_without_periodic_wakes) {
+    constexpr uint32_t start = UINT32_MAX - 5;
+    jacce::fw::phone::ModemWorkSlice slice(start);
+    for (uint32_t i = 0; i <= 160; ++i) {
+        slice.resumed(start + i, start + i);
+        CHECK_EQ(slice.due(start + i), i > 0 && i % 16 == 0);
+    }
+    slice.resumed(160, 10160);
+    CHECK(!slice.due(10160));
+    CHECK(!slice.due(10175));
+    CHECK(slice.due(10176));
+}
+
 int main() { return jacce_test::runAll(); }

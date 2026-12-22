@@ -87,13 +87,10 @@ void Keyboard::taskMain(void* self) {
     auto q = static_cast<QueueHandle_t>(kb->queue_);
 
     uint32_t failSince = 0, failReads = 0;
-    bool useInt = false, proven = false, byInt = false;
+    bool attached = false, proven = false, byInt = false;
     int lowPasses = 0;
     kbdWake = xSemaphoreCreateBinary();
-    if (kbdWake) {
-        jacce::fw::pm::wakeAttach(KB_INT, false, onKbdInt);
-        useInt = true;
-    }
+    bool useInt = kbdWake != nullptr;
     for (;;) {
         kb->bus_ok_ = true;
         bool any = false;
@@ -129,14 +126,21 @@ void Keyboard::taskMain(void* self) {
         if (digitalRead(KB_INT) == LOW) {
             if (++lowPasses >= kStuckPasses) {
                 useInt = false;
-                jacce::fw::pm::wakeDetach(KB_INT);
+                if (attached) jacce::fw::pm::wakeDetach(KB_INT);
                 Serial.println("[kbd] INT stays low with an empty FIFO: polling every 10 ms instead");
             }
             vTaskDelay(pdMS_TO_TICKS(kPollMs));
             continue;
         }
         lowPasses = 0;
-        jacce::fw::pm::rearm(KB_INT);
+        // Drain retained events and clear INT before arming the level.
+        // A held line takes the polling path without ever attaching an ISR.
+        if (!attached) {
+            jacce::fw::pm::wakeAttach(KB_INT, false, onKbdInt);
+            attached = true;
+        } else {
+            jacce::fw::pm::rearm(KB_INT);
+        }
         if (xSemaphoreTake(kbdWake, pdMS_TO_TICKS(proven ? kProvenMs : kSafetyMs)) == pdTRUE) {
             byInt = true;
             continue;

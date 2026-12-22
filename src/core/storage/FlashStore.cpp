@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cerrno>
 #include "FlashStore.h"
+#include "storage/FlashVolume.h"
 #include "storage/StorageLease.h"
 #include "storage/AtomicStream.h"
 #include "storage/ResetDirectory.h"
@@ -212,9 +213,10 @@ bool FlashStore::begin() {
     ensureDirLocked("/contacts");
     ensureDirLocked("/messages");
 
-    Serial.printf("[FLASH] LittleFS ready, total=%lu, used=%lu\n",
-                  (unsigned long)LittleFS.totalBytes(),
-                  (unsigned long)LittleFS.usedBytes());
+    size_t total = 0, used = 0;
+    if (handheld::storage::flash::space(total, &used))
+        Serial.printf("[FLASH] LittleFS ready, total=%lu, used=%lu\n",
+                      (unsigned long)total, (unsigned long)used);
 
     recoverAtomicArtifacts();
 
@@ -635,7 +637,8 @@ bool FlashStore::completeReset() {
 
 size_t FlashStore::totalBytes() const {
     handheld::storage::assertOwner(); handheld::storage::StorageLease lease;
-    return lease.held() && _ready ? LittleFS.totalBytes() : 0;
+    size_t total = 0;
+    return lease.held() && _ready && handheld::storage::flash::space(total) ? total : 0;
 }
 
 size_t FlashStore::usedBytes() const {

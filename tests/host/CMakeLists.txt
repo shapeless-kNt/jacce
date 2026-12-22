@@ -81,6 +81,12 @@ target_compile_options(test_text PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${S
 target_link_libraries(test_text PRIVATE jacce_modem)
 add_test(NAME text COMMAND test_text)
 
+add_executable(test_flash_volume test_flash_volume.cpp)
+target_include_directories(test_flash_volume PRIVATE mocks ${JACCE_ROOT}/src/core)
+target_compile_options(test_flash_volume PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_flash_volume PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME flash_volume COMMAND test_flash_volume)
+
 add_executable(test_data_policy test_data_policy.cpp)
 target_include_directories(test_data_policy PRIVATE ${JACCE_ROOT}/src)
 target_compile_options(test_data_policy PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)

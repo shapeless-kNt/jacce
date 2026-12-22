@@ -7,11 +7,18 @@
 #include "config/BoardConfig.h"
 #include "entropy/Entropy.h"
 #include "hal/SharedSPIBus.h"
+#include "storage/FlashVolume.h"
+#include <mutex>
+#include <optional>
 #include <algorithm>
 #include <cstring>
 
 namespace jacce::fw::phonejournal {
 namespace {
+// Protect the check, append and readback as one operation even when
+// the log is on internal flash and the display can keep using SPI.
+std::mutex journalMutex;
+namespace flash = handheld::storage::flash;
 constexpr size_t kLimitJournal = 128*1024;
 constexpr size_t kReadTail = 32*1024;
 struct Paths { const char* current; const char* previous; const char* aad; };
@@ -67,19 +74,26 @@ bool records(fs::FS& storage, const char* path, const Paths& p, const Key& k, si
     if (!f) return false;
     const size_t size=f.size();
     if (size>kLimitJournal) return false;
-    if (size>maxBytes) {
-        if (!f.seek(size-maxBytes)) return false;
-        while (f.available() && f.read()!='\n') {}
-    }
+    size_t remaining=std::min(size,maxBytes);
+    bool skipPartial=size>remaining;
+    if (skipPartial && !f.seek(size-remaining)) return false;
     std::string line,plain;
     bool tooLong=false;
     uint8_t buffer[512];
-    unsigned blocks=0;
-    while (f.available()) {
-        const size_t count=f.read(buffer,sizeof buffer);
-        if (!count) return false;
+    // Bound the walk by the file snapshot even if a failing card reports
+    // stale availability. Include skipped partial lines in the work budget.
+    uint32_t started=millis();
+    while (remaining) {
+        const size_t requested=std::min(remaining,sizeof buffer);
+        const size_t count=f.read(buffer,requested);
+        if (!count || count>requested) return false;
+        remaining-=count;
         for (size_t i=0;i<count;++i) {
             const char c=char(buffer[i]);
+            if (skipPartial) {
+                if (c=='\n') skipPartial=false;
+                continue;
+            }
             if (c=='\n') {
                 if (!tooLong && open(k.value,p.aad,line,plain)) {
                     JsonDocument doc;
@@ -95,19 +109,27 @@ bool records(fs::FS& storage, const char* path, const Paths& p, const Key& k, si
             }
         }
 
-        if (++blocks % 16 == 0) vTaskDelay(1);
+        if (uint32_t(millis()-started)>=16) {
+            vTaskDelay(1);
+            started=millis();
+        }
     }
     return true;
 }
 }
 
 bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* internal) {
-    SharedSPILock lock(pdMS_TO_TICKS(100));
-    if (!lock.locked() || doc.overflowed()) return false;
+    if (doc.overflowed()) return false;
+    std::lock_guard<std::mutex> journal(journalMutex);
+    std::optional<SharedSPILock> bus(std::in_place,pdMS_TO_TICKS(100));
+    if (!bus->locked()) return false;
     const bool local=SD.cardType()==CARD_NONE;
+    if (local) bus.reset();
     if (internal) *internal=local;
     if (!local && !SD.exists(SD_PATH_SMS) && !SD.mkdir(SD_PATH_SMS)) return false;
-    if (local && LittleFS.totalBytes()==0) return false;
+    // A SIM sweep can replay the entire inbox. Check for an existing
+    // durable record before asking LittleFS to compute free space.
+    if (local && !flash::mountedLabel()) return false;
     fs::FS& storage=local ? static_cast<fs::FS&>(LittleFS) : static_cast<fs::FS&>(SD);
     Key k;
     if (!key(k,true,local)) return false;
@@ -154,8 +176,12 @@ bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* interna
             oldSize=0;
         }
     }
-    if (local && (oldSize + line.size() + 2 > kReadTail ||
-                  LittleFS.usedBytes() + kReserve + line.size() + 2 > LittleFS.totalBytes())) return false;
+    if (local) {
+        size_t used=0, total=0;
+        const size_t added=line.size()+2;
+        if (oldSize+added>kReadTail || !flash::space(total,&used) ||
+            used>total || total-used<kReserve+added) return false;
+    }
     File f=storage.open(p.current,FILE_APPEND);
     if (!f) return false;
 
@@ -175,8 +201,7 @@ bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* interna
     return f.read()=='\n';
 }
 void read(Kind kind, const std::function<void(const JsonDocument&)>& visit) {
-    SharedSPILock lock(pdMS_TO_TICKS(100));
-    if (!lock.locked()) return;
+    std::lock_guard<std::mutex> journal(journalMutex);
     auto each=[&](const JsonDocument& doc) { visit(doc); return true; };
     auto load=[&](fs::FS& storage, bool local) {
         Key k;
@@ -185,7 +210,8 @@ void read(Kind kind, const std::function<void(const JsonDocument&)>& visit) {
         (void)records(storage,p.previous,p,k,kReadTail,each);
         (void)records(storage,p.current,p,k,kReadTail,each);
     };
-    if (LittleFS.totalBytes()) load(LittleFS,true);
-    if (SD.cardType()!=CARD_NONE) load(SD,false);
+    if (flash::mountedLabel()) load(LittleFS,true);
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    if (lock.locked() && SD.cardType()!=CARD_NONE) load(SD,false);
 }
 }

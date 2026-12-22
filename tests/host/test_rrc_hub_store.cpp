@@ -5,6 +5,7 @@
 
 #include "check.h"
 #include "protocol/RrcHubStore.h"
+#include "protocol/RrcLinkWatchdog.h"
 #include "protocol/RrcResume.h"
 #include "protocol/RustRrcEngineRoutes.h"
 
@@ -321,4 +322,78 @@ TEST(rrc_reboot_preserves_all_confirmed_rooms_until_explicit_leave_or_disconnect
     CHECK(!reboot.pending());
     for (size_t i = 0; i < RoomCapacity; ++i) CHECK(!reboot.room(i)[0]);
 }
+namespace {
+using Watchdog = handheld::rrc::LinkWatchdog;
+using Tick = Watchdog::Action;
+constexpr uint32_t K = 70000, Grace = 6360;
+}
+
+TEST(rrc_late_first_keepalive_cannot_skip_the_final_probe) {
+    Watchdog w;
+    CHECK(w.poll(K - 1, 0, K, Grace) == Tick::Wait);
+    CHECK(w.poll(K + 80, 0, K, Grace) == Tick::Probe);
+    CHECK(!w.admitted(K + 80));
+    // At 2K+10 the first send is only K-70 ms old. A periodic-only
+    // scheduler would enter Stale here without ever sending its final FF.
+    CHECK(w.poll(2*K + 10, 0, K, Grace) == Tick::FinalProbe);
+    CHECK(w.stale());
+    CHECK(w.admitted(2*K + 15));
+    CHECK(w.poll(2*K + 15 + Grace - 1, 0, K, Grace) == Tick::Wait);
+    CHECK(w.poll(2*K + 15 + Grace, 0, K, Grace) == Tick::Close);
+}
+
+TEST(rrc_a_live_link_sends_only_one_probe_per_idle_interval) {
+    Watchdog w;
+    uint32_t received = UINT32_MAX - 1000;
+    for (unsigned i = 0; i < 10; ++i) {
+        CHECK(w.poll(received + K - 1, received, K, Grace) == Tick::Wait);
+        CHECK(w.poll(received + K, received, K, Grace) == Tick::Probe);
+        CHECK(!w.admitted(received + K));
+        received += K + 330;
+        w.received();
+        CHECK(!w.stale());
+        CHECK(w.poll(received, received, K, Grace) == Tick::Wait);
+    }
+}
+
+TEST(rrc_final_grace_starts_at_admission_even_across_millis_wrap) {
+    Watchdog w;
+    const uint32_t stale = UINT32_MAX - 100;
+    const uint32_t inbound = stale - 2*K;
+    CHECK(w.poll(stale, inbound, K, Grace) == Tick::FinalProbe);
+    const uint32_t sent = stale + Watchdog::AdmissionMs - 1;
+    CHECK(w.poll(sent, inbound, K, Grace) == Tick::Retry);
+    CHECK(w.admitted(sent));
+    const uint32_t recovered = sent + Grace - 1;
+    CHECK(w.poll(recovered, inbound, K, Grace) == Tick::Wait);
+    w.received();
+    CHECK(!w.stale());
+    CHECK(w.poll(recovered + 1, recovered, K, Grace) == Tick::Wait);
+    CHECK(w.poll(recovered + K, recovered, K, Grace) == Tick::Probe);
+}
+
+TEST(rrc_blocked_final_offer_cannot_extend_its_own_deadline) {
+    Watchdog w;
+    CHECK(w.poll(K, 0, K, Grace) == Tick::Probe);
+    CHECK(w.poll(2*K - 1, 0, K, Grace) == Tick::Retry);
+    CHECK(w.poll(2*K, 0, K, Grace) == Tick::FinalProbe);
+    CHECK(w.poll(2*K + 10, 0, K, Grace) == Tick::Retry);
+    CHECK(w.poll(2*K + Watchdog::AdmissionMs - 1, 0, K, Grace) == Tick::Retry);
+    CHECK(w.poll(2*K + Watchdog::AdmissionMs, 0, K, Grace) == Tick::Close);
+}
+
+TEST(rrc_recent_admission_and_inbound_traffic_prevent_duplicate_probes) {
+    Watchdog w;
+    CHECK(w.poll(K, 0, K, Grace) == Tick::Probe);
+    CHECK(!w.admitted(2*K - 1));
+    CHECK(w.poll(2*K, 0, K, Grace) == Tick::Wait);
+    CHECK(w.stale());
+    CHECK(w.poll(2*K - 1 + Grace, 0, K, Grace) == Tick::Close);
+    w = Watchdog{};
+    CHECK(w.poll(2*K, 0, K, Grace) == Tick::FinalProbe);
+    w.received();
+    CHECK(!w.stale() && !w.admitted(2*K + 10));
+    CHECK(w.poll(2*K + Watchdog::AdmissionMs, 2*K, K, Grace) == Tick::Wait);
+}
+
 int main() { return jacce_test::runAll(); }

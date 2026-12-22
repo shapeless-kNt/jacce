@@ -68,8 +68,10 @@ bool stall = false;
 bool init() {
     return true;
 }
-void stop() {
+bool stop(bool onlyIfStarting) {
+    if (st == State::Down || (onlyIfStarting && st != State::Starting)) return false;
     st = State::Down;
+    return true;
 }
 void start(Writer) {
     st = stall ? State::Starting : State::Up;
@@ -542,7 +544,10 @@ void ulTaskNotifyTake(int, uint32_t delayMs) {
         assert(!framed && disableSleep);
         if (mode == "cold-start" || mode == "release-retry" || mode == "slow-key") {
             assert(Wire.powerPulses == 1 && !Wire.railOffs);
-            assert(Wire.pressAt >= 3100 && Wire.releaseAt - Wire.pressAt == 50);
+            // The 43 ms I2C delay in slow-key exhausts the modem work slice.
+            // Its one-tick pause follows the actual key assertion.
+            const uint32_t pulseMs = mode == "slow-key" ? 51u : 50u;
+            assert(Wire.pressAt >= 3100 && Wire.releaseAt - Wire.pressAt == pulseMs);
             if (mode == "release-retry") assert(Wire.failedKeyWrites == 3);
             assert(t - Wire.releaseAt >= 8000);
             assert(!(Wire.bits & (1u << XL9555_MODEM_PWRKEY)));

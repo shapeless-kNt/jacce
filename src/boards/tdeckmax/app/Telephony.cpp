@@ -813,6 +813,9 @@ class PhoneSmsStore final : public SmsStore {
 public:
     bool releaseStoredSlots() const override { return !internal_; }
     bool store(const StoredSms& sms) override {
+        // A single SIM response can contain an entire inbox. Let the idle
+        // task run between records, before taking the shared SPI lock.
+        vTaskDelay(1);
         char key[17];
         std::snprintf(key, sizeof key, "%016llx", (unsigned long long)sms.dedup_key);
         JsonDocument doc;
@@ -834,7 +837,13 @@ public:
         }
         if (sms.undecodable) doc["pdu"] = sms.raw_pdu_hex;
         if (doc.overflowed()) return false;
-        return phonejournal::append(phonejournal::Kind::Inbox,doc,key,&internal_);
+        const uint32_t start = millis();
+        const bool ok = phonejournal::append(phonejournal::Kind::Inbox,doc,key,&internal_);
+        const uint32_t elapsed = millis() - start;
+        if (elapsed >= 100)
+            Serial.printf("[modem] journal %s %lu ms, saved %d\n", internal_ ? "flash" : "SD",
+                          (unsigned long)elapsed, int(ok));
+        return ok;
     }
 };
 
@@ -1207,6 +1216,7 @@ void taskMain(void* arg) {
     uint32_t lastStats = millis();
 
     uint8_t buf[256];
+    ModemWorkSlice slice(millis());
     uint32_t lastRi = riEdges;
 
     constexpr uint32_t kRiAwakeMs = 3000;
@@ -1270,6 +1280,7 @@ void taskMain(void* arg) {
                     Serial.printf("[modem] RI: first byte after %lu ms\n", (unsigned long)(rxMs - riAtMs));
             }
             uart.rx(buf, got);
+            if (slice.due(millis())) vTaskDelay(1);
         }
         for (auto it = afterCancel; it != todo.end(); ++it) apply(modem, board, *it);
         if (riMasked && digitalRead(MODEM_RI) == HIGH) {
@@ -1311,7 +1322,10 @@ void taskMain(void* arg) {
         const uint32_t limit = (riMasked || uart.opening() || deferred.pending()) ? 20u :
                                (!railOn || quiet) ? 1000u : 250u;
         const uint32_t wait = std::min(modem.msUntilNextWork(), limit);
+        if (slice.due(millis())) vTaskDelay(1);
+        const uint32_t before = millis();
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(Serial1.available() ? 1 : (wait ? wait : 1)));
+        slice.resumed(before, millis());
     }
 }
 

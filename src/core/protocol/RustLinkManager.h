@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include "ratspeak_protocol.h"
+#include "protocol/RrcLinkWatchdog.h"
 #include "transport/TxLease.h"
 
 class RustClock;
@@ -159,6 +160,7 @@ private:
         uint32_t staleTimeMs = 720000;
         double rttSecs = 0;
         uint32_t staleGraceMs = 5000;
+        handheld::rrc::LinkWatchdog rrcWatchdog;
     };
 
     Link* findByDest(const uint8_t dest[16], Owner owner = Owner::Delivery);
@@ -189,6 +191,7 @@ private:
     void updateKeepalive(Link& l, double rttSecs);
     void queueKeepalive(Link& l);
     void retryKeepalive(Link& l);
+    void pollRrcKeepalive(Link& l, uint32_t now);
     void sendTeardown(Link& l);
     bool identify(Link&);
     bool requestLive() const;

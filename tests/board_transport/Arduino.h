@@ -36,6 +36,7 @@ int xTaskCreatePinnedToCore(void (*)(void *), const char *, uint32_t, void *, in
     return pdPASS;
 }
 #define pdMS_TO_TICKS(t) t
+void vTaskDelay(uint32_t ticks) { t += ticks; }
 void ulTaskNotifyTake(int, uint32_t);
 struct Preferences {
     inline static std::map<std::string,std::vector<uint8_t>> values;

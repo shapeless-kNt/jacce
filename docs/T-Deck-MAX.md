@@ -1,4 +1,4 @@
-# jacceOS 0.5b-7 su LILYGO T-Deck MAX
+# jacceOS 0.5b-8 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -43,6 +43,8 @@ Per la [ricerca locale](apn-directory.md) jacceOS usa la rete di origine della S
 La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da sola non identifica il profilo applicato. Per la fonia via LTE servono anche il supporto della rete e l’abilitazione del servizio sulla linea. Se IMS è assente, la fonia tradizionale può essere disponibile dove rete e terminale consentono il passaggio a GSM.
 
 ## Alimentazione e recupero
+
+**Avvio dopo un reset.** Per prevenire blocchi all’avvio, il MAX disattiva le sorgenti di interrupt GPIO prima di registrare i gestori. Per la tastiera, smaltisce gli eventi in coda e verifica che la linea sia inattiva prima di collegare il gestore dell’interrupt. Il watchdog resta attivo. L’esito del riavvio dipende anche dalle condizioni del dispositivo.
 
 In **Impostazioni → Gestione energia → Profilo energetico** scegli il comportamento in standby. Tutti i profili mantengono le radio selezionate.
 

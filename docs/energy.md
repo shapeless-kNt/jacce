@@ -1,4 +1,4 @@
-# jacceOS 0.5b-7 · Gestione energia sul T-Deck MAX
+# jacceOS 0.5b-8 · Gestione energia sul T-Deck MAX
 
 Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
 
@@ -28,7 +28,7 @@ Solo **LTE dati** e **LTE v+d** mostrano il controllo **Dati mobili**. Il MAX ri
 
 ### Reticulum e Chat RRC
 
-Il MAX cerca il servizio RRC salvato di norma prima su Wi-Fi, poi su LTE e infine su LoRa. Rispetta le radio abilitate, la priorità IP esplicita, i dati disattivati e il silenzio radio. Dopo un’interruzione può servire un nuovo collegamento. Il MAX distanzia i tentativi in base al profilo energetico e rientra nelle stanze salvate appena possibile. La consegna richiede un servizio raggiungibile. Se non ti serve restare collegato, **Disconnetti** sospende il ripristino automatico della sessione.
+Il MAX cerca il servizio RRC salvato di norma prima su Wi-Fi, poi su LTE e infine su LoRa. Rispetta le radio abilitate, la priorità IP esplicita, i dati disattivati e il silenzio radio. Se il collegamento rimane inattivo, il MAX attende l’esito dell’ultima verifica prima di ricreare la sessione. Una risposta in tempo evita una riconnessione inutile. Durante un’interruzione la ricezione dei messaggi può fermarsi. Il MAX distanzia i tentativi in base al profilo energetico e rientra nelle stanze salvate appena possibile. La consegna richiede un servizio raggiungibile. Se non ti serve restare collegato, **Disconnetti** sospende il ripristino automatico della sessione.
 
 **Gravity** in **Connessioni → Reticulum → Avanzate** modifica la preferenza tra percorsi Reticulum. La [guida ai percorsi](../README.md#gravity-e-percorsi-reticulum) illustra i valori per LoRa, TCP via Wi-Fi e TCP via LTE. Per scegliere quale rete IP usare apri **Reticulum su IP → Priorità uplink**.
 
@@ -92,6 +92,6 @@ Una corrente negativa indica scarica. Per periodi continui dividi il calo di `re
 
 - `profile` vale 0 per Prestazioni, 1 per Bilanciato e 2 per Massimo risparmio.
 - `cpu_mhz` riporta il limite inferiore configurato per la CPU. La frequenza istantanea può essere maggiore.
-- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-7.
+- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-8.
 - `awake` registra i blocchi osservati anche solo per un istante. `ri` conta gli interrupt cumulativi, inclusi quelli estranei alle chiamate. `standby` indica l’idoneità al profilo. `ble` indica attività del servizio.
 - `modem=3` indica un modem inattivo, `data=2` PPP attivo, `wifi=2` Wi-Fi connesso. Il vecchio registro non distingue blocco e BLE. Confronta solo finestre note. I cambi inferiori a 5 s possono essere aggregati.

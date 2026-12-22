@@ -8,6 +8,7 @@
 #include <cstring>
 #include <driver/gpio.h>
 #include <esp_pm.h>
+#include <esp_debug_helpers.h>
 #include <esp_heap_caps.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -21,6 +22,12 @@
 
 namespace jacce::fw::pm {
 namespace {
+
+// Retain only code addresses through a task watchdog reboot. No stack
+// contents, registers, task payloads or flash writes in the interrupt.
+constexpr unsigned kWatchdogDepth = 28;
+RTC_NOINIT_ATTR volatile uint32_t watchdogPc[kWatchdogDepth];
+RTC_NOINIT_ATTR volatile unsigned watchdogDepth;
 
 constexpr int kCount = int(Hold::Count);
 const char* const kNames[kCount] = {"boot", "usb", "modem", "gnss", "panel", "light", "audio", "wifi", "game", "ble", "alert", "utility", "ssh"};
@@ -69,7 +76,45 @@ bool configure(bool light_sleep) {
 
 }
 
+extern "C" void IRAM_ATTR esp_task_wdt_isr_user_handler() {
+    esp_backtrace_frame_t frame{};
+    esp_backtrace_get_start(&frame.pc, &frame.sp, &frame.next_pc);
+    unsigned count = 0;
+    do {
+        watchdogPc[count++] = frame.pc;
+    } while (count < kWatchdogDepth && frame.next_pc && esp_backtrace_get_next_frame(&frame));
+    watchdogDepth = count;
+}
+
 void init() {
+    // A CPU-only reset can leave peripheral interrupt enables and wake
+    // levels behind. Disarm just our sources before the first GPIO service
+    // is installed. No handler exists yet to acknowledge a held level.
+    constexpr uint8_t inputs[] = {KB_INT, TOUCH_INT, IMU_INT, MODEM_RI, BOOT_BUTTON, LORA_IRQ};
+    const bool watchdogReset = esp_reset_reason() == ESP_RST_INT_WDT || esp_reset_reason() == ESP_RST_TASK_WDT;
+    const uint32_t pending = GPIO.pcpu_int;
+    uint32_t cleared = 0;
+    for (const uint8_t pin : inputs) {
+        const auto gpio = gpio_num_t(pin);
+        const unsigned enabled = GPIO.pin[pin].int_ena;
+        const unsigned type = GPIO.pin[pin].int_type;
+        gpio_intr_disable(gpio);
+        if (watchdogReset && (enabled || type))
+            Serial.printf("[pwr] retained GPIO %u enabled %u type %u pending %u\n", unsigned(pin), enabled, type,
+                          unsigned(pin < 32 && (pending & (uint32_t(1) << pin))));
+        gpio_wakeup_disable(gpio);
+        gpio_set_intr_type(gpio, GPIO_INTR_DISABLE);
+        if (pin < 32) cleared |= uint32_t(1) << pin;
+        else gpio_ll_clear_intr_status_high(&GPIO, uint32_t(1) << (pin - 32));
+    }
+    gpio_ll_clear_intr_status(&GPIO, cleared);
+    const unsigned depth = watchdogDepth;
+    watchdogDepth = 0;
+    if (esp_reset_reason() == ESP_RST_TASK_WDT && depth && depth <= kWatchdogDepth) {
+        for (unsigned i = 0; i < depth; ++i)
+            Serial.printf("[pwr] watchdog pc %08x\n", unsigned(watchdogPc[i]));
+    }
+
     for (int i = 0; i < kCount; ++i)
         if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, kNames[i], &locks[i]) != ESP_OK) {
             locks[i] = nullptr;
@@ -237,12 +282,32 @@ void trySleep(uint32_t ms) {
 
 void wakeAttach(uint8_t pin, bool active_high, void (*handler)()) {
 
-    attachInterrupt(pin, handler, active_high ? ONHIGH_WE : ONLOW_WE);
+    // Install the callback while the interrupt type is disabled. A level
+    // can already be asserted when the peripheral retained power.
+    const auto gpio = gpio_num_t(pin);
+    gpio_intr_disable(gpio);
+    attachInterrupt(pin, handler, int(GPIO_INTR_DISABLE));
+    // The core has no return value. Successful handler registration routes
+    // this pin to a CPU even with the trigger disabled. Fail closed if the
+    // interrupt service could not be allocated, including on later rearm.
+    if (!GPIO.pin[pin].int_ena) {
+        gpio_wakeup_disable(gpio);
+        gpio_set_intr_type(gpio, GPIO_INTR_DISABLE);
+        Serial.printf("[pwr] GPIO %u interrupt unavailable\n", unsigned(pin));
+        return;
+    }
+    gpio_intr_disable(gpio);
+    const auto level = active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
+    gpio_set_intr_type(gpio, level);
+    gpio_wakeup_enable(gpio, level);
+    gpio_intr_enable(gpio);
 }
 
 void IRAM_ATTR maskFromIsr(uint8_t pin) { gpio_ll_intr_disable(&GPIO, pin); }
 
-void rearm(uint8_t pin) { gpio_intr_enable(gpio_num_t(pin)); }
+void rearm(uint8_t pin) {
+    if (GPIO.pin[pin].int_type != GPIO_INTR_DISABLE) gpio_intr_enable(gpio_num_t(pin));
+}
 
 void keepInSleep(uint8_t pin, bool keep) {
     if (keep) gpio_sleep_sel_dis(gpio_num_t(pin));

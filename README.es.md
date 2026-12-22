@@ -1,16 +1,22 @@
 [Italiano](README.md) · [English](README.en.md) · [**Español**](README.es.md) &nbsp; | &nbsp; [Descarga](#descargar-jacceos) · [Configuración USB](#configuración-usb) · [Guía ilustrada](#guía-ilustrada) · [Compilar](#compilación) · [Licencia](#licencia-y-créditos)
 
-![jacceOS 0.5b-7 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5b-8 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
 # jacce
 
-[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-7 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
+[shapeless-kNt/jacce](https://github.com/shapeless-kNt/jacce) · [jacceOS 0.5b-8 · T-Deck MAX](https://github.com/shapeless-kNt/jacce/tree/main/release)
 
 **jacce** es un proyecto independiente basado en [Bothy](https://github.com/Metro-Olografix/bothy) para el **LILYGO T-Deck MAX**. Su sistema operativo, **jacceOS**, permite intercambiar mensajes y notas de voz por Reticulum y LXMF, participar en salas RRC y gestionar SMS con el módem A7682E. Escribe con el teclado físico o en la pantalla táctil de tinta electrónica. Puedes usar la interfaz en español, italiano o inglés.
 
 [![Configura jacceOS por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
-## Novedades de 0.5b-7
+## Novedades de 0.5b-8
+
+**Arranque tras un reinicio.** El MAX desactiva las fuentes de interrupción de los GPIO antes de registrar los controladores. En el caso del teclado, procesa los eventos pendientes y comprueba que la línea de interrupción esté inactiva antes de conectar el controlador. El watchdog sigue activo. El cambio busca evitar bloqueos durante el arranque. El resultado depende de las condiciones del dispositivo.
+
+**Chat RRC.** Tras un periodo de inactividad, el MAX ahora espera a que termine la última comprobación del enlace antes de crear una nueva sesión. Si el hub responde a tiempo, la sesión sigue abierta. Si se pierde el enlace, el MAX intenta volver a conectarse. La recepción de mensajes puede interrumpirse mientras dure el corte.
+
+## Guía de funciones
 
 ### LTE en los controles rápidos
 
@@ -105,11 +111,13 @@ Descarga el [archivo de la rama principal](https://github.com/shapeless-kNt/jacc
 
 | Archivo | Dirección | Uso |
 | --- | --- | --- |
-| [Firmware completo](release/jacce-0.5b-7-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
-| [Aplicación](release/jacce-0.5b-7-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
-| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-7-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
+| [Firmware completo](release/jacce-0.5b-8-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. **Sobrescribe la configuración NVS** y la aplicación. |
+| [Aplicación](release/jacce-0.5b-8-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y `app0` como partición activa. |
+| [SHA-256](release/SHA256SUMS) · [Bibliotecas LGPL](release/jacce-0.5b-8-library-sources.tar.xz) | Ordenador | Verificación de los archivos y código fuente de las bibliotecas. |
 
 ### Actualizar por USB
+
+Puedes actualizar directamente desde **0.5b-7** por USB. Usa el archivo de la **0.5b-8** para que el actualizador y la aplicación sean de la misma versión.
 
 Descomprime el archivo, guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
 
@@ -831,7 +839,7 @@ bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-La imagen completa queda en `../jacce-build/jacce-0.5b-7-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
+La imagen completa queda en `../jacce-build/jacce-0.5b-8-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
 
 ### Simulador y pruebas
 

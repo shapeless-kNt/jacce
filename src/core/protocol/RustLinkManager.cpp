@@ -360,14 +360,17 @@ void RustLinkManager::queueKeepalive(Link& l) {
 void RustLinkManager::retryKeepalive(Link& l) {
     if (!l.keepalivePending || !l.haveKey) return;
     const uint64_t now = _d.clock ? _d.clock->nowMs() : uint64_t(millis());
-    if (now < l.keepaliveBornMs || now - l.keepaliveBornMs >= KEEPALIVE_QUEUE_WAIT_MS) {
+    const uint32_t waitMs = l.owner == Owner::Rrc && l.rrcWatchdog.stale()
+        ? handheld::rrc::LinkWatchdog::AdmissionMs : KEEPALIVE_QUEUE_WAIT_MS;
+    if (now < l.keepaliveBornMs || now - l.keepaliveBornMs >= waitMs) {
         l.keepalivePending = false;
         Serial.println("[RUST-LINK] pending keepalive expired before admission");
         return;
     }
     if (!_d.pump) return;
     const uint32_t generation = _d.pump->interfaceGeneration(l.iface);
-    if (l.keepaliveInterfaceGeneration && generation != l.keepaliveInterfaceGeneration) {
+    if ((l.keepaliveInterfaceGeneration && generation != l.keepaliveInterfaceGeneration) ||
+        (l.owner == Owner::Rrc && generation != l.interfaceGeneration)) {
         l.keepalivePending = false;
         Serial.println("[RUST-LINK] pending keepalive lost its interface");
         return;
@@ -380,8 +383,8 @@ void RustLinkManager::retryKeepalive(Link& l) {
         RustWire::CTX_KEEPALIVE, nullptr, l.linkId, &payload, 1, raw, sizeof(raw),
         &length) != RS_HANDHELD_OK || !length) return;
     handheld::TxLease lease;
-    if (!_d.pump->captureLeaseAt(l.iface, raw, length, l.keepaliveBornMs,
-                                KEEPALIVE_QUEUE_WAIT_MS, lease)) return;
+    if (!_d.pump->captureLeaseAt(l.iface, raw, length, l.keepaliveBornMs, waitMs, lease) ||
+        lease.generation != generation) return;
     const uint32_t ownerGeneration = _generations[&l - _links];
     const uint64_t born = l.keepaliveBornMs;
     const bool admitted = _d.pump->sendLeased(raw, length, lease);
@@ -389,7 +392,34 @@ void RustLinkManager::retryKeepalive(Link& l) {
         l.keepaliveBornMs != born || l.state == State::Free || l.state == State::Closed ||
         !admitted) return;
     l.keepalivePending = false;
-    if (l.initiator) l.lastKeepaliveSentMs = millis();
+    if (l.initiator) {
+        l.lastKeepaliveSentMs = millis();
+        if (l.owner == Owner::Rrc && l.rrcWatchdog.admitted(l.lastKeepaliveSentMs))
+            Serial.println("[RUST-LINK] RRC final keepalive admitted");
+    }
+}
+
+void RustLinkManager::pollRrcKeepalive(Link& l, uint32_t now) {
+    using Action = handheld::rrc::LinkWatchdog::Action;
+    const auto action = l.rrcWatchdog.poll(now, l.lastInboundMs, l.keepaliveMs, l.staleGraceMs);
+    if (l.state == State::Active && l.rrcWatchdog.stale()) {
+        l.state = State::Stale;
+        Serial.println("[RUST-LINK] RRC link stale");
+    }
+    if (action == Action::Wait) return;
+    if (action == Action::Close) {
+        sendTeardown(l);
+        Serial.println("[RUST-LINK] RRC link stale; closing");
+        closeLink(l);
+        return;
+    }
+    if (action == Action::Probe || action == Action::FinalProbe) {
+        // A pending offer has not been admitted. Replace it with one new
+        // bounded offer on this link, never a second queued transmission.
+        l.keepalivePending = false;
+        queueKeepalive(l);
+    }
+    retryKeepalive(l);
 }
 
 void RustLinkManager::onLinkRequest(const rs_handheld_local_frame_t& f, uint8_t ifaceId) {
@@ -466,6 +496,10 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         if (_generations[&l - _links] != generation || l.state == State::Free || l.state == State::Closed) return;
         l.lastInboundMs = uint32_t(millis());
         if (l.initiator) l.keepalivePending = false;
+        if (l.owner == Owner::Rrc) {
+            if (l.rrcWatchdog.stale()) Serial.println("[RUST-LINK] RRC link recovered");
+            l.rrcWatchdog.received();
+        }
         if (l.state == State::Stale) l.state = State::Active;
     };
 
@@ -817,6 +851,10 @@ void RustLinkManager::loop() {
         if (l.owner != Owner::Delivery && l.state != State::Free && l.state != State::Closed &&
             (!_d.pump || !l.interfaceGeneration || _d.pump->interfaceGeneration(l.iface) != l.interfaceGeneration)) {
             closeLink(l); continue;
+        }
+        if (l.owner == Owner::Rrc && l.initiator && (l.state == State::Active || l.state == State::Stale)) {
+            pollRrcKeepalive(l, uint32_t(millis()));
+            continue;
         }
         if (l.state == State::Active || l.state == State::Stale || l.state == State::RespPending)
             retryKeepalive(l);

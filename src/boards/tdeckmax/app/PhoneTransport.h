@@ -6,6 +6,23 @@
 
 namespace jacce::fw::phone {
 
+// A pending UART notification can make a timed wait return immediately.
+// Limit continuous work without adding a periodic wakeup when idle.
+class ModemWorkSlice {
+public:
+    explicit ModemWorkSlice(uint32_t now) : started_(now) {}
+    void resumed(uint32_t before, uint32_t after) {
+        if (after != before) started_ = after;
+    }
+    bool due(uint32_t now) {
+        if (uint32_t(now - started_) < 16) return false;
+        started_ = now;
+        return true;
+    }
+private:
+    uint32_t started_;
+};
+
 // ESP32-S3 MAX, GPIO7 (RI) and GPIO11 (RX). Only change the two weak
 // bias bits on pads already configured as inputs with pull-ups. The board
 // adapter supplies the volatile IO_MUX registers and a single GPIO snapshot.
