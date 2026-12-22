@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 16 px monochrome cellular strike. Run generate-ink-fonts.py next."""
+"""Build the 16 px monochrome cellular and Wi-Fi strike. Run generate-ink-fonts.py next."""
 import json
 from pathlib import Path
 
@@ -37,6 +37,21 @@ def icon(bars=0, badge='', off=False):
     return [''.join(row) for row in bitmap]
 
 
+def wifi_icon(full, bars):
+    # The existing 16 px Wi-Fi mark has one dot and three concentric arcs.
+    # Stipple the unused parts symmetrically for the single-bit display.
+    dots = ((), (6,), (3, 5), (2,), (0,),   # outer arc
+            (6,), (4,), (2,), (),            # middle arc
+            (7,), (5,), (), (),              # inner arc
+            (7,), (), ())                    # centre
+    rows = []
+    for y, row in enumerate(full):
+        level = 4 - max(0, y-1)//4
+        rows.append(''.join(bit if level <= bars or min(x, 15-x) in dots[y]
+                            else '0' for x, bit in enumerate(row)))
+    return rows
+
+
 def main():
     path = Path(__file__).resolve().parents[1] / 'src/ui/assets/pixel-ink.json'
     data = json.loads(path.read_text(encoding='utf-8'))
@@ -47,9 +62,12 @@ def main():
         strike[f'e13{n}'] = icon(n)
     strike['e134'] = icon()
     strike['e135'] = ['0'*16]*16  # blink phase with the same advance as all other states
+    for n in range(4):
+        strike[f'{0xe136+n:04x}'] = wifi_icon(strike['e122'], n)
     for i, text in enumerate(('G', '2G', '3G', '4G', '5G')):
         for n in range(5):
             strike[f'{0xe150+i*5+n:04x}'] = icon(n, text)
+    data['status_icons'] = dict(sorted(strike.items()))
     path.write_bytes((json.dumps(data, indent=2)+'\n').encode())
 
 

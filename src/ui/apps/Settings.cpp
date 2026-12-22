@@ -16,6 +16,7 @@
 
 #include "../Shell.h"
 #include "../Cellular.h"
+#include "../WifiSignal.h"
 #include "../CellDiagnostics.h"
 #include "../ClockSettings.h"
 #include "../PasscodePolicy.h"
@@ -165,7 +166,8 @@ const char* priorityText(UplinkPriority p) {
 }
 
 std::string rssiText(int8_t rssi) {
-    const int bars = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : rssi >= -85 ? 1 : 0;
+    if (!wifiSignal::valid(rssi)) return TR("Unknown");
+    const auto bars = wifiSignal::bars(rssi);
     return std::string(size_t(bars), '|') + std::string(size_t(4 - bars), '.') + " " + std::to_string(rssi) + " dBm";
 }
 
@@ -246,7 +248,7 @@ public:
         const bool live = k == kTime || k == kNtp || k == kInterfaces || k == kLora || k == kLte || k == kSim || k == kHub || k == kAbout ||
                           k == kMobileAdvanced || k == kLoraAdvanced || k == kEnergyAdvanced ||
                           k == kReticulum || k == kWifi || k == kWifiScan || k == kPropagation || k == kModemDiagnostics;
-        if (c.what == Change::Settings ||
+        if (c.what == Change::Settings || (k == kWifi && c.what == Change::WifiSignal) ||
             (live && (c.what == Change::Status || (c.what == Change::Mesh && k != kModemDiagnostics))))
             invalidate();
     }
@@ -1338,6 +1340,7 @@ private:
             shell::backend().wifiScan();
             push(kWifiScan);
         }, true);
+        note(body_, TR("The Wi-Fi icon is crossed out when off, gray without a usable signal and blinking while connecting. A stronger signal fills more of the icon."));
         note(body_, TR("The device tries saved networks in this order and stores passwords without encryption. Turn off Wi-Fi in Quick controls to stop connection attempts."));
     }
 

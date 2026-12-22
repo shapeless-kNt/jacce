@@ -37,6 +37,7 @@ struct Change {
         Rrc,
         RrcLines,
         CellSignal,
+        WifiSignal,
     };
     What what;
     uint32_t conv = 0;

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Backend.h"
+#include "ui/WifiSignal.h"
 #include "SessionPasscode.h"
 #include <atomic>
 #include "net/DataPolicy.h"
@@ -284,6 +285,7 @@ private:
     net::HubFailover hub_failover_;
     uint16_t sync_min_ = 0;
     uint8_t sync_status_ = 0;
+    ui::wifiSignal::Filter wifi_signal_;
     size_t wifi_nets_ = SIZE_MAX;
     bool wifi_nets_dirty_ = true;
     RrcBridge rrc_;

@@ -1,6 +1,6 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5b-8** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5b-9** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 

@@ -659,6 +659,7 @@ void FakeBackend::pollWifi(bool allowed) {
         if (st.wifi != WifiState::Off) {
             ++wifi_gen_;
             st.wifi = WifiState::Off;
+            st.wifi_rssi = 0;
             st.wifi_ssid.clear();st.wifi_ip.clear();
             std::printf("[wifi] %u ms: off\n", unsigned(now_ms_));
             emit(Change::Status);
@@ -669,13 +670,16 @@ void FakeBackend::pollWifi(bool allowed) {
         if (st.wifi != WifiState::NoNetwork) {
             ++wifi_gen_;
             st.wifi = WifiState::NoNetwork;
+            st.wifi_rssi = 0;
             st.wifi_ssid.clear();st.wifi_ip.clear();
             emit(Change::Status);
         }
         return;
     }
     if ((st.wifi == WifiState::Connected || st.wifi == WifiState::Connecting) && st.wifi_ssid == net->ssid && wifi_ip_config_==net->ip) return;
-    st.wifi = WifiState::Connecting;st.wifi_ip.clear();
+    st.wifi = WifiState::Connecting;
+    st.wifi_rssi = 0;
+    st.wifi_ip.clear();
     wifi_ip_config_=net->ip;
     st.wifi_ssid = net->ssid;
     emit(Change::Status);

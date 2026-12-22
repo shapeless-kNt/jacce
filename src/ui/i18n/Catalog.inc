@@ -1293,6 +1293,7 @@
     {"Text size","Dimensione testo","Tamaño del texto"},
     {"Thanks to Michelangelo\n@michelangelomo","Grazie a Michelangelo\n@michelangelomo","Gracias a Michelangelo\n@michelangelomo"},
     {"The TCP server interface of your Reticulum transport node. Leave the host empty to remove it.","Interfaccia server TCP del tuo nodo di trasporto Reticulum. Lascia l'host vuoto per rimuoverlo.","Interfaz TCP del servidor de tu nodo de transporte Reticulum. Deja el host vacío para eliminarlo."},
+    {"The Wi-Fi icon is crossed out when off, gray without a usable signal and blinking while connecting. A stronger signal fills more of the icon.","Il simbolo Wi-Fi è barrato se spento, grigio senza segnale utile e lampeggia durante la connessione. Più il segnale è forte, più il simbolo si riempie.","El icono Wi-Fi aparece tachado si está apagado, gris sin señal útil y parpadea al conectarse. Cuanto más fuerte es la señal, más se llena el icono."},
     {"The call did not connect.","La chiamata non si è connessa.","La llamada no se conectó."},
     {"The clock service refused this value.","Il servizio orario ha rifiutato il valore.","El servicio de reloj rechazó el valor."},
     {"The count starts again at zero.","Il conteggio riparte da zero.","El conteo vuelve a cero."},

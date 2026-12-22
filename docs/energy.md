@@ -1,4 +1,4 @@
-# jacceOS 0.5b-8 · Gestione energia sul T-Deck MAX
+# jacceOS 0.5b-9 · Gestione energia sul T-Deck MAX
 
 Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
 
@@ -64,7 +64,7 @@ Il firmware impedisce il *light sleep* automatico dell’ESP32-S3 mentre il mode
 
 | Componente | Comportamento e limiti |
 |---|---|
-| Wi-Fi, ESP-NOW | In stazione connessa e risparmio accettato usa MIN_MODEM e lascia al driver i risvegli DTIM. In Bilanciato e Massimo risparmio sospende fisicamente il Wi-Fi fra cicli falliti, conservando la scelta utente e riprovando automaticamente. Lo sblocco annulla l'attesa. Scansione, connessione ed ESP-NOW restano protetti. [Guida Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/low-power-mode/low-power-mode-wifi.html). |
+| Wi-Fi, ESP-NOW | Le tacche nella barra di stato usano il segnale della rete connessa già letto per le impostazioni, senza scansioni aggiuntive. In stazione connessa e risparmio accettato usa MIN_MODEM e lascia al driver i risvegli DTIM. In Bilanciato e Massimo risparmio sospende fisicamente il Wi-Fi fra cicli falliti, conservando la scelta utente e riprovando automaticamente. Lo sblocco annulla l'attesa. Scansione, connessione ed ESP-NOW restano protetti. [Guida Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/low-power-mode/low-power-mode-wifi.html). |
 | Bluetooth LE | Il controller BLE usa il proprio risparmio energetico con quarzo principale. La sola connessione BLE non impone un blocco applicativo permanente. Restano i vincoli del controller e delle fasi di scansione, pairing e avvio. [Opzioni ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/kconfig-reference.html). |
 | SX1262 e rete mesh | In Bilanciato il servizio inattivo attende fino a 250 ms, oppure 40 ms con il solo collegamento IP. In Massimo risparmio i limiti sono 500 e 80 ms. Una sessione RRC o altro lavoro di rete può richiedere tempi più brevi. Conserva risveglio radio e priorità al traffico. LoRa disattivata usa il sonno già presente. In ricezione continua non impone finestre che richiederebbero preamboli compatibili. [Semtech SX1262 e AN1200.36](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262). |
 | MIA-M10Q | Ricerca iniziale per l'ora fino a 6 min, aggiornamento con ora già valida fino a 90 s, poi attese progressive o aggiornamento giornaliero. In Massimo risparmio, in standby e senza altri lavori di rete prioritari, i limiti scendono rispettivamente a 120 e 45 s. Localizzazione continua, navigazione e richieste di soccorso mantengono le proprie finestre. Valutare il tempo di acquisizione in condizioni difficili. [Manuale u-blox](https://content.u-blox.com/sites/default/files/documents/MIA-M10Q_IntegrationManual_UBX-21028173.pdf). |
@@ -92,6 +92,6 @@ Una corrente negativa indica scarica. Per periodi continui dividi il calo di `re
 
 - `profile` vale 0 per Prestazioni, 1 per Bilanciato e 2 per Massimo risparmio.
 - `cpu_mhz` riporta il limite inferiore configurato per la CPU. La frequenza istantanea può essere maggiore.
-- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-8.
+- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5b-9.
 - `awake` registra i blocchi osservati anche solo per un istante. `ri` conta gli interrupt cumulativi, inclusi quelli estranei alle chiamate. `standby` indica l’idoneità al profilo. `ble` indica attività del servizio.
 - `modem=3` indica un modem inattivo, `data=2` PPP attivo, `wifi=2` Wi-Fi connesso. Il vecchio registro non distingue blocco e BLE. Confronta solo finestre note. I cambi inferiori a 5 s possono essere aggregati.

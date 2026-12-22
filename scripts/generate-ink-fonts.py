@@ -187,7 +187,7 @@ strikes = json.loads((src.parent / "pixel-ink.json").read_text(encoding="utf-8")
 common = list(range(0xe120, 0xe12e))
 layouts = {
     "icons": (48, 48, range(0xe100, 0xe121)),
-    "status_icons": (16, 17, common + list(range(0xe131, 0xe136)) + list(range(0xe150, 0xe169))),
+    "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe169))),
     "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
 }
 if strikes.keys() != layouts.keys():

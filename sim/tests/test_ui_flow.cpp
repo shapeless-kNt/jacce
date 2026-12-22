@@ -3,6 +3,7 @@
 #include "ui/BootScreen.h"
 #include "ui/CalendarTasks.h"
 #include "ui/Cellular.h"
+#include "ui/WifiSignal.h"
 #include "ui/CellDiagnostics.h"
 #include "ui/LockNotice.h"
 #include "Shell.h"
@@ -326,6 +327,36 @@ static lv_obj_t* radioLabel(lv_obj_t* root) {
     return nullptr;
 }
 
+static void checkWifiSignal() {
+    using W = jacce::model::WifiState;
+    jacce::model::Status st;
+    st.wifi = W::Connected;
+    for (int rssi : {0, 1, -127, -128}) {
+        st.wifi_rssi = int8_t(rssi);
+        CHECK(!wifiSignal::valid(rssi) && wifiSignal::icon(st)==0xe136);
+    }
+    CHECK(wifiSignal::bars(-55)==4 && wifiSignal::bars(-56)==3);
+    CHECK(wifiSignal::bars(-65)==3 && wifiSignal::bars(-66)==2);
+    CHECK(wifiSignal::bars(-75)==2 && wifiSignal::bars(-76)==1);
+    CHECK(wifiSignal::bars(-85)==1 && wifiSignal::bars(-86)==0);
+    st.wifi_rssi = -45;
+    st.wifi = W::NoNetwork;
+    CHECK(wifiSignal::icon(st)==0xe136 && wifiSignal::icon(st,true)==0xe136);
+    st.wifi = W::Off;
+    CHECK(wifiSignal::icon(st,true)==0xe123);
+    st.wifi = W::Connecting;
+    CHECK(wifiSignal::icon(st)==0xe136 && wifiSignal::icon(st,true)==0xe135);
+    wifiSignal::Filter f;
+    CHECK(!f.changed(-65,-66,10));
+    CHECK(!f.changed(-65,-64,500));
+    CHECK(!f.changed(-65,-66,1200));
+    CHECK(f.changed(-65,-66,2300));
+    CHECK(f.changed(-66,-60,2301));
+    CHECK(f.changed(-60,0,2302));
+    CHECK(!f.changed(-65,-66,UINT32_MAX-400));
+    CHECK(f.changed(-65,-66,699));
+}
+
 static void checkRadioFrames(FakeBackend& backend, bool face) {
     using M = jacce::model::ModemState;
     auto& st = shell::model().status;
@@ -337,21 +368,23 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
     st.battery_pct = 100;
     const std::string prefix = face ? "cell-face-" : "cell-menu-";
     auto refresh = [] { shell::settingsChanged(); tick(); lv_refr_now(nullptr); };
-    auto firstGlyph = [&] {
+    auto glyph = [&](unsigned slot = 0) {
         auto* label = radioLabel(face ? lv_scr_act() : lv_layer_top());
         CHECK(label);
         // All status symbols are three-byte UTF-8 private-use code points.
-        const auto* p = reinterpret_cast<const unsigned char*>(lv_label_get_text(label));
+        const char* text = lv_label_get_text(label);
+        CHECK(text && std::strlen(text) >= 3*(slot+1));
+        const auto* p = reinterpret_cast<const unsigned char*>(text+3*slot);
         CHECK(p[0]==0xee && (p[1]&0xc0)==0x80 && (p[2]&0xc0)==0x80);
         return 0xe000u | ((p[1]&63u)<<6) | (p[2]&63u);
     };
-    auto compare = [&](unsigned code, const char* name) {
-        CHECK(firstGlyph() == code);
+    auto compare = [&](unsigned code, const char* name, unsigned slot = 0) {
+        CHECK(glyph(slot) == code);
         auto* label = radioLabel(face ? lv_scr_act() : lv_layer_top());
         lv_area_t a{};
         lv_obj_get_coords(label,&a);
         lv_point_t offset{};
-        lv_label_get_letter_pos(label,0,&offset);
+        lv_label_get_letter_pos(label,slot,&offset);
         const int x0=a.x1+offset.x, y0=a.y1+offset.y;
         CHECK(x0>=0 && x0+16<=240 && y0>=0 && y0+16<=(face ? 24 : w::kBarH));
         auto* font = theme::kFontStatusIcons;
@@ -406,7 +439,7 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
     st.modem=M::Registering;
     st.cereg=2;
     refresh();
-    const auto initial=firstGlyph();
+    const auto initial=glyph();
     CHECK(initial==0xe134 || initial==0xe135);
     const unsigned opposite=initial==0xe134?0xe135:0xe134;
     const auto origin=compare(initial,initial==0xe134?"search-on":"search-off");
@@ -414,10 +447,10 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
     uint32_t firstEdge=0;
     for (int i=0;i<48;++i) {
         timestamp+=50; lv_tick_inc(50); shell::tick(timestamp); lv_timer_handler();
-        if (firstGlyph()==(firstEdge ? opposite : initial)) continue;
+        if (glyph()==(firstEdge ? opposite : initial)) continue;
         lv_refr_now(nullptr);
         if (firstEdge) {
-            CHECK(timestamp-firstEdge==1100 && firstGlyph()==initial);
+            CHECK(timestamp-firstEdge==1100 && glyph()==initial);
             CHECK(!std::memcmp(before.data(),pixels,sizeof(pixels)));
             break;
         }
@@ -428,7 +461,62 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
             if (x<origin.x || x>=origin.x+16 || y<origin.y || y>=origin.y+16)
                 CHECK(before[y*240+x].full==pixels[y*240+x].full);
     }
-    CHECK(firstEdge && firstGlyph()==initial);
+    CHECK(firstEdge && glyph()==initial);
+
+    // Drive the real simulated Wi-Fi association. The cellular icon stays
+    // fixed while Wi-Fi alone blinks, and vice versa after association.
+    auto& settings = shell::model().settings;
+    const auto originalSettings = settings;
+    st.modem = M::Idle;
+    st.registration = 1;
+    st.cereg = 1;
+    settings.wifi_on = false;
+    settings.wifi_networks.clear();
+    refresh();
+    const auto cell = glyph();
+    const auto wifiOrigin = compare(0xe123,"wifi-off",1);
+    settings.wifi_on = true;
+    refresh();
+    compare(0xe136,"wifi-no-network",1);
+    CHECK(wifiSignal::icon(st,true) == 0xe136);
+    settings.wifi_networks = {{"Casa","testpassword",{}}};
+    refresh();
+    CHECK(st.wifi == jacce::model::WifiState::Connecting);
+    compare(0xe136,"wifi-joining",1);
+    const auto start = timestamp;
+    const std::vector<lv_color_t> joining(pixels,pixels+240*320);
+    while (glyph(1) != 0xe135 && timestamp-start < 1200) {
+        timestamp += 50; lv_tick_inc(50); shell::tick(timestamp); lv_timer_handler();
+        CHECK(glyph()==cell);
+    }
+    lv_refr_now(nullptr);
+    CHECK(timestamp-start==950); // 150 ms already elapsed during refresh().
+    const auto gap = compare(0xe135,"wifi-blink",1);
+    CHECK(gap.x==wifiOrigin.x && gap.y==wifiOrigin.y);
+    for (int y=0;y<320;++y) for (int x=0;x<240;++x)
+        if (x<gap.x || x>=gap.x+16 || y<gap.y || y>=gap.y+16)
+            CHECK(joining[y*240+x].full==pixels[y*240+x].full);
+    for (int i=0;i<3;++i) tick();
+    CHECK(st.wifi==jacce::model::WifiState::Connected && st.wifi_rssi==-48);
+    lv_refr_now(nullptr);
+    compare(0xe122,"wifi-4",1);
+    // A changed RSSI alone must reach the second glyph without a status
+    // event or another layout pass, even with an unchanged first glyph.
+    for (auto v : {Level{-56,3,"wifi-3"},Level{-66,2,"wifi-2"},Level{-76,1,"wifi-1"},
+                   Level{-86,0,"wifi-weak"},Level{0,0,"wifi-unknown"}}) {
+        st.wifi_rssi = int8_t(v.dbm);
+        tick(); lv_refr_now(nullptr);
+        const auto pos=compare(0xe136+v.bars,v.name,1);
+        CHECK(pos.x==gap.x && pos.y==gap.y && glyph()==cell);
+    }
+    st.wifi_rssi = -55;
+    st.modem = M::Registering;
+    st.registration = 0;
+    st.cereg = 2;
+    tick();
+    for (int i=0;i<6;++i) tick();
+    CHECK(glyph()==0xe135 && glyph(1)==0xe122);
+    settings = originalSettings;
     st=saved;
     CHECK(backend.setClock(clock));
     refresh();
@@ -968,6 +1056,7 @@ int main() {
     CHECK(shell::model().settings.frontlight==2 && shell::model().settings.kbd_backlight);
     snap("00-home");
     while (timestamp<5100) tick(); // Let the fake modem finish its startup timer.
+    checkWifiSignal();
     checkRadioFrames(backend,true);
     singleSide(); tick();
     CHECK(backend.lightingAwake() && backend.effectiveFrontlight()==2 && backend.effectiveKeyboardLight());

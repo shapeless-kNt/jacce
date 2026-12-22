@@ -27,10 +27,18 @@ def verify(project):
     common = list(range(0xe120, 0xe12e))
     tables = {
         "icons": (48, 48, list(range(0xe100, 0xe121))),
-        "status_icons": (16, 17, common + list(range(0xe131, 0xe136)) + list(range(0xe150, 0xe169))),
+        "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe169))),
         "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
     }
     check(set(data) == set(tables), "Gruppi di icone errati")
+    # Each step inks a single additional part from the centre out, without
+    # moving existing pixels or displacing the neighbouring status icons.
+    wifi = [data["status_icons"][key] for key in ("e136","e137","e138","e139","e122")]
+    for i, (start, end) in enumerate(((13,15), (9,12), (5,9), (1,5))):
+        for y, row in enumerate(wifi[i+1]):
+            expected = wifi[-1][y] if start <= y < end else wifi[i][y]
+            check(row == expected, f"Wi-Fi level {i+1}, row {y}")
+        check(wifi[i] != wifi[i+1], "Missing Wi-Fi signal step")
     total = 0
     pixels = 0
     for name, (size, advance, expected) in tables.items():

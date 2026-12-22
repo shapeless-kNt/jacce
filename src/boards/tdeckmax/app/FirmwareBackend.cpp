@@ -1210,12 +1210,16 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         changed=true;
     }
     const int8_t rssi = wifi::rssi();
-    if (ws != m.status.wifi || ssid != m.status.wifi_ssid || (ws == model::WifiState::Connected &&
-                                                              std::abs(rssi - m.status.wifi_rssi) >= 6)) {
+    bool signalChanged = false;
+    if (ws != m.status.wifi || ssid != m.status.wifi_ssid) {
+        wifi_signal_.reset();
         m.status.wifi = ws;
         m.status.wifi_ssid = ssid;
         m.status.wifi_rssi = rssi;
         changed = true;
+    } else if (ws == model::WifiState::Connected && wifi_signal_.changed(m.status.wifi_rssi, rssi, now_ms)) {
+        m.status.wifi_rssi = rssi;
+        signalChanged = true;
     }
     std::vector<wifi::ScanResult> scan;
     if (wifi::scanResult(scan)) {
@@ -1235,6 +1239,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         changed = true;
     }
     if (changed) out.push_back({ui::Change::Status});
+    else if (signalChanged) out.push_back({ui::Change::WifiSignal});
 }
 
 bool FirmwareBackend::espNowStart(const std::string& key){return model_&&model_->settings.wifiOn()&&espnowchat::start(key,model_->settings.nameFor(model_->settings.espnow_name));}

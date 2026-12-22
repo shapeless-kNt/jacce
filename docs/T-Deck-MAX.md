@@ -1,10 +1,12 @@
-# jacceOS 0.5b-8 su LILYGO T-Deck MAX
+# jacceOS 0.5b-9 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
 **Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
 
 ## Connessione e servizi
+
+Con il Wi-Fi connesso, controlla il segnale in dBm in **Impostazioni → Connessioni → Wi-Fi**. Le tacche della barra di stato usano le [stesse soglie](../src/ui/WifiSignal.h).
 
 Tocca la barra di stato. Il riquadro LTE passa da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. Per scegliere direttamente apri **Impostazioni → Connessioni → Rete mobile → Modalità LTE**. Durante una chiamata o con il silenzio radio attivo il riquadro non cambia modalità.
 

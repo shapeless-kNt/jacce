@@ -2,6 +2,7 @@
 #include "Shell.h"
 #include "LockNotice.h"
 #include "Cellular.h"
+#include "WifiSignal.h"
 #include "CellDiagnostics.h"
 #include "DisplayPolarity.h"
 #include "MasterVolume.h"
@@ -179,7 +180,7 @@ std::string statusGlyph(unsigned code){
 std::string radioGlyphs(){
     const auto& m=s.m;const auto& st=m.status;
     std::string r=statusGlyph(cellular::signalIcon(st,s.blink_off));
-    r+=statusGlyph(st.wifi==WifiState::Connected?0xe122:0xe123);
+    r+=statusGlyph(wifiSignal::icon(st,s.blink_off));
     r+=statusGlyph(m.settings.lora_power&&st.lora_ok?0xe124:0xe125);
     r+=statusGlyph(m.settings.gnss_on&&st.gnss_fix?0xe126:0xe127);
     const auto bp=s.be->btPhase();
@@ -188,7 +189,7 @@ std::string radioGlyphs(){
     r+=statusGlyph(m.settings.mute_audio?0xe12d:0xe12c);
     return r;
 }
-void updateCellIndicator() {
+void updateRadioIndicators() {
     // Both rows reserve the same 17 px advance. Avoid a page rebuild, a new
     // timer or any forced e-paper refresh. The panel compares changed pixels.
     lv_obj_t* row = s.shown == Screen::Face ? s.face_radios :
@@ -198,7 +199,8 @@ void updateCellIndicator() {
         s.searching = s.blink_off = false;
         return;
     }
-    const bool searching = cellular::searching(s.m.status);
+    // Share one blink phase when both radios are joining a network.
+    const bool searching = cellular::searching(s.m.status) || s.m.status.wifi == WifiState::Connecting;
     if (s.searching != searching) {
         s.searching = searching;
         s.search_edge = s.now_ms;
@@ -207,10 +209,10 @@ void updateCellIndicator() {
         s.search_edge = s.now_ms;
         s.blink_off = !s.blink_off;
     }
-    const unsigned code = cellular::signalIcon(s.m.status,s.blink_off);
     const char* text = lv_label_get_text(row);
-    uint32_t first = 0;
-    if (text && _lv_txt_encoded_next(text,&first) == code) return;
+    uint32_t pos = 0;
+    if (text && _lv_txt_encoded_next(text,&pos) == cellular::signalIcon(s.m.status,s.blink_off) &&
+        _lv_txt_encoded_next(text,&pos) == wifiSignal::icon(s.m.status,s.blink_off)) return;
     lv_label_set_text(row,radioGlyphs().c_str());
 }
 std::string batteryText(){
@@ -1306,6 +1308,9 @@ void handle(const Change& c) {
             if(s.last_motion_wake!=s.m.motion.wake_event){s.last_motion_wake=s.m.motion.wake_event;if(s.sleeping&&s.m.settings.motion_wake&&s.now_ms-s.sleep_since>=350)wakeSleep();}
             if(s.last_fall_event!=s.m.motion.fall_event){s.last_fall_event=s.m.motion.fall_event;if(s.m.settings.fall_detection&&s.m.motion.fall_ready)showFall();}
             break;
+        case Change::WifiSignal:
+            if (s.app) s.app->onChange(c);
+            return;
         case Change::CellSignal:
             // The row is updated once after all events in this frame. Keep
             // the live diagnostics page informed without rebuilding the menu.
@@ -1498,7 +1503,7 @@ void tick(uint32_t now_ms) {
     }
 
     present();
-    updateCellIndicator();
+    updateRadioIndicators();
     if (s.app && s.shown == Screen::App) s.app->tick(now_ms);
     w::keyboardSync();
 }
