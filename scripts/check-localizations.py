@@ -88,6 +88,7 @@ internal={'JACCE_UI_AUDIT','[audit] page %d arg %lu: body %d px, overflow %d px\
 internal.update({"device_name","lxmf_name","rrc_name","hub_host","hub_port","rrc_hub","wifi_ssid","SSID","wifi_password","ntp_server","espnow","ESP-NOW","USB","SIM","PIN","PUK"," KiB / "," KiB","250 ms","%u","%s","CDEF","GABR","CDEFGAB","PIN PUK USSD"})
 internal.update({"/who","/topic","/list","/ping","/help","nick","connect","clear","disconnect","quit","help"})
 internal.update({"A7682E","CMS 332","GPS","WiFi DHCP DNS IPv4",".htm"})
+internal.update({"int:/", "int:/extracted-file", "microSD"})
 internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 
 internal.update({"alarm","library","calc","calendar","tasks","player","stream","notes","files","navigation","ping","traceroute","PING","TRACEROUTE","DNS...","USB · ","ssh","rss","stepgoal","game_audio","BLE ","%.12g","DEG","RAD","AC","SCI","pi","ans","sin(","cos(","tan(","sqrt(","log(","ln(","exp(","abs(","%04d-%02d-%02d","/Voice","/Voice/voice-","/Voice/",".wav","SSH","RSS","https://","http://","/extracted-file",".copy",".pbm",".zip",".epub",".html",".xhtml",".txt",".md",".csv",".log",".bounds","%lf %lf %lf %lf","%.5f, %.5f"})

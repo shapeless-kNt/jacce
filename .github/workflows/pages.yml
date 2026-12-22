@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - web/**
+      - release/**
+      - scripts/prepare-web.py
+      - scripts/update-app.py
+      - scripts/verify-release.py
+      - tests/usb_web/**
       - .github/workflows/pages.yml
 
 permissions: {}
@@ -30,11 +35,15 @@ jobs:
           persist-credentials: false
       - name: Check USB configuration flow
         run: node --test tests/usb_web/serial.test.cjs
+      - name: Verify the release and test the offline installer
+        run: |
+          python3 scripts/prepare-web.py build/usb-site
+          node --test tests/usb_web/installer.test.mjs
       - id: upload
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: ${{ env.PAGES_NAME }}
-          path: web
+          path: build/usb-site
 
   publish:
     needs: build

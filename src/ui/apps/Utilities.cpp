@@ -504,9 +504,16 @@ class FilesApp final:public PagedApp{
   auto add=[&](const char* key,const std::string& value){if(!value.empty()){if(!info.empty())info+='\n';info+=std::string(key)+": "+value;}};
   add(TR("Now playing"),q.title);add(TR("Station"),q.station);add(TR("Genre"),q.genre);add(TR("Description"),q.description);add(TR("Bitrate"),q.bitrate.empty()?"":q.bitrate+" kb/s");add(TR("Sample rate"),q.sampleRate.empty()?"":q.sampleRate+" Hz");add(TR("Format"),q.contentType);add(TR("Website"),q.url);add(TR("Session received"),byteCount(q.bytes));return info;
  }
- std::string itemPath(const std::string& n)const{return (path=="/"?"":path)+"/"+n;}
+ bool internal()const{return path.compare(0,5,"int:/")==0;}
+ bool atRoot()const{return path=="/"||path=="int:/";}
+ std::string itemPath(const std::string& n)const{return atRoot()?path+n:path+"/"+n;}
  void open(const Entry& e){if(e.directory){path=itemPath(e.name);offset=0;replace(0);return;}file=itemPath(e.name);pos=0;pages.clear();jobStarted=false;push(1);}
- void browseUp(){auto slash=path.rfind('/');path=slash?path.substr(0,slash):"/";offset=0;replace(0);}
+ void browseUp(){
+  if(atRoot())return;
+  const auto slash=path.rfind('/');
+  path.resize(slash==(internal()?4u:0u)?slash+1:slash);
+  offset=0;replace(0);
+ }
  bool accepts(const Entry& e) const {
   if(e.directory || kind==Kind::Files) return true;
   if(kind==Kind::Player) return alarm::audioPath(itemPath(e.name));
@@ -560,7 +567,7 @@ public:
   invalidate();
  }
  void tick(uint32_t n)override{if(kind==Kind::Stream&&isOpen()&&streamLabel&&lv_obj_is_valid(streamLabel)&&n-streamTick>=3000){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=shell::backend().utilityStatus();bool waiting=shell::backend().utilityWaitingNetwork();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
- bool onBack()override{if(kind!=Kind::Navigation)onPause();if(top().kind==0&&path!="/"){browseUp();return true;}return PagedApp::onBack();}
+ bool onBack()override{if(kind!=Kind::Navigation)onPause();if(top().kind==0&&!atRoot()){browseUp();return true;}return PagedApp::onBack();}
 protected:
  void build(lv_obj_t* root,const Page& p)override{
   streamLabel=nullptr;
@@ -617,7 +624,7 @@ protected:
   }
   if(p.kind==9){auto st=shell::backend().utilityStatus();w::label(body_,st==1?TR("Copying…"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Cancelled"));if(st==1)w::button(w::buttonRow(body_),TR("Cancel"),[]{shell::backend().utilityStop();});return;}
   if(p.kind==7){w::label(body_,member,theme::kFontSmall);
-   if(kind==Kind::Files){w::button(w::buttonRow(body_),TR("Extract"),[this]{draft="/extracted-file";push(8);});}
+   if(kind==Kind::Files){w::button(w::buttonRow(body_),TR("Extract"),[this]{draft=internal()?"int:/extracted-file":"/extracted-file";push(8);});}
    if(kind==Kind::Library)pageText(true);
    return;
   }
@@ -704,13 +711,22 @@ protected:
     }else w::label(body_,TR("Waiting for GPS fix"),theme::kFontSmall);
    }
   }
-  w::label(body_,path,theme::kFontSmall);
-  if(path!="/"||kind==Kind::Files){
-   auto* r=w::buttonRow(body_);
-   if(path!="/")w::button(r,TR("Up one folder"),[this]{browseUp();});
-   if(kind==Kind::Files)w::button(r,TR("New folder"),[this]{draft.clear();push(2);});
+  if(kind==Kind::Files){
+   w::valueRow(body_,TR("Drive"),internal()?TR("Internal"):"microSD",[this]{
+    path=internal()?"/":"int:/";offset=0;replace(0);
+   });
   }
-  if(!shell::backend().userList(path,offset,list)){w::label(body_,TR("SD card unavailable"));return;}
+  w::label(body_,path,theme::kFontSmall);
+  const bool available=shell::backend().userList(path,offset,list);
+  if(!atRoot()||(kind==Kind::Files&&available)){
+   auto* r=w::buttonRow(body_);
+   if(!atRoot())w::button(r,TR("Up one folder"),[this]{browseUp();});
+   if(kind==Kind::Files&&available)w::button(r,TR("New folder"),[this]{draft.clear();push(2);});
+  }
+  if(!available){
+   w::label(body_,internal()?TR("Internal storage is unavailable. Use USB storage once to set it up."):TR("SD card unavailable"));
+   return;
+  }
   bool matched=false;
   for(const auto& e:list)if(accepts(e)){
    matched=true;

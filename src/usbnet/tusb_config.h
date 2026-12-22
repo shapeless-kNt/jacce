@@ -11,3 +11,6 @@
 #define CFG_TUD_NET_MTU 1514
 #define CFG_TUSB_DEBUG 0
 #define CFG_TUSB_MEM_ALIGN __attribute__((aligned(4)))
+
+#define CFG_TUD_MSC 1
+#define CFG_TUD_MSC_EP_BUFSIZE 16384

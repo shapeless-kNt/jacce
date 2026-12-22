@@ -12,6 +12,7 @@
 #include "app/PhoneJournal.h"
 #include "app/BasebandOta.h"
 #include "usbnet/UsbNetwork.h"
+#include "usbnet/UsbStorage.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -75,6 +76,7 @@ bool jacceMemoForeground() { return memoForeground.load(); }
 void jacceShutdown(bool off, bool ready);
 int jacceUsbStatus(bool diag);
 bool jacceRequestService();
+bool jacceRequestStorage();
 bool jacceOnUsb();
 uint32_t jacceEpdRefreshes();
 uint16_t jacceRails();
@@ -1670,7 +1672,7 @@ ui::usbconfig::Phase FirmwareBackend::usbConfigTick(){
 }
 bool FirmwareBackend::usbConfigApply(){
     using P=ui::usbconfig::Phase;usb_config_.tick(millis());
-    if(!model_||usb_config_.phase!=P::Review)return false;
+    if(!model_ || model_->call.state!=model::CallState::Idle || model_->call.preparing || usb_config_.phase!=P::Review)return false;
     auto proposed=model_->settings;std::string hub;
     if(!usb_config_.validate(proposed,hub)){usb_config_.stop(P::Invalid);return false;}
     if(!hub.empty()){
@@ -1682,6 +1684,7 @@ bool FirmwareBackend::usbConfigApply(){
     for(const auto& f:usb_config_.fields)if(f.first=="rrc_name")rrc_name_migrate_=false;
     model_->settings=std::move(proposed);
     ui::shell::settingsChanged();
+    setFrontlight(model_->settings.frontlight);
     if(!hub.empty())rrc_provision_.start(hub,millis());
     usb_config_.stop(P::Applied);Serial.println("JACCE-CONFIG/1 APPLY-REQUESTED");return true;
 }
@@ -1727,6 +1730,17 @@ void FirmwareBackend::consoleData(bool up) {
 
 void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
     updateUsage(now_ms);
+    const bool available = !usbnet::mode() && !m.status.usb_storage;
+    if (usb_host_.poll(now_ms,available && usb_serial_jtag_is_connected(),m.status.usb_session)) {
+        m.status.usb_error.clear();
+        if (!m.status.usb_session) usbConfigStop();
+        out.push_back({ui::Change::Status});
+    }
+    m.status.usb_storage_available=available && m.call.state==model::CallState::Idle &&
+        !m.call.preparing && !emergency_pending_ && !emergency_queued_ && !emergency_window_ &&
+        pending_sms_.empty() && !m.status.sim_busy && !m.status.ussd_busy &&
+        !utilityworker::networkActive() && utilityStatus()!=1 && !m.rrc.sending &&
+        baseband::ota::state()!=baseband::ota::State::Downloading;
     if(espnowchat::state.active){if(!m.settings.wifiOn())espNowStop();else espnowchat::poll();}
     // A key handler may have sampled millis() after this frame's now_ms.
     // APN selection may need an offline read, write verification and two
@@ -1842,6 +1856,7 @@ bool FirmwareBackend::setClock(int64_t epoch) {
 }
 
 namespace {
+constexpr const char* kUiNs = "jacce_ui";
 constexpr char kPasscodeNamespace[] = "jacce_auth";
 constexpr char kPasscodeKey[] = "record";
 bool derivePasscode(const std::string& value,const uint8_t* salt,uint8_t* hash) {
@@ -1917,6 +1932,83 @@ bool FirmwareBackend::unlock(const std::string& pin) {
     attempt.attempts = 0;
     if (!writePasscode(attempt)) return false;
     if (!session_passcode_.active()) cachePasscode(pin);
+    return true;
+}
+
+bool FirmwareBackend::usbSetAccess(model::UsbAuth method,const std::string& password) {
+    if (!model_ || !ui::shell::ownerUnlocked() || method>model::UsbAuth::Password ||
+        (method==model::UsbAuth::Passcode && passcodeState()!=ui::PasscodeState::Enrolled)) return false;
+    Preferences prefs,settings;
+    if (!settings.begin(kUiNs,false) || !prefs.begin(kPasscodeNamespace,false)) return false;
+    if (method==model::UsbAuth::Password) {
+        auto* rng=entropy::global();
+        PasscodeRecord record;
+        if (!security::validPasscode(password) || !rng ||
+            rng->fill(record.salt,sizeof record.salt)!=entropy::Entropy::Status::Ok) return false;
+        record.magic[0]='U';
+        const bool ok=derivePasscode(password,record.salt,record.hash) &&
+            prefs.putBytes("usb_secret",&record,sizeof record)==sizeof record;
+        mbedtls_platform_zeroize(&record,sizeof record);
+        if (!ok) return false;
+    }
+    if (settings.putUChar("usb_auth",uint8_t(method))!=1 ||
+        settings.getUChar("usb_auth",0xff)!=uint8_t(method)) return false;
+    if (method!=model::UsbAuth::Password && prefs.isKey("usb_secret")) prefs.remove("usb_secret");
+    return true;
+}
+
+bool FirmwareBackend::usbChoose(model::UsbMode mode,const std::string& password) {
+    if (!model_) return false;
+    auto& st=model_->status;
+    st.usb_error.clear();
+    st.usb_wait_ms=0;
+    if (mode==model::UsbMode::SerialPort) return !st.usb_storage;
+    auto fail=[&](const char* reason){st.usb_error=reason;return false;};
+    if (!st.usb_session || !ui::shell::ownerUnlocked() || usbnet::mode() ||
+        !usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1)
+        return fail("USB access unavailable. Reconnect and try again.");
+    if (!st.usb_storage_available || st.usb_storage || model_->call.preparing ||
+        model_->call.state!=model::CallState::Idle || !pending_sms_.empty() ||
+        emergency_pending_ || emergency_queued_ || emergency_window_ ||
+        usb_config_.phase==ui::usbconfig::Phase::Listening || usb_config_.phase==ui::usbconfig::Phase::Review)
+        return fail("Storage is busy. End calls and transfers first.");
+    const auto method=model_->settings.usb_auth;
+    bool ok=false;
+    if (method==model::UsbAuth::None) {
+        Preferences persisted;
+        ok=persisted.begin(kUiNs,true) && (!persisted.isKey("usb_auth") || persisted.getUChar("usb_auth",0xff)==0);
+    } else if (method==model::UsbAuth::Passcode) ok=unlock(password);
+    else if (method==model::UsbAuth::Password && !passcodeWaitMs() && security::validPasscode(password)) {
+        Preferences prefs;
+        PasscodeRecord record;
+        if (prefs.begin(kPasscodeNamespace,false) &&
+            prefs.getBytes("usb_secret",&record,sizeof record)==sizeof record &&
+            !std::memcmp(record.magic,"UPC\1",4)) {
+            const uint32_t delay=security::delayMs(record.attempts);
+            const uint32_t elapsed=millis()-usb_attempt_at_;
+            if (elapsed < delay) st.usb_wait_ms=delay-elapsed;
+            else {
+                if (record.attempts<UINT32_MAX) ++record.attempts;
+                uint8_t test[32]{};
+                ok=prefs.putBytes("usb_secret",&record,sizeof record)==sizeof record &&
+                    derivePasscode(password,record.salt,test) &&
+                    security::constantEqual(test,record.hash,sizeof test);
+                mbedtls_platform_zeroize(test,sizeof test);
+                usb_attempt_at_=millis();
+                if (!ok) st.usb_wait_ms=security::delayMs(record.attempts);
+                if (ok) {
+                    record.attempts=0;
+                    ok=prefs.putBytes("usb_secret",&record,sizeof record)==sizeof record;
+                }
+            }
+        }
+        mbedtls_platform_zeroize(&record,sizeof record);
+    }
+    if (!ok) return fail("Check your USB password.");
+    if (!usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1 || !jacceRequestStorage())
+        return fail("USB access unavailable. Reconnect and try again.");
+    st.usb_storage=true;
+    restart();
     return true;
 }
 
@@ -2428,7 +2520,7 @@ void FirmwareBackend::syncPropagation() {
 
 namespace {
 
-constexpr const char* kUiNs = "jacce_ui";
+
 
 bool kbdLightOn = false;
 uint8_t frontLightLevel = 0;
@@ -2474,6 +2566,12 @@ void FirmwareBackend::loadSettings(model::Model& m) {
     bool hasDevice=false;
     if (p.begin(kUiNs, false)) {
         auto& st = m.settings;
+        usb_attempt_at_=millis();
+        st.usb_default=p.getUChar("usb_mode",0)==1 ? model::UsbMode::Storage : model::UsbMode::SerialPort;
+        st.usb_timeout=p.getUChar("usb_seconds",10);
+        if (!st.usb_timeout || st.usb_timeout>120) st.usb_timeout=10;
+        const auto method=p.isKey("usb_auth")?p.getUChar("usb_auth",0xff):0;
+        st.usb_auth=method>2 ? model::UsbAuth::Passcode : model::UsbAuth(method);
         st.language=i18n::valid(p.getUChar("language",0));
         i18n::select(st.language);
         st.lock_preview = model::LockPreview(p.getUChar("preview", uint8_t(st.lock_preview)));
@@ -2610,6 +2708,8 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
     audio::setMasterVolume(alarmBook.ring()?std::max<uint8_t>(75,s.audio_volume):s.mute_audio?0:s.audio_volume);
     Preferences p;
     if (p.begin(kUiNs, false)) {
+        p.putUChar("usb_mode",uint8_t(s.usb_default));
+        p.putUChar("usb_seconds",s.usb_timeout);
         p.putString("dev_name",s.display_name.c_str());
         p.putString("lxmf_name",s.lxmf_name.c_str());if(!rrc_name_migrate_)p.putString("rrc_name",s.rrc_name.c_str());
         p.putString("bt_name",s.bt_name.c_str());p.putString("espnow_name",s.espnow_name.c_str());
@@ -3126,30 +3226,77 @@ bool FirmwareBackend::utilitySave(const std::string& k,const std::string& v){
 }
 utility::SaveLocation FirmwareBackend::utilitySaveLocation(){return utility_location_;}
 bool FirmwareBackend::userList(const std::string& path,unsigned offset,std::vector<utility::Entry>& out){
- out.clear();if(!utility::userPath(path))return false;
- SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;
- auto dir=SD.open(path.c_str());if(!dir||!dir.isDirectory())return false;
- unsigned seen=0;while(auto f=dir.openNextFile()){
-   std::string n=f.name();if(auto i=n.rfind('/');i!=std::string::npos)n=n.substr(i+1);
-   std::string full=(path=="/"?"":path)+"/"+n;
-   if(utility::userPath(full)&&seen++>=offset){out.push_back({n,uint32_t(f.size()),f.isDirectory()});if(out.size()==24)break;}
- }return true;
+    out.clear();
+    if (!utility::storagePath(path)) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+    if (!volume) return false;
+    auto dir=volume->open(drives::localPath(path));
+    if (!dir || !dir.isDirectory()) return false;
+    unsigned seen=0;
+    while (auto entry=dir.openNextFile()) {
+        std::string name=entry.name();
+        if (auto i=name.rfind('/'); i!=std::string::npos) name=name.substr(i+1);
+        auto full=path+(utility::volumeRoot(path)?"":"/")+name;
+        if (utility::storagePath(full) && seen++>=offset) {
+            out.push_back({name,uint32_t(entry.size()),entry.isDirectory()});
+            if (out.size()==24) break;
+        }
+    }
+    return true;
 }
 bool FirmwareBackend::userRead(const std::string& path,uint32_t off,unsigned n,std::string& out){
- out.clear();if(!utility::userPath(path)||n>8192)return false;
- SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;
- auto f=SD.open(path.c_str(),FILE_READ);if(!f||f.isDirectory()||off>f.size()||!f.seek(off))return false;
- n=std::min<unsigned>(n,f.size()-off);out.resize(n);if(n&&f.read(reinterpret_cast<uint8_t*>(&out[0]),n)!=n){out.clear();return false;}return true;
+    out.clear();
+    if (!utility::storagePath(path) || n>8192) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+    if (!volume) return false;
+    auto f=volume->open(drives::localPath(path),FILE_READ);
+    if (!f || f.isDirectory() || off>f.size() || !f.seek(off)) return false;
+    n=std::min<unsigned>(n,f.size()-off);
+    out.resize(n);
+    if (n && f.read(reinterpret_cast<uint8_t*>(&out[0]),n)!=n) {out.clear();return false;}
+    return true;
 }
 bool FirmwareBackend::userWrite(const std::string& path,const std::string& data){
- if(!utility::userPath(path)||path=="/"||data.size()>8192)return false;
- SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE||SD.exists(path.c_str()))return false;
- auto f=SD.open(path.c_str(),FILE_WRITE);if(!f)return false;bool ok=f.write(reinterpret_cast<const uint8_t*>(data.data()),data.size())==data.size();f.close();if(!ok)SD.remove(path.c_str());return ok;
+    if (!utility::storagePath(path) || utility::volumeRoot(path) || data.size()>8192) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+    const auto* local=drives::localPath(path);
+    if (!volume || volume->exists(local)) return false;
+    auto f=volume->open(local,FILE_WRITE);
+    if (!f) return false;
+    const bool ok=f.write(reinterpret_cast<const uint8_t*>(data.data()),data.size())==data.size();
+    f.close();
+    if (!ok) volume->remove(local);
+    return ok;
 }
-bool FirmwareBackend::userMkdir(const std::string& path){if(!utility::userPath(path)||path=="/")return false;SharedSPILock lock(pdMS_TO_TICKS(100));return lock.locked()&&SD.cardType()!=CARD_NONE&&SD.mkdir(path.c_str());}
+bool FirmwareBackend::userMkdir(const std::string& path){
+    if (!utility::storagePath(path) || utility::volumeRoot(path)) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+    return volume && volume->mkdir(drives::localPath(path));
+}
 bool FirmwareBackend::userCopy(const std::string& a,const std::string& b){return utilityworker::start(utilityworker::Mode::Copy,a,b);}
-bool FirmwareBackend::userMove(const std::string& a,const std::string& b){if(!utility::userPath(a)||!utility::userPath(b)||a=="/"||b=="/")return false;SharedSPILock lock(pdMS_TO_TICKS(100));return lock.locked()&&SD.cardType()!=CARD_NONE&&!SD.exists(b.c_str())&&SD.rename(a.c_str(),b.c_str());}
-bool FirmwareBackend::userDelete(const std::string& path){if(!utility::userPath(path)||path=="/")return false;SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;auto f=SD.open(path.c_str());if(!f)return false;bool dir=f.isDirectory();f.close();return dir?SD.rmdir(path.c_str()):SD.remove(path.c_str());}
+bool FirmwareBackend::userMove(const std::string& a,const std::string& b){
+    if (!utility::storagePath(a) || !utility::storagePath(b) || utility::volumeRoot(a) ||
+        utility::volumeRoot(b) || utility::internalPath(a)!=utility::internalPath(b)) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(a):nullptr;
+    return volume && !volume->exists(drives::localPath(b)) && volume->rename(drives::localPath(a),drives::localPath(b));
+}
+bool FirmwareBackend::userDelete(const std::string& path){
+    if (!utility::storagePath(path) || utility::volumeRoot(path)) return false;
+    SharedSPILock lock(pdMS_TO_TICKS(100));
+    auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+    const auto* local=drives::localPath(path);
+    if (!volume) return false;
+    auto f=volume->open(local);
+    if (!f) return false;
+    bool dir=f.isDirectory();
+    f.close();
+    return dir?volume->rmdir(local):volume->remove(local);
+}
 
 void FirmwareBackend::navigation(bool on){mesh::navigationLocation(on&&model_&&model_->settings.gnss_on);}
 jacce::motion::Fix FirmwareBackend::navigationFix(){return mesh::navigationFix();}
@@ -3247,11 +3394,19 @@ bool FirmwareBackend::resetMobileTrafficTrip(){
 }
 std::string FirmwareBackend::utilityResult(){return utilityworker::result();}
 bool FirmwareBackend::userArchive(const std::string& path,std::vector<utility::ZipEntry>& out){
- if(!utility::userPath(path))return false;SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;auto f=SD.open(path.c_str(),FILE_READ);
+ if(!utility::storagePath(path))return false;
+ SharedSPILock lock(pdMS_TO_TICKS(100));
+ auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+ if(!volume)return false;
+ auto f=volume->open(drives::localPath(path),FILE_READ);
  if(!f||f.isDirectory())return false;return utility::zipList(f.size(),[&](uint32_t off,uint8_t* b,size_t n){return f.seek(off)&&f.read(b,n)==n;},out);
 }
 bool FirmwareBackend::userArchiveRead(const std::string& path,const std::string& member,std::string& out){
- out.clear();if(!utility::userPath(path))return false;SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;auto f=SD.open(path.c_str(),FILE_READ);if(!f||f.isDirectory())return false;
+ out.clear();if(!utility::storagePath(path))return false;
+ SharedSPILock lock(pdMS_TO_TICKS(100));
+ auto* volume=lock.locked()?drives::filesystem(path):nullptr;
+ if(!volume)return false;
+ auto f=volume->open(drives::localPath(path),FILE_READ);if(!f||f.isDirectory())return false;
  auto read=[&](uint32_t off,uint8_t* b,size_t n){return f.seek(off)&&(!n||f.read(b,n)==n);};
  std::vector<utility::ZipEntry> entries;if(!utility::zipList(f.size(),read,entries))return false;
  auto it=std::find_if(entries.begin(),entries.end(),[&](const auto& e){return e.name==member;});if(it==entries.end()||std::count_if(entries.begin(),entries.end(),[&](const auto& e){return e.name==member;})!=1)return false;

@@ -17,7 +17,7 @@ def require(path):
     return path
 
 def main():
-    parser=argparse.ArgumentParser(description="Build jacceOS 0.5b-11 for the T-Deck MAX using local ESP-IDF sources")
+    parser=argparse.ArgumentParser(description="Build jacceOS 0.5b-12 for the T-Deck MAX using local ESP-IDF sources")
     parser.add_argument("--deps",type=Path,required=True,help="Directory with fw/, lvgl-8.3.11/, ninja and cmake-4.0.3-linux-x86_64/")
     parser.add_argument("--output",type=Path,required=True,help="New empty/nonexistent build directory")
     parser.add_argument("--python",default=sys.executable,help="Python with IDF and esptool dependencies, including intelhex")
@@ -139,8 +139,8 @@ CONFIG_ARDUINO_SELECTIVE_LittleFS=y
         if feature not in cfg:raise SystemExit("Unexpected sdkconfig: "+feature)
     flash=json.loads((build/"flasher_args.json").read_text())
     opts=flash["flash_settings"]
-    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5b-11-T-Deck-MAX-full.bin")]
+    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5b-12-T-Deck-MAX-full.bin")]
     for address,path in flash["flash_files"].items():cmd.extend([address,str(build/path)])
     subprocess.run(cmd,env=env,check=True)
-    print("Merged firmware:",out/"jacce-0.5b-11-T-Deck-MAX-full.bin")
+    print("Merged firmware:",out/"jacce-0.5b-12-T-Deck-MAX-full.bin")
 if __name__=="__main__":main()

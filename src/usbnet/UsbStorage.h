@@ -1,0 +1,12 @@
+#pragma once
+#include <cstdint>
+#include <string>
+namespace fs { class FS; }
+namespace jacce::fw::drives {
+bool consume();
+void arm();
+void run(bool (*pump)());
+bool mountInternal();
+fs::FS* filesystem(const std::string& path);
+const char* localPath(const std::string& path);
+}

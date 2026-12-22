@@ -33,6 +33,20 @@ public:
     bool inject(const std::string& name, const std::string& arg);
     static const char* injectHelp();
 
+    unsigned serialChoices=0, storageChoices=0;
+    std::string fakeUsbPassword;
+    bool usbSetAccess(jacce::model::UsbAuth,const std::string& value) override {
+        fakeUsbPassword=value;return true;
+    }
+    bool usbChoose(jacce::model::UsbMode mode,const std::string& password={}) override {
+        using namespace jacce::model;
+        if(mode==UsbMode::SerialPort){++serialChoices;return true;}
+        if(!m_->status.usb_session || !m_->status.usb_storage_available)return false;
+        if(m_->settings.usb_auth==UsbAuth::Passcode && (cfg_.pin.empty() || !unlock(password)))return false;
+        if(m_->settings.usb_auth==UsbAuth::Password &&
+           (fakeUsbPassword.empty() || password!=fakeUsbPassword))return false;
+        ++storageChoices;return true;
+    }
     jacce::ui::usbconfig::Session fakeUsb;
     bool usbConfigStart()override{fakeUsb.start(now_ms_);return true;}
     void usbConfigStop()override{fakeUsb.stop();}

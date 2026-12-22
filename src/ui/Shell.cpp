@@ -31,7 +31,15 @@ using namespace jacce::model;
 
 enum class Screen : uint8_t { None, Face, Pin, Menu, App, Call, Warning, Emergency, Sleep, Fall, Alarm };
 
+struct UsbPrompt {
+    enum Step : uint8_t { Idle, Pending, Choice, Unlock, Secret } step = Idle;
+    uint32_t session = 0, start = 0, timeout = 0;
+    unsigned seconds = 0;
+    bool automatic = false;
+};
+
 struct State {
+    UsbPrompt usb;
     bool running = false;
     bool off = false;
     lv_obj_t* off_scr = nullptr;
@@ -1479,7 +1487,12 @@ void stop() {
     lv_obj_t* act = lv_scr_act();
 
     for (lv_obj_t* scr : {s.face_scr, s.pin_scr, s.menu_scr, s.app_scr, s.call_scr, s.warn_scr,s.sos_scr,s.sleep_scr,s.fall_scr,s.alarm_scr,s.off_scr})
-        if (scr && scr != act) lv_obj_del(scr);
+        if (scr) {
+            // The active screen cannot be deleted while loaded. Release its
+            // controls and callbacks before destroying their owning app.
+            if (scr == act) lv_obj_clean(scr);
+            else lv_obj_del(scr);
+        }
     lv_obj_clean(lv_layer_top());
     lv_img_cache_invalidate_src(&s.wallpaper_desc);
     s = State{};
@@ -1489,6 +1502,127 @@ bool running() { return s.running; }
 bool ownerUnlocked() { return s.running && !s.locked && !s.off; }
 const char* currentAppId() { return s.shown == Screen::App && s.app ? s.app->id() : ""; }
 bool quietMode(){return s.running && !s.be->alarmBook.ring() && !s.fall_countdown.active && (s.sleeping||(s.m.motion.stationary&&(s.shown==Screen::Face||s.shown==Screen::Menu)));}
+
+namespace {
+void beginUsbPrompt(bool automatic) {
+    auto& u = s.usb;
+    u = {};
+    u.session = s.m.status.usb_session;
+    if (!u.session || s.m.status.usb_storage) return;
+    u.start = s.now_ms;
+    const auto& cfg = s.m.settings;
+    u.timeout = (cfg.usb_timeout >= 1 && cfg.usb_timeout <= 120 ? cfg.usb_timeout : 10) * 1000u;
+    u.automatic = automatic && ownerUnlocked() && cfg.usb_default == UsbMode::Storage;
+    u.step = UsbPrompt::Pending;
+}
+
+void usbTick() {
+    using Choice = w::UsbChoice;
+    auto& u = s.usb;
+    auto& st = s.m.status;
+    if (st.usb_session != u.session) {
+        if (w::usbChoice() != Choice::Closed) w::closeModal();
+        beginUsbPrompt(true);
+    }
+    if (u.step == UsbPrompt::Idle) return;
+    auto done = [](bool serial) {
+        if (w::usbChoice() != Choice::Closed) w::closeModal();
+        s.usb.step = UsbPrompt::Idle;
+        if (serial) s.be->usbChoose(UsbMode::SerialPort);
+    };
+    if (s.m.call.state != CallState::Idle || s.m.call.preparing || s.shown == Screen::Alarm ||
+        s.shown == Screen::Emergency || s.shown == Screen::Warning || s.shown == Screen::Fall)
+        return done(true);
+    if (u.step == UsbPrompt::Unlock) {
+        if (s.locked && s.shown == Screen::Pin) return;
+        if (s.locked) return done(true);
+        // Unlocking never authorizes file access by itself.
+        beginUsbPrompt(false);
+    }
+    const auto elapsed = s.now_ms - u.start;
+    if (u.step == UsbPrompt::Pending) {
+        // Never interrupt a PIN entry, another confirmation or a web transfer.
+        const auto* web = s.be->usbConfigData();
+        if (web && (web->phase == usbconfig::Phase::Listening || web->phase == usbconfig::Phase::Review))
+            return done(true);
+        if (elapsed >= u.timeout) return done(true);
+        if (s.sleeping) wakeSleep();
+        if (s.shown == Screen::Pin || w::modalOpen()) return;
+        if (s.locked || !st.usb_storage_available) u.automatic = false;
+        hideToast();
+        w::usbPrompt(TR("USB connection"), nullptr, u.automatic);
+        u.step = UsbPrompt::Choice;
+    }
+    const auto choice = w::usbChoice();
+    if (choice == Choice::Closed || choice == Choice::SerialPort) return done(true);
+    if (u.step == UsbPrompt::Choice && choice == Choice::Waiting) {
+        if (elapsed < u.timeout) {
+            unsigned seconds = (u.timeout - elapsed + 999) / 1000;
+            if (seconds != u.seconds) {
+                u.seconds = seconds;
+                w::usbCountdown(std::string(u.automatic ? TR("Storage") : TR("Serial")) +
+                                " · " + std::to_string(seconds) + " s");
+            }
+            return;
+        }
+        if (!u.automatic || s.locked) return done(true);
+    }
+    if (s.locked) {
+        if (u.step != UsbPrompt::Choice || choice != Choice::Storage) return done(true);
+        w::closeModal();
+        u.step = UsbPrompt::Unlock;
+        s.pin_visible = true;
+        s.last_activity = s.now_ms;
+        present();
+        return;
+    }
+    if (!st.usb_storage_available) {
+        const std::string why = st.usb_error.empty() ?
+            TR("Storage is busy. End calls and transfers first.") : TR(st.usb_error.c_str());
+        done(true);
+        w::notice(TR("USB unavailable"), why);
+        return;
+    }
+    const auto auth = s.m.settings.usb_auth;
+    std::string password;
+    if (u.step == UsbPrompt::Secret) {
+        if (!w::usbInput() || auth == UsbAuth::None || s.now_ms - s.last_activity >= 60000) return done(true);
+        if (choice != Choice::Storage) return;
+        password = lv_textarea_get_text(w::usbInput());
+    } else if (auth != UsbAuth::None) {
+        u.step = UsbPrompt::Secret;
+        s.last_activity = s.now_ms;
+        w::usbPrompt(TR("USB storage"), auth == UsbAuth::Passcode ? TR("Passcode") : TR("USB password"), true);
+        return;
+    }
+    const bool ok = s.be->usbChoose(UsbMode::Storage, password);
+    clearSecret(password);
+    if (ok) {
+        done(false);
+        w::notice(TR("Preparing drives..."), TR("Eject both drives on the computer, then unplug USB to restart."));
+    } else if (u.step == UsbPrompt::Secret) {
+        lv_textarea_set_text(w::usbInput(), "");
+        w::usbPrompt(TR("USB storage"), auth == UsbAuth::Passcode ? TR("Passcode") : TR("USB password"), true);
+        const uint32_t wait = auth==UsbAuth::Password ? st.usb_wait_ms : s.be->passcodeWaitMs();
+        showToast(TR("USB unavailable"), wait ? TR("Retry in ") + std::to_string((wait + 999)/1000) + " s." :
+                  st.usb_error.empty() ? TR("Code not accepted.") : TR(st.usb_error.c_str()), 0);
+    } else {
+        const std::string why = st.usb_error.empty() ? TR("USB access unavailable. Reconnect and try again.") :
+                                TR(st.usb_error.c_str());
+        done(true);
+        w::notice(TR("USB unavailable"), why);
+    }
+}
+}
+
+void usbOptions() {
+    if (!ownerUnlocked() || w::modalOpen()) return;
+    if (!s.m.status.usb_session) {
+        w::notice(TR("USB unavailable"), TR("USB access unavailable. Reconnect and try again."));
+        return;
+    }
+    beginUsbPrompt(false);
+}
 
 void tick(uint32_t now_ms) {
     if (!s.running) return;
@@ -1542,14 +1676,16 @@ void tick(uint32_t now_ms) {
         clearEnrollment();
         s.pin_msg.clear();
     }
-    if (s.opt.auto_lock && !s.locked && s.m.settings.auto_lock_s > 0 && s.m.call.state == CallState::Idle &&
-        now_ms - s.last_activity >= uint32_t(s.m.settings.auto_lock_s) * 1000u) {
-        lock();
-    }
+    const bool locking = s.opt.auto_lock && !s.locked && s.m.settings.auto_lock_s > 0 &&
+                         s.m.call.state == CallState::Idle &&
+                         now_ms - s.last_activity >= uint32_t(s.m.settings.auto_lock_s) * 1000u;
+    if (locking) lock();
 
     present();
     updateRadioIndicators();
     if (s.app && s.shown == Screen::App) s.app->tick(now_ms);
+    // A scheduled lock takes precedence over an expiring USB countdown.
+    if (!locking) usbTick();
     w::keyboardSync();
 }
 
@@ -1567,6 +1703,14 @@ bool key(uint32_t k) {
         return true;
     }
 
+    if (auto* field = w::usbInput()) {
+        if (k == LV_KEY_ESC) w::closeModal();
+        else if (k == LV_KEY_ENTER) w::usbSubmit();
+        else if (k == LV_KEY_BACKSPACE) lv_textarea_del_char(field);
+        else if (k >= 32 && k <= 126) lv_textarea_add_char(field, k);
+        else return false;
+        return true;
+    }
     if (s.hooks.typing) {
         lv_obj_t* f = w::focused();
         const bool text = (k >= 0x20 && k < 0x7F) || k == LV_KEY_BACKSPACE || k == LV_KEY_ENTER;
@@ -1667,6 +1811,7 @@ void touchKey(TouchKey k) {
         else w::closeHelp();
         return;
     }
+    if (w::usbChoice() != w::UsbChoice::Closed) { w::closeModal(); return; }
     if(s.shown==Screen::App && s.app && s.app->onTouchKey(unsigned(k)))return;
     const KeyAction act = s.m.settings.touch_keys[uint8_t(k) % 3];
     if (w::modalOpen()) {

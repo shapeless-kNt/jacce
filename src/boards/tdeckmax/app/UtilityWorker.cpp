@@ -1,3 +1,4 @@
+#include "usbnet/UsbStorage.h"
 #include "UtilityWorker.h"
 #include "ui/UtilityCore.h"
 #include "ui/WavFormat.h"
@@ -173,13 +174,19 @@ bool network(const Job& j,AudioDevice& dev){
  esp_http_client_cleanup(h);return ok;
 }
 bool copyFile(const std::string& source,const std::string& dest){
- const std::string temp=dest+".jaccetmp";if(!utility::userPath(temp))return false;
- File in,out;uint32_t left=0;
+ const std::string temp=dest+".jaccetmp";if(!utility::storagePath(temp))return false;
+ File in,out;
+ fs::FS* dst=nullptr;
+ const auto* tmp=drives::localPath(temp);
+ const auto* target=drives::localPath(dest);uint32_t left=0;
  {
   SharedSPILock lock(pdMS_TO_TICKS(100));
-  if(!lock.locked()||SD.cardType()==CARD_NONE||SD.exists(dest.c_str())||SD.exists(temp.c_str()))return false;
-  in=SD.open(source.c_str(),FILE_READ);if(!in||in.isDirectory())return false;
-  left=in.size();out=SD.open(temp.c_str(),FILE_WRITE);if(!out)return false;
+  if(!lock.locked()) return false;
+  auto* src=drives::filesystem(source);
+  dst=drives::filesystem(dest);
+  if(!src||!dst||dst->exists(target)||dst->exists(tmp))return false;
+  in=src->open(drives::localPath(source),FILE_READ);if(!in||in.isDirectory())return false;
+  left=in.size();out=dst->open(tmp,FILE_WRITE);if(!out)return false;
  }
  bool ok=true;std::unique_ptr<uint8_t[]> buffer(new(std::nothrow) uint8_t[4096]);if(!buffer)ok=false;
  while(ok&&left&&running()){
@@ -189,8 +196,8 @@ bool copyFile(const std::string& source,const std::string& dest){
  }
  {
   SharedSPILock lock;in.close();out.flush();out.close();
-  ok=ok&&!left&&running()&&!SD.exists(dest.c_str())&&SD.rename(temp.c_str(),dest.c_str());
-  if(!ok)SD.remove(temp.c_str());
+  ok=ok&&!left&&running()&&!dst->exists(target)&&dst->rename(tmp,target);
+  if(!ok)dst->remove(tmp);
  }
  return ok;
 }
@@ -235,7 +242,7 @@ void task(void*){
 }
 }
 bool start(Mode mode,const std::string& target,const std::string& dest){
- if(mode==Mode::Copy){if(!utility::userPath(target)||!utility::userPath(dest)||target=="/"||dest=="/"||target==dest)return false;}else if(mode==Mode::Play||mode==Mode::AlarmPlay||mode==Mode::Record){if(!utility::userPath(target)||target=="/")return false;}
+ if(mode==Mode::Copy){if(!utility::storagePath(target)||!utility::storagePath(dest)||utility::volumeRoot(target)||utility::volumeRoot(dest)||target==dest)return false;}else if(mode==Mode::Play||mode==Mode::AlarmPlay||mode==Mode::Record){if(!utility::userPath(target)||target=="/")return false;}
  else if(mode==Mode::Ping||mode==Mode::Trace){if(!utility::validHost(target))return false;}
  else if(target.size()>512||(target.rfind("https://",0)!=0&&target.rfind("http://",0)!=0)||target.find('@')!=std::string::npos||target.find_first_of("\r\n\t ")!=std::string::npos)return false;
  int old=state.load();if(old==1||!state.compare_exchange_strong(old,1))return false;cancel=false;reason=Error::None;currentMode=mode;audioProgress=millis();{std::lock_guard<std::mutex> l(guard);output.clear();if(mode==Mode::Stream)stream={};}

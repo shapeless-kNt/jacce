@@ -59,7 +59,7 @@ enum PageKind {
     kWifiScan,
     kWifiAdd,
     kReticulum,
-    kName,kUsb,
+    kName,kUsb,kUsbTimeout,kUsbAccess,
     kAdvanced, kGravity,
     kIfac,
     kKeys,
@@ -229,7 +229,11 @@ public:
     usbconfig::Phase usb_phase_=usbconfig::Phase::Idle;
     using BasebandState = Backend::BasebandState;
     BasebandState baseband_state_=BasebandState::Idle;
-    void onPause()override{shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;}
+    void onPause()override{
+        if (isOpen() && top().kind == kUsbAccess)
+            for (auto* f : fields_) if (f && lv_obj_is_valid(f)) lv_textarea_set_text(f, "");
+        shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;
+    }
     void onStop()override{shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;PagedApp::onStop();}
     bool onBack()override{if(isOpen()&&top().kind==kUsb){shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;}return PagedApp::onBack();}
     void tick(uint32_t now)override{
@@ -333,6 +337,8 @@ protected:
             case kReticulum: buildReticulum(pg); break;
             case kName: buildName(pg,p.arg); break;
             case kUsb: buildUsb(pg);break;
+            case kUsbTimeout: buildUsbTimeout(pg); break;
+            case kUsbAccess: buildUsbAccess(pg, UsbAuth(p.arg)); break;
             case kAdvanced: buildAdvanced(pg); break;
             case kGravity: buildGravity(pg); break;
             case kIfac: buildIfac(pg, p.arg); break;
@@ -1504,6 +1510,80 @@ private:
         };
     }
 
+    void buildUsbTimeout(lv_obj_t* pg) {
+        w::header(pg, TR("USB timeout"), TR("Save"), [this] { save_(); });
+        body_ = w::scrollBody(pg);
+        w::label(body_, TR("Choose 1 to 120 seconds."));
+        fields_[0] = field(TR("Seconds"), std::to_string(cfg().usb_timeout), 3);
+        lv_textarea_set_accepted_chars(fields_[0], "0123456789");
+        lv_group_focus_obj(fields_[0]);
+        on_save_ = [this] {
+            unsigned value = 0;
+            if (!usbconfig::number(fieldText(0), 1, 120, value)) {
+                shell::toast(TR("USB timeout"), TR("Choose 1 to 120 seconds."));
+                return false;
+            }
+            cfg().usb_timeout = uint8_t(value);
+            return true;
+        };
+    }
+
+    static const char* usbProtection(UsbAuth auth) {
+        return auth == UsbAuth::Password ? TR("USB password") :
+               auth == UsbAuth::Passcode ? TR("Use passcode") : TR("No password");
+    }
+
+    void buildUsbAccess(lv_obj_t* pg, UsbAuth auth) {
+        w::header(pg, TR("File access"), TR("Save"), [this] { save_(); });
+        body_ = w::scrollBody(pg);
+        w::label(body_, usbProtection(auth), theme::kFontEmphasis);
+        const bool current = cfg().usb_auth != UsbAuth::None;
+        unsigned n = 0;
+        if (current) fields_[n++] = field(TR("Device passcode"), "", security::kLimitLength, true);
+        if (auth == UsbAuth::Password) {
+            fields_[n++] = field(TR("New password (6+)"), "", security::kLimitLength, true);
+            fields_[n++] = field(TR("Repeat password"), "", security::kLimitLength, true);
+        } else if (auth == UsbAuth::None) {
+            w::label(body_, TR("Any connected computer can change files when storage starts."), theme::kFontSmall);
+        } else {
+            w::label(body_, TR("Enter your device passcode each time you share files."), theme::kFontSmall);
+        }
+        for (auto* f : fields_) if (f) lv_obj_add_flag(f, LV_OBJ_FLAG_USER_2);
+        if (fields_[0]) lv_group_focus_obj(fields_[0]);
+        on_save_ = [this,current,auth] {
+            if (!shell::ownerUnlocked() || !isOpen() || top().kind != kUsbAccess) return false;
+            auto pin = current ? fieldText(0) : std::string{};
+            auto proposed = fieldText(current ? 1 : 0), repeat = fieldText(current ? 2 : 1);
+            for (auto* f : fields_) if (f) lv_textarea_set_text(f, "");
+            auto& be = shell::backend();
+            const bool valid = auth != UsbAuth::Password ||
+                               (proposed == repeat && security::validPasscode(proposed));
+            const bool allowed = valid && (current ? be.unlock(pin) : cfg().usb_auth == UsbAuth::None);
+            const bool ok = allowed && be.usbSetAccess(auth,proposed);
+            for (auto* value : {&pin, &proposed, &repeat}) {
+                volatile char* bytes = value->empty() ? nullptr : &(*value)[0];
+                for (size_t i = 0; i < value->size(); ++i) bytes[i] = 0;
+            }
+            if (!ok) {
+                shell::toast(TR("Not saved"), !valid ? TR("Repeat the same password of 6 to 64 characters.") :
+                             !allowed ? TR("Code not accepted.") : TR("Try again"));
+                if (fields_[0]) lv_group_focus_obj(fields_[0]);
+                return false;
+            }
+            cfg().usb_auth = auth;
+            return true;
+        };
+    }
+
+    void usbAccess(UsbAuth auth) {
+        if (cfg().usb_auth == auth && auth != UsbAuth::Password) return;
+        if (auth == UsbAuth::Passcode && shell::backend().passcodeState() != PasscodeState::Enrolled) {
+            w::notice(TR("File access"), TR("Set passcode"));
+            return;
+        }
+        push(kUsbAccess, uint32_t(auth));
+    }
+
     void buildUsb(lv_obj_t* pg){
         using P=usbconfig::Phase;w::header(pg,TR("USB Configuration"));body_=w::scrollBody(pg);
         auto p=usb_phase_;
@@ -1511,13 +1591,34 @@ private:
             if(p==P::Invalid)w::label(body_,TR("Invalid configuration. No changes made."));
             if(p==P::Expired)w::label(body_,TR("Session expired. No changes made."));
             if(p==P::Applied)w::label(body_,TR("Configuration apply requested."));
-            w::label(body_,TR("Connect USB to a trusted computer. Review before applying."));
+            option(body_, TR("Default mode"), cfg().usb_default == UsbMode::Storage ? TR("Storage") : TR("Serial"), [] {
+                w::choose(TR("Default mode"), {
+                    {TR("Serial"), [] { cfg().usb_default = UsbMode::SerialPort; changed(); }},
+                    {TR("Storage"), [] {
+                        w::confirm(TR("USB storage"), TR("When unlocked, MAX will start storage after the countdown. Calls pause until you eject both drives and unplug USB."),
+                                   TR("Enable"), [] { cfg().usb_default = UsbMode::Storage; changed(); });
+                    }}
+                });
+            });
+            option(body_, TR("USB timeout"), std::to_string(cfg().usb_timeout) + " s", [this] { push(kUsbTimeout); });
+            option(body_, TR("File access"), usbProtection(cfg().usb_auth), [this] {
+                w::choose(TR("File access"), {
+                    {TR("Use passcode"), [this] { usbAccess(UsbAuth::Passcode); }},
+                    {TR("USB password"), [this] { usbAccess(UsbAuth::Password); }},
+                    {TR("No password"), [this] { usbAccess(UsbAuth::None); }}
+                });
+            });
+            option(body_, TR("Choose USB mode"), "", shell::usbOptions);
+            w::section(body_, TR("Configure from computer"));
             w::button(w::buttonRow(body_),TR("Start"),[this]{w::confirm(TR("USB Configuration"),TR("Allow configuration for two minutes?"),TR("Yes"),[this]{if(!isOpen()||top().kind!=kUsb)return;if(shell::backend().usbConfigStart()){usb_phase_=P::Listening;invalidate();}else shell::toast(TR("USB unavailable"),TR("Try again"));},TR("No"));});return;
         }
         if(p==P::Listening)w::label(body_,TR("Waiting for configuration over USB…"));
         else if(p==P::Review){
             w::section(body_,TR("Review received configuration"));
-            if(auto* data=shell::backend().usbConfigData())for(const auto& f:data->fields)w::row(body_,f.first=="device_name"?TR("Device name"):f.first=="lxmf_name"?TR("LXMF name"):f.first=="rrc_name"?TR("Nickname"):f.first=="hub_host"?TR("Host"):f.first=="hub_port"?TR("Port"):f.first=="rrc_hub"?TR("RRC hub address"):f.first=="wifi_ssid"?"SSID":f.first=="wifi_password"?TR("Wi-Fi password"):f.first=="ntp_server"?TR("NTP server"):f.first,usbconfig::Session::secret(f.first)?(f.second.empty()?TR("Clear value"):TR("Configured")):f.second.empty()?TR("Clear value"):f.second,"",{});
+            if(auto* data=shell::backend().usbConfigData())for(const auto& f:data->fields){
+                w::label(body_,usbconfig::Session::label(f.first),theme::kFontEmphasis);
+                w::label(body_,usbconfig::Session::preview(f.first,f.second),theme::kFontBody);
+            }
             w::button(w::buttonRow(body_),TR("Apply"),[this]{if(shell::backend().usbConfigApply())usb_phase_=P::Applied;else usb_phase_=shell::backend().usbConfigTick();invalidate();},true);
         }
         w::button(w::buttonRow(body_),TR("Cancel"),[this]{shell::backend().usbConfigStop();usb_phase_=P::Idle;invalidate();});

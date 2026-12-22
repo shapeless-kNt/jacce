@@ -1,89 +1,13 @@
 <!doctype html>
-<html lang="it">
+<html lang="it" data-release="0.5b-12">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="theme-color" content="#15271f">
 <title>jacceOS · USB</title>
-<style>
-*{box-sizing:border-box}
-:root{color-scheme:light;--green:#15271f;--cream:#f7f5eb;--gold:#e8ad42;--ink:#40574c;--rule:#bcc7ba;--signal:#226047}
-body{margin:0;color:var(--green);background:var(--cream);font:16px/1.45 system-ui,sans-serif}
-main,header,footer{width:min(1060px,92%);margin:auto}
-header,footer,.row,nav,.brand,.check{display:flex;align-items:center}
-header,footer,.row{justify-content:space-between;gap:12px}
-header{padding:24px 0}
-.brand{font-size:23px;font-weight:800;letter-spacing:-.9px;gap:10px}
-.brand svg{height:48px;width:48px}
-nav{gap:4px}
-button,input{font:inherit;color:inherit}
-button{border:none;cursor:pointer;font-weight:700;background:transparent;border-radius:6px;padding:.65rem 1rem}
-button:disabled{opacity:.5;cursor:default}
-button:not(:disabled):hover{filter:brightness(.92)}
-nav button{font:700 14px monospace;padding:.55rem .8rem}
-nav button[aria-pressed=true]{color:var(--cream);background:var(--green)}
-:focus-visible{outline:3px solid #ae6a00;outline-offset:3px}
-main{display:grid;grid-template-columns:42% 58%;border:1px solid var(--green);border-radius:16px;overflow:hidden;background:#fffef9}
-aside,form{min-width:0;padding:clamp(22px,3.8vw,48px)}
-aside{background:var(--green);color:var(--cream);display:flex;flex-direction:column;justify-content:space-between;gap:2.4rem}
-.tag,footer,legend,.phase{font:700 .8rem/1.5 ui-monospace,monospace;letter-spacing:.04em}
-.tag{color:var(--gold)}
-h1{font-size:clamp(2rem,4vw,3rem);line-height:1.04;letter-spacing:-.045em;margin:16px 0}
-h2{font-size:1.6rem;line-height:1.2;letter-spacing:-.035em;margin:0 0 1.3rem}
-p{margin:0}
-aside p{color:#d0dace;line-height:1.56}
-.route{margin:0;padding:0;list-style:none}
-.route li{position:relative;padding-left:44px}
-.route li+li{margin-top:22px}
-.route li::before{content:attr(data-step);position:absolute;left:0;top:-2px;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;border:1px solid #9cad9d;font:700 14px monospace}
-.route li[aria-current=step]::before{color:var(--green);background:var(--gold);border-color:var(--gold)}
-.route b{font-size:1.02rem;letter-spacing:-.015em}
-.route p{margin-top:4px;font-size:.925rem}
-fieldset{border:0;min-width:0;margin:0;padding:0}
-label{display:block;min-width:0;font-weight:650;font-size:.95rem}
-.grid{display:grid;gap:1rem}
-.address{display:grid;grid-template-columns:1fr 94px;gap:12px}
-input:not([type=checkbox]){min-width:0;width:100%;margin-top:6px;border:1px solid #97a89c;border-radius:6px;background:#fff;padding:11px 12px;font:1rem/1.4 ui-monospace,monospace}
-input::placeholder{color:#65756d;font:400 .97rem/1.4 system-ui,sans-serif}
-input[aria-invalid=true]{border-color:#9c2c1e}
-input[type=checkbox]{accent-color:var(--signal);height:18px;width:18px;flex-shrink:0;margin:2px 0 0}
-.check{align-items:flex-start;gap:10px;cursor:pointer}
-.group{padding:16px;border:1px solid var(--rule);border-radius:8px;background:var(--cream)}
-.group .grid{margin-top:13px;gap:12px}
-small{display:block;color:var(--ink);font-size:.875rem;line-height:1.45;margin-top:5px;font-weight:400}
-.check+small{margin-left:28px}
-#count{font:400 .85rem monospace;color:var(--ink)}
-#status:not(:empty){border-radius:6px;background:#e6efe6;padding:14px 16px;margin:18px 0 0;white-space:pre-line;font-size:.95rem}
-#status[data-kind=error]{background:#ffede5;color:#882b20}
-#actions{margin-top:1.4rem;display:flex;gap:12px;flex-wrap:wrap}
-#connect,#send{background:var(--gold);min-height:48px;flex:auto;color:var(--green)}
-#connect{width:100%}
-#clear,#connect[data-connected=true]{border:1px solid var(--rule);background:transparent}
-#fields{margin-top:1.35rem}
-#live{color:var(--signal);margin-bottom:12px}
-footer a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere;min-width:0}
-footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
-[hidden]{display:none!important}
-@media (width < 790px){
-  header{padding:14px 0}
-  main{grid-template-columns:100%}
-  h1{margin:.65rem 0}
-  aside{gap:1.25rem}
-  .route li+li{margin-top:14px}
-  .route li{padding-left:36px}
-  .route li::before{width:24px;height:24px;top:0}
-}
-@media (width < 445px){
-  nav button{padding:.55rem .5rem}
-  aside,form{padding:19px}
-  .address{grid-template-columns:1fr 78px;gap:9px}
-  #actions button{width:100%}
-  input:not([type=checkbox]){padding:10px 8px}
-  .group{padding:12px}
-}
-</style>
+<link rel="stylesheet" href="./usb.css">
 </head>
 <body>
 <header>
@@ -100,17 +24,83 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
     <button id="es" lang="es" aria-label="Español" aria-pressed="false">ES</button>
   </nav>
 </header>
-<main>
+<div id="usbModes" hidden>
+  <button type="button" aria-controls="firmware" aria-pressed="false" id="openInstaller" data-en="Install or update" data-es="Instalar o actualizar">Installa o aggiorna</button>
+  <button type="button" aria-controls="setup" aria-pressed="true" id="openSetup" data-en="Configure" data-es="Configurar">Configura</button>
+</div>
+<main id="firmware" hidden>
   <aside>
     <div>
-      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-11</span>
+      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-12</span>
+      <h1 data-en="USB installation" data-es="Instalación USB">Installazione USB</h1>
+      <p data-en="On a compatible jacceOS installation, only the app is updated. Your settings, keys and files stay on the MAX." data-es="Si ya tienes una versión compatible de jacceOS, solo se actualiza la aplicación. Los ajustes, claves y archivos se conservan en el MAX.">Se hai già una versione compatibile di jacceOS aggiorni solo l’applicazione. Impostazioni, chiavi e file restano sul MAX.</p>
+    </div>
+    <ol class="route installRoute">
+      <li data-step="1" aria-current="step">
+        <b data-en="Check the MAX" data-es="Comprueba el MAX">Verifica il MAX</b>
+        <p data-en="Leave the battery connected. Use a USB data cable, choose Serial on the MAX and close other serial tools." data-es="Deja la batería conectada. Usa un cable USB de datos, elige Serie en el MAX y cierra otros programas serie.">Lascia la batteria collegata. Usa un cavo USB dati, scegli Seriale sul MAX e chiudi gli altri programmi che usano la porta.</p>
+      </li>
+      <li data-step="2">
+        <b data-en="Save a private backup" data-es="Guarda una copia privada">Salva una copia privata</b>
+        <p data-en="The complete 16 MiB flash backup can include keys and passwords. Save it on a trusted computer. Back up the microSD separately." data-es="La copia de 16 MiB puede incluir claves y contraseñas. Guárdala en un ordenador de confianza. Guarda la microSD por separado.">La copia della flash da 16 MiB può includere chiavi e password. Conservala su un computer fidato. Salva la microSD a parte.</p>
+      </li>
+      <li data-step="3">
+        <b data-en="Install and verify" data-es="Instala y verifica">Installa e verifica</b>
+        <p data-en="Leave this page open and keep the cable connected until verification is complete. After restart, check the version in Settings → About." data-es="Mantén la página abierta y el cable conectado hasta terminar la verificación. Al reiniciar comprueba la versión en Ajustes → Información.">Lascia aperta la pagina e mantieni il cavo collegato fino al termine della verifica. Al riavvio controlla la versione in Impostazioni → Info.</p>
+      </li>
+    </ol>
+    <p class="tag">ESP32-S3 &nbsp; / &nbsp; A7682E &nbsp; / &nbsp; 16 MiB</p>
+  </aside>
+  <section id="installPanel" aria-labelledby="installTitle">
+    <h2 id="installTitle" data-en="Install jacceOS" data-es="Instalar jacceOS">Installa jacceOS</h2>
+    <p data-en="Check the model printed on your device. USB identifies the chip, not the board. The check restarts the MAX and temporarily interrupts calls and messaging." data-es="Comprueba el modelo impreso en el dispositivo. USB identifica el chip, no la placa. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.">Controlla il modello sul dispositivo. La porta identifica il chip, non la scheda. La verifica riavvia il MAX e interrompe temporaneamente chiamate e messaggi.</p>
+    <label class="check group"><input type="checkbox" id="isMax"><span data-en="I have a T-Deck MAX with an A7682E modem." data-es="Tengo un T-Deck MAX con módem A7682E.">Ho un T-Deck MAX con modem A7682E.</span></label>
+    <div id="flashState" role="status" aria-live="polite"></div>
+    <div class="row" id="flashMeter" hidden>
+      <progress id="flashProgress" max="100" aria-labelledby="flashState"></progress>
+      <output id="flashPercent"></output>
+    </div>
+    <div id="backupPanel" hidden>
+      <small data-en="Only local files are checked. No backup is uploaded." data-es="La copia se verifica en tu equipo y no se envía al servidor.">Verifica solo sul computer. Il backup rimane privato.</small>
+      <small id="backupHash"></small>
+      <button type="button" id="saveBackup" data-en="Save and verify backup" data-es="Guardar y verificar copia">Salva e verifica copia</button>
+      <div id="verifyDownload" hidden>
+        <label><span data-en="Select the downloaded file to verify it" data-es="Elige el archivo descargado para verificarlo">Seleziona il file appena scaricato per verificarlo</span>
+          <input type="file" id="localBackup" accept=".bin">
+        </label>
+      </div>
+    </div>
+    <div id="writePanel" hidden>
+      <div class="group" id="replaceWarning" hidden>
+        <p data-en="A new installation erases the entire internal flash, including keys, settings and files. Only continue if you intend to erase this MAX." data-es="La instalación nueva borra toda la memoria interna, incluidas las claves, los ajustes y los archivos. Continúa solo si quieres borrar este MAX.">La prima installazione cancella tutta la flash interna, inclusi chiavi, impostazioni e file. Prosegui solo se vuoi cancellare questo MAX.</p>
+        <label><span data-en="Type MAX to confirm erasure" data-es="Escribe MAX para confirmar el borrado">Scrivi MAX per confermare la cancellazione</span><input id="eraseConfirm" autocomplete="off" spellcheck="false" maxlength="3"></label>
+      </div>
+      <button type="button" id="writeMax" disabled></button>
+    </div>
+    <button type="button" id="checkMax" data-en="Connect and check" data-es="Conectar y comprobar">Connetti e verifica</button>
+    <button type="button" id="cancelInstall" hidden data-en="Cancel and restart" data-es="Cancelar y reiniciar">Annulla e riavvia</button>
+    <button type="button" id="configureNext" hidden data-en="Go to configuration" data-es="Ir a configuración">Vai alla configurazione</button>
+    <details>
+      <summary data-en="Which files will change?" data-es="¿Qué archivos cambiarán?">Cosa cambia sul MAX?</summary>
+      <small data-en="The first check only reads the flash. If an official jacceOS app is recognized, you can update it without erasing your data. A first installation over different firmware requires explicit confirmation to erase internal flash. The microSD and modem firmware are separate." data-es="La primera comprobación solo lee la memoria. Si se reconoce una aplicación oficial de jacceOS puedes actualizarla sin borrar los datos. Para sustituir otro firmware tendrás que confirmar el borrado de la memoria interna. La microSD y el módem se gestionan por separado.">La prima verifica legge soltanto la flash. Se viene riconosciuta un’app ufficiale jacceOS, puoi aggiornarla conservando i dati. Per sostituire un altro firmware devi confermare la cancellazione della flash interna. La microSD e il firmware del modem restano invariati.</small>
+    </details>
+    <details>
+      <summary data-en="Can’t find the MAX?" data-es="¿No encuentras el MAX?">Il MAX non compare?</summary>
+      <small data-en="Eject any USB drives. Select the ESP32 USB Serial/JTAG port. If needed, hold BOOT, press and release RESET, then release BOOT and retry. Close this page before using the command-line updater." data-es="Expulsa las unidades USB. Elige el puerto USB Serial/JTAG del ESP32. Si hace falta, mantén pulsado BOOT, pulsa y suelta RESET, suelta BOOT y repite. Cierra la página antes de usar el actualizador por consola.">Espelli eventuali unità USB. Scegli la porta ESP32 USB Serial/JTAG. Se serve, tieni premuto BOOT, premi e rilascia RESET, rilascia BOOT e riprova. Chiudi la pagina prima di usare l’aggiornamento da terminale.</small>
+    </details>
+  </section>
+</main>
+<main id="setup">
+  <aside>
+    <div>
+      <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5b-12</span>
       <h1 data-en="USB setup" data-es="Configuración USB">Configurazione USB</h1>
-      <p data-en="Connect jacceOS to a Reticulum TCP hub and an RRC chat server. Ask the operator for both addresses and the access details." data-es="Conecta jacceOS a un hub TCP de Reticulum y a un servidor de chat RRC. Pide ambas direcciones y los datos de acceso a quien administra la red.">Collega jacceOS a un hub TCP Reticulum e a un server di chat RRC. Chiedi al gestore i due indirizzi e i dati di accesso.</p>
+      <p data-en="Set up your MAX from this browser. PINs, storage access, antenna selection and fall alert activation are managed directly on the MAX." data-es="Configura tu MAX desde el navegador. El PIN, el acceso al almacenamiento, la selección de antena y la activación de avisos de caídas se gestionan en el MAX.">Configura il MAX dal browser. PIN, accesso alle memorie, scelta dell’antenna e attivazione degli avvisi di caduta si gestiscono direttamente sul MAX.</p>
     </div>
     <ol class="route">
       <li data-step="1" aria-current="step">
         <b data-en="Connect the T-Deck MAX" data-es="Conecta el T-Deck MAX">Collega il T-Deck MAX</b>
-        <p data-en="Use a USB data cable on a trusted computer. Close any serial monitor, click Connect and choose the ESP32 USB Serial/JTAG port." data-es="Usa un cable USB de datos y un ordenador de confianza. Cierra los monitores serie, pulsa Conectar y elige el puerto USB Serial/JTAG del ESP32.">Usa un cavo USB dati e un computer fidato. Chiudi i monitor seriali, premi Connetti e scegli la porta USB Serial/JTAG dell’ESP32.</p>
+        <p data-en="Use a data cable and a trusted computer. Choose Serial on the MAX. Close serial monitors, click Connect and select the ESP32 USB Serial/JTAG port." data-es="Usa un cable de datos y un ordenador de confianza. Elige Serie en el MAX. Cierra los monitores serie, pulsa Conectar y elige el puerto USB Serial/JTAG del ESP32.">Usa un cavo dati e un computer fidato. Scegli Seriale sul MAX. Chiudi i monitor seriali, premi Connetti e scegli la porta USB Serial/JTAG dell’ESP32.</p>
       </li>
       <li data-step="2">
         <b data-en="Allow the transfer" data-es="Autoriza la transferencia">Autorizza il trasferimento</b>
@@ -124,43 +114,17 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
     <p data-en="The page sends your settings directly over USB. It does not store them or send them to a website." data-es="La página envía la configuración directamente por USB. No la guarda ni la envía a ningún sitio web.">Questa pagina invia i dati direttamente via USB. Non li salva e non li trasmette a un sito web.</p>
   </aside>
   <form id="config" autocomplete="off" novalidate>
-    <h2 data-en="Network settings" data-es="Ajustes de red">Parametri di rete</h2>
+    <h2 data-en="Device settings" data-es="Ajustes del dispositivo">Impostazioni del dispositivo</h2>
+    <p class="intro" data-en="Open a section and change only what you need. Blank fields keep their current values. Prepare everything before you connect." data-es="Abre una sección y cambia solo lo que necesites. Los campos vacíos conservan su valor. Puedes prepararlo todo antes de conectar.">Apri una sezione e cambia solo ciò che ti serve. I campi vuoti mantengono il valore attuale. Puoi preparare tutto prima di collegarti.</p>
     <noscript>Attiva JavaScript per configurare il dispositivo. / Enable JavaScript to configure the device. / Activa JavaScript para configurar el dispositivo.</noscript>
     <div id="live" class="phase" hidden></div>
     <button id="connect" type="button" disabled data-en="Connect T-Deck MAX" data-es="Conectar T-Deck MAX">Connetti T-Deck MAX</button>
     <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
-    <fieldset id="fields" class="grid" disabled>
-      <div class="address">
-        <label><span data-en="TCP hub" data-es="Hub TCP">Hub TCP</span>
-          <input id="host" type="text" required spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Nome host o IPv4" data-en="Hostname or IPv4" data-es="Nombre de host o IPv4">
-        </label>
-        <label><span data-en="Port" data-es="Puerto">Porta</span>
-          <input id="port" type="text" required inputmode="numeric" value="4242" autocomplete="off">
-        </label>
-      </div>
-      <div>
-        <div class="row"><label for="rrc" data-en="RRC destination" data-es="Destino RRC">Destinazione RRC</label><span id="count">0 / 32</span></div>
-        <input id="rrc" type="text" required spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="32 caratteri esadecimali" data-en="32 hexadecimal characters" data-es="32 caracteres hexadecimales">
-        <small data-en="Enter the RRC service address, which is different from the TCP hub identity." data-es="Introduce la dirección del servicio RRC, distinta de la identidad del hub TCP.">Inserisci l’indirizzo del servizio RRC, distinto dall’identità dell’hub TCP.</small>
-      </div>
-      <div class="group">
-        <label class="check"><input type="checkbox" id="ifac" checked><span data-en="Use IFAC for the TCP hub" data-es="Usar IFAC para el hub TCP">Usa IFAC per l’hub TCP</span></label>
-        <div class="grid" id="credentials">
-          <label><span data-en="IFAC network name" data-es="Nombre de red IFAC">Nome rete IFAC</span>
-            <input id="network" type="text" value="olografix" spellcheck="false" autocapitalize="off" autocomplete="off">
-          </label>
-          <label><span data-en="IFAC passphrase" data-es="Clave IFAC">Chiave IFAC</span>
-            <input id="key" type="password" required autocomplete="off" spellcheck="false" autocapitalize="off">
-          </label>
-        </div>
-        <small id="remove" hidden data-en="Applying will clear both IFAC fields for the TCP hub." data-es="Al aplicar la configuración se borrarán el nombre y la clave IFAC del hub TCP.">Applicando la configurazione cancellerai nome e chiave IFAC dell’hub TCP.</small>
-      </div>
-      <div>
-        <label class="check"><input id="lora" type="checkbox" checked><span data-en="Enable LoRa without IFAC" data-es="Activar LoRa sin IFAC">Attiva LoRa senza IFAC</span></label>
-        <small data-en="This clears the LoRa IFAC settings. Connect the antenna and check transmit power first. Untick to leave LoRa unchanged." data-es="Esta opción borra los datos IFAC de LoRa. Antes, conecta la antena y comprueba la potencia de transmisión. Desmarca la casilla para conservar los ajustes de LoRa.">Questa opzione cancella i dati IFAC di LoRa. Prima collega l’antenna e verifica la potenza di trasmissione. Togli la spunta per lasciare LoRa invariata.</small>
-      </div>
+    <fieldset id="fields" disabled>
+      <div class="row counts"><span data-en="Fields changed" data-es="Campos modificados">Campi modificati</span><span id="changed">0</span></div>
     </fieldset>
     <div id="actions">
+      <button id="checkSettings" type="button" disabled data-en="Check settings" data-es="Comprobar ajustes">Verifica impostazioni</button>
       <button id="send" type="submit" disabled data-en="Send settings" data-es="Enviar configuración">Invia configurazione</button>
       <button id="clear" type="button" disabled data-en="Clear" data-es="Borrar">Pulisci</button>
     </div>
@@ -168,328 +132,10 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
 </main>
 <footer><a href="https://github.com/shapeless-kNt/jacce" target="_blank" rel="noopener noreferrer">shapeless-kNt/jacce</a>
   <a id="manual" href="https://github.com/shapeless-kNt/jacce/blob/main/README.md" target="_blank" rel="noopener noreferrer" data-en="Illustrated guide" data-es="Guía ilustrada">Guida illustrata</a>
-  <a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-11</a><span>USB Serial / 115200</span></footer>
-<script>
-(() => {
-  'use strict';
-  const byId = id => document.getElementById(id);
-  const local = document.querySelectorAll('[data-en]');
-  const fields = byId('fields');
-  const form = byId('config');
-  const connect = byId('connect');
-  const send = byId('send');
-  const clear = byId('clear');
-  const status = byId('status');
-  const available = window.isSecureContext && window === window.top && typeof navigator.serial?.requestPort === 'function';
-  const controller = {usbVendorId: 0x303a, usbProductId: 0x1001};
-  const protocol = 'JACCE-CONFIG/1';
-  const encoder = new TextEncoder();
-  const controls = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const languages = ['it', 'en', 'es'];
-  const messages = {
-    disconnect: ['Disconnetti', 'Disconnect', 'Desconectar'],
-    step: ['PASSAGGIO', 'STEP', 'PASO'],
-    unsupported: ['Usa un browser per computer con supporto Web Serial. Apri questa pagina via HTTPS o il file HTML locale in una finestra dedicata.', 'Use a desktop browser that supports Web Serial. Open this page over HTTPS or open the local HTML file in a separate window.', 'Usa un navegador de escritorio compatible con Web Serial. Abre esta página mediante HTTPS o el archivo HTML local en una ventana independiente.'],
-    host: ['Inserisci un nome host o un IPv4 valido. Indica la porta nel campo separato.', 'Enter a valid hostname or IPv4 address. Use the separate port field.', 'Introduce un nombre de host o una dirección IPv4 válidos. Indica el puerto en el campo correspondiente.'],
-    port: ['Inserisci una porta TCP tra 1 e 65535.', 'Enter a TCP port from 1 to 65535.', 'Introduce un puerto TCP entre 1 y 65535.'],
-    rrc: ['Inserisci i 32 caratteri esadecimali della destinazione RRC.', 'Enter all 32 hexadecimal characters of the RRC destination.', 'Introduce los 32 caracteres hexadecimales del destino RRC.'],
-    network: ['Il nome rete IFAC deve occupare al più 63 byte UTF-8 su una sola riga. Lascialo vuoto se usi solo la chiave.', 'Enter up to 63 UTF-8 bytes for the IFAC network name on one line. Leave it empty for a passphrase-only hub.', 'El nombre de red IFAC admite hasta 63 bytes UTF-8 en una sola línea. Déjalo vacío si solo usas una clave.'],
-    key: ['Inserisci la chiave IFAC su una sola riga, fino a 63 byte UTF-8.', 'Enter the IFAC passphrase on one line, up to 63 UTF-8 bytes.', 'Introduce la clave IFAC en una sola línea de hasta 63 bytes UTF-8.'],
-    paste: ['Incolla un solo valore senza interruzioni di riga.', 'Paste a single value without line breaks.', 'Pega un solo valor sin saltos de línea.'],
-    select: ['Seleziona la porta USB del T-Deck MAX.', 'Select the T-Deck MAX USB port.', 'Selecciona el puerto USB del T-Deck MAX.'],
-    opening: ['Apertura della porta USB…', 'Opening USB port…', 'Abriendo el puerto USB…'],
-    ready: ['Porta USB aperta. Compila i campi e poi sul MAX sbloccato apri Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì. Se avevi già premuto Avvia, annulla sul MAX e riavvia la configurazione.', 'USB port open. Fill in the form, then on the unlocked MAX choose Settings → Device & controls → USB Configuration → Start → Yes. If already listening, cancel on the MAX and start USB configuration again.', 'Puerto USB abierto. Rellena el formulario y, con el MAX desbloqueado, abre Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí. Si ya pulsaste Iniciar, cancela en el MAX y vuelve a iniciar la configuración.'],
-    armed: ['MAX pronto. Premi Invia configurazione e conferma sul dispositivo entro due minuti da Avvia.', 'MAX ready. Click Send settings and confirm on the device within two minutes of tapping Start.', 'MAX listo. Pulsa Enviar configuración y confirma en el dispositivo antes de que transcurran dos minutos desde que pulsaste Iniciar.'],
-    blocked: ['Il browser blocca la porta. Apri la pagina in una scheda dedicata e consenti l’accesso alle porte seriali nelle impostazioni del sito.', 'The browser blocked serial access. Open this page in its own tab and allow serial ports in the site settings.', 'El navegador bloquea el puerto. Abre la página en su propia pestaña y permite el acceso a los puertos serie en la configuración del sitio.'],
-    busy: ['Impossibile aprire la porta. Chiudi i monitor seriali e le altre schede collegate al MAX, quindi riprova.', 'Cannot open the port. Close serial monitors and other tabs connected to the MAX, then retry.', 'No se puede abrir el puerto. Cierra los monitores serie y las demás pestañas conectadas al MAX. Vuelve a intentarlo.'],
-    disconnected: ['Connessione USB persa. Controlla il cavo e lo stato del MAX prima di riconnetterti.', 'USB connection lost. Check the cable and MAX before reconnecting.', 'Se ha perdido la conexión USB. Comprueba el cable y el estado del MAX antes de volver a conectarlo.'],
-    mismatch: ['La porta selezionata non corrisponde alla USB Serial/JTAG del MAX.', 'The selected port does not match the USB Serial/JTAG port on the MAX.', 'El puerto elegido no corresponde al USB Serial/JTAG del MAX.'],
-    noReady: ['Nessun segnale READY ricevuto. Riconnetti la porta e solo dopo avvia la configurazione sul MAX.', 'No READY received. Reconnect the port before starting USB configuration on the MAX.', 'No se ha recibido la señal READY. Vuelve a conectar el puerto y después inicia la configuración USB en el MAX.'],
-    protocolError: ['Risposta inattesa. Verifica la versione di jacceOS e riavvia la configurazione sul MAX.', 'Unexpected response. Check the jacceOS version and restart configuration on the MAX.', 'Respuesta inesperada. Comprueba la versión de jacceOS y reinicia la configuración en el MAX.'],
-    sending: ['Invio della configurazione via USB…', 'Sending settings over USB…', 'Enviando la configuración por USB…'],
-    review: ['Controlla i parametri sul T-Deck MAX e premi Applica. Per scartarli premi Annulla sul dispositivo.', 'Check the settings on the T-Deck MAX and tap Apply. To discard them, tap Cancel on the device.', 'Revisa los datos en el T-Deck MAX y pulsa Aplicar. Para descartarlos, pulsa Cancelar en el dispositivo.'],
-    done: ['Il MAX ha accettato la configurazione. Apri Chat RRC per seguire la connessione. Dopo un riavvio o un cambio di rete, il MAX prova a ricollegarsi alle stanze salvate. Una sessione RRC via TCP può mantenere attivi i dati LTE anche con Su richiesta.', 'The MAX accepted your settings. Open RRC Chat to check the connection. On restart or after a network change, the MAX tries to rejoin saved rooms. A TCP session for RRC can keep LTE data active even in On demand mode.', 'El MAX ha aceptado la configuración. Abre Chat RRC para comprobar la conexión. El MAX intenta recuperar las salas guardadas cuando cambia la red o se reinicia. Una sesión RRC por TCP puede mantener activos los datos LTE incluso en modo Bajo demanda.'],
-    invalid: ['Il dispositivo ha rifiutato i dati. Controlla i parametri e riprova.', 'The device rejected the data. Check your settings and try again.', 'El dispositivo ha rechazado los datos. Compruébalos y vuelve a intentarlo.'],
-    expired: ['Sessione scaduta. Chiudi la configurazione sul dispositivo e ricomincia.', 'Session expired. Exit USB configuration on the device and start again.', 'La sesión ha caducado. Cierra la configuración USB en el dispositivo y vuelve a empezar.'],
-    stopped: ['Trasferimento interrotto. Se il dispositivo mostra una richiesta, premi Annulla sul dispositivo.', 'Transfer stopped. If the device displays a pending request, tap Cancel on the device.', 'Transferencia interrumpida. Si queda una solicitud pendiente en el dispositivo, pulsa Cancelar.'],
-    unselected: ['Nessuna porta selezionata. Se la lista è vuota, usa un cavo dati e verifica che la porta USB Serial/JTAG sia disponibile.', 'No port selected. If the list is empty, use a data cable and check that USB Serial/JTAG is available.', 'No has elegido un puerto. Si la lista está vacía, usa un cable de datos y comprueba que el puerto USB Serial/JTAG esté disponible.'],
-    error: ['Configurazione non confermata. Controlla il dispositivo, il cavo e la porta USB prima di riprovare.', 'Configuration was not confirmed. Check the device, cable and USB port before retrying.', 'No se ha confirmado la configuración. Comprueba el dispositivo, el cable y el puerto USB antes de volver a intentarlo.']
-  };
-  let language, message = '', kind = '', active = null;
-  for (const el of local) el.dataset.it = el.tagName === 'INPUT' ? el.placeholder : el.textContent;
-
-  function translate(lang) {
-    language = lang;
-    document.documentElement.lang = lang;
-    for (const name of languages) byId(name).setAttribute('aria-pressed', String(lang === name));
-    for (const el of local) {
-      if (el.tagName === 'INPUT') el.placeholder = el.dataset[lang];
-      else el.textContent = el.dataset[lang];
-    }
-    const file = lang === 'it' ? 'README.md' : 'README.' + lang + '.md';
-    byId('manual').href = 'https://github.com/shapeless-kNt/jacce/blob/main/' + file;
-    document.title = 'jacceOS · ' + document.querySelector('h1').textContent;
-    render();
-  }
-
-  function render() {
-    const index = languages.indexOf(language);
-    connect.textContent = active ? messages.disconnect[index] : connect.dataset[language];
-    connect.dataset.connected = String(!!active);
-    connect.disabled = !available || active?.stage === 'select' || !!active?.signal.aborted;
-    status.textContent = message ? messages[message][index] : '';
-    status.dataset.kind = kind;
-    const step = message === 'review' || message === 'done' ? 3 : active?.opened ? 2 : 1;
-    document.querySelectorAll('.route li').forEach(el => {
-      if (Number(el.dataset.step) === step) el.setAttribute('aria-current', 'step');
-      else el.removeAttribute('aria-current');
-    });
-    fields.hidden = fields.disabled = !!active?.sent || !available;
-    send.hidden = clear.hidden = fields.hidden;
-    send.disabled = active?.stage !== 'armed' || !!active?.signal.aborted;
-    clear.disabled = fields.disabled;
-    byId('live').hidden = !active;
-    byId('live').textContent = messages.step[index] + ' ' + step + ' / 3';
-  }
-
-  function show(code, type = '') {
-    message = code;
-    kind = type;
-    render();
-  }
-
-  function sync() {
-    const enabled = byId('ifac').checked;
-    byId('credentials').hidden = !enabled;
-    byId('remove').hidden = enabled;
-    byId('key').required = enabled;
-    if (!enabled) byId('key').value = '';
-    byId('count').textContent = byId('rrc').value.length + ' / 32';
-  }
-
-  function reset() {
-    form.reset();
-    byId('key').value = '';
-    for (const el of form.elements) el.removeAttribute('aria-invalid');
-    sync();
-  }
-
-  function validHost(s) {
-    if (!s || s.length > 253 || /[^a-zA-Z0-9.-]/.test(s)) return false;
-    const parts = s.split('.');
-    if (/^[0-9.]+$/.test(s)) {
-      const first = Number(parts[0]);
-      return parts.length === 4 && first > 0 && first !== 127 && first < 224 &&
-        parts.every(v => /^(0|[1-9][0-9]{0,2})$/.test(v) && Number(v) <= 255);
-    }
-    return parts.every(v => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(v));
-  }
-
-  function validField(s) {
-    if (!s) return true;
-    if (!s.trim() || controls.test(s) || s.length > 63) return false;
-    const bytes = encoder.encode(s);
-    const valid = bytes.length <= 63;
-    bytes.fill(0);
-    return valid;
-  }
-
-  function invalid(id) {
-    show(id, 'error');
-    byId(id).setAttribute('aria-invalid', 'true');
-    byId(id).focus();
-    return null;
-  }
-
-  function makeFrame() {
-    const host = byId('host').value;
-    const port = byId('port').value;
-    const rrc = byId('rrc').value;
-    const ifac = byId('ifac').checked;
-    const network = ifac ? byId('network').value : '';
-    const passphrase = ifac ? byId('key').value : '';
-    if (!validHost(host)) return invalid('host');
-    if (!/^[0-9]{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) return invalid('port');
-    if (!/^[0-9A-Fa-f]{32}$/.test(rrc) || /^0+$/.test(rrc)) return invalid('rrc');
-    if (!validField(network)) return invalid('network');
-    if (ifac && (!passphrase || !validField(passphrase))) return invalid('key');
-    return encoder.encode([
-      protocol,
-      ...(byId('lora').checked ? ['lora_power=1', 'lora_ifac_name=', 'lora_ifac_passphrase='] : []),
-      'hub_host=' + host, 'hub_port=' + Number(port), 'hub_ifac_name=' + network,
-      'hub_ifac_passphrase=' + passphrase, 'rrc_hub=' + rrc.toLowerCase(), '.', ''
-    ].join('\n'));
-  }
-
-  function deadline(session, code) {
-    clearTimeout(session.timer);
-    session.timer = setTimeout(() => session.abort(code), 120000);
-  }
-
-  async function connectDevice() {
-    if (!available || active) return;
-    const session = active = new AbortController();
-    const {signal} = session;
-    let port, reader, writer;
-    const decoder = new TextDecoder();
-    let pending = '';
-    session.stage = 'select';
-    show('select');
-    try {
-      // Keep the chooser inside the click gesture. Opening a port never submits the form.
-      port = await navigator.serial.requestPort({filters: [controller]});
-      if (signal.aborted) return;
-      const info = port.getInfo();
-      if (info.usbVendorId !== controller.usbVendorId || info.usbProductId !== controller.usbProductId) {
-        show('mismatch', 'error');
-        return;
-      }
-      session.stage = 'opening';
-      show('opening');
-      await port.open({baudRate: 115200, bufferSize: 4096});
-      session.opened = true;
-      if (signal.aborted) return;
-      const cancelled = new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(new Error()), {once: true});
-      });
-      cancelled.catch(() => {}); // A stream may already be gone before the first read.
-      const guard = operation => Promise.race([operation, cancelled]);
-      deadline(session, 'noReady');
-      if (port.setSignals) {
-        try {
-          await guard(port.setSignals({dataTerminalReady: true, requestToSend: false}));
-        } catch (error) {
-          if (signal.aborted || error.name !== 'NotSupportedError') throw error;
-        }
-      }
-      reader = port.readable.getReader();
-      writer = port.writable.getWriter();
-      session.write = async frame => {
-        try {
-          for (let i = 0; i < frame.length; i += 96) {
-            if (i) await guard(wait(350));
-            if (signal.aborted) return;
-            if (i + 96 >= frame.length) session.stage = 'REVIEW';
-            await guard(writer.write(frame.subarray(i, i + 96)));
-          }
-        } catch {
-          session.abort('disconnected');
-        } finally {
-          frame.fill(0);
-        }
-      };
-      session.stage = 'ready';
-      show('ready');
-      while (!signal.aborted) {
-        const {value, done} = await guard(reader.read());
-        if (done || signal.aborted) throw new Error();
-        const lines = (pending + decoder.decode(value, {stream: true})).split('\n');
-        pending = lines.pop();
-        if (pending.length > 4096) throw new Error();
-        for (const line of lines) {
-          if (!line.startsWith(protocol + ' ')) continue;
-          const state = line.slice(protocol.length + 1).replace(/\r$/, '');
-          if (state === 'INVALID' || state === 'EXPIRED') {
-            session.abort(state.toLowerCase());
-            return;
-          }
-          if (state === 'READY' && !session.sent) {
-            deadline(session, 'expired');
-            session.stage = 'armed';
-            show('armed');
-          } else if (state === 'REVIEW' && session.stage === 'REVIEW') {
-            session.stage = 'APPLY-REQUESTED';
-            show('review');
-          } else if (state === 'APPLY-REQUESTED' && session.stage === 'APPLY-REQUESTED') {
-            session.stage = 'done';
-            show('done');
-            return;
-          } else {
-            session.abort('protocolError');
-            return;
-          }
-        }
-      }
-    } catch (error) {
-      if (!signal.aborted) {
-        const code = error.name === 'NotFoundError' && session.stage === 'select' ? 'unselected'
-          : ['NotAllowedError', 'SecurityError'].includes(error.name) ? 'blocked'
-          : session.stage === 'opening' ? 'busy' : session.opened ? 'disconnected' : 'error';
-        session.abort(code);
-      }
-    } finally {
-      clearTimeout(session.timer);
-      if (signal.aborted) {
-        const code = signal.reason || 'stopped';
-        show(code, ['stopped', 'unselected'].includes(code) ? '' : 'error');
-      }
-      if (session.opened) byId('key').value = '';
-      const release = async (operation, ms) => {
-        let timer;
-        try {
-          await Promise.race([operation(), new Promise(resolve => {timer = setTimeout(resolve, ms);})]);
-        } catch {} finally {clearTimeout(timer);}
-      };
-      if (reader) {
-        await release(() => reader.cancel(), 1200);
-        try {reader.releaseLock();} catch {}
-      }
-      if (writer) {
-        if (signal.aborted && session.sent) await release(() => writer.abort(), 1200);
-        try {writer.releaseLock();} catch {}
-      }
-      if (session.opened) await release(() => port.close(), 2500);
-      active = null;
-      render();
-    }
-  }
-
-  for (const lang of languages) byId(lang).onclick = () => translate(lang);
-  form.oninput = event => {
-    event.target.removeAttribute('aria-invalid');
-    sync();
-    if (available && !active) show('');
-    else if (active && ['ready', 'armed'].includes(active.stage)) show(active.stage);
-  };
-  form.onpaste = event => {
-    if (!controls.test(event.clipboardData?.getData('text/plain') || '')) return;
-    event.preventDefault();
-    event.target.value = '';
-    sync();
-    show('paste', 'error');
-  };
-  form.onsubmit = event => {
-    event.preventDefault();
-    if (!available || active?.stage !== 'armed' || active.signal.aborted) return;
-    const frame = makeFrame();
-    if (!frame) return;
-    active.sent = true;
-    active.stage = 'sending';
-    reset();
-    show('sending');
-    connect.focus();
-    active.write(frame);
-  };
-  connect.onclick = () => {
-    if (!active) return connectDevice();
-    active.abort('stopped');
-  };
-  clear.onclick = () => {
-    reset();
-    show(active?.stage || '');
-    byId('host').focus();
-  };
-  window.addEventListener('pagehide', () => {
-    active?.abort('stopped');
-    reset();
-  });
-  const requested = location.hash.slice(1).toLowerCase();
-  const preferred = navigator.language.toLowerCase().split('-')[0];
-  translate(languages.includes(requested) ? requested : languages.includes(preferred) ? preferred : 'en');
-  sync();
-  if (!available) show('unsupported', 'error');
-})();
-</script>
+  <a href="https://github.com/shapeless-kNt/jacce/tree/main/release" target="_blank" rel="noopener noreferrer">Firmware 0.5b-12</a><a href="./vendor/NOTICES.txt" data-en="USB libraries" data-es="Bibliotecas USB">Librerie USB</a></footer>
+<script src="./configure-extra.js"></script>
+<script src="./setup-ui.js"></script>
+<script src="./vendor/md5-0.8.3.js" integrity="sha384-ILt8gOhk75alGAzsc1dulItalGlpuL7+y62K5+dZm+Yhl2V4JbK9h8kL2ipTvL0+"></script>
+<script type="module" src="./install-ui.mjs"></script>
 </body>
 </html>

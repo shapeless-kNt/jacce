@@ -65,4 +65,53 @@ TEST(motion_arcade){
  games::Stack s;s.reset(5);CHECK(s.fits(s.x,s.y,s.rot));for(int i=0;i<30&&!s.over;i++){s.turn(1,i*20);s.move((i%3)-1,0,i*20);s.drop(i*20);}CHECK(s.score>0);
  for(unsigned seed=1;seed<100;seed++){games::Stack x;x.reset(seed);for(int i=0;i<200&&!x.over;i++){x.turn(i%2?1:-1,i*500);x.move(int(i%3)-1,0,i*500);if(i%5==0)x.drop(i*500);else x.tick(i*500);}}
 }
+TEST(usb_preferences_are_validated_as_one_review) {
+    using namespace jacce;
+    using P=ui::usbconfig::Phase;
+    model::Settings current;
+    ui::usbconfig::Session usb;
+    std::string destination;
+    auto frame=[&](const std::string& data){
+        usb.start(1);
+        for(char c:"JACCE-CONFIG/1\n"+data+".\n")usb.feed(c,current);
+        return usb.phase;
+    };
+    CHECK(frame("energy_profile=2\nlte_mode=3\nlte_data=2\nstep_counter=0\n"
+                "gravity_wifi=+2147483647\ngravity_lte=-2147483648\ngravity_lora=0\n"
+                "auto_lock_s=30\nkey_left=10\nkey_center=0\nkey_right=3\nvibration_on=0\n"
+                "banners=1\nlock_preview=1\nside_action=2\nmic=0\n"
+                "wifi_ssid=Test\nwifi_password=12345678\nwifi_address=10.4.0.2\n"
+                "wifi_mask=255.255.255.0\nwifi_gateway=10.4.0.1\nwifi_dns=10.4.0.1\n"
+                "lte_sync_min=30\nfrontlight=1\naudio_volume=60\nshow_shortcuts=1\n"
+                "lora_power=1\npropagation=1\nlora_tx_power_dbm=14\nstamps_enforced=1\n"
+                "motion_wake=0\nntp_enabled=1\nlanguage=2\ndisplay_inverted=1\n")==P::Review);
+    CHECK(usb.fields.size()>32);
+    CHECK(current.wifi_networks.empty()&&current.energy_profile==model::EnergyProfile::Balanced);
+    auto outcome=current;
+    CHECK(usb.validate(outcome,destination));
+    CHECK(outcome.energy_profile==model::EnergyProfile::Maximum&&!outcome.step_counter);
+    CHECK(outcome.lteMode()==model::LteMode::Both&&outcome.lte_data==model::LteData::Always);
+    CHECK(outcome.gravity_lte==INT32_MIN&&outcome.gravity_wifi==INT32_MAX);
+    CHECK(outcome.auto_lock_s==30&&outcome.touch_keys[0]==model::KeyAction::None);
+    CHECK(outcome.wifi_networks.size()==1&&outcome.wifi_networks[0].ip.manual);
+    CHECK(usb.preview("wifi_password","12345678")!="12345678");
+    CHECK(usb.preview("lora_ifac_passphrase","12345678")!="12345678");
+    CHECK(frame("lte_data=1\nlte_mode=1\n")==P::Review);
+    CHECK(usb.validate(outcome,destination));
+    CHECK(outcome.lteMode()==model::LteMode::Data&&outcome.lte_data==model::LteData::OnDemand);
+    CHECK(frame("lte_mode=2\n")==P::Review);
+    CHECK(usb.validate(outcome,destination)&&outcome.lteMode()==model::LteMode::Voice);
+    for(const char* line:{"lte_data=1\nlte_mode=2","lte_mode=1\nmodem_power=0","lte_mode=4",
+             "lte_mode=3\nlte_data=0","banners=7","energy_profile=3","auto_lock_s=15",
+             "gravity_wifi=2147483648","gravity_lora=-2147483649","gravity_lte=1e2",
+             "gravity_lte=-","key_center=11","lora_tx_power_dbm=21","lock_preview=3",
+             "emergency_contact=112","device_name=test\xe2\x80\xae","usb_password=123456",
+             "usb_default=1","usb_timeout=1","pin=123456","fall_detection=1"}) {
+        CHECK(frame(std::string("device_name=Test\n")+line+"\n")==P::Invalid);
+        CHECK(usb.fields.empty()&&current.display_name=="jacceOS");
+    }
+    current.fall_detection=true;
+    CHECK(frame("emergency_contact=+391234567890\n")==P::Invalid);
+}
+
 int main(){return jacce_test::runAll();}

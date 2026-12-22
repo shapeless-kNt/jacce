@@ -118,7 +118,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.");
     }
     if (app == "files") {
-        return TR("Open a folder or select a file. Advanced groups file operations. Check the destination before copying or renaming.");
+        return TR("Tap Drive to switch between microSD and Internal. Open a file and choose Advanced to copy it. Use / for microSD or int:/ for Internal at the start of the destination path.");
     }
     if (app == "navigation") {
         return TR("Select a monochrome PBM map. Enable GNSS for a fix. To show your position, the map needs a matching .bounds file.");
@@ -194,8 +194,10 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("For equivalent announcements, Reticulum prefers the interface with the higher value. Zero is the default. Negative values lower preference. TCP uses the value for the active connection. Uplink priority still chooses Wi-Fi or LTE. Tap Save to apply all three values.");
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
-        if (page("USB Configuration"))
-            return TR("Connect to a trusted computer and start a temporary session. Review the received settings before applying them.");
+        if (page("USB Configuration") || page("Default mode") || page("USB timeout"))
+            return TR("Serial keeps MAX running. Tap Start for a two-minute configuration session with a trusted computer. Review before applying. Storage restarts MAX and pauses calls. Eject both drives, then unplug. The countdown uses your default when unlocked and Serial when locked.");
+        if (page("File access"))
+            return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
         if (page("LoRa access code") || page("Hub access code"))
             return TR("Use the same network name and passphrase as the other participants. Mismatched settings can stop communication.");
         if (page("Alerts & SOS") || page("Emergency") || page("Emergency contact") || page("Fall alerts") || page("LXMF recipient"))

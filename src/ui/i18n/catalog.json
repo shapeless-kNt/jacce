@@ -679,6 +679,10 @@
     "es": "Antena",
     "it": "Antenna"
   },
+  "Any connected computer can change files when storage starts.": {
+    "es": "En modo de almacenamiento, cualquier ordenador conectado puede modificar los archivos.",
+    "it": "In modalità archivio qualsiasi computer collegato può modificare i file."
+  },
   "Applications": {
     "es": "Aplicaciones",
     "it": "Applicazioni"
@@ -1239,6 +1243,10 @@
     "es": "Comprueba el destinatario y el método de envío antes de activar los avisos de caída. Desactivar la detección detiene los avisos automáticos.",
     "it": "Controlla destinatario e metodo di invio prima di attivare gli avvisi di caduta. Disattivando il rilevamento interrompi gli avvisi automatici."
   },
+  "Check your USB password.": {
+    "es": "Comprueba la contraseña USB.",
+    "it": "Controlla la password USB."
+  },
   "Checking SMS history...": {
     "es": "Comprobando historial de SMS...",
     "it": "Controllo cronologia SMS..."
@@ -1250,6 +1258,10 @@
   "Checking code… The first unlock after restart may take a few seconds.": {
     "es": "Verificando código… El primer desbloqueo tras reiniciar puede tardar unos segundos.",
     "it": "Verifica codice… Il primo sblocco dopo il riavvio può richiedere alcuni secondi."
+  },
+  "Choose 1 to 120 seconds.": {
+    "es": "Elige entre 1 y 120 segundos.",
+    "it": "Scegli da 1 a 120 secondi."
   },
   "Choose LTE voice or LTE v+d in Quick controls.": {
     "es": "Elige LTE voz o LTE v+d en Controles rápidos.",
@@ -1266,6 +1278,10 @@
   "Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.": {
     "es": "Elige RNDIS o ECM según el controlador de red USB del ordenador. Si no aparece un adaptador de red, reinicia el MAX y prueba el otro modo. El tráfico de datos puede tener un coste.",
     "it": "Scegli RNDIS o ECM in base al driver di rete USB del computer. Se non compare una scheda di rete, riavvia il MAX e prova l’altra modalità. Il traffico dati può avere un costo."
+  },
+  "Choose USB mode": {
+    "es": "Elegir modo USB",
+    "it": "Scegli modalità USB"
   },
   "Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.": {
     "es": "Elige un contacto o introduce una dirección LXMF. Desplázate por la conversación para leer los mensajes anteriores o posteriores. Toca Mensaje completo para los textos largos.",
@@ -1430,6 +1446,10 @@
   "Configure SOS in Settings > Emergency. The sensor estimates steps; it is not a medical device.": {
     "es": "Configura SOS en Ajustes > Emergencia. El sensor estima pasos; no es un dispositivo médico.",
     "it": "Configura SOS in Impostazioni > Emergenza. Il sensore stima i passi; non è un dispositivo medico."
+  },
+  "Configure from computer": {
+    "es": "Configurar desde el ordenador",
+    "it": "Configura dal computer"
   },
   "Configured": {
     "es": "Configurado",
@@ -1691,6 +1711,10 @@
     "es": "Predeterminado",
     "it": "Predefinito"
   },
+  "Default mode": {
+    "es": "Modo predeterminado",
+    "it": "Modalità predefinita"
+  },
   "Default name for communication apps.": {
     "es": "Nombre predeterminado para las apps de comunicación.",
     "it": "Nome predefinito per le app di comunicazione."
@@ -1767,6 +1791,10 @@
     "es": "Nombre del dispositivo",
     "it": "Nome dispositivo"
   },
+  "Device passcode": {
+    "es": "Código del dispositivo",
+    "it": "Codice di sblocco"
+  },
   "Direct MP3 stream over Wi-Fi": {
     "es": "Emisión MP3 directa por Wi-Fi",
     "it": "Stream MP3 diretto via Wi-Fi"
@@ -1815,6 +1843,10 @@
     "es": "Descargando y verificando el delta. No retires la microSD.",
     "it": "Download e verifica del delta in corso. Lascia inserita la microSD."
   },
+  "Drive": {
+    "es": "Unidad",
+    "it": "Unità"
+  },
   "E-paper retains the last image even after power-off. Use counts or hide previews for privacy.": {
     "es": "La tinta electrónica conserva la última imagen aun apagada. Usa recuentos u oculta vistas previas por privacidad.",
     "it": "L'e-ink conserva l'ultima immagine anche da spento. Usa i conteggi o nascondi le anteprime per la privacy."
@@ -1850,6 +1882,10 @@
   "Eight alarms maximum.": {
     "es": "Máximo ocho alarmas.",
     "it": "Massimo otto sveglie."
+  },
+  "Eject both drives on the computer, then unplug USB to restart.": {
+    "es": "Expulsa ambas unidades desde el ordenador y desconecta el USB para reiniciar.",
+    "it": "Espelli le due unità dal computer, poi scollega il cavo USB per riavviare."
   },
   "Emergency": {
     "es": "Emergencia",
@@ -2031,6 +2067,10 @@
     "es": "Introduce tres iniciales",
     "it": "Inserisci tre iniziali"
   },
+  "Enter your device passcode each time you share files.": {
+    "es": "Introduce el código de desbloqueo cada vez que compartas archivos.",
+    "it": "Inserisci il codice di sblocco ogni volta che condividi i file."
+  },
   "Enter your server and account details. Check the host fingerprint independently before connecting. Close ends the session.": {
     "es": "Introduce los datos del servidor y de la cuenta. Verifica la huella del servidor por un canal independiente antes de conectarte. Cerrar termina la sesión.",
     "it": "Inserisci i dati del server e dell'account. Verifica l'impronta del server tramite un canale indipendente prima di collegarti. Chiudi termina la sessione."
@@ -2126,6 +2166,10 @@
   "Field complete": {
     "es": "Campo completado",
     "it": "Campo completato"
+  },
+  "File access": {
+    "es": "Acceso a archivos",
+    "it": "Accesso ai file"
   },
   "File or link unavailable.": {
     "es": "Archivo o enlace no disponible.",
@@ -2606,6 +2650,14 @@
   "Internal flash unavailable; favorite saved to microSD.": {
     "es": "Flash interna no disponible; favorito guardado en microSD.",
     "it": "Flash interna non disponibile; preferito salvato su microSD."
+  },
+  "Internal storage is unavailable.": {
+    "es": "Memoria interna no disponible.",
+    "it": "Memoria interna non disponibile."
+  },
+  "Internal storage is unavailable. Use USB storage once to set it up.": {
+    "es": "Memoria interna no disponible. Usa Memoria USB una vez para activarla.",
+    "it": "Memoria interna non disponibile. Per attivarla usa Archivio USB almeno una volta."
   },
   "Internal tone": {
     "es": "Tono interno",
@@ -3431,6 +3483,10 @@
     "es": "Mensajes nuevos",
     "it": "Nuovi messaggi"
   },
+  "New password (6+)": {
+    "es": "Contraseña nueva (6+)",
+    "it": "Nuova password (6+)"
+  },
   "Newer messages": {
     "es": "Mensajes posteriores",
     "it": "Messaggi successivi"
@@ -3543,6 +3599,10 @@
     "es": "No hay mensajes.",
     "it": "Nessun messaggio."
   },
+  "No microSD card": {
+    "es": "Sin tarjeta microSD",
+    "it": "Nessuna microSD"
+  },
   "No networks found. Scan again, or type the name.": {
     "es": "No se encontraron redes. Busca de nuevo o escribe el nombre.",
     "it": "Nessuna rete trovata. Cerca ancora o digita il nome."
@@ -3558,6 +3618,10 @@
   "No paired devices": {
     "es": "No hay dispositivos vinculados",
     "it": "Nessun dispositivo abbinato"
+  },
+  "No password": {
+    "es": "Sin contraseña",
+    "it": "Senza password"
   },
   "No phone contacts": {
     "es": "Sin contactos telefónicos",
@@ -4015,6 +4079,10 @@
     "es": "¿Preparar Bluetooth antes de los demás servicios?",
     "it": "Preparare Bluetooth prima degli altri servizi?"
   },
+  "Preparing drives...": {
+    "es": "Preparando unidades...",
+    "it": "Preparazione unità..."
+  },
   "Press the power button to turn it on.": {
     "es": "Pulsa el botón de encendido para iniciarlo.",
     "it": "Premi il tasto di accensione per avviarlo."
@@ -4082,6 +4150,10 @@
   "Propagation node, LoRa and Wi-Fi": {
     "es": "Nodo de propagación, LoRa y Wi-Fi",
     "it": "Nodo di propagazione, LoRa e Wi-Fi"
+  },
+  "Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.": {
+    "es": "Protege el almacenamiento USB con el código de desbloqueo o una contraseña distinta. Usa de 6 a 64 caracteres imprimibles, sin acentos ni espacios en los extremos. Evita repetir un único carácter. Para cambiar la protección, introduce el código de desbloqueo. Los archivos no se cifran.",
+    "it": "Proteggi l’archivio USB con il codice di sblocco o con una password dedicata. Usa da 6 a 64 caratteri stampabili senza accenti e senza spazi alle estremità. Evita un solo carattere ripetuto. Per cambiare la protezione inserisci il codice di sblocco. I file non vengono cifrati."
   },
   "Public rooms": {
     "es": "Salas públicas",
@@ -4354,6 +4426,14 @@
   "Repeat passcode": {
     "es": "Repetir código",
     "it": "Ripeti codice"
+  },
+  "Repeat password": {
+    "es": "Repite la contraseña",
+    "it": "Ripeti password"
+  },
+  "Repeat the same password of 6 to 64 characters.": {
+    "es": "Repite la misma contraseña de 6 a 64 caracteres.",
+    "it": "Ripeti la stessa password da 6 a 64 caratteri."
   },
   "Repeat your new code.": {
     "es": "Repite el código nuevo.",
@@ -4823,6 +4903,10 @@
     "es": "Buscando…",
     "it": "Ricerca…"
   },
+  "Seconds": {
+    "es": "Segundos",
+    "it": "Secondi"
+  },
   "Security & privacy": {
     "es": "Seguridad y privacidad",
     "it": "Sicurezza e privacy"
@@ -4894,6 +4978,14 @@
   "Sep": {
     "es": "Sep",
     "it": "Set"
+  },
+  "Serial": {
+    "es": "Serie",
+    "it": "Seriale"
+  },
+  "Serial keeps MAX running. Tap Start for a two-minute configuration session with a trusted computer. Review before applying. Storage restarts MAX and pauses calls. Eject both drives, then unplug. The countdown uses your default when unlocked and Serial when locked.": {
+    "es": "Serie mantiene el MAX en funcionamiento. Pulsa Iniciar para configurarlo desde un ordenador de confianza durante dos minutos. Revisa antes de aplicar. Almacenamiento reinicia el MAX y suspende las llamadas. Expulsa las dos unidades y desconecta el cable. Al terminar la cuenta atrás se activa el modo predeterminado si el MAX está desbloqueado o Serie si está bloqueado.",
+    "it": "Seriale mantiene il MAX in funzione. Tocca Avvia per configurarlo da un computer fidato per due minuti. Controlla prima di applicare. Archivio riavvia il MAX e sospende le chiamate. Espelli entrambe le unità e scollega il cavo. Allo scadere del tempo, se il MAX è sbloccato si attiva la modalità predefinita. Se è bloccato si attiva Seriale."
   },
   "Session expired. No changes made.": {
     "es": "Sesión caducada. Sin cambios.",
@@ -5203,6 +5295,18 @@
     "es": "Memoria llena o no disponible.",
     "it": "Memoria piena o non disponibile."
   },
+  "Storage is busy. End calls and transfers first.": {
+    "es": "Memoria ocupada. Finaliza las llamadas y transferencias.",
+    "it": "Memoria occupata. Termina le chiamate e i trasferimenti."
+  },
+  "Storage restarts MAX and pauses calls. Eject both drives before unplugging.": {
+    "es": "El almacenamiento reinicia el MAX y pausa las llamadas. Expulsa las dos unidades antes de desconectar.",
+    "it": "Archivio riavvia il MAX e sospende le chiamate. Espelli le due unità prima di scollegare il cavo."
+  },
+  "Storage stopped. Restarting...": {
+    "es": "Memoria desconectada. Reiniciando...",
+    "it": "Archivio disattivato. Riavvio..."
+  },
   "Storage unavailable": {
     "es": "Almacenamiento no disponible",
     "it": "Memoria non disponibile"
@@ -5274,6 +5378,10 @@
   "TX battery (BQ27220)": {
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
+  },
+  "Tap Drive to switch between microSD and Internal. Open a file and choose Advanced to copy it. Use / for microSD or int:/ for Internal at the start of the destination path.": {
+    "es": "Pulsa Unidad para cambiar entre microSD e Interna. Abre un archivo y elige Avanzado para copiarlo. Empieza la ruta de destino con / para microSD o con int:/ para Interna.",
+    "it": "Tocca Unità per passare da microSD a Interna e viceversa. Apri un file e scegli Avanzate per copiarlo. Inizia il percorso di destinazione con / per microSD o int:/ per Interna."
   },
   "Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.": {
     "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",
@@ -5599,17 +5707,37 @@
     "es": "Configuración USB",
     "it": "Configurazione USB"
   },
+  "USB access unavailable. Reconnect and try again.": {
+    "es": "Acceso USB no disponible. Vuelve a conectar el cable e inténtalo de nuevo.",
+    "it": "Accesso USB non disponibile. Ricollega il cavo e riprova."
+  },
+  "USB connection": {
+    "es": "Conexión USB",
+    "it": "Connessione USB"
+  },
   "USB is connected. Unplug it, then power off.": {
     "es": "USB conectado. Desconéctalo y apaga.",
     "it": "USB collegato. Scollegalo, poi spegni."
+  },
+  "USB password": {
+    "es": "Contraseña USB",
+    "it": "Password USB"
   },
   "USB service did not start. Check the battery, USB cable and modem.": {
     "es": "El servicio USB no se inició. Revisa la batería, el cable USB y el módem.",
     "it": "Servizio USB non avviato. Controlla batteria, cavo USB e modem."
   },
+  "USB storage": {
+    "es": "Memoria USB",
+    "it": "Archivio USB"
+  },
   "USB tethering": {
     "es": "Compartir por USB",
     "it": "Tethering USB"
+  },
+  "USB timeout": {
+    "es": "Espera USB",
+    "it": "Attesa USB"
   },
   "USB unavailable": {
     "es": "USB no disponible",
@@ -5806,6 +5934,10 @@
   "Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.": {
     "es": "Usa solo el PIN, PUK o códigos de servicio de esta SIM. Comprueba los intentos restantes antes de enviar el código.",
     "it": "Usa solo PIN, PUK o codici di servizio forniti per questa SIM. Controlla i tentativi rimasti prima di inviare un codice."
+  },
+  "Use passcode": {
+    "es": "Código de desbloqueo",
+    "it": "Codice di sblocco"
   },
   "Use the RRC service destination from Cairn or the hub operator, not the TCP transport address.": {
     "es": "Usa el destino del servicio RRC de Cairn o del operador, no la dirección de transporte TCP.",
@@ -6058,6 +6190,10 @@
   "Wednesday": {
     "es": "Miércoles",
     "it": "Mercoledì"
+  },
+  "When unlocked, MAX will start storage after the countdown. Calls pause until you eject both drives and unplug USB.": {
+    "es": "Si está desbloqueado, el MAX activará el almacenamiento al terminar la cuenta atrás. Las llamadas se suspenden hasta que expulses las unidades y desconectes el cable.",
+    "it": "Se sbloccato, il MAX avvierà Archivio al termine del conto alla rovescia. Chiamate sospese finché non espelli le unità e scolleghi il cavo."
   },
   "Wi-Fi": {
     "es": "Wi-Fi",

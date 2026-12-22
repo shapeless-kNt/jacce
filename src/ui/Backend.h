@@ -121,6 +121,10 @@ public:
     virtual void espNowStop(){}
     virtual espchat::Snapshot espNowSnapshot()const{return {};}
     virtual bool espNowSend(const std::string&){return false;}
+    // Check credentials and transfer safety again at the hardware boundary.
+    // Do not store either passphrase in the model or the settings export.
+    virtual bool usbChoose(model::UsbMode, const std::string& = {}) { return false; }
+    virtual bool usbSetAccess(model::UsbAuth, const std::string&) { return false; }
     virtual bool usbConfigStart(){return false;}
     virtual void usbConfigStop(){}
     virtual usbconfig::Phase usbConfigTick(){return usbconfig::Phase::Idle;}

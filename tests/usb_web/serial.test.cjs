@@ -6,7 +6,10 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 const page = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
-const script = new vm.Script(page.match(/<script>([\s\S]+?)<\/script>/)[1]);
+assert.match(page, /<script src="\.\/configure-extra\.js"/);
+const extra = readFileSync(join(__dirname, '../../web/configure-extra.js'), 'utf8');
+assert.match(page, /<script src="\.\/setup-ui\.js"/);
+const script = new vm.Script(extra+'\n'+readFileSync(join(__dirname, '../../web/setup-ui.js'), 'utf8'));
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const target = {usbVendorId: 0x303a, usbProductId: 0x1001};
 const ready = 'JACCE-CONFIG/1 READY\r\n';
@@ -17,21 +20,17 @@ const failure = name => Object.assign(new Error('simulated'), {name});
 
 function fixture(options = {}) {
   const nodes = {}, calls = [], writes = [], timers = new Map(), hooks = {};
+  const createElement = tag => ({
+    tagName:tag.toUpperCase(), value:'', textContent:'', dataset:{}, children:[],
+    set id(id){this._id=id;nodes[id]=this;},get id(){return this._id;},
+    appendChild(child){child.parent=this;this.children.push(child);},
+    focus(){}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}
+  });
   for (const [, tag, id] of page.matchAll(/<(\w+)\b[^>]*?\bid="([\w-]+)"/g)) {
-    nodes[id] = {
-      tagName:tag.toUpperCase(), value:'', textContent:id,
-      dataset:{it:id,en:id}, focus(){}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}
-    };
+    const n=createElement(tag); n.id=id; n.dataset={it:id,en:id}; n.textContent=id;
   }
-  nodes.config.elements = Object.values(nodes);
-  nodes.config.reset = () => {
-    for (const el of nodes.config.elements) if (el.tagName==='INPUT') el.value='';
-    nodes.port.value='4242';
-    nodes.ifac.checked=true;
-    nodes.lora.checked=false;
-  };
-  nodes.config.reset();
-  const document = {
+  nodes.config.reset=()=>{};
+  const document = {createElement,
     documentElement:{}, getElementById:id=>nodes[id], querySelector:()=>({textContent:'USB'}),
     querySelectorAll:query=>query==='[data-en]' ? [nodes.clear,nodes.connect,nodes.send] : []
   };
@@ -68,6 +67,7 @@ function fixture(options = {}) {
     status:()=>nodes.status.textContent,
     expire(){const timer=[...timers].find(([,delay])=>delay===120000);assert.ok(timer);timer[0]();},
     fill(){
+      nodes.port.value='4242';nodes.ifac.value='set';
       nodes.host.value='hub.example.org';nodes.key.value='test-value';
       nodes.network.value='rete';nodes.rrc.value=rrc.toUpperCase();
     },
@@ -149,4 +149,86 @@ test('write failure cannot leave controls locked or report success',async()=>{
   const x=fixture({writeError:true}),done=x.start();await flush();
   x.input(ready);await flush();x.fill();x.submit();await done;
   assert.match(x.status(),/persa/);assert.equal(x.nodes.key.value,'');x.closed();
+});
+
+test('standalone settings keep unrelated radio configuration, valid zero values and all three languages',async()=>{
+  const x=fixture();
+  const n=x.nodes;
+  assert.equal(n.changed.textContent,'0');
+  assert.equal(n.fields.children.filter(el=>el.tagName==='DETAILS').length,12);
+  n.audio_volume.value='0'; n.gravity_wifi.value='-2147483648'; n.lte_mode.value='3';
+  n.energy_profile.value='2'; n.language.value='0'; n.step_counter.value='0'; n.lte_data.value='2';
+  n.config.oninput({target:n.lte_mode});
+  assert.equal(n.changed.textContent,'7');
+  for(const [lang,expected] of [['es','Perfil de energía'],['en','Power profile'],['it','Profilo energetico']]){
+    n[lang].onclick();
+    assert.equal(n.energy_profile.parent.children[0].textContent,expected);
+    assert.equal(n.language.value,'0');
+  }
+  const done=x.start();await flush();x.input(ready);await flush();
+  x.submit();await flush();
+  const text=Buffer.concat(x.writes).toString();
+  assert.equal(text,'JACCE-CONFIG/1\nlte_mode=3\nlte_data=2\ngravity_wifi=-2147483648\nenergy_profile=2\nstep_counter=0\nlanguage=0\naudio_volume=0\n.\n');
+  assert.equal(n.changed.textContent,'0');
+  x.input(review+applied);await done;x.closed();
+});
+
+test('static IPv4, IFAC and SSID are checked before any write, even with no TCP hub',async()=>{
+  const x=fixture(),n=x.nodes,done=x.start();await flush();x.input(ready);await flush();
+  n.wifi_ssid.value='Rete 1'; n.wifi_password.value='12345678';
+  n.wifi_ip.value='static';n.wifi_address.value='192.168.9.4';n.wifi_gateway.value='192.168.10.1';
+  n.wifi_mask.value='255.255.255.0';n.wifi_dns.value='192.168.9.1';
+  x.submit();await flush();assert.equal(n.wifi_gateway['aria-invalid'],'true');assert.equal(x.writes.length,0);
+  n.wifi_gateway.value='192.168.9.1'; n.lora_ifac.value='set'; n.lora_ifac_passphrase.value='abc=123';
+  n.ifac.value='clear';
+  x.submit();await flush();
+  const text=Buffer.concat(x.writes).toString();
+  assert.match(text,/wifi_ssid=Rete 1\nwifi_password=12345678\nwifi_address=192.168.9.4\n/);
+  assert.match(text,/wifi_dns=192.168.9.1\nhub_ifac_name=\nhub_ifac_passphrase=\nlora_ifac_name=\nlora_ifac_passphrase=abc=123\n/);
+  assert.doesNotMatch(text,/hub_host|lora_power/);
+  assert.equal(n.wifi_password.value,'');assert.equal(n.lora_ifac_passphrase.value,'');
+  x.input(review+applied);await done;x.closed();
+});
+
+test('hidden values are omitted and secrets are dropped when dependent options change',async()=>{
+  const x=fixture(),n=x.nodes,done=x.start();await flush();x.input(ready);await flush();
+  n.wifi_ssid.value='Open';n.wifi_password.value='forget-me';n.wifi_security.value='open';
+  n.lte_data.value='1';n.lte_mode.value='2';n.lte_sync_min.value='30';
+  n.wifi_address.value='10.1.1.1';n.key.value='old passphrase';
+  x.submit();await flush();
+  const text=Buffer.concat(x.writes).toString();
+  assert.equal(text,'JACCE-CONFIG/1\nwifi_ssid=Open\nwifi_password=\nlte_mode=2\n.\n');
+  assert.equal(n.wifi_password.value,'');assert.equal(n.key.value,'');
+  x.input(review+applied);await done;x.closed();
+});
+
+test('invalid inputs never reach serial and error focus opens the affected group',async()=>{
+  const x=fixture(),n=x.nodes,done=x.start();await flush();x.input(ready);await flush();
+  for(const [name,value] of [['wifi_ssid','á'.repeat(17)],['gravity_wifi','2147483648'],['gravity_lora','1.2'],
+    ['emergency_contact','112'],['ntp_server','127.0.0.1'],['device_name','d\nwifi_on=1'],
+    ['device_name','a\u202eb'],['device_name','t'.repeat(17)],['audio_volume','101'],['energy_profile','-1'],
+    ['rrc','0'.repeat(32)],['port','65536'],['host','test.org:123']]){
+    n[name].value=value;x.submit();
+    assert.equal(n[name]['aria-invalid'],'true',name);assert.equal(n[name].parent.parent.parent.open,true);
+    assert.equal(x.writes.length,0);n.clear.onclick();
+  }
+  assert.equal(n.usb_password,undefined);assert.equal(n.usb_default,undefined);
+  n.wifi_password.value='clear-on-close';n.lora_ifac.value='set';n.lora_ifac_passphrase.value='clear-on-close';
+  x.stop();await done;x.closed();
+  assert.equal(n.wifi_password.value,'');assert.equal(n.lora_ifac_passphrase.value,'');
+});
+
+test('offline format check neither requests the port nor clears the draft',()=>{
+  const x=fixture(),n=x.nodes;
+  n.device_name.value='Name';
+  n.wifi_ssid.value='Example';
+  n.checkSettings.onclick();
+  assert.equal(n.wifi_password['aria-invalid'],'true');
+  n.wifi_password.value='12345678';
+  n.checkSettings.onclick();
+  assert.deepEqual(x.calls,[]);
+  assert.equal(x.writes.length,0);
+  assert.match(x.status(),/corretto/);
+  assert.equal(n.wifi_password.value,'12345678');
+  n.clear.onclick();assert.equal(n.wifi_password.value,'');
 });

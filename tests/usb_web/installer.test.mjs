@@ -1,0 +1,347 @@
+// python3 scripts/prepare-web.py build/usb-site
+// node --test tests/usb_web/installer.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {inflateSync} from 'node:zlib';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+import {release,loaderFor,MaxTransport,Installation,identify,inspect,readExact,usb} from '../../web/installer.mjs';
+
+const root = process.env.JACCE_USB_STAGE || 'build/usb-site';
+const page = readFileSync(join(root,'index.html'),'utf8');
+const version = page.match(/data-release="([^"]+)"/)[1];
+const appStart = 0x10000, flashSize = 1 << 24;
+const full = new Uint8Array(readFileSync(join(root,'max-' + version + '.bin')));
+const manifest = JSON.parse(readFileSync(join(root,'max-' + version + '.json')));
+const md5 = bytes => createHash('md5').update(bytes).digest();
+globalThis.md5 = createRequire(import.meta.url)('../../web/vendor/md5-0.8.3.js');
+function serve(meta = manifest, bytes = full) {
+  globalThis.fetch = async (url,options) => {
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.mode,'same-origin');
+    if (url === './max-' + version + '.json') return Response.json(meta);
+    assert.equal(url,'./max-' + version + '.bin');
+    return new Response(bytes);
+  };
+}
+serve();
+const firmware = await release(version);
+const blank = () => new Uint8Array(flashSize).fill(0xff);
+const installed = () => {
+  const data = blank();
+  data.set(full);
+  data.set([1,2,3],0x9100);  // NVS
+  data.set([4,5,6],0x810000); // local data
+  return data;
+};
+
+test('release requires exact target, partition layout and both SHA-256 hashes', async () => {
+  assert.deepEqual(firmware.full,full);
+  await assert.rejects(release('../path'),/package/);
+  const bytes = full.slice();
+  bytes[appStart+512] ^= 0x80;
+  serve(manifest,bytes);
+  await assert.rejects(release(version),/package/);
+  serve({...manifest, table:'0'.repeat(64)});
+  await assert.rejects(release(version),/package/);
+  const apps = structuredClone(manifest.apps);
+  apps.at(-1)[2] = '0'.repeat(64);
+  serve({...manifest, apps});
+  await assert.rejects(release(version),/package/);
+  serve();
+});
+
+test('reject partial reads, modified layouts, modified app and non-stable OTA slot',async () => {
+  const data = installed();
+  assert.equal((await inspect(data,firmware)).mode,'same');
+  await assert.rejects(inspect(data.subarray(0,-1),firmware),/read/);
+  for (const index of [0x8001,appStart+1024]) {
+    data[index] ^= 1;
+    await assert.rejects(inspect(data,firmware),/layout/);
+    data[index] ^= 1;
+  }
+  const ota = new DataView(data.buffer,0xe000);
+  ota.setUint32(0,1,true);
+  await assert.rejects(inspect(data,firmware),/ota/);
+  ota.setUint32(28,0x4743989a,true);
+  assert.equal((await inspect(data,firmware)).mode,'same');
+  ota.setUint32(0,2,true);
+  ota.setUint32(28,0x55f63774,true);
+  await assert.rejects(inspect(data,firmware),/ota/);
+  ota.setUint32(0x1000,3,true);
+  ota.setUint32(0x1000+28,0xed4a5011,true);
+  assert.equal((await inspect(data,firmware)).mode,'same');
+  ota.setUint32(0x1000+24,1,true);
+  await assert.rejects(inspect(data,firmware),/ota/);
+});
+
+test('SLIP bulk reader decodes split escapes, leaves next frame intact and rejects overflow', async () => {
+  const t = new MaxTransport({readable:{}});
+  t.buffer = Uint8Array.of(0xc0,1,0xdb);
+  setTimeout(()=>{ t.buffer = Uint8Array.of(0xdc,0xdb,0xdd,0xc0,0xc0,2,0xc0); },5);
+  assert.deepEqual(await t.flashFrame(3),Uint8Array.of(1,0xc0,0xdb));
+  assert.deepEqual(await t.flashFrame(1),Uint8Array.of(2));
+  t.buffer = Uint8Array.of(0xc0,5,6,0xc0);
+  await assert.rejects(t.flashFrame(1),/read/);
+  t.buffer = Uint8Array.of(0xc0,0xdb,1,0xc0);
+  await assert.rejects(t.flashFrame(1),/read/);
+});
+
+test('a disconnect while writing releases the writable stream', async () => {
+  const writable = new WritableStream({write(){throw new Error('unplugged');}});
+  const t = new MaxTransport({writable});
+  await assert.rejects(t.write(Uint8Array.of(1)),/unplugged/);
+  assert.equal(writable.locked,false);
+});
+
+function board() {
+  const events = [];
+  const chip = {CHIP_NAME:'ESP32-S3',IMAGE_CHIP_ID:9,getMajorChipVersion:async()=>0,
+    getMinorChipVersion:async()=>1,postConnect:async()=>events.push('post')};
+  const info = {chipId:9,flashCryptCnt:0,parsedFlags:{SECURE_BOOT_EN:false,SECURE_DOWNLOAD_ENABLE:false}};
+  return {events,chip,info,
+    async detectChip(){events.push('detect');},
+    async getSecurityInfo(){return info;}, async readReg(){return 0;},
+    async runStub(){events.push('stub');this.IS_STUB=true;},
+    async detectFlashSize(){return '16MB';}
+  };
+}
+
+test('mismatched USB, ROM, revision and protected profiles stop before stub upload',async () => {
+  assert.throws(()=>loaderFor({getInfo:()=>({})}),/chip/);
+  for (const change of [
+    b => b.chip.CHIP_NAME = 'other', b => b.info.chipId=5,
+    b => b.info.flashCryptCnt=1, b => b.info.parsedFlags.SECURE_BOOT_EN=true,
+    b => b.info.parsedFlags.SECURE_DOWNLOAD_ENABLE=true, b => b.secureDownloadMode=true,
+    b => b.readReg=async()=>0x100000, b => b.chip.getMajorChipVersion=async()=>4
+  ]) {
+    const b = board(); change(b);
+    await assert.rejects(identify(b,firmware),/chip|revision|protected/);
+    assert.deepEqual(b.events,['detect']);
+  }
+  const b = board();b.detectFlashSize=async()=>'8MB';
+  await assert.rejects(identify(b,firmware),/size/);
+});
+
+// Exercise the pinned loader's real compression, chunking and writeFlash
+// implementation. Only its USB/ROM command boundary is simulated.
+function ramFlasher(bytes) {
+  const loader = loaderFor({getInfo:()=>usb});
+  const mock = board();
+  delete mock.info;
+  Object.assign(loader,mock);
+  Object.assign(loader.chip,{BOOTLOADER_FLASH_OFFSET:0});
+  loader.after = async () => loader.events.push('reset');
+  loader.transport.disconnect = async () => loader.events.push('close');
+  let end = 0, pos = 0, packet, output, address, length;
+  loader.transport.write = async ack => {
+    assert.equal(new DataView(ack.buffer).getUint32(0,true),pos);
+  };
+  loader.transport.flashFrame = async count => {
+    if (pos === end) {
+      assert.equal(count,16);
+      const digest = md5(bytes.subarray(0,end));
+      if (loader.corruptDigest) digest[0] ^= 8;
+      return digest;
+    }
+    assert.equal(count,Math.min(end-pos,4096));
+    const data = bytes.subarray(pos,pos+count);
+    pos += count;
+    return data;
+  };
+  loader.checkCommand = async (_description,op,payload) => {
+    const v = payload ? new DataView(payload.buffer,payload.byteOffset,payload.byteLength) : null;
+    switch (op) {
+    case loader.ESP_READ_FLASH:
+      assert.equal(v.getUint32(0,true),0);
+      assert.equal(v.getUint32(8,true),4096);
+      pos = 0;end = v.getUint32(4,true);
+      loader.events.push('read:'+end);
+      return 0;
+    case loader.ESP_SPI_FLASH_MD5:
+      assert.equal(v.getUint32(4,true),flashSize);
+      return md5(bytes);
+    case loader.ESP_ERASE_FLASH:
+      loader.events.push('erase');bytes.fill(0xff);
+      return 0;
+    case loader.ESP_FLASH_DEFL_BEGIN:
+      length = v.getUint32(0,true);
+      address = v.getUint32(12,true);
+      packet = 0;output = [];
+      loader.events.push('write:'+address);
+      return 0;
+    case loader.ESP_FLASH_DEFL_DATA:
+      assert.equal(v.getUint32(4,true),packet++);
+      assert.equal(v.getUint32(0,true),payload.length-16);
+      output.push(payload.subarray(16));
+      return 0;
+    case loader.ESP_FLASH_DEFL_END: {
+      const data = inflateSync(Buffer.concat(output));
+      assert.equal(data.length,length);
+      bytes.set(data,address);
+      if (loader.corruptWrite) bytes[address+13] ^= 8;
+      return 0;
+    }
+    default: throw new Error('unexpected command ' + op);
+    }
+  };
+  return loader;
+}
+
+test('backup stream rejects corrupted final digest', async () => {
+  const loader = ramFlasher(installed());
+  loader.corruptDigest = true;
+  await assert.rejects(readExact(loader,65536,()=>{}),/read/);
+});
+
+function oldImage() {
+  // Synthetic approved older image to keep CI independent of the previous release.
+  const data = installed();
+  const app = data.subarray(appStart,appStart+firmware.app.length);
+  app.fill(0,48,80);
+  app.set(new TextEncoder().encode('test-old'),48);
+  const old = ['test-old',app.length,createHash('sha256').update(app).digest('hex')];
+  return {data,firmware:{...firmware,apps:[...firmware.apps,old]}};
+}
+
+test('reinstall and missing backup never write, closing resets and erases memory copy', async () => {
+  const loader = ramFlasher(installed());
+  const task = new Installation(loader,firmware,()=>{});
+  assert.equal((await task.examine()).mode,'same');
+  await assert.rejects(task.write(true),/confirm/);
+  const data = task.original;
+  await task.close();
+  assert.ok(data.every(b => b === 0));
+  assert.deepEqual(loader.events.slice(-2),['reset','close']);
+  assert.ok(loader.events.every(e=>!e.startsWith('write:')));
+});
+
+test('app-only install needs verified backup and confirmation, exact readback preserves NVS, OTA and files', async () => {
+  const old = oldImage();
+  const before = old.data.slice();
+  const loader = ramFlasher(old.data);
+  const task = new Installation(loader,old.firmware,()=>{});
+  assert.equal((await task.examine()).mode,'update');
+  await assert.rejects(task.write(true),/confirm/);
+  await assert.rejects(task.verifyBackup(new Blob([blank()])),/backupError/);
+  await task.verifyBackup(new Blob([before]));
+  await assert.rejects(task.write(false),/confirm/);
+  await task.write(true);
+  assert.equal(task.phase,'verified');
+  assert.deepEqual(old.data.subarray(0,appStart),before.subarray(0,appStart));
+  assert.deepEqual(old.data.subarray(appStart,appStart+firmware.app.length),firmware.app);
+  assert.deepEqual(old.data.subarray(appStart+firmware.app.length),before.subarray(appStart+firmware.app.length));
+  assert.ok(!loader.events.includes('erase'));
+  assert.ok(loader.events.includes('write:'+appStart));
+  await assert.rejects(task.write(true),/confirm/);
+  await task.close();
+});
+
+test('foreign firmware needs explicit erase text, flash must match the saved backup', async () => {
+  const data = blank();
+  data[0] = 0x7f;
+  const loader = ramFlasher(data);
+  const task = new Installation(loader,firmware,()=>{});
+  assert.equal((await task.examine()).mode,'replace');
+  await task.verifyBackup(new Blob([data]));
+  await assert.rejects(task.write(true,''),/confirm/);
+  data[0] = 1;
+  await assert.rejects(task.write(true,'MAX'),/changed/);
+  assert.ok(!loader.events.includes('erase'));
+  await task.close();
+});
+
+test('initial installation writes the full merged image only after explicit erase consent', async () => {
+  const data = blank();
+  data[65535] = 0;
+  data[flashSize-2] = 0;
+  const loader = ramFlasher(data);
+  const task = new Installation(loader,firmware,()=>{});
+  await task.examine();
+  await task.verifyBackup(new Blob([data]));
+  await task.write(true,'MAX');
+  assert.equal(task.phase,'verified');
+  assert.deepEqual(data.subarray(0,full.length),full);
+  assert.equal(data.at(-2),0xff);
+  assert.ok(loader.events.includes('erase') && loader.events.includes('write:0'));
+  await task.close();
+});
+
+test('failed readback after writing never boots an unverified image',async () => {
+  const data = blank(), loader = ramFlasher(data);
+  loader.corruptWrite = true;
+  const task = new Installation(loader,firmware,()=>{});
+  assert.equal((await task.examine()).mode,'empty');
+  await task.verifyBackup(new Blob([data]));
+  await assert.rejects(task.write(true),/verify/);
+  await task.close();
+  assert.ok(loader.events.includes('close') && !loader.events.includes('reset'));
+});
+
+// Exercise the real transport, reset sequence, S3 register reads and RAM
+// loader handshake on a Web Serial port with a simulated ROM endpoint.
+test('USB-JTAG boot, S3 probe and final RTS pulse use one port',async () => {
+  let feed;
+  const lines = [], commands = [];
+  function push(data) {
+    const out = [0xc0];
+    for (const byte of data) {
+      if (byte === 0xc0) out.push(0xdb,0xdc);
+      else if (byte === 0xdb) out.push(0xdb,0xdd);
+      else out.push(byte);
+    }
+    feed.enqueue(Uint8Array.from([...out,0xc0]));
+  }
+  function respond(packet) {
+    const plain = [];
+    assert.equal(packet[0],0xc0);
+    assert.equal(packet.at(-1),0xc0);
+    for (let i=1; i<packet.length-1; ++i) {
+      if (packet[i] === 0xdb) plain.push(packet[++i] === 0xdc ? 0xc0 : 0xdb);
+      else plain.push(packet[i]);
+    }
+    const p = Buffer.from(plain), op = p[1];
+    let payload = [], word = 0;
+    commands.push(op);
+    if (op === 8) word = 1;
+    else if (op === 0x14) {payload = new Array(20).fill(0);payload[12] = 9;}
+    else if (op === 10) {
+      const reg = p.readUInt32LE(8);
+      assert.equal(reg >>> 28,6,'read a register outside S3 peripheral space');
+      if (reg === 0x60002058) word = 0x184000;
+    } else assert.ok([5,6,7,9].includes(op));
+    const reply = Buffer.alloc(10+payload.length);
+    reply[0] = 1;reply[1] = op;
+    reply.writeUInt16LE(payload.length+2,2);
+    reply.writeUInt32LE(word,4);
+    reply.set(payload,8);
+    for (let i=0; i<(op===8?8:1); ++i) push(reply);
+    if (op===6) push(Buffer.from('OHAI'));
+  }
+  const port = {
+    getInfo(){return usb;},
+    async setSignals(sig){lines.push(sig);},
+    async open(options) {
+      assert.equal(options.baudRate,115200);
+      lines.push('open');
+      this.readable = new ReadableStream({start(controller){feed=controller;}});
+      this.writable = new WritableStream({write:respond});
+    },
+    async close(){lines.push('close');}
+  };
+  const loader = loaderFor(port);
+  await identify(loader,firmware);
+  await loader.after('hard_reset',false);
+  await loader.transport.disconnect();
+  assert.ok(commands.includes(5) && commands.includes(7) && commands.includes(6));
+  assert.equal(lines.filter(entry=>entry==='open').length,1);
+  assert.deepEqual(lines.slice(-6),[
+    {dataTerminalReady:false},{requestToSend:true},{dataTerminalReady:false},
+    {requestToSend:false},{dataTerminalReady:false},'close'
+  ]);
+  assert.equal(port.readable.locked,false);
+  assert.equal(port.writable.locked,false);
+});

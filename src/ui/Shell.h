@@ -72,6 +72,7 @@ void pointerSample(int x,int y,bool down);
 void arcadeMode(bool on);
 void settingsChanged();
 
+void usbOptions();
 void powerMenu();
 void powerOffFailed(const std::string& why);
 

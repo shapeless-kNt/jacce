@@ -1,0 +1,157 @@
+#include "UsbStorage.h"
+#include "Volumes.h"
+#include "storage/FlashVolume.h"
+#include <LittleFS.h>
+#include <SD.h>
+#include <vfs_api.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <esp_heap_caps.h>
+#include <esp_random.h>
+extern "C" {
+#include "ff.h"
+#include "diskio.h"
+#include "diskio_impl.h"
+#include "esp_vfs_fat.h"
+}
+
+namespace jacce::fw::drives {
+namespace {
+constexpr char root[] = "/littlefs/.internal1";
+constexpr char meta[] = "/littlefs/.internal1/size";
+constexpr char staging[] = "/littlefs/.internal1/pending";
+uint32_t sectors;
+uint8_t *scratch;
+bool mounted;
+struct Layout {
+    uint32_t magic, count, inverse;
+};
+constexpr uint32_t Magic = 0x31464d4a;
+
+bool commit(const char* dest,const void* bytes,size_t size) {
+    int fd = open(staging,O_WRONLY|O_CREAT|O_TRUNC,0600);
+    if (fd < 0) return false;
+    bool ok = ::write(fd,bytes,size)==ssize_t(size) && fsync(fd)==0;
+    ok = close(fd)==0 && ok;
+    return ok && rename(staging,dest)==0;
+}
+
+struct Pages {
+    size_t free = 0;
+    bool budget() {
+        size_t total=0,used=0;
+        if (!handheld::storage::flash::space(total,&used) || total < used) return false;
+        free=total-used;
+        return true;
+    }
+    void name(char* path,unsigned page) {
+        snprintf(path,40,"%s/%03x",root,page);
+    }
+    bool read(unsigned page,size_t offset,void* out,size_t bytes) {
+        char path[40]; name(path,page);
+        int fd=open(path,O_RDONLY);
+        if (fd<0) {
+            if (errno!=ENOENT || !page) return false;
+            std::memset(out,0,bytes);
+            return true;
+        }
+        const bool ok = lseek(fd,offset,SEEK_SET)==off_t(offset) && ::read(fd,out,bytes)==ssize_t(bytes);
+        return close(fd)==0 && ok;
+    }
+    bool save(unsigned page,const void* data) {
+        // Refresh the conservative estimate as it approaches the phone reserve.
+        if (free < 640*1024 && (!budget() || free < 576*1024)) return false;
+        free-=Page+8192;
+        char path[40]; name(path,page);
+        return commit(path,data,Page);
+    }
+} pages;
+
+bool prepare(bool create) {
+    if (!handheld::storage::flash::mountedLabel()) return false;
+    if (!scratch) scratch=static_cast<uint8_t*>(heap_caps_malloc(Page,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if (!scratch || !pages.budget()) return false;
+    Layout layout{};
+    int fd=open(meta,O_RDONLY);
+    if (fd>=0) {
+        bool ok=::read(fd,&layout,sizeof layout)==sizeof layout;
+        if (close(fd)!=0 || !ok || layout.magic!=Magic || layout.inverse!=~layout.count ||
+            !validSize(layout.count) || !pages.read(0,0,scratch,Page)) return false;
+    } else {
+        // Create once, only on the first approved storage session. Never
+        // repair or reformat a user disk just because a FAT mount failed.
+        if (!create || errno!=ENOENT) return false;
+        const auto count=capacity(pages.free);
+        if (!count || (mkdir(root,0700) && errno!=EEXIST)) return false;
+        struct stat st{};
+        if (!stat("/littlefs/.internal1/000",&st) || errno!=ENOENT) return false;
+        layout={Magic,count,~count};
+        blank(scratch,count,esp_random());
+        if (!pages.save(0,scratch) || !commit(meta,&layout,sizeof layout)) return false;
+    }
+    sectors=layout.count;
+    return true;
+}
+bool internalIo(bool write,uint32_t lba,uint8_t* data,uint32_t count) {
+    return transferPages(pages,scratch,sectors,write,lba,data,count);
+}
+DSTATUS status(BYTE) { return sectors ? 0 : STA_NOINIT; }
+DRESULT readDrive(BYTE,BYTE* data,uint32_t lba,UINT count) {
+    return internalIo(false,lba,data,count)?RES_OK:RES_ERROR;
+}
+DRESULT writeDrive(BYTE,const BYTE* data,uint32_t lba,UINT count) {
+    return internalIo(true,lba,const_cast<BYTE*>(data),count)?RES_OK:RES_ERROR;
+}
+DRESULT ioctlDrive(BYTE,BYTE cmd,void* data) {
+    switch (cmd) {
+        case CTRL_SYNC: return RES_OK;
+        case GET_SECTOR_COUNT: *static_cast<DWORD*>(data)=sectors; break;
+        case GET_SECTOR_SIZE: *static_cast<WORD*>(data)=Sector; break;
+        case GET_BLOCK_SIZE: *static_cast<DWORD*>(data)=Page/Sector; break;
+        default: return RES_PARERR;
+    }
+    return RES_OK;
+}
+}
+
+bool openInternal(Volume& volume) {
+    if (mounted || !LittleFS.begin(false,"/littlefs",10,"littlefs") || !prepare(true)) return false;
+    volume={internalIo,[](){return true;},sectors};
+    return true;
+}
+
+bool mountInternal() {
+    if (mounted) return true;
+    BYTE drive=0xff;
+    if (!prepare(false) || ff_diskio_get_drive(&drive)!=ESP_OK || drive>=10) return false;
+    static const ff_diskio_impl_t driver={status,status,readDrive,writeDrive,ioctlDrive};
+    static char id[]="0:";
+    id[0]=char('0'+drive);
+    const esp_vfs_fat_conf_t cfg={"/internal",id,3};
+    FATFS* fs=nullptr;
+    if (esp_vfs_fat_register_cfg(&cfg,&fs)!=ESP_OK) return false;
+    ff_diskio_register(drive,&driver);
+    if (f_mount(fs,id,1)!=FR_OK) {
+        f_mount(nullptr,id,0);
+        ff_diskio_register(drive,nullptr);
+        esp_vfs_fat_unregister_path(cfg.base_path);
+        return false;
+    }
+    mounted=true;
+    return true;
+}
+
+const char* localPath(const std::string& path) {
+    return path.c_str()+(path.compare(0,5,"int:/")==0 ? 4 : 0);
+}
+fs::FS* filesystem(const std::string& path) {
+    if (path.compare(0,5,"int:/")!=0) return SD.cardType()==CARD_NONE?nullptr:&SD;
+    if (!mounted) return nullptr;
+    static fs::FSImplPtr impl(new VFSImpl());
+    static fs::FS internal(impl);
+    if (!impl->mountpoint()) impl->mountpoint("/internal");
+    return &internal;
+}
+}

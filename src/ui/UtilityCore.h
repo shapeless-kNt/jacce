@@ -38,6 +38,9 @@ inline bool userPath(const std::string& p){
   if(a==1&&lower=="jacce")return false;if(b==p.size())return true; a=b+1;
  }return false;
 }
+inline bool internalPath(const std::string& p){return p.compare(0,5,"int:/")==0;}
+inline bool volumeRoot(const std::string& p){return p=="/" || p=="int:/";}
+inline bool storagePath(const std::string& p){return internalPath(p)?userPath(p.substr(4)):userPath(p);}
 inline bool leap(int y){return y%4==0&&(y%100!=0||y%400==0);}
 inline int days(int y,int m){static constexpr int d[]={31,28,31,30,31,30,31,31,30,31,30,31};return m>=1&&m<=12?d[m-1]+(m==2&&leap(y)):0;}
 inline int weekday(int y,int m,int d){static constexpr int t[]={0,3,2,5,0,3,5,1,4,6,2,4};if(m<3)y--;return (y+y/4-y/100+y/400+t[m-1]+d)%7;}

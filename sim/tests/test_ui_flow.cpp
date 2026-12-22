@@ -1103,6 +1103,73 @@ static void checkMessagePath(FakeBackend::Config config) {
     shell::stop();
 }
 
+static void checkUsbMode(FakeBackend::Config config) {
+    using namespace jacce::model;
+    config.pin="835190";
+    FakeBackend b(config,{});
+    shell::Options options;options.auto_lock=false;options.start_locked=false;
+    shell::start(b,nullptr,{},options);tick();
+    auto& m=shell::model();
+    CHECK(m.settings.usb_default==UsbMode::SerialPort && m.settings.usb_timeout==10);
+    auto attach=[&](uint32_t n){m.status.usb_session=n;tick();};
+    auto type=[](const char* text){while(*text)shell::key(*text++);shell::key(LV_KEY_ENTER);tick();};
+    attach(1);
+    CHECK(findLabel(lv_layer_top(),"USB connection"));
+    CHECK(hasLabelText(lv_layer_top(),"10 s"));
+    for(auto button:{"Serial","Storage"}){
+        auto* label=findLabel(lv_layer_top(),button);CHECK(label);
+        lv_area_t a{};lv_obj_get_coords(label,&a);
+        CHECK(a.x1>=0 && a.x2<240 && a.y1>=0 && a.y2<320);
+    }
+    snap("usb-choice");
+    for(int i=0;i<48;++i) tick();
+    CHECK(!b.serialChoices && !b.storageChoices);
+    tick();tick();CHECK(b.serialChoices==1 && !w::modalOpen());
+    tick();CHECK(!w::modalOpen());
+    attach(2);click("Serial");CHECK(b.serialChoices==2);
+    attach(3);click("Storage");CHECK(b.storageChoices==1);
+    click("OK");
+    shell::openApp("settings");tick();click("Device & controls");click("USB Configuration");
+    snap("usb-settings");
+    click("USB timeout");fill("121");click("Save");CHECK(m.settings.usb_timeout==10);
+    fill("2");click("Save");CHECK(b.savedSettings().usb_timeout==2);
+    click("File access");click("USB password");
+    fillField("New password (6+)","only-usb");fillField("Repeat password","wrong");click("Save");
+    CHECK(b.fakeUsbPassword.empty() && m.settings.usb_auth==UsbAuth::None);
+    fillField("New password (6+)","only-usb");fillField("Repeat password","only-usb");click("Save");
+    CHECK(b.savedSettings().usb_auth==UsbAuth::Password);
+    click("Default mode");click("Storage");click("Enable");CHECK(b.savedSettings().usb_default==UsbMode::Storage);
+    attach(4);for(int i=0;i<11;++i)tick();
+    CHECK(w::usbInput() && lv_textarea_get_password_mode(w::usbInput()) && b.storageChoices==1);
+    click(LV_SYMBOL_KEYBOARD "  Keyboard " LV_SYMBOL_UP);
+    CHECK(findLabel(lv_layer_top(),LV_SYMBOL_KEYBOARD "  Hide keyboard " LV_SYMBOL_DOWN));
+    snap("usb-password");
+    type("incorrect");CHECK(w::usbInput() && b.storageChoices==1);
+    type("only-usb");CHECK(b.storageChoices==2);click("OK");
+    click("File access");click("No password");fill("123456");click("Save");
+    CHECK(m.settings.usb_auth==UsbAuth::Password);
+    shell::back();tick();click("File access");click("Use passcode");fill("835190");click("Save");
+    CHECK(m.settings.usb_auth==UsbAuth::Passcode);
+    attach(5);click("Storage");CHECK(w::usbInput());
+    type("835190");CHECK(b.storageChoices==3);click("OK");
+    attach(6);click("Storage");CHECK(w::usbInput());attach(0);
+    CHECK(!w::modalOpen() && b.storageChoices==3);
+    attach(7);m.call.preparing=true;tick();CHECK(!w::modalOpen() && b.storageChoices==3);
+    m.call.preparing=false;
+    m.settings.usb_auth=UsbAuth::None;
+    attach(8);for(int i=0;i<11;++i)tick();
+    CHECK(b.storageChoices==4);click("OK");
+    shell::lock();tick();click("Sleep");attach(9);
+    CHECK(findLabel(lv_layer_top(),"USB connection"));
+    for(int i=0;i<11;++i)tick();
+    CHECK(b.storageChoices==4 && !w::modalOpen() && !shell::ownerUnlocked());
+    attach(10);click("Storage");CHECK(!shell::ownerUnlocked() && b.storageChoices==4);
+    type("835190");CHECK(shell::ownerUnlocked() && w::modalOpen() && b.storageChoices==4);
+    click("Serial");CHECK(!w::modalOpen() && b.storageChoices==4);
+    shell::stop();
+    std::puts("USB choice, timeout, lock, authentication, settings and interruption checks passed");
+}
+
 static void checkRrcCommands(FakeBackend::Config config) {
     using namespace jacce;
     config.seed = false;
@@ -1219,6 +1286,8 @@ int main() {
     if (const char* size=std::getenv("JACCE_FONT_SIZE_TEST")) config.font_size=uint8_t(std::atoi(size));
     if (const char* lang=std::getenv("JACCE_LANGUAGE_TEST")) config.language=i18n::valid(uint8_t(std::atoi(lang)));
     if (!std::getenv("JACCE_LOCK_ONLY") && !std::getenv("JACCE_HELP_ONLY")) {
+        checkUsbMode(config);
+        if (std::getenv("JACCE_USB_MODE_ONLY")) return 0;
         checkRrcCommands(config);
         if (std::getenv("JACCE_COMMANDS_ONLY")) return 0;
         checkMessagePath(config);

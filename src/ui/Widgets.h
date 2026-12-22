@@ -63,6 +63,12 @@ void notice(const std::string& title,const std::string& body);
 void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,
                 uint8_t volume,Fn down,Fn up,uint8_t light,Fn dim,Fn brighten);
 void choose(const std::string& title, const std::vector<std::pair<std::string, Fn>>& options);
+enum class UsbChoice : uint8_t { Closed, Waiting, SerialPort, Storage };
+void usbPrompt(const std::string& title, const char* hint, bool storageDefault);
+UsbChoice usbChoice();
+lv_obj_t* usbInput();
+void usbCountdown(const std::string& caption);
+void usbSubmit();
 bool modalOpen();
 bool noticeOpen();
 void closeModal();

@@ -1,33 +1,33 @@
-## jacceOS 0.5b-11 · LILYGO T-Deck MAX
+## jacceOS 0.5b-12 · T-Deck MAX
 
 [Italiano](https://github.com/shapeless-kNt/jacce/blob/main/README.md) · [English](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md) · [Español](https://github.com/shapeless-kNt/jacce/blob/main/README.es.md)
 
 ### Italiano
 
-**Messaggi → SMS** apre gli SMS ricevuti e inviati ancora disponibili nella memoria interna e sulla microSD. Per i nuovi SMS il MAX conserva lo stato di lettura dopo il riavvio. I vecchi SMS senza stato risultano letti. Il recupero richiede i file e le chiavi originali ed esclude gli SMS eliminati o mai salvati.
+[Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un browser compatibile con Web Serial. Salva il backup privato e verifica il modello prima di confermare la scrittura. L’aggiornamento delle immagini originali riconosciute conserva impostazioni e dati. La sostituzione di un altro firmware cancella la flash. Salva separatamente la microSD.
 
-In una stanza **Chat RRC** apri **Altro → Comandi** oppure scrivi `/help` e premi Invio. `/who` chiede all’hub l’elenco dei presenti. L’hub può riservare la richiesta agli operatori. In **Altro → Risposte hub** puoi scorrere le risposte in più parti e i dettagli degli errori.
+- **Seriale** mantiene la porta per configurazione e aggiornamenti. È la scelta iniziale dopo 10 secondi. Prepara sul computer le preferenze da modificare e confermale sul MAX sbloccato.
+- **Archivio** riavvia il MAX e sospende la telefonia. Il computer può modificare i file dell’unità Internal e l’intera microSD. Espelli le unità e scollega il cavo per tornare al telefono.
+- In **Configurazione USB** scegli modalità, attesa e accesso ai file con codice di sblocco, password dedicata o senza password. A dispositivo bloccato il timeout mantiene la seriale. La protezione dell’accesso non cifra i dischi.
 
-A schermo sbloccato scegli **Tocca per i dettagli** per leggere il testo completo degli avvisi di sistema lunghi.
-
-Su un MAX compatibile da 16 MiB con A7682E puoi aggiornare la sola applicazione dalla **0.5b-7**, **0.5b-8**, **0.5b-9** o **0.5b-10**. Salva i dati della microSD, poi usa `scripts/update-app.py` della **0.5b-11**. L’immagine completa sovrascrive le impostazioni NVS. [Istruzioni](https://github.com/shapeless-kNt/jacce/blob/main/README.md#scarica-jacceos)
+Internal è un volume FAT per i file personali, fino a 4 MiB secondo lo spazio disponibile. Identità e archivi di sistema rimangono separati. La microSD conserva formato ed etichetta. Rifiuta eventuali richieste di formattazione se la scheda contiene dati.
 
 ### English
 
-**Messaging → SMS** opens sent and received texts still available in internal storage and on the microSD. For new texts, the MAX remembers what you’ve read across restarts. Older texts without a read status appear as read. Recovery requires the original files and keys. The MAX cannot recover deleted texts or messages it never saved.
+[Install and configure jacce via USB](https://shapeless-knt.github.io/jacce/#en) using a browser with Web Serial. Save the private backup and verify the device model before writing. Updates to recognized original images keep settings and data. Replacing other firmware erases flash. Back up the microSD separately.
 
-In an **RRC Chat** room, open **More → Commands** or type `/help` and press Enter. `/who` asks the hub for a list of people in the room. The hub may restrict this request to operators. Open **More → Hub replies** to scroll through multipart replies and error details.
+- **Serial** keeps the port available for setup and updates. Initially selected after 10 seconds. Prepare changes on the computer and confirm them on the unlocked MAX.
+- **Storage** restarts the MAX and pauses phone service. The computer can change files on Internal and the entire microSD. Eject both drives and unplug USB to resume phone service.
+- **USB Configuration** lets you select a default mode, countdown and file access using your device passcode, a dedicated password or no password. A locked device stays on serial after the countdown. Access control does not encrypt either drive.
 
-With the screen unlocked, choose **Tap for details** to read the full text of long system alerts.
-
-On a compatible 16 MiB MAX with A7682E, you can update just the application from **0.5b-7**, **0.5b-8**, **0.5b-9** or **0.5b-10**. Back up your microSD data, then run `scripts/update-app.py` from **0.5b-11**. The full image overwrites NVS settings. [Instructions](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md#download-jacceos)
+Internal is a personal FAT volume up to 4 MiB, depending on available space. Identities and system journals remain separate. The microSD keeps its existing format and label. Decline format prompts for cards containing data.
 
 ### Español
 
-**Mensajes → SMS** abre los SMS recibidos y enviados que quedan en la memoria interna y en la microSD. Para los SMS nuevos, el MAX conserva el estado de lectura tras reiniciar. Los antiguos sin estado aparecen como leídos. La recuperación requiere los archivos y las claves originales y excluye los SMS eliminados o que nunca se guardaron.
+[Instala y configura jacce por USB](https://shapeless-knt.github.io/jacce/#es) desde un navegador compatible con Web Serial. Guarda la copia de seguridad privada y verifica el modelo antes de confirmar. La actualización de imágenes originales reconocidas conserva los ajustes y los datos. Sustituir otro firmware borra la memoria flash. Guarda la microSD por separado.
 
-En una sala de **Chat RRC**, abre **Más → Comandos** o escribe `/help` y pulsa Intro. `/who` pide al hub la lista de participantes en la sala. El hub puede reservar la consulta para los operadores. En **Más → Respuestas del hub** puedes recorrer las respuestas en varias partes y los detalles de los errores.
+- **Serie** conserva el puerto para configurar y actualizar el MAX. Es la opción inicial después de 10 segundos. Prepara los cambios en el ordenador y confírmalos en el MAX desbloqueado.
+- **Almacenamiento** reinicia el MAX y suspende la telefonía. El ordenador puede modificar los archivos de Internal y de toda la microSD. Expulsa las unidades y desconecta el cable para volver al teléfono.
+- En **Configuración USB** elige el modo predeterminado, el tiempo de espera y el acceso con el código de desbloqueo, una contraseña propia o sin contraseña. El MAX bloqueado mantiene el modo serie al terminar la cuenta atrás. El control de acceso no cifra los discos.
 
-Con la pantalla desbloqueada, elige **Toca para ver detalles** para leer el texto completo de los avisos largos del sistema.
-
-En un MAX compatible de 16 MiB con A7682E puedes actualizar solo la aplicación desde la **0.5b-7**, **0.5b-8**, **0.5b-9** o **0.5b-10**. Haz una copia de los datos de la microSD y ejecuta `scripts/update-app.py` de la **0.5b-11**. La imagen completa sobrescribe la configuración NVS. [Instrucciones](https://github.com/shapeless-kNt/jacce/blob/main/README.es.md#descargar-jacceos)
+Internal es un volumen FAT para archivos personales de hasta 4 MiB según el espacio disponible. Las identidades y los registros internos quedan separados. La microSD conserva el formato y la etiqueta. Rechaza cualquier solicitud de formatear una tarjeta que contenga datos.

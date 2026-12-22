@@ -8,6 +8,7 @@
 #include "Backend.h"
 #include "ui/WifiSignal.h"
 #include "SessionPasscode.h"
+#include "usbnet/Volumes.h"
 #include <atomic>
 #include "net/DataPolicy.h"
 #include "net/LinkPolicy.h"
@@ -99,6 +100,10 @@ public:
     bool rrc_name_migrate_=false;
     uint32_t rrc_name_at_=0;std::string rrc_name_tried_;uint8_t rrc_name_attempts_=0;
     RrcProvision rrc_provision_;
+    bool usbChoose(model::UsbMode mode,const std::string& password={}) override;
+    bool usbSetAccess(model::UsbAuth method,const std::string& password) override;
+    uint32_t usb_attempt_at_=0;
+    drives::HostConnection usb_host_;
     bool usbConfigStart() override;
     void usbConfigStop() override;
     ui::usbconfig::Phase usbConfigTick() override;

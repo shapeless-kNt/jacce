@@ -110,7 +110,14 @@ struct WifiScanResult {
     bool secure = true;
 };
 
+enum class UsbMode : uint8_t { SerialPort, Storage };
+enum class UsbAuth : uint8_t { None, Passcode, Password };
+
 struct Status {
+    // A nonzero session identifies one physical host attachment.
+    uint32_t usb_session = 0, usb_wait_ms = 0;
+    bool usb_storage = false, usb_storage_available = true;
+    std::string usb_error;
     bool storage_ok = true;
 
     bool lora_ok = false;
@@ -312,6 +319,9 @@ struct Ifac {
 };
 
 struct Settings {
+    UsbMode usb_default = UsbMode::SerialPort;
+    UsbAuth usb_auth = UsbAuth::None;
+    uint8_t usb_timeout = 10;
     i18n::Language language = i18n::Language::English;
 
     std::string display_name = "jacceOS";

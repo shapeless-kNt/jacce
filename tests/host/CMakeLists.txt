@@ -236,3 +236,9 @@ target_include_directories(test_sms_index PRIVATE ${JACCE_ROOT}/src/boards/tdeck
 target_compile_options(test_sms_index PRIVATE -UNDEBUG ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 target_link_options(test_sms_index PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME sms_index COMMAND test_sms_index)
+
+add_executable(test_usb_storage test_usb_storage.cpp)
+target_include_directories(test_usb_storage PRIVATE ${JACCE_ROOT}/src/usbnet)
+target_compile_options(test_usb_storage PRIVATE -UNDEBUG ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_usb_storage PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME usb_storage COMMAND test_usb_storage)

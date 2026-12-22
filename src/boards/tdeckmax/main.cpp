@@ -29,6 +29,7 @@
 #include "Theme.h"
 #include "app/EpdPanel.h"
 #include "app/BasebandService.h"
+#include "usbnet/UsbStorage.h"
 #include "app/FirmwareBackend.h"
 #include "app/DataLink.h"
 #include "app/BluetoothChat.h"
@@ -325,11 +326,17 @@ uint16_t jacceRails() { return expander.outputs(); }
 
 namespace {
 bool serviceRequested = false;
+bool storageRequested = false;
 uint8_t shutdownKind = 0;
 uint32_t shutdownAt = 0;
 }
+bool jacceRequestStorage() {
+    if (shutdownKind || serviceRequested || storageRequested) return false;
+    storageRequested=true;
+    return true;
+}
 bool jacceRequestService() {
-    if (shutdownKind || serviceRequested) return false;
+    if (shutdownKind || serviceRequested || storageRequested) return false;
     serviceRequested = true;
     return true;
 }
@@ -717,6 +724,7 @@ void setup() {
 
     usbBusAttach(true);
     const bool serviceMode = jacce::fw::baseband::consume();
+    const bool storageMode = jacce::fw::drives::consume() && !serviceMode;
     const bool rxReady = !serviceMode || Serial.setRxBufferSize(2048) == 2048;
     Serial.begin(115200);
     jacce::fw::baseband::protect();
@@ -727,7 +735,7 @@ void setup() {
     checkProtocolCore();
 
     Wire.begin(I2C_SDA, I2C_SCL, I2C_FREQUENCY);
-    const bool enablePhone = jacce::fw::phone::wantedAtBoot(serviceMode);
+    const bool enablePhone = jacce::fw::phone::wantedAtBoot(serviceMode || storageMode);
     const bool io = jacce::hal::expanderSafeDefaults(expander, enablePhone);
     Serial.printf("[io] XL9555 safe defaults %s\n", io ? "applied" : "FAILED");
     delay(50);
@@ -736,7 +744,7 @@ void setup() {
 
     {Preferences prefs;if(prefs.begin("jacce_ui",true)){
         const bool prepareBt=prefs.getBool("bt_on",false)&&!prefs.getBool("silence",false);prefs.end();
-        if(!serviceMode && prepareBt){jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,true);jacce::fw::btchat::prepare();jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,false);}
+        if(!serviceMode && !storageMode && prepareBt){jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,true);jacce::fw::btchat::prepare();jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,false);}
     }}
     const bool panelReady = panel.begin();
     const bool ui = startDisplay();
@@ -744,6 +752,15 @@ void setup() {
     {Preferences prefs;if(prefs.begin("jacce_ui",true)){
         jacce::i18n::select(jacce::i18n::valid(prefs.getUChar("language",0)));jacce::ui::displayInverted=prefs.getBool("invert",false);prefs.end();
     }else jacce::i18n::select(jacce::i18n::Language::English);}
+    if (storageMode) {
+        if (io && ui && panelReady && jacceUsbStatus(false)==1) {
+            jacce::fw::drives::run([]() {
+                pumpDisplay();
+                return panel.idle(millis());
+            });
+        }
+        esp_restart();
+    }
     if (serviceMode) {
         if (rxReady && io && ui && panelReady && jacceUsbStatus(false) == 1) {
             jacce::fw::baseband::run(expander, []() {
@@ -792,6 +809,7 @@ void setup() {
 
     begin(2);
     const bool mesh = jacce::fw::mesh::begin();
+    if (mesh) jacce::fw::drives::mountInternal();
     if (!mesh) Serial.println("[mesh] not running");
     end(2, mesh, "mesh not running");
 
@@ -996,6 +1014,8 @@ void runShutdown(uint32_t now) {
         Serial.printf("[pwr] restarting (modem %s)\n", jacce::fw::phone::off() ? "off" : "did not confirm power off");
         Serial.flush();
         if (serviceRequested && jacce::fw::phone::off()) jacce::fw::baseband::arm();
+        if (storageRequested && jacceUsbStatus(false)==1 && usb_serial_jtag_is_connected())
+            jacce::fw::drives::arm();
         esp_restart();
     }
     expander.set(XL9555_TOUCH_RST, false);

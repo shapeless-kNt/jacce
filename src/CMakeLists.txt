@@ -1,5 +1,5 @@
 if(CMAKE_BUILD_EARLY_EXPANSION)
-  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm)
+  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm fatfs)
   return()
 endif()
 
@@ -24,7 +24,7 @@ endif()
 
 idf_component_register(SRCS ${jacce_sources}
                        INCLUDE_DIRS ${jacce_includes} "${CMAKE_CURRENT_LIST_DIR}/../protocol/include"
-                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm)
+                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm fatfs)
 
 include("${src}/usbnet/network.cmake")
 

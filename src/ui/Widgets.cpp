@@ -20,6 +20,9 @@ lv_group_t* s_page_group = nullptr;
 
 struct Modal {
     bool notice = false;
+    UsbChoice usb = UsbChoice::Closed;
+    lv_obj_t* usbTimer = nullptr;
+    lv_obj_t* usbField = nullptr;
     lv_obj_t* shade = nullptr;
     lv_group_t* group = nullptr;
 } s_modal;
@@ -607,7 +610,7 @@ bool eligible(lv_obj_t* o) {
 }
 lv_obj_t* rootFor(lv_obj_t* o) {
     if (!live(o)) return nullptr;
-    lv_obj_t* screen = lv_scr_act();
+    lv_obj_t* screen = lv_obj_get_screen(o);
     while (o && lv_obj_get_parent(o) != screen) o = lv_obj_get_parent(o);
     return o;
 }
@@ -742,7 +745,7 @@ void makeDock(lv_obj_t* target,lv_obj_t* root) {
     keys.original_height=lv_obj_get_height(root);
     if (keys.original_height<=kFullKeys) { keys=KeyDock{}; return; }
     watch(root); if (target!=alternate_field) watch(target);
-    keys.panel=lv_obj_create(lv_scr_act());
+    keys.panel=lv_obj_create(lv_obj_get_screen(root));
     watch(keys.panel);
     plain(keys.panel);
     lv_obj_set_width(keys.panel,kScreenW);
@@ -785,11 +788,11 @@ void keyboardClose() {
     keys=KeyDock{};
 }
 void keyboardSync() {
-    if (modalOpen()) { keyboardClose(); return; }
-    lv_obj_t* f=focused();
+    if (helpOpen() || (modalOpen() && !s_modal.usbField)) { keyboardClose(); return; }
+    lv_obj_t* f=s_modal.usbField ? s_modal.usbField : focused();
 
     if (keys.panel && (!live(keys.target) || rootFor(keys.target)!=keys.root ||
-        lv_obj_get_screen(keys.panel)!=lv_scr_act())) keyboardClose();
+        lv_obj_get_screen(keys.panel)!=(s_modal.usbField ? lv_layer_top() : lv_scr_act()))) keyboardClose();
     if (!eligible(f)) {
 
         if (live(f) && lv_obj_check_type(f,&lv_textarea_class)) keyboardClose();
@@ -850,6 +853,10 @@ static void showHelp(const std::string& title, const std::string& extra) {
 void closeModal() {
     closeHelp();
     if (!s_modal.shade) return;
+    if (s_modal.usbField) {
+        keyboardClose();
+        lv_textarea_set_text(s_modal.usbField, "");
+    }
     lv_obj_del(s_modal.shade);
     if (s_modal.group) lv_group_del(s_modal.group);
     s_modal = Modal{};
@@ -953,6 +960,54 @@ void confirm(const std::string& title, const std::string& body, const char* ok, 
     };
     make(cancel,[]{later(closeModal);},false);
     make(ok,[on_ok]{later([on_ok]{closeModal();if(on_ok)on_ok();});},true);
+    finishModal();
+}
+
+UsbChoice usbChoice() { return s_modal.usb; }
+lv_obj_t* usbInput() { return s_modal.usbField; }
+void usbSubmit() {
+    if (s_modal.usb == UsbChoice::Waiting) s_modal.usb = UsbChoice::Storage;
+}
+void usbCountdown(const std::string& caption) {
+    if (s_modal.usbTimer) lv_label_set_text(s_modal.usbTimer, caption.c_str());
+}
+
+void usbPrompt(const std::string& title, const char* hint, bool storageDefault) {
+    auto* box = modalBox(title, "");
+    s_modal.usb = UsbChoice::Waiting;
+    if (hint) {
+        // Keep the entire password prompt above the expanded touch keyboard.
+        lv_obj_align(box, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_set_style_pad_ver(box, 5, 0);
+        auto* field = s_modal.usbField = textarea(box, hint, true);
+        lv_textarea_set_max_length(field, 64);
+        lv_textarea_set_password_mode(field, true);
+        lv_textarea_set_password_show_time(field, 0);
+        lv_obj_add_flag(field, LV_OBJ_FLAG_USER_2);
+        lv_group_focus_obj(field);
+    } else {
+        const auto* small = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,1);
+        auto* note = rawLabel(box, TR("Storage restarts MAX and pauses calls. Eject both drives before unplugging."), small);
+        lv_obj_set_width(note, LV_PCT(100));
+        s_modal.usbTimer = rawLabel(box, "", small);
+        lv_obj_set_width(s_modal.usbTimer, LV_PCT(100));
+    }
+    auto* row = buttonRow(box);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_gap(row, 6, 0);
+    lv_obj_set_flex_flow(row, hint ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_height(row, hint ? 38 : 80);
+    auto make = [row,hint](const char* text, Fn fn, bool selected) {
+        auto* btn = button(row, text, std::move(fn), selected);
+        lv_obj_set_size(btn, hint ? 96 : LV_PCT(100), 36);
+        lv_obj_set_style_pad_all(btn, 0, 0);
+        auto* font = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1);
+        if (lv_txt_get_width(text,std::strlen(text),font,0,LV_TEXT_FLAG_NONE) > (hint ? 90 : 190))
+            font = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0);
+        lv_obj_set_style_text_font(btn, font, 0);
+    };
+    make(hint ? TR("Cancel") : TR("Serial"), [] { s_modal.usb = UsbChoice::SerialPort; }, !storageDefault);
+    make(hint ? TR("OK") : TR("Storage"), usbSubmit, storageDefault);
     finishModal();
 }
 

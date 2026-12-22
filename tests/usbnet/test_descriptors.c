@@ -126,11 +126,29 @@ static void enumerate(bool ecm, uint8_t last, const char *host) {
     check_windows(ecm);
 }
 
+void jacce_storage_descriptors(const uint8_t* mac);
+static void check_storage(void) {
+    const uint8_t mac[6] = {0x02, 0x04, 0x00, 0xad, 0x1b, 0x21};
+    jacce_storage_descriptors(mac);
+    const uint8_t* d=tud_descriptor_device_cb();
+    assert(d[4]==0 && d[5]==0 && d[6]==0 && le16(d+10)==0x40b3 && d[17]==1);
+    check_string(d[15],"MAX Storage");
+    check_string(d[16],"020400AD1B20");
+    assert(!tud_descriptor_string_cb(0xee,0));
+    const uint8_t* cfg=tud_descriptor_configuration_cb(0);
+    assert(cfg && cfg[4]==1 && le16(cfg+2)==32 && !tud_descriptor_configuration_cb(1));
+    const uint8_t endpoints[]={
+        9,4,0,0,2,8,6,0x50,4,  // MSC, SCSI transparent, bulk-only
+        7,5,1,2,64,0,0, 7,5,0x81,2,64,0,0
+    };
+    assert(!memcmp(cfg+9,endpoints,sizeof endpoints));
+}
 int main(void) {
+    check_storage();
     enumerate(false, 0x20, "020400AD1B21");
     enumerate(true, 0x20, "020400AD1B21");
     enumerate(true, 0xff, "020400AD1BFE");
     enumerate(false, 0xff, "020400AD1BFE");
-    puts("USB enumeration, MAC and Microsoft OS descriptors passed");
+    puts("USB storage, network enumeration and OS descriptors passed");
     return 0;
 }

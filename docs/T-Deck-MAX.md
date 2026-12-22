@@ -1,4 +1,4 @@
-# jacceOS 0.5b-11 su LILYGO T-Deck MAX
+# jacceOS 0.5b-12 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -102,6 +102,34 @@ Se il misuratore della batteria è disponibile, **Gestione energia → Avanzate*
 La comunicazione ordinaria usa la UART del modem. Se il modulo smette di rispondere, il firmware attende una risposta tardiva prima di tentare un riavvio. Il recupero su UART semplice usa al massimo un impulso PWRKEY di 200 ms per tentativo. All’avvio ordinario l’impulso è di 50 ms. Il recupero lascia all’utente la decisione di ripetere una chiamata o un SMS.
 
 Se compaiono avvisi di tensione o la rete scompare durante una chiamata, **sospendi la manutenzione del modem e verifica l’alimentazione**. Il misuratore BQ27220 legge la batteria a monte del convertitore. Le letture periodiche e i LED NETLIGHT e STATUS non bastano a escludere transitori brevi ai pin del modulo.
+
+## File e modalità USB
+
+Quando colleghi il MAX con un cavo dati, puoi scegliere **Seriale** oppure **Archivio**. Per impostazione iniziale, dopo 10 secondi il MAX rimane in Seriale. In **Impostazioni → Dispositivo e tasti → Configurazione USB** puoi cambiare la **Modalità predefinita**, regolare **Attesa USB** fra 1 e 120 secondi e usare **Scegli modalità USB** per riaprire la scelta.
+
+| Scelta | Operazioni disponibili |
+| --- | --- |
+| **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e diagnostica. Le unità restano al MAX. |
+| **Archivio** | USB Mass Storage con due unità logiche. Il computer gestisce i file fino a quando espelli le unità e scolleghi il cavo. Durante questa modalità le app e la telefonia sono sospese. Puoi perdere chiamate. |
+
+### Accesso ai file
+
+Per cambiare la protezione, conferma il codice di sblocco sul MAX. In **Accesso ai file** scegli **Codice di sblocco**, **Password USB** o **Senza password**. La password dedicata accetta da 6 a 64 caratteri ASCII stampabili, senza spazi alle estremità. Evita un singolo carattere ripetuto. Il controllo di accesso vale per la sessione Archivio. I file non vengono cifrati da questa funzione.
+
+A schermo bloccato la scadenza dell’attesa mantiene la modalità Seriale. Se scegli Archivio, prima sblocca il MAX. A schermo sbloccato, con Archivio predefinito e **Senza password**, il computer ottiene accesso ai file in lettura e scrittura alla fine del conto alla rovescia. Se hai richiesto un codice, il MAX attende che tu lo inserisca.
+
+### Unità interna e microSD
+
+- **INTERNAL** contiene solo i file condivisi dall’utente. Il primo accesso autorizzato prepara un volume FAT12 persistente da 0,5 a 4 MiB, calcolato sullo spazio libero. Per la capacità minima occorrono 2,125 MiB disponibili. Il MAX riserva spazio per i propri dati. Il volume è conservato in pagine nella flash utente, separate dalle chiavi, dal firmware e dagli archivi interni delle app. La capacità effettiva per i file è inferiore alla capacità del volume.
+- **microSD** corrisponde alla scheda intera, compresi i dati delle app. Inseriscila prima della sessione. Il computer la mostra con l’etichetta e le partizioni esistenti. Usa un formato compatibile con il computer e il MAX. Il firmware non formatta la scheda. Se il computer propone una formattazione, annulla e controlla la scheda.
+- Espelli tutte le unità accessibili dal computer, aspetta la conclusione delle scritture e scollega il cavo. Mantieni la batteria collegata. Al riavvio apri **File → Unità** e tocca la voce per passare da **Interna** a **microSD**. Il file `int:/nota.txt` risiede nella memoria interna, mentre `/nota.txt` si trova sulla microSD.
+
+### Installazione e configurazione da computer
+
+Apri [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato con supporto Web Serial e seleziona **Seriale** sul MAX. Le [istruzioni complete](../README.md#configurazione-usb) descrivono entrambe le procedure.
+
+- **Installa o aggiorna** verifica il pacchetto della release, il chip e la flash. Il controllo riavvia il MAX e interrompe la telefonia. Prima della scrittura salva e verifica la copia privata della flash da 16 MiB, che può contenere chiavi e credenziali. Salva la microSD separatamente. La modalità di aggiornamento riservata alle app ufficiali compatibili scrive la sola applicazione. La sostituzione di un altro firmware dopo conferma esplicita cancella anche impostazioni, chiavi e file interni.
+- **Configura** permette di compilare le preferenze e verificarne il formato prima del collegamento. Seleziona la porta nel browser e poi **Configurazione USB → Avvia → Sì** sul MAX sbloccato. Dopo l’invio conferma sul dispositivo entro due minuti da **Avvia**. I campi omessi mantengono il valore precedente. Per cancellare il codice IFAC scegli esplicitamente **Rimuovi** per la singola interfaccia.
 
 ## USB-C, porta di servizio del modem e MADL
 

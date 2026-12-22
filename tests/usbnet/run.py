@@ -28,6 +28,13 @@ def main():
             tests / "test_forward.cpp", "-o", policy,
         ], check=True)
         subprocess.run([policy], check=True)
+        disks = Path(build) / "disks"
+        subprocess.run([
+            os.environ.get("CXX", "g++"), "-std=c++17", *flags,
+            "-isystem", src / "tinyusb/src", "-isystem", src / "tinyusb/lib/networking",
+            tests / "test_disks.cpp", "-o", disks,
+        ], check=True)
+        subprocess.run([disks], check=True)
 
 
 if __name__ == "__main__":
