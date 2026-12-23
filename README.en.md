@@ -1,6 +1,6 @@
 [Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Illustrated guide](#illustrated-guide) · [USB installation and setup](#update-over-usb) · [Download jacceOS](#download-jacceos) · [Build](#build)
 
-![jacceOS 0.5c for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5c for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos-0.5c.svg)
 
 # jacce · jacceOS 0.5c
 
