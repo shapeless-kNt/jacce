@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Offline consistency checks for the MAX board, application, documentation and USB page."""
+import hashlib
 import json
 from pathlib import Path
 import re
 import runpy
+import struct
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,8 +88,49 @@ class CheckMax(unittest.TestCase):
         self.assertIn("/jacce/tree/main/release", web)
         self.assertIn("0.5b-15", web)
 
+    def test_localized_screens(self):
+        sync = runpy.run_path(str(ROOT / "scripts/sync-guides.py"))
+        expected = None
+        by_language = {}
+        for lang, (name, *_) in sync["TITLES"].items():
+            home = text(name)
+            guide = text(f"docs/guide.{lang}.md")
+            self.assertEqual(home, sync["update"](lang, home, guide), "Run scripts/sync-guides.py")
+            for page in (home, guide):
+                self.assertIn("> [!CAUTION]", page.split("## ", 1)[0])
+                self.assertIn("112", page.split("## ", 1)[0])
+                self.assertGreaterEqual(page.count("> [!CAUTION]"), 2)
+                self.assertEqual(page.count("<details>"), page.count("</details>"))
+            self.assertEqual(len(re.findall(r"<summary><strong>\d{2} · ", home)), 13)
+            base = f"screens/{lang}/"
+            pictures = re.findall(r'<img src="([^"]+)"[^>]* alt="([^"]+)">', guide)
+            self.assertEqual(len(pictures), guide.count("<img "))
+            self.assertTrue(pictures)
+            sequence = []
+            digests = set()
+            for src, alt in pictures:
+                self.assertTrue(src.startswith(base) and alt.strip(), (lang, src))
+                image = ROOT / "docs" / src
+                self.assertEqual(image.resolve().parent, (ROOT / "docs" / base).resolve())
+                data = image.read_bytes()
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", src)
+                self.assertEqual(struct.unpack(">II", data[16:24]), (240, 320), src)
+                digests.add(hashlib.sha256(data).digest())
+                sequence.append(image.name)
+            for other, previous in by_language.items():
+                self.assertFalse(digests & previous, f"Shared screens: {lang}, {other}")
+            by_language[lang] = digests
+            self.assertEqual(set(sequence), {f.name for f in (ROOT / "docs" / base).glob("*.png")})
+            for src in re.findall(r'<img src="([^"]+)"', home):
+                self.assertTrue(src.startswith("docs/" + base), src)
+                self.assertIn(Path(src).name, sequence)
+            if expected is None:
+                expected = sequence
+            self.assertEqual(sequence, expected, lang)
+
     def test_illustrated_guides(self):
         chapters = set()
+        anchor_cache = {}
         for home, lang in (("README.md", "it"), ("README.en.md", "en"), ("README.es.md", "es")):
             guide = f"docs/guide.{lang}.md"
             self.assertIn(f"]({guide})", text(home))
@@ -102,10 +145,13 @@ class CheckMax(unittest.TestCase):
                     target = (doc.parent / path).resolve() if path else doc
                     self.assertTrue(target.is_relative_to(ROOT) and target.exists(), (name, path))
                     if anchor and target.suffix == ".md":
-                        content = text(target)
-                        headings = re.findall(r"^#{1,6} (.+)$", content, re.M)
-                        ids = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
-                        ids.update(re.findall(r'(?:id|name)="([^"]+)"', content))
+                        if target not in anchor_cache:
+                            content = text(target)
+                            headings = re.findall(r"^#{1,6} (.+)$", content, re.M)
+                            ids = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                            ids.update(re.findall(r'(?:id|name)="([^"]+)"', content))
+                            anchor_cache[target] = ids
+                        ids = anchor_cache[target]
                         self.assertIn(anchor, ids, (name, path, anchor))
         self.assertEqual(chapters, {tuple(str(n) for n in range(1,14))})
 
