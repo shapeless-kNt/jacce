@@ -5,6 +5,7 @@
 #include "ZipCore.h"
 #include "../motion/MotionPolicy.h"
 #include <map>
+#include <functional>
 
 #include <cstdint>
 #include <string>
@@ -16,6 +17,7 @@
 #include "Notifications.h"
 #include "AlarmClock.h"
 #include "SshClient.h"
+#include "Irc.h"
 #include "../games/HighScores.h"
 #include "Bluetooth.h"
 #include "Wallpaper.h"
@@ -89,6 +91,17 @@ public:
     }
     bool alarmSavePending()const{return alarm_dirty_;}
     void alarmTimezoneChanged(){if(alarmBook.timezoneChanged(now()))alarm_dirty_=true;}
+    virtual std::string radioLogo() { return {}; }
+    virtual bool saveRadioLogo(const std::string&) { return false; }
+    virtual bool ircCycle(unsigned,const std::string&) { return false; }
+    virtual bool ircReconnect(unsigned) { return false; }
+    virtual irc::StartError ircStartError() const { return irc::StartError::Offline; }
+    virtual bool ircText(const std::string&,unsigned,std::string&){return false;}
+    virtual bool ircSettings(unsigned, std::string&, bool){return false;}
+    virtual bool ircStart(const irc::Config&){return false;}
+    virtual void ircStop(unsigned = jacce::irc::networks){}
+    virtual bool ircRead(irc::Event&){return false;}
+    virtual bool ircSend(unsigned, const std::string&){return false;}
     virtual bool sshStart(ssh::Config&){return false;}
     virtual void sshStop(){}
     virtual bool sshSend(const std::string&){return false;}
@@ -192,7 +205,7 @@ public:
     }
     virtual bool smsUnreadTarget(uint32_t, uint32_t, int64_t) const { return false; }
     virtual void retrySmsHistory() {}
-    enum class HistoryAction { Older, Newer, Latest, Full, Back, Close, Open };
+    enum class HistoryAction { Older, Newer, Latest, Retry, Full, Back, Close, Open };
     virtual bool messageHistory(uint32_t, HistoryAction, uint32_t = 0) { return false; }
 
     virtual void dial(const std::string& number) = 0;
@@ -222,11 +235,15 @@ public:
     virtual void rrcJoin(const std::string& room, bool join) = 0;
 
     virtual void rrcOpenRoom(const std::string& room) = 0;
+    virtual bool rrcLatest() = 0;
     virtual void rrcPage(bool older) = 0;
     virtual void rrcRead(const std::string& room, uint32_t line_id) = 0;
 
     virtual void rrcClearHistory(const std::string& room) = 0;
     virtual void rrcSend(const std::string& text) = 0;
+    virtual uint32_t rrcCostMs(unsigned) {return 0;}
+    virtual bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) = 0;
+    virtual bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) = 0;
 
     virtual void wifiScan() = 0;
 

@@ -44,9 +44,7 @@ void RustRrcEngine::saveHubRooms() {
 void RustRrcEngine::joined(Room& room) {
     if (_d.resume && room.wanted) {
         // Never replay a protected join unless the user chose to remember its key.
-        const bool sealed = room.view.keyRemembered ||
-            (_joinRoom == size_t(&room - _rooms) && _joinPreferenceLength > RoomPreferenceHeader);
-        _d.resume->membership(room.view.name, !room.view.needsKey || sealed);
+        _d.resume->confirmed(room.view.name,room.wanted,room.view.needsKey,room.view.keyRemembered);
     }
     if (_joinRoom == size_t(&room - _rooms) && _joinPreferenceLength) _joinConfirmed = true;
 }
@@ -66,7 +64,6 @@ RustRrcEngine::Code RustRrcEngine::startJoin(Room& room, const uint8_t* key, siz
     _joinPreferenceLength = uint16_t(roomPreference(_joinPreference, room.view.name, uint8_t(room.view.notifications), sealed, sealedLength));
     _joinRoom = uint8_t(&room - _rooms); _joinConfirmed = false; _control.room = _joinRoom;
     _joinFromStored = false;
-    RustEntropy::fill(room.observation,sizeof room.observation);room.observationPending=true;
     room.wanted = true; room.view.needsKey = length != 0; room.view.phase = RoomPhase::Joining;
     room.view.restriction=Restriction::None;room.view.speaking=Speaking::Unknown;
     room.deadline = now() + wait(8); changed(); return Code::Ok;
@@ -163,23 +160,11 @@ void RustRrcEngine::pollPreferences() {
             _preferences.record.valid(result.length) && _preferences.record.matches(originalContext);
         _d.store->releaseResult(_preferences.ticket); _preferences.ticket = {};
         if (!good) {
-            if(step==PreferenceStep::Observe && _preferences.room<RoomCapacity &&
-                !memcmp(_rooms[_preferences.room].observation,_preferences.participant,16))
-                _rooms[_preferences.room].observationPending=false;
             if (step == PreferenceStep::ReadRoot) { _preferences.ready = true; _preferences.corrupt = true; }
             if (step == PreferenceStep::ReadJoin && _preferences.room < RoomCapacity) _rooms[_preferences.room].view.phase = RoomPhase::Error;
             preferenceDone(result.error == store::Error::Stale ? Code::Stale : Code::Storage); return;
         }
-        if (step == PreferenceStep::Observe) {
-            if(_preferences.room<RoomCapacity) {
-                auto& room=_rooms[_preferences.room];
-                if(!memcmp(room.observation,_preferences.participant,16) &&
-                    !memcmp(room.view.key,originalContext.conversation,16) && !memcmp(_status.hub,originalContext.hub,16)) {
-                    room.observationPending=false;++room.view.revision;
-                }
-            }
-            preferenceDone(Code::Ok);
-        } else if (step == PreferenceStep::ReadUnread) {
+        if (step == PreferenceStep::ReadUnread) {
             if (_preferences.room < RoomCapacity) {
                 auto& room = _rooms[_preferences.room];
                 if (room.view.revision != _preferences.roomRevision) return;
@@ -266,6 +251,9 @@ void RustRrcEngine::pollPreferences() {
                     reinterpret_cast<const uint8_t*>(room.view.name), strlen(room.view.name), payload + RoomPreferenceHeader,
                     sealedLength, key, sizeof key, &keyLength) != RS_HANDHELD_OK) {
                     room.view.phase = RoomPhase::NeedsKey; room.view.keyRemembered = false;
+                    room.view.needsKey = true;
+                    if (_d.resume) _d.resume->membership(room.view.name,false);
+                    wipe(key,sizeof key);
                     preferenceDone(Code::Storage); return;
                 }
                 if (result.length) {room.view.notifications=Notifications(payload[4]);room.view.muted=room.view.notifications==Notifications::Muted;}
@@ -279,6 +267,8 @@ void RustRrcEngine::pollPreferences() {
                 auto& room = _rooms[_preferences.room];
                 room.view.notifications=Notifications(_preferences.record.payload()[4]);room.view.muted=room.view.notifications==Notifications::Muted;
                 room.view.keyRemembered = _preferences.record.payloadLength() > RoomPreferenceHeader;
+                if (_d.resume && room.view.needsKey && (_joinConfirmed || !room.view.keyRemembered))
+                    _d.resume->confirmed(room.view.name,room.wanted,true,room.view.keyRemembered);
             }
             if (_joinConfirmed) saveHubRooms(); else preferenceDone(Code::Ok);
         } else preferenceDone(Code::Ok);
@@ -296,14 +286,6 @@ void RustRrcEngine::pollPreferences() {
         const auto size=roomPreference(payload,_rooms[slot].view.name,0,nullptr,0);
         Record::make(_preferences.record,scope,disk::Kind::Preferences,payload,size);
     }
-    if(!_stopped && _status.phase==Phase::Online && _preferences.step==PreferenceStep::Idle) {
-        for(auto& room:_rooms) if(room.used && room.view.phase==RoomPhase::Joined && room.observationPending) {
-            disk::Context scope;context(_status.hub,room.view.name,nullptr,scope);
-            Record::make(_preferences.record,scope,disk::Kind::Observation,nullptr,0);
-            _preferences.step=PreferenceStep::Observe;_preferences.room=uint8_t(&room-_rooms);
-            memcpy(_preferences.participant,room.observation,16);break;
-        }
-    }
     if (_preferences.step != PreferenceStep::Idle && !_preferences.ticket.valid()) {
         auto operation = _preferences.write ? store::Operation::RrcWrite : store::Operation::RrcRead;
         if (_preferences.step == PreferenceStep::ReadUnread) {
@@ -311,12 +293,10 @@ void RustRrcEngine::pollPreferences() {
             if (_preferences.room < RoomCapacity) _preferences.roomRevision = _rooms[_preferences.room].view.revision;
         } else if (_preferences.step == PreferenceStep::MarkRead) operation = store::Operation::RrcMarkRead;
         else if (_preferences.step == PreferenceStep::ClearHistory) operation = store::Operation::RrcClear;
-        else if (_preferences.step == PreferenceStep::Observe) operation = store::Operation::RrcObserve;
         const auto submitted = _d.store->requestRrc(operation, _preferences.record, nullptr,
             operation == store::Operation::RrcMarkRead ? _preferences.record.counter() : 0,
             _preferences.step == PreferenceStep::WriteDraft && (_preferences.record.flags() & 1) ? _preferences.record.revision() : 0,
-            store::HistoryDirection::Before,_preferences.step==PreferenceStep::WriteDraft && nonzero(_preferences.participant) ? _preferences.participant : nullptr,
-            _preferences.step==PreferenceStep::Observe?_preferences.participant:nullptr);
+            store::HistoryDirection::Before,_preferences.step==PreferenceStep::WriteDraft && nonzero(_preferences.participant) ? _preferences.participant : nullptr);
         if (submitted.accepted()) _preferences.ticket = submitted.ticket;
         else if (submitted.rejection != store::Rejection::Busy) preferenceDone(Code::Storage);
     }

@@ -22,7 +22,7 @@
 #include "lvgl.h"
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5b-15"
+#define JACCE_VERSION "0.5c"
 #endif
 
 namespace {
@@ -449,7 +449,7 @@ int main(int argc, char** argv) {
         updateTitle(win);
     });
 
-    if (!jacce_ink_assets_init()) return 1;
+    if (!jacce_ink_assets_init() || !jacce_images_init()) return 1;
     lv_init();
     static lv_disp_draw_buf_t draw_buf;
     static std::vector<lv_color_t> buf(size_t(kW) * kH);
@@ -491,6 +491,7 @@ int main(int argc, char** argv) {
         g.backend = std::make_unique<FakeBackend>(cfg, b);
         jacce::ui::shell::Hooks hooks;
         hooks.request_full_refresh = requestFullRefresh;
+        hooks.transition=[](bool game){g.panel->transition(g.now,game);};
         hooks.arcade=[](bool on){g.panel->arcade(on);};
         hooks.typing = typing;
         hooks.interaction = interaction;

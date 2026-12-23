@@ -145,9 +145,10 @@ static constexpr Tile tiles[]={
  {"calc",nullptr,11,'c'},{"calendar",nullptr,12,'a'},{"tasks",nullptr,13,'t'},{"notes",nullptr,18,'n'},
  {"navigation",nullptr,20,'v'},{"rss",nullptr,22,'r'},{"alarm",nullptr,30,'w'},
  {"player",nullptr,16,'p'},{"stream",nullptr,17,'s'},{"library",nullptr,10,'l'},
- {"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},{"ssh",nullptr,21,'h'},{"ping",nullptr,31,'p'},{"traceroute",nullptr,32,'t'}
+ {"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},{"ssh",nullptr,21,'h'},{"ping",nullptr,31,'p'},{"traceroute",nullptr,32,'t'},
+ {"bitchr",nullptr,34,'r'},{"bitchx",nullptr,33,'x'}
 };
-static constexpr unsigned starts[]={0,8,12,19,22,27};
+static constexpr unsigned starts[]={0,8,12,19,22,29};
 static const char* groupNames[]={"","Messaging","Utilities","Media","Tools"};
 void selectGroup(unsigned group){
     s.menu_group=group;s.menu_open=true;s.menu_dirty=true;
@@ -257,7 +258,7 @@ void quickRadios(){
         s.be->btSession(s.m.settings.bluetooth_on);quickRadios();
     }));
     add(st.storage_ok?0xe12a:0xe12b,"SD",{});
-    add(c.mute_audio?0xe12d:0xe12c,TR("Audio"),toggle(&Settings::mute_audio));
+    add(c.mute_audio?0xe12d:0xe12c,c.mute_audio?TR("Unmute"):TR("Mute"),toggle(&Settings::mute_audio));
     add(0xe145,TR("Keyboard"),toggle(&Settings::kbd_backlight));
     tiles.back().selected=c.kbd_backlight;
     add(0xe146,TR("Invert"),toggle(&Settings::display_inverted));
@@ -315,7 +316,7 @@ void hideToast() {
 
 void followNotice(const locknotice::Target& target, bool fromBanner = false);
 bool bannersAllowed();
-void showToast(const std::string& title, const std::string& body, uint32_t conv,
+void showToast(std::string_view title, std::string_view body, uint32_t conv,
                locknotice::Target room = {}) {
     hideToast();
     s.toast = lv_btn_create(lv_layer_top());
@@ -334,7 +335,7 @@ void showToast(const std::string& title, const std::string& body, uint32_t conv,
 
     const bool opensConversation = conv || room.type == locknotice::Type::Room;
     bool truncated = false;
-    auto line = [&](const std::string& value, const lv_font_t* font, unsigned rows) {
+    auto line = [&](std::string_view value, const lv_font_t* font, unsigned rows) {
         const auto textValue = text::foldForFont(value);
         auto* label = lv_label_create(s.toast);
         lv_obj_remove_style_all(label);
@@ -353,7 +354,8 @@ void showToast(const std::string& title, const std::string& body, uint32_t conv,
     if (!body.empty()) line(body, theme::kFontSmall, opensConversation ? 1 : 3);
     if (truncated && !opensConversation) {
         line(TR("Tap for details"), theme::kFontStatus, 1);
-        w::onClick(s.toast, [title, body] {
+        // Only the deferred details view needs the original, unfolded text.
+        w::onClick(s.toast, [title = std::string(title), body = std::string(body)] {
             defer([title, body] {
                 hideToast();
                 if (s.locked || s.off || w::modalOpen()) return;
@@ -771,7 +773,7 @@ void showSos() {
 
     if(s.auth_active && s.auth_action!=PasscodeAction::Change)s.auth_discard=true;
     clearEnrollment();if(s.pin_ta)lv_textarea_set_text(s.pin_ta,"");
-    if(!s.locked){s.locked=true;s.be->locked();requestFullRefresh();}
+    if(!s.locked){s.locked=true;s.be->locked();refreshOpportunity();}
     s.pin_visible=false;s.menu_open=false;s.sos_open=true;
     if(s.app)closeApp();
     present();
@@ -866,7 +868,7 @@ void buildSos() {
 void enterSleep(){
     if(!s.running||s.off||!s.locked||s.fall_countdown.active||s.m.call.state!=CallState::Idle)return;
     s.pin_visible=false;s.sleeping=true;s.sleep_since=s.now_ms;s.last_motion_wake=s.m.motion.wake_event;s.side_sequence.reset();
-    requestFullRefresh();present();
+    refreshOpportunity();present();
 }
 void wakeSleep(){
     if(!s.sleeping)return;
@@ -888,7 +890,7 @@ void showFall(){
     if(!s.locked){s.locked=true;s.be->locked();}
     s.fall_countdown.start(s.now_ms);s.fall_remaining=10;s.m.motion.result="Possible fall detected";
     if(s.app)closeApp();
-    s.be->alert(Alert::Fall);requestFullRefresh();present();
+    s.be->alert(Alert::Fall);present();
 }
 void buildFall(){
     lv_obj_clean(s.fall_scr);w::newPageGroup();auto* c=content(s.fall_scr,false);
@@ -1242,7 +1244,7 @@ void buildAlarm(){
     auto* art=lv_label_create(c);lv_obj_remove_style_all(art);lv_obj_set_style_text_font(art,theme::kFontIcons,0);lv_label_set_text(art,statusGlyph(0xe11e).c_str());
     auto* title=w::label(c,TR("Alarm"),theme::kFontTitle,false);lv_obj_set_style_text_align(title,LV_TEXT_ALIGN_CENTER,0);
     auto* time=w::label(c,s.be->alarmBook.entries[s.be->alarmBook.active].clock(),theme::kFontHuge,false);lv_obj_set_style_text_align(time,LV_TEXT_ALIGN_CENTER,0);
-    auto done=[](bool snooze){defer([snooze]{if(!s.be->dismissAlarm(snooze)){w::notice(TR("Unavailable"),TR("Could not save alarm. Try again."));return;}s.sleeping=false;s.pin_visible=false;s.face_dirty=true;activity();requestFullRefresh();present();if(s.be->alarmSavePending())w::notice(TR("Alarm changes not saved"),TR("Could not save alarm. Try again."));});};
+    auto done=[](bool snooze){defer([snooze]{if(!s.be->dismissAlarm(snooze)){w::notice(TR("Unavailable"),TR("Could not save alarm. Try again."));return;}s.sleeping=false;s.pin_visible=false;s.face_dirty=true;activity();refreshOpportunity();present();if(s.be->alarmSavePending())w::notice(TR("Alarm changes not saved"),TR("Could not save alarm. Try again."));});};
     auto* snooze=w::button(c,TR("Snooze · 9 min"),[done]{done(true);});lv_obj_set_size(snooze,214,44);
     auto* stop=w::button(c,TR("Stop"),[done]{done(false);},true);lv_obj_set_size(stop,214,44);
 }
@@ -1275,6 +1277,8 @@ void present() {
         if (want != Screen::App) hideToast();
         if (was == Screen::App && s.app) s.app->onPause();
         lv_scr_load(scr);
+        if(want==Screen::App || want==Screen::Menu || want==Screen::Face || want==Screen::Sleep)
+            refreshOpportunity();
         s.shown = want;
         switch (want) {
             case Screen::Face: s.face_dirty = true; break;
@@ -1390,7 +1394,7 @@ void handle(const Change& c) {
             break;
         case Change::Call:
             if (s.m.call.state != s.prev_call) {
-                if(s.m.call.state==CallState::Incoming){s.sleeping=false;s.pin_visible=false;s.face_dirty=true;s.be->alert(Alert::IncomingCall);requestFullRefresh();}
+                if(s.m.call.state==CallState::Incoming){s.sleeping=false;s.pin_visible=false;s.face_dirty=true;s.be->alert(Alert::IncomingCall);}
                 else if(s.prev_call==CallState::Incoming)s.be->silenceAlert();
                 if (s.prev_call == CallState::Idle) s.last_activity = s.now_ms;
                 s.prev_call = s.m.call.state;
@@ -1421,7 +1425,6 @@ void handle(const Change& c) {
 
             s.be->alert(Alert::PublicWarning);
             s.warn_dirty = true;
-            if (s.hooks.request_full_refresh) s.hooks.request_full_refresh();
             break;
         case Change::CallLog:
             s.menu_dirty = true;
@@ -1719,6 +1722,12 @@ bool key(uint32_t k) {
     if (!s.running) return false;
     if (s.off) return true;
     if(s.shown==Screen::Alarm)return true;
+    if(k & kTerminalChord) {
+        userInput();
+        if(s.shown==Screen::App && s.app && !w::modalOpen() && !w::helpOpen() &&
+           w::usbChoice()==w::UsbChoice::Closed) s.app->onKey(k);
+        return true;
+    }
     const bool silenced=s.be->silenceAlert();
     userInput();
     if(silenced&&s.m.call.state==CallState::Incoming)return true;
@@ -1989,7 +1998,7 @@ void sideButton(uint32_t now) {
             if(s.auth_active && s.auth_action!=PasscodeAction::Change)s.auth_discard=true;
             clearEnrollment();if(s.pin_ta)lv_textarea_set_text(s.pin_ta,"");
             s.pin_msg.clear();s.pin_visible=false;s.face_dirty=true;
-            requestFullRefresh();
+            refreshOpportunity();
         }else faceAction();
         present();
     });
@@ -2007,7 +2016,7 @@ void lock() {
         s.pin_visible = false;
         s.menu_open = false;
         s.pin_msg.clear();
-        requestFullRefresh();
+        refreshOpportunity();
         s.be->locked();
         if (s.app) closeApp();
         std::printf("[ui] locked\n");
@@ -2098,7 +2107,8 @@ bool canReadMessages() {
            !w::modalOpen() && !w::helpOpen();
 }
 
-void toast(const std::string& title, const std::string& text) { showToast(title, text, 0); }
+void toast(std::string_view title, std::string_view text) { showToast(title, text, 0); }
+[[gnu::noinline]] void toast(const char* title, const char* text) { showToast(title, text, 0); }
 
 void sync() { syncRequest(); }
 
@@ -2117,6 +2127,9 @@ void pointerSample(int x,int y,bool down){
     s.power_down=down;if(!down)s.power_armed=s.power_reached=false;
 }
 void arcadeMode(bool on){if(s.hooks.arcade)s.hooks.arcade(on);}
+void refreshOpportunity(bool game) {
+    if(s.hooks.transition) s.hooks.transition(game);
+}
 void requestFullRefresh() {
     if (s.hooks.request_full_refresh) s.hooks.request_full_refresh();
 }
@@ -2135,7 +2148,7 @@ void showOff() {
     quietArtwork(c,true);
     lv_scr_load(s.off_scr);
     s.off = true;
-    requestFullRefresh();
+    refreshOpportunity();
 }
 }
 
@@ -2170,7 +2183,7 @@ void powerOffFailed(const std::string& why) {
 
 void settingsChanged() {
     hideToast();
-    if(displayInverted!=s.m.settings.display_inverted){displayInverted=s.m.settings.display_inverted;requestFullRefresh();lv_obj_invalidate(lv_scr_act());lv_obj_invalidate(lv_layer_top());}
+    if(displayInverted!=s.m.settings.display_inverted){displayInverted=s.m.settings.display_inverted;refreshOpportunity();lv_obj_invalidate(lv_scr_act());lv_obj_invalidate(lv_layer_top());}
     const bool localeChanged = i18n::current() != s.m.settings.language;
     i18n::select(s.m.settings.language);
     if (localeChanged) s.pin_dirty = s.call_dirty = s.warn_dirty = true;

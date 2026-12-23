@@ -5,6 +5,11 @@
 
 namespace handheld::rrc::hubText {
 
+inline bool roomReply(const rs_handheld_rrc_view_t& view) {
+    return view.room.length && !view.meta.has_destination &&
+           (view.meta.kind == 21 || view.meta.kind == 40);
+}
+
 inline bool invitation(const uint8_t* bytes,size_t length,char (&room)[65]) {
     std::string_view value(reinterpret_cast<const char*>(bytes),length);
     constexpr std::string_view prefix="You have been invited to join ";

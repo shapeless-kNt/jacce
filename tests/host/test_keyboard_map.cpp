@@ -24,6 +24,11 @@ int main(){
  CHECK(d.feed(0)==kNone&&d.feed(0xff)==kNone);
  CHECK(d.feed(event(3,8))==kNone);
  CHECK(key(0,2)=='2'&&key(3,6)=='0'&&key(0,2)=='2'&&key(1,3)=='6');CHECK(d.feed(event(3,8,false))==kNone);
+ Decoder chord;
+ CHECK(!chord.bothSymbolsHeld());
+ chord.feed(event(2,0)); chord.feed(event(3,8));
+ CHECK(chord.bothSymbolsHeld() && chord.feed(event(2,6))==',');
+ chord.feed(event(3,8,false)); CHECK(!chord.bothSymbolsHeld());
  Decoder multi;CHECK(multi.feed(event(1,1))=='s');CHECK(multi.feed(event(1,0))=='a');CHECK(multi.feed(event(0,9))=='p');
  auto mask=[](char c){return 1u<<(c-'a');};
  CHECK(multi.heldMask()==(mask('s')|mask('a')|mask('p')));

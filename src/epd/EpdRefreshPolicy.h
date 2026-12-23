@@ -27,9 +27,9 @@ public:
         int16_t height = 320;
         uint32_t settle_ms = 25;
         uint32_t max_defer_ms = 200;
-        uint8_t full_area_percent = 60;
-        uint16_t full_every_n_partials = 30;
-        uint16_t hard_full_after_partials = 60;
+        uint32_t min_clean_ms = 3600000;
+        uint16_t changed_screens = 4;
+        uint32_t event_ms = 400;
         uint32_t interaction_ms = 900;
         uint32_t typing_settle_ms = 0;
         uint32_t typing_idle_ms = 2500;
@@ -47,7 +47,11 @@ public:
     void arcade(bool on){arcade_=on;}
 
     Rect pendingArea() const { return dirty_; }
-    void reconcile(const Rect& actual);
+    void reconcile(const Rect& actual, uint32_t changed=0);
+    // A one-frame opportunity, never a request to redraw an idle panel.
+    void transition(uint32_t now_ms, bool game=false) {
+        opportunity_=true; game_event_=game; event_ms_=now_ms;
+    }
     bool explicitFullPending() const { return full_requested_; }
     bool typingActive(uint32_t now_ms) const { return typing_ && now_ms - typing_last_ms_ < cfg_.typing_idle_ms; }
 
@@ -65,7 +69,9 @@ private:
     bool full_requested_ = false;
     uint32_t first_change_ms_ = 0;
     uint32_t last_change_ms_ = 0;
-    uint16_t partials_since_full_ = 0;
+    uint32_t last_clean_ms_=0, event_ms_=0;
+    uint32_t changed_=0, accumulated_=0;
+    bool opportunity_=false, game_event_=false;
     uint32_t partial_total_ = 0;
     uint32_t full_total_ = 0;
     bool arcade_=false;

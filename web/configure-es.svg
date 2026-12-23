@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="396" height="54" viewBox="0 0 396 54" role="img" aria-labelledby="title" xml:lang="es">
   <title id="title">Instala y configura jacce por USB</title>
-  <rect x="1" y="1" width="394" height="52" rx="8" fill="#15271f" stroke="#e8ad42" stroke-width="2"/>
-  <g stroke="#e8ad42" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="1" y="1" width="394" height="52" rx="10" fill="#343859" stroke="#a2e3dd" stroke-width="2"/><path d="M12 3H384" stroke="#b3baf3"/>
+  <g stroke="#a2e3dd" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M28 37V16m0 18-7-5v-6m7 7 7-5v-5"/>
-    <path d="m25 17 3-5 3 5zM33 18h4v4h-4z" fill="#e8ad42" stroke-width="1"/>
-    <circle cx="21" cy="22" r="2" fill="#e8ad42"/>
-    <circle cx="28" cy="38" r="2.5" fill="#e8ad42"/>
+    <path d="m25 17 3-5 3 5zM33 18h4v4h-4z" fill="#a2e3dd" stroke-width="1"/>
+    <circle cx="21" cy="22" r="2" fill="#a2e3dd"/>
+    <circle cx="28" cy="38" r="2.5" fill="#a2e3dd"/>
     <path d="M358 27h17m-7-7 7 7-7 7"/>
   </g>
-  <text x="198" y="33" fill="#f7f5eb" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="middle">Instala y configura jacce por USB</text>
+  <text x="198" y="33" fill="#f7f8ff" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" text-anchor="middle">Instala y configura jacce por USB</text>
 </svg>

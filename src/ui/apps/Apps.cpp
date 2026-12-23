@@ -4,7 +4,7 @@
 namespace jacce::ui {
 
 std::vector<App*> apps::createAll() {
-    std::vector<App*> result={apps::makeLoraApps(), apps::makeNearby(),apps::makeEspNow(), apps::makeMessages(model::Kind::Lxmf), apps::makeMessages(model::Kind::Sms), apps::makeRooms(), apps::makePhone(), apps::makeContacts(), apps::makeMesh(), apps::makeSettings(), apps::makeGames(), apps::makeSteps()};
+    std::vector<App*> result={apps::makeLoraApps(), apps::makeNearby(),apps::makeEspNow(), apps::makeMessages(model::Kind::Lxmf), apps::makeMessages(model::Kind::Sms), apps::makeRooms(), apps::makePhone(), apps::makeContacts(), apps::makeMesh(), apps::makeSettings(), apps::makeGames(), apps::makeSteps(), apps::makeRooms(true), apps::makeBitchX()};
     auto extra=apps::makeUtilities();result.insert(result.end(),extra.begin(),extra.end());return result;
 }
 

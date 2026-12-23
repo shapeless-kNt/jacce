@@ -175,7 +175,7 @@ uint32_t Keyboard::readChip() {
             case kNone: continue;
             case kDel: return LV_KEY_BACKSPACE;
             case kEnt: return LV_KEY_ENTER;
-            default: return uint32_t(uint8_t(c));
+            default: return uint32_t(uint8_t(c)) | (decoder_.bothSymbolsHeld()?jacce::ui::shell::kTerminalChord:0);
         }
     }
     return 0;

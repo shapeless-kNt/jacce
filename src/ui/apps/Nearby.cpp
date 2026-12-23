@@ -8,6 +8,34 @@
 
 namespace jacce::ui::apps {
 namespace {
+using NameField = std::string model::Settings::*;
+
+[[gnu::noinline]] lv_obj_t* nameInput(lv_obj_t* body, NameField member) {
+ auto* field=w::textarea(body,TR("Name override"),true);
+ lv_textarea_set_max_length(field,16);
+ lv_textarea_set_text(field,(shell::model().settings.*member).c_str());
+ w::label(body,TR("Leave blank to use the device name."));
+ return field;
+}
+
+[[gnu::noinline]] void saveName(PagedApp* owner, lv_obj_t* field, NameField member) {
+ std::string value=lv_textarea_get_text(field);
+ if(!usbconfig::name(value)){
+  shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));
+  return;
+ }
+ shell::model().settings.*member=value;
+ shell::settingsChanged();
+ owner->onBack(); // The Bluetooth override restarts discovery.
+}
+
+// Bind the setting at compile time so the callback still fits two pointers.
+template<NameField Member>
+void nameEditor(lv_obj_t* body, PagedApp* owner) {
+ auto* field=nameInput(body,Member);
+ w::button(w::buttonRow(body),TR("Save"),[owner,field]{saveName(owner,field,Member);});
+}
+
 class LoraApps final: public PagedApp {
 public:
  const char* id() const override{return "lora";}
@@ -31,8 +59,7 @@ private:
 protected:
  void build(lv_obj_t* root,const Page& page)override{
   auto* pg=w::page(root);w::header(pg,page.kind==1?TR("LXMF name"):"LoRa");body_=w::scrollBody(pg);
-  if(page.kind==1){auto* field=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(field,16);lv_textarea_set_text(field,shell::model().settings.lxmf_name.c_str());w::label(body_,TR("Leave blank to use the device name."));
-   w::button(w::buttonRow(body_),TR("Save"),[this,field]{std::string value=lv_textarea_get_text(field);if(!usbconfig::name(value)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.lxmf_name=value;shell::settingsChanged();onBack();});return;}
+  if(page.kind==1){nameEditor<&model::Settings::lxmf_name>(body_,this);return;}
 
   direct_ = shell::model().unread(model::Kind::Lxmf);
   rooms_ = shell::model().rrc.unreadTotal();
@@ -53,6 +80,7 @@ class LiveChat {
     };
     std::vector<Item> items_;
     std::vector<uint32_t> seen_;
+    lv_obj_t* latest_ = nullptr;
     lv_obj_t* next_ = nullptr;
     bool follow_ = true, jump_ = false, painted_ = false;
 
@@ -130,6 +158,7 @@ public:
         seen_.erase(std::remove_if(seen_.begin(), seen_.end(), [this](uint32_t id) {
             return std::none_of(items_.begin(), items_.end(), [id](const Item& i) { return i.id == id; });
         }), seen_.end());
+        latest_ = w::latestButton(controls, [body] { w::scrollEnd(body); });
         next_ = w::button(controls, "", [this, body] { jump(body); });
         lv_obj_set_style_text_font(next_, theme::kFontSmall, 0);
         updateButton();
@@ -139,6 +168,7 @@ public:
     }
     void tick(lv_obj_t* body) {
         if (!next_ || !body || !shell::canReadMessages()) return;
+        w::showLatest(latest_, body);
         if (jump_) {
             jump_ = false;
             painted_ = false;
@@ -192,7 +222,7 @@ protected:
   if(s.phase!=bt::Phase::Connected)draft_.clear();
   const bool canRename=s.phase==bt::Phase::Off||s.phase==bt::Phase::Discovering;
   w::header(pg,page.kind==2?TR("Advanced"):page.kind==1?TR("Name"):TR("BT Chat"),page.kind==0&&canRename?TR("Name"):nullptr,[this]{shell::backend().btBackground();push(1);});body_=w::scrollBody(pg);
-  if(page.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,shell::model().settings.bt_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{std::string name=lv_textarea_get_text(f);if(!usbconfig::name(name)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.bt_name=name;shell::settingsChanged();onBack();});return;}
+  if(page.kind==1){nameEditor<&model::Settings::bt_name>(body_,this);return;}
   if(shell::model().settings.radio_silence){w::label(body_,TR("Radio silence is active."));return;}
   if(page.kind==2){
    w::section(body_,TR("Paired devices"));
@@ -269,7 +299,7 @@ protected:
   w::header(pg,p.kind==1?TR("Name"):"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
   auto& cfg=shell::model().settings;
   hadWifi_=cfg.wifiOn();
-  if(p.kind==1){auto* f=w::textarea(body_,TR("Name override"),true);lv_textarea_set_max_length(f,16);lv_textarea_set_text(f,cfg.espnow_name.c_str());w::label(body_,TR("Leave blank to use the device name."));w::button(w::buttonRow(body_),TR("Save"),[this,f]{auto v=std::string(lv_textarea_get_text(f));if(!usbconfig::name(v)){shell::toast(TR("Invalid name"),TR("Use up to 16 characters."));return;}shell::model().settings.espnow_name=v;shell::settingsChanged();onBack();});return;}
+  if(p.kind==1){nameEditor<&model::Settings::espnow_name>(body_,this);return;}
   if(cfg.radio_silence){w::label(body_,TR("Radio silence is active."));return;}
   if(!cfg.wifiOn()){w::label(body_,TR("Enable Wi-Fi to use ESP-NOW."));w::button(w::buttonRow(body_),TR("Enable Wi-Fi"),[this]{shell::model().settings.wifi_on=true;shell::settingsChanged();invalidate();});return;}
   if(!state.active){

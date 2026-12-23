@@ -137,7 +137,10 @@ public:
 class HostConnection {
     uint32_t serial_ = 0;
 public:
-    bool poll(bool attached, uint32_t& current) {
+    bool poll(int vbus, uint32_t& current) {
+        // A failed charger read cannot establish or end a connection.
+        if (vbus < 0) return false;
+        const bool attached = vbus == 1;
         if (attached == bool(current)) return false;
         if (attached && !++serial_) ++serial_;
         current=attached ? serial_ : 0;

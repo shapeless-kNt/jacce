@@ -1,7 +1,8 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "EpdRefreshPolicy.h"
+#include "FrameDiff.h"
+#include "../EpdPanelSim.h"
 #include "../../src/ui/PointerQueue.h"
 
 using namespace jacce::epd;
@@ -47,7 +48,7 @@ static void typingStreamsWithoutWaitingForTheWord() {
 
 static void typingHoldsTheWearFullRefresh() {
     EpdRefreshPolicy::Config cfg;
-    cfg.full_every_n_partials = 2;
+    cfg.changed_screens = 1;
     EpdRefreshPolicy p(cfg);
     uint32_t t = 0;
     for (int i = 0; i < 5; ++i) {
@@ -61,7 +62,7 @@ static void typingHoldsTheWearFullRefresh() {
     t += cfg.typing_idle_ms;
     p.markDirty(R(0, 0, 9, 9), t);
     CHECK(p.poll(t + cfg.settle_ms - 1, false).kind == RefreshKind::None);
-    CHECK(p.poll(t + cfg.settle_ms, false).kind == RefreshKind::Full);
+    CHECK(p.poll(t + cfg.settle_ms, false).kind == RefreshKind::Partial);
 }
 
 static void bigAreaWhileTypingIsPartial() {
@@ -111,10 +112,10 @@ static void maxDeferBreaksContinuousChanges() {
     CHECK(t - 10 >= p.config().max_defer_ms);
 }
 
-static void bigChangeIsFull() {
+static void bigChangeIsPartial() {
     EpdRefreshPolicy p;
     p.markDirty(R(0, 0, 239, 200), 0);
-    CHECK(p.poll(1000, false).kind == RefreshKind::Full);
+    CHECK(p.poll(1000, false).kind == RefreshKind::Partial);
 }
 
 static void explicitFull() {
@@ -125,20 +126,29 @@ static void explicitFull() {
     CHECK(r.area.x2 == 239 && r.area.y2 == 319);
 }
 
-static void fullAfterManyPartials() {
-    EpdRefreshPolicy::Config cfg;
-    cfg.full_every_n_partials = 3;
-    EpdRefreshPolicy p(cfg);
-    uint32_t t = 0;
-    for (int i = 0; i < 3; ++i) {
-        p.markDirty(R(0, 0, 9, 9), t);
-        t += 1000;
-        CHECK(p.poll(t, false).kind == RefreshKind::Partial);
-    }
-    p.markDirty(R(0, 0, 9, 9), t);
-    CHECK(p.poll(t + 1000, false).kind == RefreshKind::Full);
+static RefreshKind dispatch(EpdRefreshPolicy& p,uint32_t t,uint32_t count=76800) {
+    auto screen=R(0,0,239,319);
+    p.markDirty(screen,t);
+    p.reconcile(screen,count);
+    return p.poll(t+30,false).kind;
 }
-
+static void clockAndSparseChanges() {
+    uint8_t a[128]={},b[128]={};
+    a[0]=1;a[127]=1;
+    uint32_t changed=0;
+    auto d=diffWithin(a,b,16,R(0,0,15,7),&changed);
+    CHECK(changed==2 && d.area()==128);
+    EpdRefreshPolicy p;
+    for(uint32_t i=0;i<24*60;++i)
+        CHECK(dispatch(p,i*60000,500)==RefreshKind::Partial);
+    CHECK(p.poll(86400000,false).kind==RefreshKind::None);
+    CHECK(p.fullCount()==0);
+    EpdRefreshPolicy sparse;
+    for(uint32_t i=0;i<5000;++i) {
+        sparse.transition(i*1000);
+        CHECK(dispatch(sparse,i*1000,2)==RefreshKind::Partial);
+    }
+}
 static void fastNavigationAndCancellation() {
     EpdRefreshPolicy p;
     p.interaction(500);
@@ -152,15 +162,29 @@ static void fastNavigationAndCancellation() {
     p.reconcile(Rect{});CHECK(p.pending());
     CHECK(p.poll(1010+p.config().settle_ms,false).kind==RefreshKind::Full);
 }
-static void hardWearLimit() {
-    EpdRefreshPolicy::Config c;c.full_every_n_partials=2;c.hard_full_after_partials=4;
-    EpdRefreshPolicy p(c);
-    for(uint32_t i=0;i<4;++i){
-        p.interaction(i*1000);p.markDirty(R(0,0,239,319),i*1000);
-        CHECK(p.poll(i*1000,false).kind==RefreshKind::Partial);
+static void hourAndTransitionRequired(uint32_t start) {
+    EpdRefreshPolicy p;
+    p.requestFull(start);
+    CHECK(p.poll(start+30,false).kind==RefreshKind::Full);
+    for(uint32_t i=1;i<3600;++i) {
+        uint32_t t=start+i*1000;
+        p.transition(t);
+        CHECK(dispatch(p,t)==RefreshKind::Partial);
     }
-    p.interaction(4000);p.markDirty(R(0,0,9,9),4000);
-    CHECK(p.poll(4000,false).kind==RefreshKind::Full);
+    uint32_t now=start+3600000;
+    CHECK(dispatch(p,now)==RefreshKind::Partial);
+    p.transition(now+100);
+    CHECK(dispatch(p,now+600)==RefreshKind::Partial);
+    p.transition(now+700);p.typing(now+700);
+    CHECK(dispatch(p,now+700)==RefreshKind::Partial);
+    p.transition(now+4000);
+    CHECK(dispatch(p,now+4000)==RefreshKind::Full);
+    for(uint32_t i=5;i<3604;++i) {
+        p.transition(now+i*1000);
+        CHECK(dispatch(p,now+i*1000)==RefreshKind::Partial);
+    }
+    p.transition(now+3604000);
+    CHECK(dispatch(p,now+3604000)==RefreshKind::Full);
 }
 static void pointerEdgesAndDrag() {
     jacce::ui::PointerQueue q;bool more;
@@ -176,17 +200,54 @@ static void pointerEdgesAndDrag() {
     CHECK(!a.down);
 }
 static void arcadeEventOnly(){
-    EpdRefreshPolicy::Config c;c.full_every_n_partials=2;c.hard_full_after_partials=4;
-    EpdRefreshPolicy p(c);p.arcade(true);
-    for(uint32_t t=0;t<100000;t+=1000){
-        p.markDirty(R(0,0,239,319),t);
-        CHECK(p.poll(t+30,false).kind==RefreshKind::Partial);
+    EpdRefreshPolicy p;
+    p.arcade(true);
+    for(uint32_t t=0;t<7200000;t+=1000){
+        if(t%5000==0) p.transition(t);
+        CHECK(dispatch(p,t)==RefreshKind::Partial);
     }
-    p.requestFull(101000);CHECK(p.poll(101030,false).kind==RefreshKind::Full);
-    for(uint32_t t=102000;t<109000;t+=1000){p.markDirty(R(0,0,9,9),t);CHECK(p.poll(t+30,false).kind==RefreshKind::Partial);}
-    p.arcade(false);p.markDirty(R(0,0,9,9),110000);CHECK(p.poll(110030,false).kind==RefreshKind::Full);
+    p.transition(7200000,true);
+    CHECK(dispatch(p,7200000)==RefreshKind::Full);
+    for(uint32_t t=7201000;t<7300000;t+=1000){
+        p.transition(t,true);
+        CHECK(dispatch(p,t)==RefreshKind::Partial);
+    }
+    p.arcade(false);
+    CHECK(dispatch(p,7300000)==RefreshKind::Partial);
+}
+static void simulatedPanelDay() {
+    EpdPanelSim p(240,320,{705,1207},{});
+    auto screen=R(0,0,239,319);
+    std::vector<uint8_t> frame(76800);
+    auto render=[&](uint32_t t){
+        p.setFrame(frame,screen,t);
+        p.tick(t+30);
+        p.tick(t+1500);
+    };
+    p.requestFull(0);
+    render(0);
+    for(uint32_t m=1;m<=1440;++m) {
+        frame.front()^=1;
+        frame.back()^=1;
+        render(m*60000);
+    }
+    CHECK(p.policy().fullCount()==1 && p.policy().partialCount()==1440);
+    p.transition(87000000,false);
+    frame[5]=1;
+    render(87000000);
+    CHECK(p.policy().fullCount()==1);
+    for(uint32_t i=1;i<=5;++i){
+        std::fill(frame.begin(),frame.end(),i%2);
+        render(87000000+i*2000);
+    }
+    CHECK(p.policy().fullCount()==1);
+    p.transition(88000000,false);
+    frame[5]=0;
+    render(88000000);
+    CHECK(p.policy().fullCount()==2);
 }
 int main() {
+    simulatedPanelDay();
     waitsForSettle();
     typingStreamsWithoutWaitingForTheWord();
     typingHoldsTheWearFullRefresh();
@@ -195,11 +256,12 @@ int main() {
     mergesChangesIntoOneRefresh();
     holdsWhileBusy();
     maxDeferBreaksContinuousChanges();
-    bigChangeIsFull();
+    bigChangeIsPartial();
     explicitFull();
-    fullAfterManyPartials();
+    clockAndSparseChanges();
     fastNavigationAndCancellation();
-    hardWearLimit();
+    hourAndTransitionRequired(0);
+    hourAndTransitionRequired(UINT32_MAX-2000000);
     arcadeEventOnly();
     pointerEdgesAndDrag();
     std::puts("test_refresh_policy: all passed");

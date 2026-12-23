@@ -43,6 +43,9 @@ static void sanitizeLimitsLength() {
 }
 
 static void foldKeepsTextReadable() {
+    const char slice[]={'!', 'A', '\0', 'B', char(0xc3), 'X'};
+    CHECK(foldForFont(std::string_view(slice+1, 4)) == "A?B?");
+    CHECK(foldForFont(std::string_view{}) == "");
     CHECK(foldForFont("citt\xc3\xa0 perch\xc3\xa9") == "citt\xc3\xa0 perch\xc3\xa9");
     CHECK(foldForFont("\xe2\x80\x9cquote\xe2\x80\x9d \xe2\x80\x94 wait\xe2\x80\xa6") == "\xe2\x80\x9cquote\xe2\x80\x9d \xe2\x80\x94 wait\xe2\x80\xa6");
     CHECK(foldForFont("5\xe2\x82\xac") == "5\xe2\x82\xac");

@@ -11,13 +11,11 @@ namespace detail {
 
 struct Entry {
     std::uint32_t key;
-    const char* spn;
-    const char* internet;
+    std::uint16_t spnOffset;
+    std::uint16_t internetOffset;
 };
 
-inline constexpr Entry directory[] = {
 #include "ApnDirectoryData.inc"
-};
 
 inline bool equalSpn(std::string_view input, std::string_view folded) {
     if (input.size() != folded.size()) return false;
@@ -52,7 +50,8 @@ inline std::string lookup(std::string_view home, std::string_view spn) {
     }
     for (auto i = start; i < count && detail::directory[i].key == key; ++i) {
         const auto& row = detail::directory[i];
-        if (detail::equalSpn(spn, row.spn)) return row.internet;
+        if (detail::equalSpn(spn, detail::strings + row.spnOffset))
+            return detail::strings + row.internetOffset;
     }
     // A nonempty, unknown SPN never falls back to the host operator.
     return {};

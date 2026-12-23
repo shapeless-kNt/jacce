@@ -170,11 +170,11 @@ void FakeBackend::rrcSaveHub(const std::string& hub, bool saved) {
 }
 
 void FakeBackend::rrcNickname(const std::string& nick) {
-    if (!jacce::ui::usbconfig::name(nick)) {
+    if (jacce::ui::usbconfig::rrcNick(nick)!=nick) {
         m_->rrc.notice = "Check the entered value";
     } else {
         m_->settings.rrc_name=nick;
-        m_->rrc.nickname = m_->settings.nameFor(nick);
+        m_->rrc.nickname = jacce::ui::usbconfig::rrcNick(m_->settings.nameFor(nick),m_->rrc.nickname_limit);
     }
     emit(Change::Rrc);
 }
@@ -268,6 +268,16 @@ void FakeBackend::receiveRoomLine(const std::string& name, const std::string& te
     rrcAdd(name, line, true);
 }
 
+bool FakeBackend::rrcLatest() {
+    for (const auto& rl : rrc_lines_) if (rl.room == m_->rrc.open_room && !rl.lines.empty()) {
+        rrc_start_ = (rl.lines.size()-1)/8*8;
+        rrcShowRoom();
+        emit(Change::RrcLines);
+        return true;
+    }
+    return false;
+}
+
 void FakeBackend::rrcPage(bool older) {
     const auto& r = m_->rrc;
     if (older ? !r.history_older : !r.history_newer) return;
@@ -306,10 +316,33 @@ void FakeBackend::rrcClearHistory(const std::string& room) {
 }
 
 void FakeBackend::rrcSend(const std::string& text) {
+    rrcSendTo(text,m_->rrc.open_room);
+}
+bool FakeBackend::rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {
+    if(hub!=m_->rrc.hub) return false;
+    auto name=nick;
+    handheld::rrc::slash::lower(name);
+    auto resolve=[name,done=std::move(done)] {
+        done(name=="leo"?"abcdef12345600000000000000000001":
+             name=="ada"?"abcdef12345600000000000000000003":"");
+    };
+    if(roomDelay) after(roomDelay,std::move(resolve));
+    else resolve();
+    return true;
+}
+bool FakeBackend::rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) {
+    auto& r=m_->rrc;
+    if(hub!=r.hub || !r.online() || r.sending || r.command_pending) return false;
+    auto cmd=handheld::rrc::parseSlash(text,room);
+    if(room.empty() && (cmd.kind!=handheld::rrc::SlashKind::Private || cmd.target.size()!=32)) return false;
+    rrcSendTo(text,room);
+    return r.sending || r.command_pending;
+}
+void FakeBackend::rrcSendTo(const std::string& text,const std::string& room) {
     Rrc& r = m_->rrc;
-    std::printf("[rrc] %u ms: send %u bytes to %s\n", unsigned(now_ms_), unsigned(text.size()), r.open_room.c_str());
-    const RrcRoom* rm = r.room(r.open_room);
-    if (!r.online() || !rm || rm->state != RrcRoomState::Joined || r.sending || text.empty()) {
+    std::printf("[rrc] %u ms: send %u bytes to %s\n", unsigned(now_ms_), unsigned(text.size()), room.c_str());
+    const RrcRoom* rm = r.room(room);
+    if (!r.online() || (!room.empty() && (!rm || rm->state != RrcRoomState::Joined)) || r.sending || text.empty()) {
         r.notice = !r.online() ? "Hub unavailable" : "Join this channel first";
         emit(Change::Rrc);
         return;
@@ -320,7 +353,7 @@ void FakeBackend::rrcSend(const std::string& text) {
         return;
     }
     using handheld::rrc::SlashKind;
-    const auto cmd = handheld::rrc::parseSlash(text, r.open_room);
+    const auto cmd = handheld::rrc::parseSlash(text, room);
     if (cmd.kind != SlashKind::Text && cmd.kind != SlashKind::Emote) {
         r.command_error.clear();
         if (cmd.kind == SlashKind::Invalid || cmd.kind == SlashKind::Local) {
@@ -368,7 +401,6 @@ void FakeBackend::rrcSend(const std::string& text) {
     l.text = cmd.kind == SlashKind::Emote ? cmd.body : text;
     l.time = now();
     l.state = Delivery::Sending;
-    const std::string room = r.open_room;
     rrcAdd(room, l, false);
     const uint32_t id = rrc_next_line_ - 1;
     r.sending = true;

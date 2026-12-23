@@ -1,4 +1,4 @@
-# jacceOS 0.5b-15 su LILYGO T-Deck MAX
+# jacceOS 0.5c su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -130,7 +130,7 @@ Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco con il P
 
 ### Lettura e scrittura in Archivio
 
-La 0.5b-15 riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
+La 0.5c riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
 
 - Su **jacce Internal**, il MAX evita di copiare più volte la tabella di allocazione dei file (FAT) e prepara in anticipo alcuni blocchi liberi. Prima di usarli, verifica che siano stati cancellati correttamente nella sessione in corso.
 - Su **jacce microSD**, il MAX può usare due buffer a turno. In lettura può preparare il blocco successivo dalla scheda via SPI mentre invia quello corrente via USB. In scrittura può ricevere il blocco successivo via USB mentre salva il precedente sulla scheda.

@@ -35,7 +35,7 @@ public:
     uint8_t activeTransfers() const { return (uint8_t)((_out.active ? 1 : 0) + (_in.active ? 1 : 0)); }
 
     bool onLinkFrame(const uint8_t peerDest[16], const uint8_t linkId[16], const uint8_t key[64],
-                     uint8_t ifaceId, const rs_handheld_local_frame_t& f);
+                     uint8_t ifaceId, const rs_handheld_local_frame_t& f,bool rrc=false);
     void dropPeer(const uint8_t peerDest[16]);
     void cancelSend(handheld::outgoing::Ticket);
     void loop();
@@ -84,7 +84,7 @@ private:
         bool requestPending = false;
         bool cancelPending = false;
         bool awaitingSource = false;
-        bool response = false;
+        bool response = false,rrc=false;
         uint8_t requestId[16]{};
         unsigned long sourcePollMs = 0;
         handheld::TxReceipt receipt;

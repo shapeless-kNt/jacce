@@ -132,11 +132,13 @@ public:
 
 private:
     using ValueCompletion = std::function<void(const Result&, const char*)>;
-    uint32_t submit(Request request, const std::string& body, size_t capacity, ValueCompletion callback);
-    uint32_t submit(Request request, const void* body, size_t length, size_t capacity, ValueCompletion callback);
+    // Requests are stack-local to the caller. The mailbox copies the stamped
+    // envelope synchronously and the pending slot takes ownership of the callback.
+    uint32_t submitCommand(Request&, const void*, size_t, Completion&&);
+    uint32_t submit(Request& request, const void* body, size_t length, size_t capacity, ValueCompletion&& callback);
     template<class Window> void submitReadQuery(Window&, uint32_t nonce, bool status,
-        Request, const void* body, size_t length, size_t capacity);
-    template<class Row, size_t Capacity> uint32_t rrcQuery(Request, const void*, size_t, RrcCompletion<Row>);
+        Request&, const void* body, size_t length, size_t capacity);
+    template<class Row, size_t Capacity> uint32_t rrcQuery(Request&, const void*, size_t, RrcCompletion<Row>&&);
     void requestNodes();
     void requestHistory();
     void requestConversationWindow();

@@ -42,10 +42,12 @@ void EpdRefreshPolicy::interaction(uint32_t now_ms) {
     if(pending_) urgent_pending_=true;
 }
 
-void EpdRefreshPolicy::reconcile(const Rect& actual) {
+void EpdRefreshPolicy::reconcile(const Rect& actual,uint32_t changed) {
     if(!pending_ || full_requested_) return;
     dirty_=actual;
+    changed_=changed;
     if(actual.empty()) {
+        opportunity_=false;
         pending_=false;
         urgent_pending_=false;
     }
@@ -53,6 +55,7 @@ void EpdRefreshPolicy::reconcile(const Rect& actual) {
 
 RefreshRequest EpdRefreshPolicy::poll(uint32_t now_ms, bool panel_busy) {
     RefreshRequest req;
+    if(opportunity_ && now_ms-event_ms_>cfg_.event_ms) opportunity_=false;
     if (!pending_ || panel_busy) return req;
     const bool typing=typingActive(now_ms);
     const bool interacting=interacting_ && now_ms-interaction_last_ms_<cfg_.interaction_ms;
@@ -65,18 +68,25 @@ RefreshRequest EpdRefreshPolicy::poll(uint32_t now_ms, bool panel_busy) {
     const bool settled=now_ms-last_change_ms_>=settle;
     const bool overdue=now_ms-first_change_ms_>=cfg_.max_defer_ms;
     if(!settled&&!overdue)return req;
-    const int32_t screen=int32_t(cfg_.width)*cfg_.height;
-    const bool big=dirty_.area()*100>=screen*cfg_.full_area_percent;
-    const bool worn=!urgent && partials_since_full_>=cfg_.full_every_n_partials;
-    const bool hard=partials_since_full_>=cfg_.hard_full_after_partials;
-    if(full_requested_ || (!arcade_ && ((big&&!urgent) || worn || hard))) {
+    // Count actual ink transitions only once, on dispatch. A minute tick
+    // and a battery icon can span the whole screen with very few changes.
+    const uint32_t budget=uint32_t(cfg_.width)*cfg_.height*cfg_.changed_screens;
+    const bool due=now_ms-last_clean_ms_>=cfg_.min_clean_ms && accumulated_>=budget;
+    const bool clean=due && opportunity_ && (!arcade_ || game_event_) && !typing;
+    if(full_requested_ || clean) {
         req.kind=RefreshKind::Full;
         req.area=Rect{0,0,int16_t(cfg_.width-1),int16_t(cfg_.height-1)};
-        partials_since_full_=0;++full_total_;
+        accumulated_=0;
+        last_clean_ms_=now_ms;
+        ++full_total_;
     } else {
-        req.kind=RefreshKind::Partial;req.area=dirty_;
-        if(partials_since_full_!=UINT16_MAX)++partials_since_full_;++partial_total_;
+        req.kind=RefreshKind::Partial;
+        req.area=dirty_;
+        accumulated_+=std::min(budget-accumulated_,changed_);
+        ++partial_total_;
     }
+    opportunity_=false;
+    changed_=0;
     dirty_=Rect{};pending_=false;full_requested_=false;urgent_pending_=false;
     return req;
 }

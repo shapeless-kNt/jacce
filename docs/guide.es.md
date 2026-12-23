@@ -51,7 +51,7 @@ Elige un PIN de seis cifras o una contraseña de 6 a 64 caracteres ASCII imprimi
 
 Consulta la hora, la fecha, la batería y el estado de las radios. Pulsa `Desbloquear` para introducir el código o `Reposo` para dejar en pantalla solo el fondo y la indicación para volver a activarla.
 
-<img src="screens/es/lockscreen.png" width="202" alt="Pantalla de bloqueo">
+<img src="screens/es/lockscreen.png" width="202" alt="Pantalla de bloqueo"> <img src="screens/es/lock-pin.png" width="202" alt="Desbloquear con PIN">
 
 **De la notificación al chat**
 
@@ -191,7 +191,7 @@ Abre la información del remitente para comprobar el número. Puedes llamar, abr
 
 Desde aquí accedes a mensajes directos, salas RRC y al panel del nodo. Reticulum funciona por LoRa sin SIM ni Internet o con una conexión IP configurada. Hace falta una ruta hasta el destino.
 
-<img src="screens/es/lora-messages.png" width="202" alt="Mensajes → LoRa">
+<img src="screens/es/lora-messages.png" width="202" alt="Mensajes → LoRa"> <img src="screens/es/ux-lora.png" width="202" alt="Conversaciones LoRa">
 
 **Nombre LXMF**
 
@@ -273,9 +273,9 @@ En **Más → Respuestas del hub** puedes recorrer todas las partes de la respue
 
 En **Mensajes → LoRa** verás por separado cuántos mensajes tienes sin leer en **LXMF directo** y en **Chat RRC**. Abre **Chat RRC** y elige una sala con un número junto al nombre. La marca **Sin leer** señala dónde retomar la lectura.
 
-<img src="screens/es/ux-lora.png" width="182" alt="Menú LoRa con los contadores de LXMF y RRC"> <img src="screens/es/ux-rooms.png" width="182" alt="Lista de salas con mensajes sin leer"> <img src="screens/es/ux-room.png" width="182" alt="Historial de la sala con la marca Sin leer">
+<img src="screens/es/lora-messages.png" width="182" alt="Menú LoRa con los contadores de LXMF y RRC"> <img src="screens/es/ux-rooms.png" width="182" alt="Lista de salas con mensajes sin leer"> <img src="screens/es/ux-room.png" width="182" alt="Historial de la sala con la marca Sin leer">
 
-El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura.
+El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura. La flecha hacia abajo te lleva al último mensaje y marca como leídos todos los anteriores de esa sala. Las respuestas de registro quedan en **Más → Respuestas del hub**. Al reconectar no aparecen avisos de historial local en el chat.
 
 Pulsa **Mensajes anteriores** arriba o **Mensajes posteriores** abajo para cambiar de página. Si aparece **Historial no disponible**, pulsa **Reintentar**. El historial muestra los mensajes que el MAX ha recibido y guardado. Pueden faltar los que se enviaron durante una interrupción.
 
@@ -340,6 +340,17 @@ Activa el Wi-Fi en equipos compatibles que usen el mismo canal de radio. Elige u
 Los mensajes admiten hasta 160 bytes. Cualquiera que conozca la clave puede escribir con cualquier nombre. Se guardan en memoria hasta 12 líneas y se borran al salir. No hay reenvío entre nodos ni acuse de recibo.
 
 <img src="screens/es/esp-now-chat.png" width="202" alt="Sala ESP-NOW">
+
+### BitchX · IRC   /   BitchR · RRC
+
+Abre **BitchX** para IRC. Usa `/server +irc.example.org 6697 fox` para activar TLS. Sustituye el servidor y el apodo por los tuyos y entra con `/join #radio`. Consulta los comandos con `/help`.
+
+Para RRC abre **BitchR** y elige un hub y una sala. Vuelve al hub con `/window 1` y revisa los mensajes pendientes con `/queue`.
+
+| BitchX · IRC | Comando IRC | BitchR · RRC | Sala RRC |
+| :---: | :---: | :---: | :---: |
+| <img src="screens/es/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="screens/es/bitchx-input.png" width="174" alt="Comando IRC"> | <img src="screens/es/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="screens/es/bitchr-chat.png" width="174" alt="Sala RRC"> |
+
 
 [↑ Índice](#índice) · [Italiano](guide.it.md#4-stanze-rrc-e-chat-di-prossimità) · [English](guide.en.md#4-rrc-rooms-and-nearby-chat)
 
@@ -611,7 +622,7 @@ En **Ajustes → Dispositivo y teclas → Configuración USB** puedes ajustar el
 - **Espera USB** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
 - En **Acceso a archivos** puedes exigir el código de desbloqueo o una contraseña USB independiente para **Almacenamiento**, o desactivar esta comprobación adicional. Si la activas, se aplica incluso al terminar la cuenta atrás. Para cambiar la protección necesitas el código de desbloqueo. Usa de 6 a 64 caracteres ASCII imprimibles para la contraseña independiente, con al menos dos caracteres distintos y sin espacios al principio ni al final. El control de acceso USB no cifra los archivos.
 
-**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al volver a bloquear el MAX se cierran el puerto serie USB y la sesión de configuración del navegador. La [conexión LTE compartida](USB-LTE.md) y el [mantenimiento del módem](baseband-cli.md) se activan por separado en el MAX desbloqueado.
+**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al bloquear el MAX se cierra la configuración del navegador. El puerto serie autorizado sigue activo hasta que desconectes el cable o el puerto deje de suministrar energía. La [conexión LTE compartida](USB-LTE.md) y el [mantenimiento del módem](baseband-cli.md) se activan por separado en el MAX desbloqueado.
 
 El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de jacceOS. Al reiniciar, el ordenador puede detectar brevemente un puerto USB. Para iniciar el cargador de arranque, mantén pulsado **BOOT**, pulsa y suelta **RESET** y suelta **BOOT**.
 
@@ -627,7 +638,7 @@ El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de ja
 
 ### Configurar el MAX desde el navegador
 
-1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5b-15 para acceder a todos los campos.
+1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5c para acceder a todos los campos.
 2. Puedes añadir una red Wi-Fi por envío y configurar los servicios LTE, el perfil de energía, los sensores, la pantalla, las teclas y los avisos. En **Reticulum y chat RRC** indica el host y el puerto TCP, los datos IFAC si hacen falta y el destino RRC de 32 dígitos hexadecimales. **Eliminar** borra el IFAC solo de la interfaz elegida. En **LoRa** encontrarás los ajustes de radio y su propio IFAC.
 3. Desbloquea el MAX y elige **Serie**. Pulsa **Conectar T-Deck MAX** en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
 4. Cuando el MAX esté listo, pulsa **Enviar configuración**. Revisa los cambios en el dispositivo y toca **Aplicar** antes de que transcurran dos minutos desde que pulsaste **Iniciar**. Pulsa **Cancelar** para descartarlos. Los ajustes se transfieren por cable con `JACCE-CONFIG/1`. Gestiona el PIN, el acceso a las unidades, la antena y la activación de avisos de caídas en el MAX.
@@ -938,7 +949,7 @@ Si exiges sellos, se descartan anuncios y solicitudes de ruta sin un sello váli
 
 ### Lectura y notificaciones
 
-<img src="screens/es/lockscreen.png" width="158" alt="Pantalla de bloqueo"> <img src="screens/es/lock-message.png" width="158" alt="Notificación"> <img src="screens/es/lock-pin.png" width="158" alt="Desbloquear"> <img src="screens/es/lock-opened.png" width="158" alt="Mensaje">
+<img src="screens/es/lockscreen.png" width="158" alt="Pantalla de bloqueo"> <img src="screens/es/lock-message.png" width="158" alt="Notificación"> <img src="screens/es/unlock.png" width="158" alt="Desbloquear"> <img src="screens/es/lock-opened.png" width="158" alt="Mensaje">
 
 - **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca una tarjeta e introduce el PIN para abrir el mensaje. En **Ajustes → Alertas y SOS → Notificaciones → Inicio y bloqueo** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
 

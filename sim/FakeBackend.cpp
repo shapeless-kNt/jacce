@@ -432,6 +432,7 @@ void FakeBackend::setMute(bool mute) {
 }
 
 void FakeBackend::setMasterVolume(uint8_t percent) {
+    applied_.mute_audio = m_->settings.mute_audio = false;
     applied_.audio_volume = m_->settings.audio_volume = std::min<uint8_t>(percent,100);
 }
 

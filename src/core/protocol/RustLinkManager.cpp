@@ -576,7 +576,13 @@ void RustLinkManager::onLinkData(Link& l, const rs_handheld_local_frame_t& f) {
         f.context == RustWire::CTX_RESOURCE_ICL || f.context == RustWire::CTX_RESOURCE_RCL ||
         f.context == RustWire::CTX_RESOURCE_PRF || f.context == RustWire::CTX_RESOURCE) {
         if (l.owner == Owner::Rrc) {
-
+            if (_d.resources && _rrcSink && l.identified && rrcActive(handle(l))) {
+                if(f.context==RustWire::CTX_RESOURCE_ADV || f.context==RustWire::CTX_RESOURCE_ICL ||
+                   f.context==RustWire::CTX_RESOURCE) {
+                    if(_d.resources->onLinkFrame(l.peerDest,l.linkId,l.sessionKey,l.iface,f,true)) credit();
+                }
+                return;
+            }
             if (f.context == RustWire::CTX_RESOURCE_ADV) {
                 uint8_t adv[RS_HANDHELD_LINK_MDU], hash[32], raw[128]; size_t n = 0, rn = 0;
                 if (rs_handheld_rns_link_decrypt(l.sessionKey, f.payload, f.payload_len,
@@ -649,6 +655,13 @@ void RustLinkManager::onLocalFrame(const rs_handheld_local_frame_t& f, uint8_t i
         return;
     }
 
+    if (f.packet_type == RustWire::PT_PROOF && f.context == RustWire::CTX_LINKPROOF) {
+        auto* l=findByLinkId(f.destination_hash);
+        if(l && l->owner==Owner::Rrc && l->iface==ifaceId && _rrcSink && _d.pump &&
+           _d.pump->interfaceGeneration(ifaceId)==l->interfaceGeneration && rrcIdentified(handle(*l)))
+            _rrcSink->onRrcProof(handle(*l),f.payload,f.payload_len,l->pubkey);
+        return;
+    }
     if (f.packet_type == RustWire::PT_PROOF && f.context == RustWire::CTX_LRPROOF) {
         Link* l = findByLinkId(f.destination_hash);
         if (l && l->iface == ifaceId && (l->owner == Owner::Delivery ||
@@ -961,7 +974,7 @@ bool RustLinkManager::rrcIdentified(Handle h) const {
 }
 
 bool RustLinkManager::offerRrc(Handle h, bool identify, const uint8_t* plaintext, size_t length,
-                              uint32_t token, uint64_t born, uint32_t wait) {
+                              uint32_t token, uint64_t born, uint32_t wait,uint8_t* hash) {
     auto* l = rrcLink(h);
     if (!l || !rrcActive(h) || _rrcTx.sequence || _rrcSequence == UINT32_MAX || !wait ||
         (!identify && !l->identified)) return false;
@@ -970,6 +983,7 @@ bool RustLinkManager::offerRrc(Handle h, bool identify, const uint8_t* plaintext
         plaintext, length, raw, sizeof raw, rawLength)) return false;
     handheld::TxLease lease;
     if (!_d.pump->captureLeaseAt(l->iface, raw, rawLength, born, wait, lease)) return false;
+    if(hash && rs_handheld_rns_packet_hash(raw,rawLength,0,hash)!=RS_HANDHELD_OK) return false;
     const auto sequence = ++_rrcSequence;
     _rrcTx = {h, born, wait, sequence, token, identify};
     lease.setReceipt({sequence, RrcReceiptSlot});
@@ -989,8 +1003,13 @@ bool RustLinkManager::identifyRrc(Handle h, uint64_t born, uint32_t wait) {
 }
 
 bool RustLinkManager::sendRrc(Handle h, const uint8_t* plaintext, size_t length,
-                             uint32_t token, uint64_t born, uint32_t wait) {
-    return offerRrc(h, false, plaintext, length, token, born, wait);
+                             uint32_t token, uint64_t born, uint32_t wait,uint8_t* hash) {
+    return offerRrc(h, false, plaintext, length, token, born, wait,hash);
+}
+
+double RustLinkManager::rrcRtt(Handle h) const {
+    const auto* l=rrcLink(h);
+    return l?l->rttSecs:0;
 }
 
 bool RustLinkManager::rrcTxLive() const {
@@ -1009,6 +1028,14 @@ bool RustLinkManager::rrcReceipt(handheld::TxReceipt receipt, handheld::TxReceip
         if (started) _links[tx.link.slot].identified = true;
     } else if (_rrcSink) _rrcSink->onRrcTransmit(tx.link, tx.token, started);
     return true;
+}
+
+bool RustLinkManager::rrcResource(uint8_t iface,const uint8_t* linkId,const uint8_t* data,size_t size,bool deliver) {
+    if(!_rrcSink) return false;
+    for(auto& l:_links) if(l.owner==Owner::Rrc && l.iface==iface && l.identified &&
+        !memcmp(linkId,l.linkId,16) && rrcActive(handle(l)))
+        return _rrcSink->onRrcResource(handle(l),data,size,deliver);
+    return false;
 }
 
 bool RustLinkManager::proveRrc(Handle h, const uint8_t packetHash[32]) {

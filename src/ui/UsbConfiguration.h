@@ -9,6 +9,22 @@ namespace jacce::ui::usbconfig {
 enum class Phase:uint8_t {Idle,Listening,Review,Invalid,Expired,Applied};
 inline bool hex(const std::string& s,size_t n){return s.size()==n&&s.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos;}
 inline bool name(const std::string& s){return s.size()<=32&&handheld::validNewDisplayName(s.data(),s.size());}
+// RRC uses a byte limit negotiated with the hub. Other display names
+// retain their independent character limit.
+inline std::string rrcNick(const std::string& raw,size_t limit=32) {
+    std::string out;
+    bool space=false;
+    limit=std::min<size_t>(limit,32);
+    for(size_t i=0;i<raw.size();) {
+        if(raw[i]==' ' || raw[i]=='\t') {space=!out.empty();++i;continue;}
+        size_t n=handheld::displayNameCodepoint(raw.data()+i,raw.size()-i);
+        if(!n) return {};
+        if(out.size()+space+n>limit) break;
+        if(space) out+=' ';
+        out.append(raw,i,n);i+=n;space=false;
+    }
+    return out;
+}
 inline bool host(const std::string& s){return s.empty()||net::validNtpServer(s);}
 inline bool number(const std::string& s,unsigned lo,unsigned hi,unsigned& v){
  v=0;if(s.empty()||s.size()>5)return false;for(char c:s){if(c<'0'||c>'9')return false;v=v*10+unsigned(c-'0');}return v>=lo&&v<=hi;
@@ -135,7 +151,7 @@ struct Session {
           ((u[1]==0x80&&u[2]>=0xa8&&u[2]<=0xae)||(u[1]==0x81&&u[2]>=0xa6&&u[2]<=0xa9))))return false;
        at+=n;}
     if(k=="device_name"||k=="lxmf_name"||k=="rrc_name"||k=="bt_name"||k=="espnow_name"){
-     if(!name(v)||(k=="device_name"&&v.empty()))return false;
+     if((k=="rrc_name"?rrcNick(v)!=v:!name(v))||(k=="device_name"&&v.empty()))return false;
      (k=="device_name"?s.display_name:k=="lxmf_name"?s.lxmf_name:k=="rrc_name"?s.rrc_name:k=="bt_name"?s.bt_name:s.espnow_name)=v;
     }else if(k=="hub_host"){if(!host(v))return false;s.hub_host=v;}
     else if(k=="hub_port"){if(!number(v,1,65535,n))return false;s.hub_port=n;}

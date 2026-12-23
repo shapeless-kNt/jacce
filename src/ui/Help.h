@@ -47,6 +47,8 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Set the name shown on LXMF. Leave it empty to use the device name.");
         return TR("The numbers show unread messages. Open LXMF Direct for private messages or RRC Chat for rooms. LXMF node shows your network connections.");
     }
+    if (app == "bitchr") return TR("Independent port of the original BitchR by NeURo. Choose an RRC hub and room. /window N changes rooms, /query nick starts private replies, /close closes the query or leaves the room. /queue shows pending messages. /help lists commands. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).");
+    if (app == "bitchx") return TR("Independent port of the original BitchX. /server host 6667 nick #room (TCP), /server +host 6697 nick (TLS). /sasl user, /pass, /ircv3 on, /tls on. /join #room, /query nick, /window N, /msg, /me, /topic, /names, /whois, /mode, /op, /kick, /ban, /part, /away, /help dcc, /help script, /help scan, /help set, /help rel, /help on, /help mode, /help sasl, /disconnect, /alias, /assign, /timer 5 /who, /queue q {names}, /queue -do q, /ignore, /reply, /history, /chathistory, /notify, /lastlog, /next, /prev, /cycle, /partall, /reconnect, /raw, /quit. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).");
     if (app == "rrc") {
         if (page("Hub replies"))
             return TR("Scroll to read the entire reply. Known members is a partial local list. Only the hub can confirm membership. A timeout does not mean the command failed. Check before repeating it.");

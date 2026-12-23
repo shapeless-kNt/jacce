@@ -7,6 +7,7 @@ extern "C" {
 #endif
 
 bool jacce_ink_assets_init(void);
+bool jacce_images_init(void);
 
 LV_IMG_DECLARE(img_jacce_house);
 LV_IMG_DECLARE(img_jacce_house_thumb);

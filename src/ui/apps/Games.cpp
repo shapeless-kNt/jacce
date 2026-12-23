@@ -41,7 +41,7 @@ class Games final:public App {
  void finish(){
   if(!running)return;
   auto score=mode==Trail?trail.score:mode==Rebound?rebound.score:stack.score;
-  running=false;shell::backend().gameMusic(0);shell::arcadeMode(false);shell::requestFullRefresh();
+  running=false;shell::backend().gameMusic(0);shell::arcadeMode(false);shell::refreshOpportunity(true);
   earned=uint32_t(std::max(0,score));entry=records.qualifies(earned);initials="";pendingRank=-1;
   if(entry){auto next=records;if(next.insert(earned,"---")&&shell::backend().saveHighScores(unsigned(mode)-1,next)){records=next;pendingRank=records.pending();}}
   dirty=true;
@@ -55,9 +55,9 @@ class Games final:public App {
   records=next;entry=false;pendingRank=-1;initialsField=nullptr;dirty=true;
  }
  void checkEvents(){
-  if(mode==Trail&&trail.score!=hygieneScore){hygieneScore=trail.score;shell::requestFullRefresh();}
-  if(mode==Rebound&&rebound.lives!=hygieneLives){hygieneLives=rebound.lives;shell::requestFullRefresh();}
-  if(mode==Stack&&stack.lines!=hygieneLines){hygieneLines=stack.lines;shell::requestFullRefresh();}
+  if(mode==Trail&&trail.score!=hygieneScore){hygieneScore=trail.score;shell::refreshOpportunity(true);}
+  if(mode==Rebound&&rebound.lives!=hygieneLives){hygieneLives=rebound.lives;shell::refreshOpportunity(true);}
+  if(mode==Stack&&stack.lines!=hygieneLines){hygieneLines=stack.lines;shell::refreshOpportunity(true);}
   if((mode==Trail&&trail.over)||(mode==Rebound&&rebound.over)||(mode==Stack&&stack.over))finish();
  }
  void draw(){
@@ -98,7 +98,7 @@ class Games final:public App {
    w::label(body,TR("Progress will be lost. Press any key to resume."));
    auto* actions=w::buttonRow(body);
    w::button(actions,TR("Resume"),[this]{resumeGame();},true);
-   w::button(actions,TR("Exit"),[this]{exitConfirm=false;running=false;paused=false;mode=Menu;dirty=true;shell::requestFullRefresh();});
+   w::button(actions,TR("Exit"),[this]{exitConfirm=false;running=false;paused=false;mode=Menu;dirty=true;shell::refreshOpportunity(true);});
    return;
   }
   if(!running){
@@ -121,7 +121,7 @@ class Games final:public App {
   draw();
  }
  void select(Mode m){mode=m;running=false;entry=false;exitConfirm=false;records=shell::backend().highScores(unsigned(m)-1);pendingRank=records.pending();dirty=true;shell::arcadeMode(false);}
- void start(Mode m){mode=m;running=true;entry=false;exitConfirm=false;paused=false;hygieneScore=hygieneLines=0;hygieneLives=3;shell::arcadeMode(true);shell::requestFullRefresh();auto seed=shell::uptimeMs()+19;trail.reset(seed);rebound.reset();stack.reset(seed);last=shell::uptimeMs();lastDown=lastSide=last;sideHeld=0;shell::backend().gameMusic(music?uint8_t(mode):0);dirty=true;}
+ void start(Mode m){mode=m;running=true;entry=false;exitConfirm=false;paused=false;hygieneScore=hygieneLines=0;hygieneLives=3;shell::arcadeMode(true);shell::refreshOpportunity(true);auto seed=shell::uptimeMs()+19;trail.reset(seed);rebound.reset();stack.reset(seed);last=shell::uptimeMs();lastDown=lastSide=last;sideHeld=0;shell::backend().gameMusic(music?uint8_t(mode):0);dirty=true;}
  void resumeGame(){exitConfirm=false;paused=false;last=shell::uptimeMs();lastDown=lastSide=last;sideHeld=0;shell::arcadeMode(true);shell::backend().gameMusic(music?uint8_t(mode):0);dirty=true;}
 public:
  const char* id()const override{return "games";}const char* name()const override{return TR("Games");}const char* icon()const override{return LV_SYMBOL_PLAY;}char shortcut()const override{return 'g';}
@@ -129,7 +129,7 @@ public:
  void onStop()override{shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);lv_img_cache_invalidate_src(&desc);root=canvas=stats=foot=nullptr;mode=Menu;}
  void onPause()override{paused=true;shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);}
  void onResume()override{dirty=true;last=shell::uptimeMs();}
- bool onBack()override{if(mode==Menu)return false;if(exitConfirm){resumeGame();return true;}if(running){exitConfirm=paused=true;shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);dirty=true;return true;}if(entry){submit();return true;}shell::arcadeMode(false);shell::requestFullRefresh();shell::backend().gameMusic(0);shell::backend().gameSound(0);mode=Menu;dirty=true;return true;}
+ bool onBack()override{if(mode==Menu)return false;if(exitConfirm){resumeGame();return true;}if(running){exitConfirm=paused=true;shell::arcadeMode(false);shell::backend().gameMusic(0);shell::backend().gameSound(0);dirty=true;return true;}if(entry){submit();return true;}shell::arcadeMode(false);shell::refreshOpportunity(true);shell::backend().gameMusic(0);shell::backend().gameSound(0);mode=Menu;dirty=true;return true;}
  bool onTouchKey(unsigned k)override{if(exitConfirm){resumeGame();return true;}if(running&&k==0){onBack();return true;}return false;}
  bool onAction()override{if(exitConfirm){resumeGame();return true;}if(mode==Menu)return false;if(entry){submit();return true;}if(!running){if(records.pending()>=0){pendingRank=records.pending();earned=records.entries[pendingRank].points;entry=true;dirty=true;}else start(mode);return true;}paused=!paused;shell::backend().gameMusic(!paused&&music?uint8_t(mode):0);shell::arcadeMode(!paused);last=shell::uptimeMs();draw();return true;}
  bool onKey(uint32_t k)override{if(exitConfirm){resumeGame();return true;}if(mode==Menu)return false;if(entry){if(k==LV_KEY_ENTER){submit();return true;}return false;}if(!running){if(k==LV_KEY_ENTER){onAction();return true;}return false;}auto c=k<128?std::tolower(int(k)):0;auto now=shell::uptimeMs();if(c=='b'){toggleAudio(true);return true;}if(c=='m'){toggleAudio(false);if(sound)beep(1);return true;}if(c==' '){onAction();return true;}if(paused)return c=='w'||c=='a'||c=='s'||c=='d'||c=='p'||c=='l';

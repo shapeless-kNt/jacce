@@ -51,7 +51,7 @@ Al primo avvio scegli un PIN di sei cifre o una frase più lunga. Usa da 6 a 64 
 
 Controlla ora, data, batteria e stato delle radio senza aprire le app. Tocca `Sblocca` per inserire il codice o `Riposo` per lasciare sul display soltanto lo sfondo e il messaggio di riattivazione.
 
-<img src="screens/it/lockscreen.png" width="202" alt="Blocco e riposo">
+<img src="screens/it/lockscreen.png" width="202" alt="Blocco e riposo"> <img src="screens/it/lock-pin.png" width="202" alt="Sblocco con PIN">
 
 **Dalla notifica alla chat**
 
@@ -191,7 +191,7 @@ Apri `Info` per controllare chi ha inviato il messaggio. Puoi richiamare il nume
 
 Da qui apri i messaggi diretti, le stanze RRC e il pannello del nodo. Reticulum può usare LoRa senza SIM né Internet oppure un collegamento IP configurato. La destinazione deve essere raggiungibile attraverso la rete scelta.
 
-<img src="screens/it/lora-messages.png" width="202" alt="Messaggi LoRa">
+<img src="screens/it/lora-messages.png" width="202" alt="Messaggi LoRa"> <img src="screens/it/ux-lora.png" width="202" alt="Conversazioni LoRa">
 
 **Nome LXMF**
 
@@ -273,9 +273,9 @@ In **Altro → Risposte hub** puoi scorrere tutte le parti della risposta e legg
 
 In **Messaggi → LoRa** trovi due contatori separati per **LXMF diretto** e **Chat RRC**. Apri **Chat RRC** e scegli la stanza con il numero accanto al nome. L’etichetta **Da leggere** indica da dove riprendere la lettura.
 
-<img src="screens/it/ux-lora.png" width="182" alt="Menu LoRa con i conteggi di LXMF e RRC"> <img src="screens/it/ux-rooms.png" width="182" alt="Elenco delle stanze con i messaggi da leggere"> <img src="screens/it/ux-room.png" width="182" alt="Cronologia con l’indicatore Da leggere">
+<img src="screens/it/lora-messages.png" width="182" alt="Menu LoRa con i conteggi di LXMF e RRC"> <img src="screens/it/ux-rooms.png" width="182" alt="Elenco delle stanze con i messaggi da leggere"> <img src="screens/it/ux-room.png" width="182" alt="Cronologia con l’indicatore Da leggere">
 
-Il MAX apre la cronologia salvata nella memoria interna anche durante la riconnessione. Il conteggio scende quando i messaggi sono visibili sullo schermo sbloccato. Se salti una pagina, i suoi messaggi restano da leggere.
+Il MAX apre la cronologia salvata nella memoria interna anche durante la riconnessione. Il conteggio scende quando i messaggi sono visibili sullo schermo sbloccato. Se salti una pagina, i suoi messaggi restano da leggere. Con la freccia in giù vai all’ultimo messaggio e segni come letta tutta la cronologia della stanza fino a quel punto. Le risposte di registrazione restano in **Altro → Risposte hub**. La riconnessione non aggiunge avvisi sulla cronologia locale alla chat.
 
 Per sfogliare la cronologia usa **Messaggi precedenti** in alto e **Messaggi successivi** in basso. Se compare **Cronologia non disponibile**, tocca **Riprova**. La stanza mostra i messaggi ricevuti e salvati dal MAX. Quelli inviati durante un’interruzione possono mancare.
 
@@ -340,6 +340,17 @@ Attiva il Wi-Fi su dispositivi compatibili e usa lo stesso canale radio. Scegli 
 Invia fino a 160 byte per messaggio. Chi conosce la chiave può scrivere con qualsiasi nome. La stanza conserva in memoria fino a 12 righe e le cancella quando esci. Non ci sono inoltro tra nodi o ricevute di consegna.
 
 <img src="screens/it/esp-now-chat.png" width="202" alt="Stanza ESP-NOW">
+
+### BitchX · IRC   /   BitchR · RRC
+
+Per IRC apri **BitchX**. Con `/server +irc.example.org 6697 fox` scegli TLS. Sostituisci il server e il nickname con i tuoi, poi entra con `/join #radio`. Usa `/help` per esplorare i comandi.
+
+Per RRC apri **BitchR**, scegli un hub e una stanza. Con `/window 1` torni all’hub, con `/queue` controlli gli invii in attesa.
+
+| BitchX · IRC | Comando IRC | BitchR · RRC | Stanza RRC |
+| :---: | :---: | :---: | :---: |
+| <img src="screens/it/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="screens/it/bitchx-input.png" width="174" alt="Comando IRC"> | <img src="screens/it/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="screens/it/bitchr-chat.png" width="174" alt="Stanza RRC"> |
+
 
 [↑ Indice](#indice) · [English](guide.en.md#4-rrc-rooms-and-nearby-chat) · [Español](guide.es.md#4-salas-rrc-y-chat-de-proximidad)
 
@@ -611,7 +622,7 @@ In **Impostazioni → Dispositivo e tasti → Configurazione USB** puoi riaprire
 - Il valore iniziale di **Attesa USB** è 10 secondi. Scegli da 1 a 120 secondi oppure **0** per lasciare la scelta aperta senza conto alla rovescia e senza selezione automatica.
 - In **Accesso ai file** puoi richiedere per **Archivio** il codice di sblocco o una password USB dedicata, oppure lasciare disattivata questa verifica aggiuntiva. Se attiva, serve anche allo scadere dell’attesa. Per cambiare la protezione serve il codice di sblocco. Scegli una password di 6–64 caratteri ASCII stampabili, senza spazi alle estremità e con almeno due caratteri diversi. La protezione dell’accesso non cifra i file.
 
-**Se il MAX è bloccato, Seriale e Archivio richiedono lo sblocco con il PIN anche allo scadere dell’attesa.** Quando blocchi di nuovo il MAX, la porta seriale USB e l’eventuale sessione di configurazione dal browser si chiudono. Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si avviano separatamente dal MAX sbloccato.
+**Se il MAX è bloccato, Seriale e Archivio richiedono lo sblocco con il PIN anche allo scadere dell’attesa.** Il blocco chiude la configurazione dal browser e lascia attiva la porta seriale già autorizzata. La sessione termina quando scolleghi il cavo o la porta smette di fornire alimentazione. Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si avviano separatamente dal MAX sbloccato.
 
 Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. Al reset il computer può rilevare brevemente una porta USB. Per entrare nel bootloader tieni premuto **BOOT**, premi e rilascia **RESET**, poi rilascia **BOOT**.
 
@@ -627,7 +638,7 @@ Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. A
 
 ### Configurare il MAX dal browser
 
-1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5b-15 per tutti i campi.
+1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5c per tutti i campi.
 2. Puoi aggiungere una rete Wi-Fi per invio, scegliere i servizi LTE, impostare il profilo energetico, i sensori, lo schermo, i tasti e gli avvisi. In **Reticulum e chat RRC** inserisci host e porta TCP, eventuali dati IFAC e la destinazione RRC di 32 cifre esadecimali. L’opzione **Rimuovi** cancella l’IFAC solo per l’interfaccia scelta. In **LoRa** trovi la radio e il suo IFAC separato.
 3. Sblocca il MAX e scegli **Seriale**. Nel browser premi **Connetti T-Deck MAX** e seleziona la porta. Sul MAX apri **Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì**.
 4. Premi **Invia configurazione** quando il MAX è pronto. Rivedi le modifiche sul dispositivo e tocca **Applica** entro due minuti da **Avvia**. Con **Annulla** scarti l’invio. I dati passano via cavo con `JACCE-CONFIG/1`. PIN, accesso alle memorie, antenna e attivazione degli avvisi di caduta si gestiscono sul MAX.
@@ -938,7 +949,7 @@ Richiedere gli stamp scarta annunci e richieste di percorso privi di uno stamp v
 
 ### Lettura e notifiche
 
-<img src="screens/it/lockscreen.png" width="158" alt="Schermo bloccato"> <img src="screens/it/lock-message.png" width="158" alt="Notifica"> <img src="screens/it/lock-pin.png" width="158" alt="Sblocco"> <img src="screens/it/lock-opened.png" width="158" alt="Messaggio">
+<img src="screens/it/lockscreen.png" width="158" alt="Schermo bloccato"> <img src="screens/it/lock-message.png" width="158" alt="Notifica"> <img src="screens/it/unlock.png" width="158" alt="Sblocco"> <img src="screens/it/lock-opened.png" width="158" alt="Messaggio">
 
 - **Notifiche sulla schermata di blocco.** Lo sfondo resta libero finché non arriva un avviso. Tocca la scheda e inserisci il PIN per aprire il messaggio selezionato. In **Impostazioni → Avvisi e SOS → Notifiche → Home e blocco schermo** puoi nascondere le anteprime, vedere solo il conteggio o aggiungere il testo.
 

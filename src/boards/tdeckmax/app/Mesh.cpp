@@ -85,19 +85,23 @@ std::atomic<bool> netPending{false};
 NetSettings current;
 bool ifacOn[RS_HANDHELD_IFAC_SLOTS] = {};
 
+static void readNetworkText(Preferences& p, const char* key, std::string& value) {
+    value = p.getString(key, "").c_str();
+}
+
 NetSettings loadNet() {
     NetSettings ns;
     Preferences p;
     if (p.begin("jacce_lte", false)) {
-        ns.hub_host = p.getString("host", "").c_str();
+        readNetworkText(p, "host", ns.hub_host);
         ns.hub_port = p.getUShort("port", 0);
         p.end();
     }
     if (p.begin("jacce_net", false)) {
-        ns.lora_ifac_name = p.getString("l_net", "").c_str();
-        ns.lora_ifac_pass = p.getString("l_pass", "").c_str();
-        ns.hub_ifac_name = p.getString("h_net", "").c_str();
-        ns.hub_ifac_pass = p.getString("h_pass", "").c_str();
+        readNetworkText(p, "l_net", ns.lora_ifac_name);
+        readNetworkText(p, "l_pass", ns.lora_ifac_pass);
+        readNetworkText(p, "h_net", ns.hub_ifac_name);
+        readNetworkText(p, "h_pass", ns.hub_ifac_pass);
         ns.gravity_lora = p.getInt("g_lora", 0);
         ns.gravity_wifi = p.getInt("g_wifi", 0);
         ns.gravity_lte = p.getInt("g_lte", 0);
@@ -256,6 +260,9 @@ const char* posixTz() {
 
 std::atomic<model::EnergyProfile> idleProfile{model::EnergyProfile::Performance};
 std::atomic<bool> loraAllowed{true},gnssAllowed{true};
+// Only the mesh task reads radio configuration. Export the cost of each
+// padded link-packet length for BitchR without touching SPI while typing.
+std::atomic<uint32_t> rrcCosts[27]{};
 bool radioOnline = false;
 bool started = false;
 volatile bool announceRequested = false;
@@ -269,6 +276,8 @@ void applyRadio(const UserSettings& s, const char* context) {
     }
     applyRadioSettings(radio, s);
     radioOnline = radio.isRadioOnline();
+    for(unsigned i=0;i<27;++i)
+        rrcCosts[i].store(uint32_t(loraIface.packetAirtimeMs(67+16*(i+1))),std::memory_order_relaxed);
     Serial.printf("[lora] %s: %lu Hz, SF%d, BW%lu, CR4/%d, %d dBm, preamble %ld\n", context,
                   (unsigned long)s.loraFrequency, s.loraSF, (unsigned long)s.loraBW, s.loraCR, s.loraTxPower,
                   s.loraPreamble);
@@ -545,7 +554,7 @@ void installHooks() {
 
 }
 
-bool begin() {
+bool begin(void (*historyWake)()) {
     const uint32_t beginAt = millis();
     initializeSharedSPIBus();
     setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
@@ -640,6 +649,7 @@ bool begin() {
     }
     radio.setYieldCallback([] { yield(); });
     installHooks();
+    deviceService.mailbox().setHistoryWake(historyWake);
     serviceRunner.start();
     serviceClient.action(handheld::Operation::HomeReady);
     started = true;
@@ -674,6 +684,10 @@ void setEnergyPolicy(power::EnergyPolicy policy) {
     idleProfile.store(policy.standby ? policy.profile : model::EnergyProfile::Performance);
 }
 void setRadioAvailability(bool lora,bool gnss){loraAllowed=lora;gnssAllowed=gnss;}
+uint32_t rrcCostMs(unsigned envelope) {
+    return envelope/16<27?rrcCosts[envelope/16].load(std::memory_order_relaxed):0;
+}
+uint32_t transmittedMs() { return loraIface.transmittedMs(); }
 void setLoraTxAllowed(bool allowed) { loraIface.setTxAllowed(allowed); }
 bool hubConfigured() { return hubSet; }
 bool needsRrcImport() { return importRrc; }

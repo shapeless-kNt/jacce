@@ -20,6 +20,7 @@ inline const char* name(Language l) { switch(l){case Language::Italian:return "I
 #ifdef ESP_PLATFORM
 #include "i18n/CatalogPacked.inc"
 inline constexpr size_t count=sizeof(packedOffsets)/sizeof(packedOffsets[0]);
+static_assert(sizeof(englishKeys)/sizeof(englishKeys[0])==count);
 inline const char* catalogArena(){
  static const char* const data=reinterpret_cast<const char*>(jacce::assets::inflate(packedData,sizeof(packedData),packedRawSize));
  return data;
@@ -38,15 +39,42 @@ inline const Entry* find(const char* key) {
 }
 #endif
 
+#ifdef ESP_PLATFORM
+// This lookup also runs at compile time for literal TR keys. The sorted
+// English table is the single source of IDs, including for fallback text.
+inline constexpr size_t keyIndex(const char* key) {
+ if (!key) return count;
+ size_t a=0,b=count;
+ while(a<b){
+  const size_t m=a+(b-a)/2;
+  const int c=__builtin_strcmp(key,englishKeys[m]);
+  if(!c) return m;
+  if(c<0)b=m;else a=m+1;
+ }
+ return count;
+}
+
+inline const char* localizedAt(const char* arena,size_t m,Language l) {
+ const char* it=arena+packedBases[m>>packedShift]+packedOffsets[m];
+ return l==Language::Italian?it:it+std::strlen(it)+1;
+}
+
+[[gnu::noinline]] inline const char* trLiteral(size_t m) {
+ const Language l=current();
+ if(l!=Language::English) {
+  if(const char* arena=catalogArena())return localizedAt(arena,m,l);
+ }
+ return englishKeys[m];
+}
+#endif
+
 inline const char* tr(const char* key,Language l) {
  if(!key)return "";
  if(l==Language::English)return key;
 #ifdef ESP_PLATFORM
  const char* arena=catalogArena();if(!arena)return key;
- size_t a=0,b=count;
- while(a<b){size_t m=a+(b-a)/2;const char* en=arena+packedOffsets[m];int c=std::strcmp(key,en);
-  if(!c){const char* it=en+std::strlen(en)+1;return l==Language::Italian?it:it+std::strlen(it)+1;}
-  if(c<0)b=m;else a=m+1;}
+ const size_t m=keyIndex(key);
+ if(m!=count)return localizedAt(arena,m,l);
 #else
  if(auto* e=find(key))return l==Language::Italian?e->it:l==Language::Spanish?e->es:e->en;
 #endif
@@ -86,4 +114,14 @@ inline std::string date(const std::tm& tm,bool withWeekday) {
  return s+std::to_string(tm.tm_mday)+" "+month(tm.tm_mon);
 }
 }
+#if defined(ESP_PLATFORM) && defined(__GNUC__)
+// Both probes are unevaluated. Dynamic arguments are evaluated once, and
+// missing keys retain their original fallback, including English pointers.
+#define TR(key) ((__builtin_constant_p(key) && \
+                  __builtin_constant_p(::jacce::i18n::keyIndex(key)) && \
+                  ::jacce::i18n::keyIndex(key) < ::jacce::i18n::count) ? \
+                  ::jacce::i18n::trLiteral(::jacce::i18n::keyIndex(key)) : \
+                  ::jacce::i18n::tr(key))
+#else
 #define TR(key) (::jacce::i18n::tr(key))
+#endif

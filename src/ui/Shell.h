@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include "Backend.h"
 #include "Model.h"
@@ -17,6 +18,7 @@ struct Hooks {
     void (*typing)() = nullptr;
     void (*arcade)(bool) = nullptr;
     void (*interaction)() = nullptr;
+    void (*transition)(bool game) = nullptr;
 };
 
 struct Options {
@@ -35,6 +37,7 @@ void tick(uint32_t now_ms);
 
 bool key(uint32_t key);
 
+constexpr uint32_t kTerminalChord = 0x1000000;
 constexpr uint32_t kKeyMic = 0xE000;
 
 enum class TouchKey : uint8_t { Left, Center, Right };
@@ -63,10 +66,12 @@ void openContact(uint32_t contact);
 void compose(model::Kind kind, const std::string& address, const std::string& title);
 void dial(const std::string& number);
 bool canReadMessages();
-void toast(const std::string& title, const std::string& text);
+void toast(std::string_view title, std::string_view text);
+void toast(const char* title, const char* text);
 void sync();
 const char* version();
 void requestFullRefresh();
+void refreshOpportunity(bool game=false);
 bool menuAudioAllowed();
 void pointerSample(int x,int y,bool down);
 void arcadeMode(bool on);

@@ -18,6 +18,9 @@ public:
     static constexpr size_t LimitPayload = 4 * BlockSize;
     static constexpr uint8_t NoSlot = 255;
 
+    // Install before starting the service task. Never call UI code on it.
+    void setHistoryWake(void (*wake)()) { _historyWake = wake; }
+
     void begin(uint8_t* arena, size_t bytes) {
         _arena = bytes >= ArenaSize ? arena : nullptr;
         _accepting.store(_arena != nullptr, std::memory_order_release);
@@ -194,7 +197,14 @@ public:
             return;
         if (result.length > capacity(slot)) { result = {}; result.outcome = Outcome::Invalid; }
         _slots[slot].result = result;
+        // The consumer may release/reuse this slot as soon as Done is visible.
+        const auto op = _slots[slot].request.operation;
         _slots[slot].state.store(State::Done, std::memory_order_release);
+        if (_historyWake && (op == Operation::HistoryPage || op == Operation::ReadRecord ||
+            op == Operation::HistoryStatus || op == Operation::RrcContext ||
+            op == Operation::RrcHistoryPage || op == Operation::RrcHistoryRecord ||
+            op == Operation::RrcHistoryStatus || op == Operation::RrcDetail))
+            _historyWake();
     }
     void complete(uint8_t slot, Result result) {
         bool cancelled;
@@ -239,6 +249,7 @@ public:
     }
 
 private:
+    void (*_historyWake)() = nullptr;
     enum class State : uint8_t { Free, Ready, CancelReady, Running, CancelRunning, Completing, Done };
     static bool runningState(State state) {
         return state == State::Running || state == State::CancelRunning || state == State::Completing;

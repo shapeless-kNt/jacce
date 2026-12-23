@@ -237,6 +237,7 @@ struct RrcLine {
     int64_t time = 0;
     Delivery state = Delivery::Received;
     bool system = false, unavailable = false, truncated = false, unread = false;
+    std::string peer{}; // Full RRC identity for private replies, independent of the display label.
 };
 
 struct RrcTopic {
@@ -249,7 +250,9 @@ struct Rrc {
     std::string hub_name;
     std::string nickname;
     std::string notice;
-    uint16_t body_limit = 350;
+    uint16_t body_limit = 350, link_rtt_ms = 0;
+    uint8_t nickname_limit = 32;
+    uint32_t air_ms = 0;
     std::vector<RrcHub> hubs;
     std::vector<RrcRoom> rooms;
     std::vector<RrcTopic> directory;

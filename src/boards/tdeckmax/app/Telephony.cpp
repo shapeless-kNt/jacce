@@ -984,6 +984,12 @@ bool push(Request r) {
     return true;
 }
 
+// Scalar requests share the same envelope. Keep admission, prioritisation
+// and notification in push(), including the three slots reserved for urgent work.
+bool pushControl(Request::Op op, int value = 0) {
+    return push({op, {}, {}, 0, value});
+}
+
 Uart* theUart = nullptr;
 bool holdingAwake = false;
 std::atomic<bool> preparingData{false};
@@ -1400,11 +1406,11 @@ void drain(std::vector<ModemEvent>& out) {
 }
 
 bool dial(const std::string& number) { return push({Request::Op::Dial, number, {}, 0, 0}); }
-bool answer() { return push({Request::Op::Answer, {}, {}, 0, 0}); }
-bool hangUp() { return push({Request::Op::HangUp, {}, {}, 0, 0}); }
-bool dtmf(char digit) { return push({Request::Op::Dtmf, {}, {}, 0, digit}); }
-bool setMute(bool mute) { return push({Request::Op::Mute, {}, {}, 0, mute ? 1 : 0}); }
-bool setVolume(uint8_t level) { return push({Request::Op::Volume, {}, {}, 0, level}); }
+bool answer() { return pushControl(Request::Op::Answer); }
+bool hangUp() { return pushControl(Request::Op::HangUp); }
+bool dtmf(char digit) { return pushControl(Request::Op::Dtmf, digit); }
+bool setMute(bool mute) { return pushControl(Request::Op::Mute, mute ? 1 : 0); }
+bool setVolume(uint8_t level) { return pushControl(Request::Op::Volume, level); }
 bool simService(modem::SimAction action,const std::string& code,const std::string& next){
     if (action == modem::SimAction::SetApn && (!next.empty() || !modem::apn::internet(code))) return false;
     if ((action == modem::SimAction::AutoApn || action == modem::SimAction::PppIpv4) &&
@@ -1414,15 +1420,15 @@ bool simService(modem::SimAction action,const std::string& code,const std::strin
 bool sendSms(const std::string& number, const std::string& text, uint32_t client_id) {
     return push({Request::Op::Sms, number, text, client_id, 0});
 }
-bool setPower(bool on) { return push({Request::Op::Power, {}, {}, 0, on ? 1 : 0}); }
+bool setPower(bool on) { return pushControl(Request::Op::Power, on ? 1 : 0); }
 bool dataStarting() { return preparingData.load(); }
 void setDataRecoveryAllowed(bool allowed) { dataRecoveryAllowed = allowed; }
-bool dataUp() { return push({Request::Op::DataUp, {}, {}, 0, 0}); }
-bool dataDown() { return push({Request::Op::DataDown, {}, {}, 0, 0}); }
+bool dataUp() { return pushControl(Request::Op::DataUp); }
+bool dataDown() { return pushControl(Request::Op::DataDown); }
 bool pdp(const std::string& apn) {
     // The legacy data DLCI is read-only. All explicit writes, including the
     // developer console, pass the owner checks in FirmwareBackend::simService.
-    return apn.empty() && push({Request::Op::Pdp, {}, {}, 0, 0});
+    return apn.empty() && pushControl(Request::Op::Pdp);
 }
 
 }

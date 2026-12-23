@@ -179,8 +179,11 @@ int main(int argc,char** argv) {
 
     HostConnection host;
     uint32_t session=0;
+    assert(!host.poll(-1,session) && !session);
     assert(!host.poll(false,session));
     assert(host.poll(true,session) && session==1);
+    assert(!host.poll(-1,session) && session==1);
+    for (unsigned i=0;i<1000;++i) assert(!host.poll(1,session) && session==1);
     assert(!host.poll(true,session) && session==1);
     assert(host.poll(false,session) && !session);
     assert(!host.poll(false,session) && !session);

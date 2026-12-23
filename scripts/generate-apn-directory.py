@@ -189,7 +189,24 @@ def render(rows):
               '// Adapted from AOSP, Copyright 2006, The Android Open Source Project.\n'
               '// SPDX-License-Identifier: Apache-2.0\n'
               '// Includes public-domain GNOME data. See licenses/ApnDirectory.txt.\n')
-    return (header + ''.join(f'    {{{key}u, "{spn}", "{value}"}},\n' for key, spn, value in rows)).encode('ascii')
+    # Longest first so suffixes can share a terminator. Keep the records in
+    # comments for human review and offline regeneration by the unit test.
+    pool = ''
+    offsets = {}
+    lines = [header, 'inline constexpr char strings[] =\n']
+    for text in sorted({s for _, spn, apn in rows for s in (spn, apn)}, key=lambda s: (-len(s), s)):
+        offset = pool.find(text + '\0')
+        if offset < 0:
+            offset = len(pool)
+            pool += text + '\0'
+            lines.append(f'    "{text}\\0"\n')
+        offsets[text] = offset
+    if len(pool) > 65536:
+        raise ValueError('APN string pool exceeds 16-bit offsets')
+    lines.append(';\ninline constexpr Entry directory[] = {\n')
+    for key, spn, apn in rows:
+        lines.append(f'    {{{key}u, {offsets[spn]}, {offsets[apn]}}}, // {{{key}u, "{spn}", "{apn}"}}\n')
+    return (''.join(lines) + '};\n').encode('ascii')
 
 
 def main():

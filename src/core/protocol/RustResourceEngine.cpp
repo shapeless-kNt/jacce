@@ -176,7 +176,7 @@ void RustResourceEngine::servePendingParts() {
 
 bool RustResourceEngine::onLinkFrame(const uint8_t peerDest[16], const uint8_t linkId[16],
                                      const uint8_t key[64], uint8_t ifaceId,
-                                     const rs_handheld_local_frame_t& f) {
+                                     const rs_handheld_local_frame_t& f,bool rrc) {
     if (f.context == RustWire::CTX_RESOURCE_ADV) {
 
         uint8_t adv[RS_HANDHELD_LINK_MDU + 16];
@@ -207,7 +207,7 @@ bool RustResourceEngine::onLinkFrame(const uint8_t peerDest[16], const uint8_t l
         const auto receipt = _d.lxmf->incoming().reserveResource(ifaceId, linkId, resHash);
         if (!receipt.valid()) { Serial.println("[RUST-RES] no receipt credit; ADV deferred"); return false; }
         uint8_t expectedId[16]{}, responseId[16]{};
-        const bool response = _d.links && _d.links->responseId(ifaceId, linkId, expectedId) &&
+        const bool response = !rrc && _d.links && _d.links->responseId(ifaceId, linkId, expectedId) &&
             rs_handheld_rns_resource_response_id(adv, advLen, responseId) == RS_HANDHELD_OK &&
             !memcmp(expectedId, responseId, 16);
         const rs_handheld_status_t st = response
@@ -215,7 +215,10 @@ bool RustResourceEngine::onLinkFrame(const uint8_t peerDest[16], const uint8_t l
                 &transferSize, &dataSize, resHash, expectedId)
             : rs_handheld_rns_resource_advertise_accept(_d.ctx, adv, advLen, &numParts,
                 &transferSize, &dataSize, resHash);
-        if (st != RS_HANDHELD_OK) {
+        bool refused=rrc && st==RS_HANDHELD_OK &&
+            (!_d.links || !_d.links->rrcResource(ifaceId,linkId,nullptr,dataSize,false));
+        if(refused) rs_handheld_rns_resource_inbound_close(_d.ctx);
+        if (st != RS_HANDHELD_OK || refused) {
             if (!frameLinkEncrypted(ifaceId, linkId, key, RustWire::PT_DATA,
                                     RustWire::CTX_RESOURCE_RCL, resHash, 32, true, receipt)) {
                 _d.lxmf->incoming().releaseReservation(receipt);
@@ -228,7 +231,7 @@ bool RustResourceEngine::onLinkFrame(const uint8_t peerDest[16], const uint8_t l
             return false;
         }
         _in.active = true; _in.receipt = receipt;
-        _in.response = response;
+        _in.response = response;_in.rrc=rrc;
         if (response) memcpy(_in.requestId, expectedId, 16);
         _d.lxmf->incoming().setResourceDeadline(receipt, waitMs(ifaceId, 2 * numParts + 8,
             RECEIVER_BASE_TIMEOUT_MS + RECEIVER_PER_PART_TIMEOUT_MS * numParts));
@@ -345,6 +348,17 @@ void RustResourceEngine::acceptAssembled() {
         if (rs_handheld_rns_resource_proof_build(_d.ctx, proof, sizeof(proof), &proofLen) == RS_HANDHELD_OK &&
             buildRawProof(_in.linkId, proof, proofLen, raw, rawLen) &&
             _d.lxmf->incoming().resourceSeed(_in.receipt, seed, raw, rawLen)) {
+            if(_in.rrc) {
+                if(!_d.links || !_d.links->rrcResource(_in.iface,_in.linkId,_codec,outLen,false)) {
+                    closeInbound(true);return;
+                }
+                if(!_d.lxmf->incoming().retainControl(_in.iface,_in.linkId,raw,rawLen,_in.receipt)) {
+                    _in.awaitingSource=true;_in.sourcePollMs=millis();return;
+                }
+                _d.links->rrcResource(_in.iface,_in.linkId,_codec,outLen,true);
+                closeInbound(false,true);
+                return;
+            }
             if (_in.response) {
                 uint8_t expected[16]; size_t offset = 0, length = 0;
                 if (!_d.links || !_d.links->responseId(_in.iface, _in.linkId, expected) ||

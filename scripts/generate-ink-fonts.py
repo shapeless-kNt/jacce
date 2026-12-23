@@ -40,6 +40,7 @@ def read_bdf(path):
 pool=bytearray()
 pooled={}
 metrics=bytearray()
+cmap_names={}
 
 def emit(name, glyphs, asc,desc,fallback):
     data=[]; descs=['{0}']; maps=[]; prev=None
@@ -68,7 +69,11 @@ def emit(name, glyphs, asc,desc,fallback):
         '#else',
         f'static const lv_font_fmt_txt_glyph_dsc_t {name}_glyphs[] = {{'+',\n'.join(descs)+'};',
         '#endif'])
-    code.append(f'static const lv_font_fmt_txt_cmap_t {name}_maps[] = {{'+',\n'.join(f'{{.range_start={a},.range_length={b},.glyph_id_start={c},.type=LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY}}' for a,b,c in maps)+'};')
+    owner=cmap_names.setdefault(tuple(map(tuple,maps)),name)
+    if owner!=name:
+        code.append(f'#define {name}_maps {owner}_maps')
+    else:
+        code.append(f'static const lv_font_fmt_txt_cmap_t {name}_maps[] = {{'+',\n'.join(f'{{.range_start={a},.range_length={b},.glyph_id_start={c},.type=LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY}}' for a,b,c in maps)+'};')
     code.append(f'static lv_font_fmt_txt_glyph_cache_t {name}_cache;')
     code.append(f'static const lv_font_fmt_txt_dsc_t {name}_dsc = {{.glyph_bitmap=ink_bitmap_pool,.glyph_dsc={name}_glyphs,.cmaps={name}_maps,.cmap_num={len(maps)},.bpp=1,.bitmap_format=0,.cache=&{name}_cache}};')
     code.append(f'const lv_font_t jacce_ink_{name} = {{.get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,.line_height={asc+desc},.base_line={desc},.underline_position=-2,.underline_thickness=1,.dsc=&{name}_dsc,.fallback={fallback}}};')
@@ -153,7 +158,7 @@ def controls(size):
     return result
 
 for prefix in ("","atkinson_","mono_","prog_"):
-    for role,fb in [('small',14),('body',16),('emphasis',16),('title',20),('clock',48)]:
+    for role in ('small','body','emphasis','title','clock'):
         name=prefix+role
         asc,desc,g=read_bdf(src/(name+'.bdf'))
         selected=set(map(ord,"0123456789:-")) if role=="clock" else wanted
@@ -161,7 +166,8 @@ for prefix in ("","atkinson_","mono_","prog_"):
         glyphs={cp:g[cp] for cp in selected if cp in g}
         if role!="clock":glyphs.update(controls({"small":12,"body":15,"emphasis":15,"title":18}[role]))
 
-        fallback=f'&jacce_ink_{role}' if prefix else ('NULL' if role=='clock' else f'&lv_font_montserrat_{fb}')
+        # Share the symbol fallback instead of linking three complete extra fonts.
+        fallback=f'&jacce_ink_{role}' if prefix else ('NULL' if role=='clock' else '&lv_font_montserrat_16')
         minimum_ascent,minimum_desc=(0,0)
         emit(name,glyphs,minimum_ascent,minimum_desc,fallback)
 
@@ -186,7 +192,7 @@ strikes = json.loads((src.parent / "pixel-ink.json").read_text(encoding="utf-8")
                      object_pairs_hook=unique_keys)
 common = list(range(0xe120, 0xe12e))
 layouts = {
-    "icons": (48, 48, range(0xe100, 0xe121)),
+    "icons": (48, 48, range(0xe100, 0xe123)),
     "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe169))),
     "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
 }
@@ -211,10 +217,25 @@ for name, (size, advance, codepoints) in layouts.items():
 assert len(pool)<(1<<20)
 def bytes_lines(data):
     return ['  '+','.join(f'0x{x:02x}' for x in data[i:i+24])+',' for i in range(0,len(data),24)]
-packed=zlib.compress(bytes(pool),9)
+from deflate_assets import pack
+packed=pack(pool)
 assert zlib.decompress(packed)==bytes(pool)
-packed_metrics=zlib.compress(bytes(metrics),9)
-assert zlib.decompress(packed_metrics)==bytes(metrics)
+# First appearances append to the bitmap pool. Zero predicts this position,
+# otherwise store the absolute index plus one. Group fields by byte for DEFLATE.
+assert len(metrics)<=len(pool)
+wire=bytearray(metrics)
+end=0
+for pos in range(0,len(metrics),8):
+    word,w,h=struct.unpack_from('<IBB',metrics,pos)
+    index=word&0xfffff
+    token=0 if index==end else index+1
+    assert token < 1<<20
+    struct.pack_into('<I',wire,pos,(word&0xfff00000)|token)
+    end=max(end,index+(w*h+7)//8)
+assert end==len(pool)
+planes=b''.join(wire[i::8] for i in range(8))
+packed_metrics=pack(planes)
+assert zlib.decompress(packed_metrics)==planes
 code[1:1]=[
     '#ifdef ESP_PLATFORM',
     '#include "sdkconfig.h"',
@@ -237,17 +258,21 @@ code[1:1]=[
     '};',
     'extern bool jacce_inflate_ink_pool(const uint8_t*,size_t,uint8_t*,size_t);',
     'bool jacce_ink_assets_init(void) {',
-    '    if (!jacce_inflate_ink_pool(ink_bitmap_packed,sizeof ink_bitmap_packed,ink_bitmap_pool,sizeof ink_bitmap_pool)) return false;',
-    '    uint8_t *wire=(uint8_t*)ink_metrics_pool;',
-    '    if (!jacce_inflate_ink_pool(ink_metrics_packed,sizeof ink_metrics_packed,wire,sizeof ink_metrics_pool)) return false;',
-    '    for (size_t i=0;i<sizeof ink_metrics_pool/sizeof ink_metrics_pool[0];++i) {',
-    '        const uint8_t *p=wire+8*i;',
-    '        const uint32_t v=(uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);',
-    '        const lv_font_fmt_txt_glyph_dsc_t g={.bitmap_index=v&0xfffff,.adv_w=v>>20,.box_w=p[4],.box_h=p[5],.ofs_x=(int8_t)p[6],.ofs_y=(int8_t)p[7]};',
+    '    // The bitmap buffer is unused until the metrics are ready.',
+    '    _Static_assert(sizeof ink_metrics_pool<=sizeof ink_bitmap_pool,"Metric scratch capacity");',
+    '    const size_t n=sizeof ink_metrics_pool/sizeof ink_metrics_pool[0];',
+    '    if (!jacce_inflate_ink_pool(ink_metrics_packed,sizeof ink_metrics_packed,ink_bitmap_pool,sizeof ink_metrics_pool)) return false;',
+    '    uint32_t end=0;',
+    '    for (size_t i=0;i<n;++i) {',
+    '        const uint8_t *p=ink_bitmap_pool+i;',
+    '        const uint32_t v=(uint32_t)p[0]|((uint32_t)p[n]<<8)|((uint32_t)p[2*n]<<16)|((uint32_t)p[3*n]<<24);',
+    '        const uint32_t token=v&0xfffff;',
+    '        const lv_font_fmt_txt_glyph_dsc_t g={.bitmap_index=token?token-1:end,.adv_w=v>>20,.box_w=p[4*n],.box_h=p[5*n],.ofs_x=(int8_t)p[6*n],.ofs_y=(int8_t)p[7*n]};',
     '        if (g.bitmap_index+(g.box_w*g.box_h+7)/8>sizeof ink_bitmap_pool) return false;',
+    '        if (!token) end+=(g.box_w*g.box_h+7)/8;',
     '        ink_metrics_pool[i]=g;',
     '    }',
-    '    return true;',
+    '    return end==sizeof ink_bitmap_pool && jacce_inflate_ink_pool(ink_bitmap_packed,sizeof ink_bitmap_packed,ink_bitmap_pool,sizeof ink_bitmap_pool);',
     '}',
     '#else',
     'static const uint8_t ink_bitmap_pool[] = {',
@@ -259,4 +284,4 @@ code[1:1]=[
 print('Packed bitmap pool:',len(packed))
 print('Packed metric pool:',len(packed_metrics),'raw:',len(metrics))
 print('Shared bitmap pool:',len(pool))
-out.write_text('\n'.join(code)+'\n')
+out.write_bytes(('\n'.join(code)+'\n').encode())

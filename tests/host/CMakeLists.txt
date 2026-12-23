@@ -131,6 +131,12 @@ target_compile_options(test_rrc_history PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZ
 target_link_options(test_rrc_history PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME rrc_history COMMAND test_rrc_history)
 
+add_executable(test_history_wake test_history_wake.cpp)
+target_include_directories(test_history_wake PRIVATE ${JACCE_ROOT}/src/core ${JACCE_ROOT}/protocol/include)
+target_compile_options(test_history_wake PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+target_link_options(test_history_wake PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
+add_test(NAME history_wake COMMAND test_history_wake)
+
 add_executable(test_rrc_slash test_rrc_slash.cpp)
 target_include_directories(test_rrc_slash PRIVATE ${JACCE_ROOT}/src/core)
 target_compile_options(test_rrc_slash PRIVATE ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)

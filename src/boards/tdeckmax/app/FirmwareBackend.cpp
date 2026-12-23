@@ -4,6 +4,7 @@
 #include "EspNowChat.h"
 #include "UtilityWorker.h"
 #include "SshWorker.h"
+#include "IrcWorker.h"
 #include "ui/BtFileCodec.h"
 #include "ui/WavFormat.h"
 #include "ui/I18n.h"
@@ -33,6 +34,7 @@
 #include "ModemText.h"
 #include <ArduinoJson.h>
 #include <SD.h>
+#include <LittleFS.h>
 #include <miniz.h>
 #include <esp_rom_crc.h>
 #include <new>
@@ -101,6 +103,18 @@ void jacceAlertVibration(bool);
 void jacceVibrationEnabled(bool enabled);
 void jacceMotionEnabled(bool enabled);
 namespace jacce::fw {
+
+// Keep construction of Change (including the room string) in one place.
+// Message IDs and the incoming flag are only needed by message events.
+static void emitChange(std::vector<ui::Change>& out, ui::Change::What what) {
+    out.push_back({what});
+}
+
+static void emitChange(std::vector<ui::Change>& out, ui::Change::What what,
+                       uint32_t conv, uint32_t msg, bool incoming) {
+    out.push_back({what, conv, msg, incoming});
+}
+
 namespace {
 
 constexpr uint32_t kEmergencyCallbackMs = 30u * 60u * 1000u;
@@ -185,7 +199,7 @@ void FirmwareBackend::pollMesh(model::Model& m, std::vector<ui::Change>& out) {
     if (st.lora != lora_ || st.sd != sd_) {
         lora_ = m.status.lora_ok = st.lora;
         sd_ = m.status.storage_ok = st.sd;
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
     bool mesh_changed = false;
     if (m.mesh.identity_hash.empty() && st.ready) {
@@ -249,7 +263,7 @@ void FirmwareBackend::pollMesh(model::Model& m, std::vector<ui::Change>& out) {
                 contacts_changed = true;
             }
         }
-        if (contacts_changed) out.push_back({ui::Change::Settings});
+        if (contacts_changed) emitChange(out, ui::Change::Settings);
         names_changed_ = true;
     }
 
@@ -260,9 +274,9 @@ void FirmwareBackend::pollMesh(model::Model& m, std::vector<ui::Change>& out) {
             const std::string name = nameFor(conv.address);
             if (name != text::shortHash(conv.address)) conv.title = name;
         }
-        out.push_back({ui::Change::Conversations});
+        emitChange(out, ui::Change::Conversations);
     }
-    if (mesh_changed) out.push_back({ui::Change::Mesh});
+    if (mesh_changed) emitChange(out, ui::Change::Mesh);
 }
 
 void FirmwareBackend::pollConversationList(model::Model& m, std::vector<ui::Change>& out) {
@@ -318,14 +332,14 @@ void FirmwareBackend::pollConversationList(model::Model& m, std::vector<ui::Chan
         }
     }
     w.acknowledgePublication(list_revision_);
-    if (changed) out.push_back({ui::Change::Conversations});
+    if (changed) emitChange(out, ui::Change::Conversations);
 
     const uint32_t incoming = status.incomingRevision;
     if (newestIncomingConv && incoming_revision_ != UINT32_MAX && incoming != incoming_revision_) {
         auto* conv=m.conversation(newestIncomingConv);
         const auto id = newestIncomingConv == open_conv_ ? latest_preview_.id :
                         conv && !conv->messages.empty() ? conv->messages.back().id : 0;
-        out.push_back({ui::Change::Message, newestIncomingConv, id, true});
+        emitChange(out, ui::Change::Message, newestIncomingConv, id, true);
     }
     incoming_revision_ = incoming;
     // ConversationList has only two rows. Keep a bounded recent list plus
@@ -354,7 +368,7 @@ void FirmwareBackend::pollHistory(std::vector<ui::Change>& out) {
         if (!conv->history_failed) {
             conv->history_failed = true;
             conv->history_loading = false;
-            out.push_back({ui::Change::Message, conv->id, 0, false});
+            emitChange(out, ui::Change::Message, conv->id, 0, false);
         }
         return;
     }
@@ -405,7 +419,7 @@ void FirmwareBackend::pollHistory(std::vector<ui::Change>& out) {
     }
     h.acknowledgePublication(history_revision_);
     if (!conv->history_full && !conv->history_newer && !h.newBelow()) h.setViewportAtNewest(true);
-    out.push_back({ui::Change::Message, conv->id, conv->messages.empty() ? 0 : conv->messages.back().id, false});
+    emitChange(out, ui::Change::Message, conv->id, conv->messages.empty() ? 0 : conv->messages.back().id, false);
 }
 
 namespace {
@@ -689,7 +703,7 @@ bool FirmwareBackend::smsHistory(model::Conversation& conv, HistoryAction action
         return true;
     }
     if (sms_view_.conv != conv.id || sms_view_.pending) return false;
-    if (action == HistoryAction::Latest && (conv.history_failed ||
+    if (action == HistoryAction::Retry && (conv.history_failed ||
         std::any_of(conv.messages.begin(), conv.messages.end(), [](const auto& msg) { return msg.sms_unavailable; }))) {
         queueSmsPage(conv, sms_view_.position, sms_view_.anchor);
         return true;
@@ -712,7 +726,7 @@ void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
     }
     if (sms_dirty_) {
         sms_dirty_ = false;
-        out.push_back({ui::Change::Conversations});
+        emitChange(out, ui::Change::Conversations);
     }
     if (status.sms_indexing) {
         // Legacy copies predate persistent unread markers. Index them first so
@@ -727,7 +741,7 @@ void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
             sms_scan_ = {};
             status.sms_indexing = ++sms_source_ < 4;
             if (!status.sms_indexing) sms_sd_ = status.storage_ok;
-            out.push_back({ui::Change::Conversations});
+            emitChange(out, ui::Change::Conversations);
         }
         return;
     }
@@ -744,10 +758,10 @@ void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
                 if (phonejournal::readAt(phonejournal::Kind::Inbox, loc, doc) && smsKey(doc) == key)
                     indexSms(doc, loc, false);
                 else status.sms_index_partial = true;
-                out.push_back({ui::Change::Conversations});
+                emitChange(out, ui::Change::Conversations);
             }
             if (const auto* row = sms_index_.byKey(key); row && row->unread() && (loc.flags & 2))
-                out.push_back({ui::Change::Message, row->conv, row->id, model_->settings.voiceOn()});
+                emitChange(out, ui::Change::Message, row->conv, row->id, model_->settings.voiceOn());
         }
     }
     if (!sms_view_.pending || !sms_arrivals_.empty()) return;
@@ -766,7 +780,7 @@ void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
             view.pending = false;
             conv->history_failed = true;
             conv->history_loading = false;
-            out.push_back({ui::Change::Message, conv->id, 0, false});
+            emitChange(out, ui::Change::Message, conv->id, 0, false);
             return;
         }
         if (!readSms(*row, msg)) {
@@ -788,7 +802,7 @@ void FirmwareBackend::pollSmsHistory(std::vector<ui::Change>& out) {
     conv->history_older = view.page.older;
     conv->history_newer = view.page.newer;
     conv->history_loading = view.pending = false;
-    out.push_back({ui::Change::Message, conv->id, 0, false});
+    emitChange(out, ui::Change::Message, conv->id, 0, false);
 }
 
 void FirmwareBackend::trackSms(model::Conversation& conv, model::Message msg, SmsLocator loc) {
@@ -833,7 +847,7 @@ void FirmwareBackend::receiveSms(const modem::ModemEvent& e, std::vector<ui::Cha
             model::Message updated;
             if (readSms(*row, updated)) {
                 for (auto& msg : conv->messages) if (msg.id == row->id) msg = updated;
-                out.push_back({ui::Change::Message, conv->id, row->id, false});
+                emitChange(out, ui::Change::Message, conv->id, row->id, false);
             }
         }
         const auto id = row->id;
@@ -855,8 +869,8 @@ void FirmwareBackend::receiveSms(const modem::ModemEvent& e, std::vector<ui::Cha
     const uint32_t id = msg.id;
     const bool alert = !msg.direct_read && (!loc.valid() || (loc.flags & 2)) && model_->settings.voiceOn();
     trackSms(conv, std::move(msg), loc);
-    out.push_back({ui::Change::Conversations});
-    out.push_back({ui::Change::Message, conv.id, id, alert});
+    emitChange(out, ui::Change::Conversations);
+    emitChange(out, ui::Change::Message, conv.id, id, alert);
 }
 
 void FirmwareBackend::persistSms(model::Conversation& conv, model::Message& msg) {
@@ -927,18 +941,18 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
             case T::State:
                 ui::cellular::state(m.status, e);
                 if (e.state == modem::ModemState::Booting) data_.afterTelephony();
-                out.push_back({ui::Change::Status});
+                emitChange(out, ui::Change::Status);
                 break;
             case T::Diagnostics:
                 ui::cellular::diagnostics(m.status, e);
-                out.push_back({e.id == 14 || e.id == 18 ? ui::Change::CellSignal : ui::Change::Status});
+                emitChange(out, e.id == 14 || e.id == 18 ? ui::Change::CellSignal : ui::Change::Status);
                 break;
             case T::ModemInfo:
                 // The expected board profile and the actual modem model
                 // are independent. Never show a free-form identity string.
                 m.status.modem_model = e.text.find("A7682E") != std::string::npos ? "A7682E" :
                                        e.text.find("A7670G") != std::string::npos ? "A7670G" : "?";
-                out.push_back({ui::Change::Status});
+                emitChange(out, ui::Change::Status);
                 break;
             case T::VoiceService:
                 m.status.ims_switch = e.value;
@@ -946,7 +960,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                 m.status.ims_voice = e.id ? int(((e.id - 1) & 1) != 0) : -1;
                 m.status.ims_sms = e.id ? int(((e.id - 1) & 4) != 0) : -1;
                 if (!e.text.empty()) m.status.baseband = text::sanitizeUntrusted(e.text, 80);
-                out.push_back({ui::Change::Status});
+                emitChange(out, ui::Change::Status);
                 break;
             case T::SimService:
                 if(e.id==0){m.status.sim_busy=false;m.status.sim_pin_left=e.flag?e.value:-1;m.status.sim_puk_left=e.flag?e.value2:-1;m.status.sim_result=e.flag?1:3;}
@@ -983,19 +997,19 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                     if (e.flag) m.status.radio_mode.clear(); // Wait for the modem's readback.
                     else m.status.auto_network_error = text::modemDetail(e.text);
                 }
-                out.push_back({ui::Change::Status});break;
+                emitChange(out, ui::Change::Status);break;
             case T::Operator:
                 m.status.operator_name = e.text;
-                out.push_back({ui::Change::Status});
+                emitChange(out, ui::Change::Status);
                 break;
             case T::Registration:
                 ui::cellular::registration(m.status, e);
-                out.push_back({ui::Change::Status});
+                emitChange(out, ui::Change::Status);
                 break;
             case T::Signal:
                 m.status.signal_bars = ui::cellular::bars(e.value);
                 m.status.csq = e.value >= 0 && e.value <= 31 ? e.value : -1;
-                out.push_back({ui::Change::CellSignal});
+                emitChange(out, ui::Change::CellSignal);
                 break;
             case T::NetworkTime:
                 if (e.utc > 0) {
@@ -1015,12 +1029,12 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                 if (e.type == T::SmsSendFailed) {
                     m.status.sms_error = ui::cellular::smsFailure(e);
                     m.status.last_error = m.status.sms_error;
-                    out.push_back({ui::Change::Status});
+                    emitChange(out, ui::Change::Status);
                 }
                 if(fall_sms_client_&&e.id==fall_sms_client_){
                     fall_sms_client_=0;
                     m.motion.result=e.type==T::SmsSent?"SOS SMS sent to network":"SOS SMS failed";
-                    out.push_back({ui::Change::Motion});
+                    emitChange(out, ui::Change::Motion);
                 }
                 for (size_t i = 0; i < pending_sms_.size(); ++i) {
                     if (pending_sms_[i].client_id != e.id) continue;
@@ -1034,7 +1048,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                             persistSms(*c, *live);
                             for (auto& msg : c->messages) if (msg.id == live->id) msg = *live;
                             for (auto& msg : sms_view_.rows) if (msg.id == live->id) msg = *live;
-                            out.push_back({ui::Change::Message, c->id, live->id, false});
+                            emitChange(out, ui::Change::Message, c->id, live->id, false);
                             const auto* row = sms_index_.byId(live->id);
                             if (row && row->location.valid()) sms_volatile_.erase(live);
                         }
@@ -1081,7 +1095,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                         persistCall(entry);
                         m.call_log.insert(m.call_log.begin(), entry);
                         if (m.call_log.size() > kPhoneRecords) m.call_log.pop_back();
-                        out.push_back({ui::Change::CallLog});
+                        emitChange(out, ui::Change::CallLog);
                         break;
                     }
                     quiet_number_.clear();
@@ -1153,11 +1167,11 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                         }
                         emergency_pending_ = emergency_queued_ = false;
                         call = model::Call{};
-                        out.push_back({ui::Change::CallLog});
+                        emitChange(out, ui::Change::CallLog);
                         break;
                     }
                 }
-                out.push_back({ui::Change::Call});
+                emitChange(out, ui::Change::Call);
                 break;
             }
             case T::CellBroadcast:
@@ -1169,7 +1183,7 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                     w.time = now();
                     m.warnings.insert(m.warnings.begin(), std::move(w));
                     if (m.warnings.size() > 32) m.warnings.pop_back();
-                    out.push_back({ui::Change::Warning});
+                    emitChange(out, ui::Change::Warning);
                 }
                 break;
             case T::SimChecked:
@@ -1190,12 +1204,12 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                         }
                     }
                     m.status.last_error = m.status.call_error;
-                    out.push_back({ui::Change::Status});
+                    emitChange(out, ui::Change::Status);
                 } else if (e.warning == modem::Warning::MuteApplied || e.warning == modem::Warning::VolumeApplied) {
                     if (m.call.state == model::CallState::Idle) break;
                     if (e.warning == modem::Warning::MuteApplied) m.call.muted = e.value != 0;
                     else if (e.value >= 0 && e.value <= 5) m.call.volume = uint8_t(e.value);
-                    out.push_back({ui::Change::Call});
+                    emitChange(out, ui::Change::Call);
                 } else if (e.warning == modem::Warning::HangupFailed || e.warning == modem::Warning::MuteFailed ||
                            e.warning == modem::Warning::DtmfFailed || e.warning == modem::Warning::VolumeUnsupported) {
                     if (m.call.state == model::CallState::Idle) break;
@@ -1208,12 +1222,12 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                         emergency_pending_ = emergency_queued_ = false;
                         if(m.call.preparing || (m.call.state==model::CallState::Dialing && m.call.number==emergency_number_)) {
                             m.call = model::Call{};
-                            out.push_back({ui::Change::Call});
+                            emitChange(out, ui::Change::Call);
                         }
                     }
                     m.status.call_error = e.text.empty() ? TR("Modem not ready or busy.") : text::modemDetail(e.text);
                     m.status.last_error = m.status.call_error;
-                    out.push_back({ui::Change::Status});
+                    emitChange(out, ui::Change::Status);
                     ui::shell::defer([emergency = e.value != 0, reason = m.status.call_error] {
                         ui::shell::toast(emergency ? TR("112 was not dialled") : TR("Cannot call"),
                             emergency ? TR("Modem unavailable. Retry or use another phone.") : reason);
@@ -1269,7 +1283,7 @@ void FirmwareBackend::pollBattery(model::Model& m, uint32_t now_ms, std::vector<
     hal::GaugeReading r;
     const bool showMeasurements = std::strcmp(ui::shell::currentAppId(), "settings") == 0;
     if (!gauge.read(r)) {
-        if (showMeasurements && m.status.gauge_mv != -1) out.push_back({ui::Change::Status});
+        if (showMeasurements && m.status.gauge_mv != -1) emitChange(out, ui::Change::Status);
         m.status.gauge_mv = -1;
         powerlog::sample(nullptr);
         if (battery_failures_++ < 5)
@@ -1294,7 +1308,7 @@ void FirmwareBackend::pollBattery(model::Model& m, uint32_t now_ms, std::vector<
     if (showMeasurements || pct != m.status.battery_pct || charging != m.status.charging) {
         m.status.battery_pct = pct;
         m.status.charging = charging;
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
 }
 
@@ -1313,7 +1327,7 @@ void FirmwareBackend::pollPowerLog(const model::Model& m, uint32_t now_ms) {
                             m.status.data != model::DataLink::Up &&
                             !phone::dataStarting() && !datalink::closing();
     pm::setStandbyFloor(policy.maximum() && mobileIdle && !::jacceMemoForeground());
-    mesh::setEnergyPolicy({policy.profile, standby && !utilityworker::networkActive() && !sshworker::active() &&
+    mesh::setEnergyPolicy({policy.profile, standby && !utilityworker::networkActive() && !sshworker::active() && !ircworker::active() &&
                      !m.rrc.sending && !m.rrc.directory_pending &&
                      m.rrc.phase != model::RrcPhase::Connecting && m.rrc.phase != model::RrcPhase::Identifying &&
                      m.rrc.phase != model::RrcPhase::Greeting && baseband::ota::state() != baseband::ota::State::Downloading});
@@ -1352,7 +1366,7 @@ void FirmwareBackend::pollGnss(model::Model& m, uint32_t now_ms, std::vector<ui:
     if (g.sats != m.status.gnss_sats || g.fix != m.status.gnss_fix) {
         m.status.gnss_sats = g.sats;
         m.status.gnss_fix = g.fix;
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
 }
 
@@ -1429,7 +1443,7 @@ void FirmwareBackend::pollMemo(model::Model& m, std::vector<ui::Change>& out) {
             Serial.printf("[memo] phase %d (0 idle, 1 recording, 2 recorded, 3 playing), %u ms, controller phase %d\n",
                           int(ms.phase), unsigned(ms.length_ms), int(st.phase));
         m.memo = ms;
-        out.push_back({ui::Change::Memo});
+        emitChange(out, ui::Change::Memo);
     }
 
     {
@@ -1500,7 +1514,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     if (set.radio_silence && wifi::cancelScan()) {
         m.wifi_scanning = false;
         m.wifi_scan.clear();
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
     wifi::poll(now_ms);
     li.wifi_connected=wifi::state()==wifi::State::Connected;
@@ -1523,7 +1537,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     in.registered = !quiet_incoming_ && m.status.onNetwork() && m.call.state == model::CallState::Idle &&
                     pending_sms_.empty() && !m.status.sim_busy && !m.status.ussd_busy &&
                     m.status.pdp1 != "CHECKING" && m.status.radio_ims != "RESTART";
-    in.utility_active = link.active!=net::Uplink::Wifi && (!utility_pending_.empty()||utilityworker::networkActive()||ssh_waiting_||sshworker::active());
+    in.utility_active = link.active!=net::Uplink::Wifi && (!utility_pending_.empty()||utilityworker::networkActive()||ssh_waiting_||sshworker::active()||irc_waiting_||ircworker::active());
     // Keep an existing PPP download alive without requesting a new data session.
     if (link.active == net::Uplink::Lte && baseband::ota::state() == baseband::ota::State::Downloading)
         in.utility_active = true;
@@ -1536,7 +1550,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         const auto next=usbShareStatus();
         if (next!=usb_previous_) {
             usb_previous_=next;
-            out.push_back({ui::Change::Status});
+            emitChange(out, ui::Change::Status);
         }
         if (sharing && (next==UsbShare::Starting || next==UsbShare::Waiting || next==UsbShare::Sharing))
             in.utility_active=true;
@@ -1589,7 +1603,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     const bool synced=ntp_started_ && handheld::ntpSynced.load();
     if(m.status.ntp_running!=ntp_started_ || m.status.ntp_synced!=synced) {
         m.status.ntp_running=ntp_started_;m.status.ntp_synced=synced;
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
     static bool clockLogged = false;
     if (!clockLogged && handheld::ClockConfidence::synchronized()) {
@@ -1642,8 +1656,8 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         m.status.hub_up = hub;
         changed = true;
     }
-    if (changed) out.push_back({ui::Change::Status});
-    else if (signalChanged) out.push_back({ui::Change::WifiSignal});
+    if (changed) emitChange(out, ui::Change::Status);
+    else if (signalChanged) emitChange(out, ui::Change::WifiSignal);
 }
 
 bool FirmwareBackend::espNowStart(const std::string& key){return model_&&model_->settings.wifiOn()&&espnowchat::start(key,model_->settings.nameFor(model_->settings.espnow_name));}
@@ -1714,7 +1728,7 @@ void FirmwareBackend::rrcSaveHub(const std::string& hub, bool saved) {
     rrc_.saveHub(hub, saved);
 }
 void FirmwareBackend::rrcNickname(const std::string& nick) {
-    if(!model_||!ui::usbconfig::name(nick))return;
+    if(!model_||ui::usbconfig::rrcNick(nick)!=nick)return;
     rrc_name_migrate_=false;model_->settings.rrc_name=nick;ui::shell::settingsChanged();
 }
 void FirmwareBackend::rrcDirectory() { rrc_.directory(); }
@@ -1726,9 +1740,13 @@ void FirmwareBackend::rrcOpenRoom(const std::string& room) {
     }
     rrc_.openRoom(room);
 }
+bool FirmwareBackend::rrcLatest() { return rrc_.latest(); }
 void FirmwareBackend::rrcPage(bool older) { rrc_.page(older); }
 void FirmwareBackend::rrcRead(const std::string& room, uint32_t line_id) { rrc_.read(room, line_id); }
 void FirmwareBackend::rrcClearHistory(const std::string& room) { rrc_.clearHistory(room); }
+uint32_t FirmwareBackend::rrcCostMs(unsigned size) {return mesh::rrcCostMs(size);}
+bool FirmwareBackend::rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {return rrc_.resolve(hub,nick,std::move(done));}
+bool FirmwareBackend::rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) { return rrc_.queuedText(hub,room,text); }
 void FirmwareBackend::rrcSend(const std::string& text) { rrc_.send(text); }
 
 void FirmwareBackend::wifiScan() {
@@ -1751,21 +1769,18 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if (int32_t(now_ms-usb_sample_at_)>=0) {
         usb_sample_at_=now_ms+(m.status.usb_session ? 200 : 750);
         const int cable=available ? jacceUsbStatus(false) : 0;
-        if (cable!=1 || !ui::shell::ownerUnlocked()) {
-            if (m.status.usb_mode==model::UsbMode::SerialPort) closeSerial();
-        }
-        if (serialReady() && usb_config_.phase==ui::usbconfig::Phase::Idle)
+        if (cable==1 && serialReady() && usb_config_.phase==ui::usbconfig::Phase::Idle)
             drives::reportLastSession();
         // An ejected host may keep VBUS high. Stay in charge-only mode
         // until a real detach/reconnect, even with an automatic data mode.
         static bool suppressPrompt=drives::returnedFromEject();
         if (cable==0) suppressPrompt=false;
-        if (usb_host_.poll(cable==1,m.status.usb_session)) {
+        if (usb_host_.poll(cable,m.status.usb_session)) {
             m.status.usb_after_eject=suppressPrompt;
             m.status.usb_error.clear();
             usb_unlock_.begin(0);
             if (!m.status.usb_session) closeSerial();
-            out.push_back({ui::Change::Status});
+            emitChange(out, ui::Change::Status);
         }
     }
     m.status.usb_storage_available=available && m.call.state==model::CallState::Idle &&
@@ -1787,9 +1802,9 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         else if (m.status.auto_network == model::Status::AutoNetwork::Requested)
             m.status.auto_network = model::Status::AutoNetwork::Failed;
         else m.status.sim_result = 2;
-        out.push_back({ui::Change::Status});
+        emitChange(out, ui::Change::Status);
     }
-    if(m.status.ussd_busy&&int32_t(now_ms-ussd_req_at_)>60000){m.status.ussd_busy=false;m.status.ussd_mode=5;out.push_back({ui::Change::Status});}
+    if(m.status.ussd_busy&&int32_t(now_ms-ussd_req_at_)>60000){m.status.ussd_busy=false;m.status.ussd_mode=5;emitChange(out, ui::Change::Status);}
 
     if(!m.settings.bluetooth_on||m.settings.radio_silence){
       if(btchat::currentPhase()!=bt::Phase::Off)btSession(false);
@@ -1807,7 +1822,7 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     if(incoming!=bt_incoming_){
         bt_incoming_=incoming;
         alert(ui::Alert::Bluetooth);
-        out.push_back({ui::Change::Conversations});
+        emitChange(out, ui::Change::Conversations);
     }
     jacceMotionEnabled(power::motionRequired(m.settings.step_counter, m.settings.motion_wake, m.settings.fall_detection));
     hal::motion::configure(m.settings.step_counter,m.settings.motion_wake,m.settings.fall_detection);
@@ -1817,7 +1832,7 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     auto& mm=m.motion;
     if(mm.available!=motion.ready||mm.counting!=motion.steps||mm.waking!=motion.wake||mm.fall_ready!=motion.fall||mm.stationary!=motion.still||mm.steps!=motion.count||mm.wake_event!=motion.wakeEvent||mm.fall_event!=motion.fallEvent){
       mm.available=motion.ready;mm.counting=motion.steps;mm.waking=motion.wake;mm.fall_ready=motion.fall;mm.stationary=motion.still;mm.steps=motion.count;mm.wake_event=motion.wakeEvent;mm.fall_event=motion.fallEvent;
-      out.push_back({ui::Change::Motion});
+      emitChange(out, ui::Change::Motion);
     }
     pollBattery(m, now_ms, out);
     pollGnss(m, now_ms, out);
@@ -1864,9 +1879,15 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             if(!old.empty()&&old!="Handheld"&&!(old.size()==7&&(old[0]=='j'||old[0]=='J')&&old.compare(1,6,"acceOS")==0))m.settings.rrc_name=old;
             Preferences p;if(p.begin("jacce_ui",false)){p.putString("rrc_name",m.settings.rrc_name.c_str());p.end();}
         }
-        const auto& desired=m.settings.nameFor(m.settings.rrc_name);
-        if(rrc_name_tried_!=desired){rrc_name_tried_=desired;rrc_name_attempts_=0;}
-        if(m.rrc.nickname!=desired&&rrc_name_attempts_<3&&now_ms-rrc_name_at_>=3000){
+        const auto& source=m.settings.nameFor(m.settings.rrc_name);
+        if(rrc_name_source_!=source || rrc_name_limit_!=m.rrc.nickname_limit) {
+            rrc_name_source_=source;
+            rrc_name_limit_=m.rrc.nickname_limit;
+            rrc_name_tried_=ui::usbconfig::rrcNick(source,rrc_name_limit_);
+            rrc_name_attempts_=0;
+        }
+        const auto& desired=rrc_name_tried_;
+        if(!desired.empty()&&m.rrc.nickname!=desired&&rrc_name_attempts_<3&&now_ms-rrc_name_at_>=3000){
             rrc_name_at_=now_ms;++rrc_name_attempts_;rrc_.nickname(desired);
         }else if(mesh::running()&&!mesh::client().status().rrc.busy){
             rrc_provision_.poll(rrc_,now_ms,m.rrc.phase!=model::RrcPhase::Off&&m.rrc.hub==m.settings.rrc_hub);
@@ -2100,8 +2121,13 @@ ui::PasscodeResult FirmwareBackend::takePasscodeResult() {
     return result;
 }
 void FirmwareBackend::locked() {
+    ircStop();
     sshStop();
-    closeSerial();espNowStop();btBackground();
+    // Lock ends interactive setup and consumes any fresh PIN grant.
+    // The chosen USB transport belongs to the physical cable session.
+    usb_unlock_.begin(0);
+    usbConfigStop();
+    espNowStop();btBackground();
     if (model_ && model_->memo.phase != model::MemoState::Phase::Idle) stopMemo(false);
 }
 
@@ -2150,13 +2176,14 @@ bool FirmwareBackend::messageHistory(uint32_t id, HistoryAction action, uint32_t
         return true;
     }
     if (!mesh::running()) return false;
-    if (action == HistoryAction::Latest) openConversation(conv->kind, conv->address, conv->title);
+    if (action == HistoryAction::Retry) openConversation(conv->kind, conv->address, conv->title);
     if (id != open_conv_ || mesh::client().rrcHistory()) return false;
     auto& h = mesh::client().historyWindow();
     bool ok = false;
     switch (action) {
         case HistoryAction::Older: ok = h.older(); break;
         case HistoryAction::Newer: ok = h.newer(); break;
+        case HistoryAction::Retry:
         case HistoryAction::Latest: ok = h.newest(); break;
         case HistoryAction::Back: ok = h.backToChat(); break;
         case HistoryAction::Full:
@@ -2414,7 +2441,7 @@ void FirmwareBackend::pollFallSms(model::Model& m,uint32_t now_ms,std::vector<ui
     if(m.settings.radio_silence||!m.settings.fall_detection||now_ms-fall_sms_at_>=90000){
 
         fall_sms_number_.clear();fall_sms_text_.clear();fall_sms_client_=0;
-        m.motion.result="SOS SMS stopped / unconfirmed";out.push_back({ui::Change::Motion});return;
+        m.motion.result="SOS SMS stopped / unconfirmed";emitChange(out, ui::Change::Motion);return;
     }
     if(fall_sms_number_.empty()||m.status.modem!=model::ModemState::Idle||m.call.state!=model::CallState::Idle)return;
     const auto id=next_sms_client_++;
@@ -2422,7 +2449,7 @@ void FirmwareBackend::pollFallSms(model::Model& m,uint32_t now_ms,std::vector<ui
         auto& c=smsConversation(fall_sms_number_);model::Message msg;
         msg.id=0x80000000u|next_msg_id_++;msg.outgoing=true;msg.text=fall_sms_text_;msg.time=now();msg.via=model::Via::Cellular;msg.state=model::Delivery::Sending;
         pending_sms_.push_back({id,c.id,msg.id});trackSms(c,std::move(msg));
-        fall_sms_client_=id;fall_sms_number_.clear();fall_sms_text_.clear();out.push_back({ui::Change::Conversations});
+        fall_sms_client_=id;fall_sms_number_.clear();fall_sms_text_.clear();emitChange(out, ui::Change::Conversations);
     }
 }
 void FirmwareBackend::emergencyCall() {
@@ -2452,7 +2479,7 @@ void FirmwareBackend::pollEmergency(model::Model& m, uint32_t now_ms, std::vecto
     if (uint32_t(now_ms - emergency_requested_at_) >= 60000) {
         emergency_pending_ = false;
         m.call = model::Call{};
-        out.push_back({ui::Change::Call});
+        emitChange(out, ui::Change::Call);
         ui::shell::defer([] { ui::shell::toast(TR("Call not dialled"), TR("Modem start or registration timed out. Use another working phone.")); });
         return;
     }
@@ -2610,6 +2637,10 @@ bool FirmwareBackend::importLockWallpaper() {
     return true;
 }
 
+static void readSetting(Preferences& p, const char* key, std::string& dest, const char* fallback) {
+    dest = p.getString(key, fallback).c_str();
+}
+
 void FirmwareBackend::loadSettings(model::Model& m) {
     Preferences p;
     bool hasDevice=false;
@@ -2645,16 +2676,16 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         if(st.font_size>2)st.font_size=1;
         st.touch_feedback=p.getBool("touch_click",true);st.key_sound=p.getBool("key_sound",true);
         st.ntp_enabled=p.getBool("ntp_on",true);
-        st.ntp_server=p.getString("ntp_host","pool.ntp.org").c_str();
+        readSetting(p, "ntp_host", st.ntp_server, "pool.ntp.org");
         if(!net::validNtpServer(st.ntp_server))st.ntp_server="pool.ntp.org";
-        st.emergency_contact=p.getString("sos_contact","").c_str();
+        readSetting(p, "sos_contact", st.emergency_contact, "");
         if(!net::validEmergencyContact(st.emergency_contact))st.emergency_contact.clear();
         st.energy_profile = power::profileFromStorage(p.getUChar("energy", uint8_t(model::EnergyProfile::Balanced)));
         st.power_log = p.getBool("power_log", false);
         st.vibration_on = p.getBool("vibration", true);
         st.step_counter=p.getBool("steps_on",true);st.motion_wake=p.getBool("motion_wake",true);
         st.fall_detection=p.getBool("fall_on",false);st.fall_sms=p.getBool("fall_sms",true);st.fall_lxmf=p.getBool("fall_lxmf",true);
-        st.emergency_lxmf=p.getString("sos_lxmf","").c_str();if(!motion::validLxmf(st.emergency_lxmf))st.emergency_lxmf.clear();
+        readSetting(p, "sos_lxmf", st.emergency_lxmf, "");if(!motion::validLxmf(st.emergency_lxmf))st.emergency_lxmf.clear();
         st.side_action=p.getUChar("side_action",0);
         if(st.side_action>2)st.side_action=0;
         st.frontlight = p.getUChar("front", st.frontlight);
@@ -2687,15 +2718,15 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         for (uint8_t i = 0; i < n; ++i) {
             char ks[4] = {'s', char('0' + i), 0}, kp[4] = {'p', char('0' + i), 0};
             model::WifiNetwork w;
-            w.ssid = p.getString(ks, "").c_str();
-            w.password = p.getString(kp, "").c_str();
+            readSetting(p, ks, w.ssid, "");
+            readSetting(p, kp, w.password, "");
             char key[3]={0,char('0'+i),0};
             key[0]='m';w.ip.manual=p.getBool(key,false);
-            key[0]='a';w.ip.address=p.getString(key,"").c_str();
-            key[0]='b';w.ip.mask=p.getString(key,"").c_str();
-            key[0]='g';w.ip.gateway=p.getString(key,"").c_str();
-            key[0]='d';w.ip.dns=p.getString(key,"").c_str();
-            key[0]='e';w.ip.dns2=p.getString(key,"").c_str();
+            key[0]='a';readSetting(p, key, w.ip.address, "");
+            key[0]='b';readSetting(p, key, w.ip.mask, "");
+            key[0]='g';readSetting(p, key, w.ip.gateway, "");
+            key[0]='d';readSetting(p, key, w.ip.dns, "");
+            key[0]='e';readSetting(p, key, w.ip.dns2, "");
             if(!w.ip.valid())w.ip={};
             if (!w.ssid.empty()) m.settings.wifi_networks.push_back(w);
         }
@@ -2703,14 +2734,14 @@ void FirmwareBackend::loadSettings(model::Model& m) {
     }
     if(p.begin(kUiNs,true)){
         hasDevice=p.isKey("dev_name");
-        if(hasDevice)m.settings.display_name=p.getString("dev_name","jacceOS").c_str();
-        m.settings.lxmf_name=p.getString("lxmf_name","").c_str();
-        m.settings.rrc_hub=p.getString("rrc_hub","").c_str();
+        if(hasDevice)readSetting(p, "dev_name", m.settings.display_name, "jacceOS");
+        readSetting(p, "lxmf_name", m.settings.lxmf_name, "");
+        readSetting(p, "rrc_hub", m.settings.rrc_hub, "");
         if(!ui::usbconfig::hex(m.settings.rrc_hub,32))m.settings.rrc_hub.clear();
         else if (mesh::running() && mesh::needsRrcImport()) rrc_provision_.start(m.settings.rrc_hub, millis());
-        rrc_name_migrate_=!p.isKey("rrc_name");m.settings.rrc_name=p.getString("rrc_name","").c_str();
-        m.settings.bt_name=p.getString("bt_name","").c_str();
-        m.settings.espnow_name=p.getString("espnow_name","").c_str();p.end();
+        rrc_name_migrate_=!p.isKey("rrc_name");readSetting(p, "rrc_name", m.settings.rrc_name, "");
+        readSetting(p, "bt_name", m.settings.bt_name, "");
+        readSetting(p, "espnow_name", m.settings.espnow_name, "");p.end();
     }
     const auto ns = mesh::netSettings();
     m.settings.hub_host = ns.hub_host;
@@ -2744,9 +2775,10 @@ void FirmwareBackend::setMasterVolume(uint8_t percent) {
     if (!model_) return;
     percent=jacce::audio::volumeClamp(percent);
     Preferences p;
-    if (p.begin(kUiNs,false)) { p.putUChar("audio_vol",percent); p.end(); }
+    if (p.begin(kUiNs,false)) { p.putUChar("audio_vol",percent); if(model_->settings.mute_audio) p.putBool("mute_audio",false); p.end(); }
     model_->settings.audio_volume=percent;
-    audio::setMasterVolume(model_->settings.mute_audio?0:percent);
+    model_->settings.mute_audio=false;
+    audio::setMasterVolume(percent);
 }
 
 void FirmwareBackend::saveSettings(const model::Settings& s) {
@@ -2984,6 +3016,7 @@ bool FirmwareBackend::usbShare(uint8_t mode) {
     return usbnet::start(mode);
 }
 void FirmwareBackend::restart() {
+    ircStop();
     usbnet::stop();
     sshStop();
     updateUsage(millis(),true);
@@ -2997,6 +3030,7 @@ void FirmwareBackend::restart() {
         });
 }
 void FirmwareBackend::powerOff() {
+    ircStop();
     sshStop();
     updateUsage(millis(),true);
     utilityworker::stop();
@@ -3388,6 +3422,86 @@ bool FirmwareBackend::utilityJob(unsigned mode,const std::string& target){
  if(!ok){utility_error_=utilityworker::error();if(utility_error_==Error::None)utility_error_=Error::Busy;}
  return ok;
 }
+std::string FirmwareBackend::radioLogo() {
+    Preferences p;
+    return p.begin("jacce_ui",true)?p.getString("rrc_logo","").c_str():"";
+}
+bool FirmwareBackend::saveRadioLogo(const std::string& value) {
+    Preferences p;
+    return p.begin("jacce_ui",false) && p.putString("rrc_logo",value.c_str())==value.size();
+}
+bool FirmwareBackend::ircCycle(unsigned id,const std::string& room) { return ircworker::cycle(id,room); }
+bool FirmwareBackend::ircReconnect(unsigned id) { return ircworker::reconnect(id); }
+bool FirmwareBackend::ircText(const std::string& name,unsigned offset,std::string& data) {
+    if(name.empty() || name.size()>64 || name.front()=='.' || name.back()=='.' ||
+       name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")!=name.npos) return false;
+    auto suffix=name.substr(name.rfind('.')+1);
+    if(suffix!="txt" && suffix!="irc" && suffix!="bx") return false;
+    SharedSPILock bus(pdMS_TO_TICKS(100));
+    if(!bus.locked() || SD.cardType()==CARD_NONE) return false;
+    auto file=SD.open(("/jacce/irc/"+name).c_str(),FILE_READ);
+    if(!file || file.isDirectory() || offset>=file.size() || !file.seek(offset)) return false;
+    data.resize(std::min<size_t>(8193,file.size()-offset));
+    return file.read(reinterpret_cast<uint8_t*>(data.data()),data.size())==data.size() && data.find('\0')==data.npos;
+}
+bool FirmwareBackend::ircSettings(unsigned slot,std::string& data,bool save) {
+    if(slot>1 || !ui::shell::ownerUnlocked() || usbnet::mode()) return false;
+    const char* path=slot?"/bx2.cfg":"/bx1.cfg";
+    if(!save) {
+        File file=LittleFS.open(path,FILE_READ);
+        if(!file || !file.size() || file.size()>8192) return false;
+        data.resize(file.size());
+        return file.read(reinterpret_cast<uint8_t*>(data.data()),data.size())==data.size();
+    }
+    if(data.empty() || data.size()>8192 || LittleFS.totalBytes()<=LittleFS.usedBytes()+65536) return false;
+    const char* tmp=slot?"/bx2.new":"/bx1.new";
+    File file=LittleFS.open(tmp,FILE_WRITE);
+    if(!file) return false;
+    bool ok=file.write(reinterpret_cast<const uint8_t*>(data.data()),data.size())==data.size();
+    file.flush();
+    ok=ok && !file.getWriteError();
+    file.close();
+    if(ok && LittleFS.rename(tmp,path)) return true;
+    LittleFS.remove(tmp);
+    return false;
+}
+
+bool FirmwareBackend::ircStart(const irc::Config& cfg) {
+    using E=irc::StartError;
+    irc_error_=!cfg.valid()?E::Invalid:!model_?E::Offline:
+        model_->settings.radio_silence?E::Silence:
+        !utilityNetworkAllowed(model_->settings)?E::Disabled:
+        alarmBook.ring() || model_->call.state!=model::CallState::Idle?E::Busy:
+        irc_waiting_ || ircworker::active(cfg.network)?E::Active:E::None;
+    if(irc_error_!=E::None) return false;
+    irc_pending_=cfg;
+    irc_waiting_=true;
+    irc_failed_&=~(1u<<cfg.network);
+    irc_open_|=1u<<cfg.network;
+    irc_requested_=millis();
+    return true;
+}
+void FirmwareBackend::ircStop(unsigned network) {
+    if(network>=irc::networks || irc_pending_.network==network) {
+        irc_pending_.forget();
+        irc_waiting_=false;
+    }
+    unsigned keep=network>=irc::networks?0u:~(1u<<network);
+    irc_failed_&=keep;
+    irc_open_&=keep;
+    ircworker::stop(network);
+}
+bool FirmwareBackend::ircRead(irc::Event& event) {
+    for(unsigned i=0;i<irc::networks;++i) if(irc_failed_&(1u<<i)) {
+        irc_failed_&=~(1u<<i);
+        event={{},"*** offline"};event.offline=true;event.network=i;return true;
+    }
+    if(!ircworker::read(event)) return false;
+    if(event.offline && event.network<irc::networks) irc_open_&=~(1u<<event.network);
+    return true;
+}
+bool FirmwareBackend::ircSend(unsigned network,const std::string& line) { return ircworker::send(network,line); }
+
 bool FirmwareBackend::sshStart(ssh::Config& cfg){
  if(!model_||!utilityNetworkAllowed(model_->settings)||alarmBook.ring()||model_->call.state!=model::CallState::Idle||ssh_waiting_||sshworker::active()||!cfg.valid())return false;
  ssh_pending_=cfg;cfg.wipe();ssh_waiting_=true;ssh_pending_result_=ssh::Phase::Idle;ssh_requested_=millis();return true;
@@ -3396,6 +3510,27 @@ void FirmwareBackend::sshStop(){if(ssh_waiting_)ssh_pending_result_=ssh::Phase::
 bool FirmwareBackend::sshSend(const std::string& text){return !alarmBook.ring()&&sshworker::send(text);}
 ssh::Snapshot FirmwareBackend::sshSnapshot(){if(ssh_waiting_)return {ssh::Phase::Waiting,{},{}};if(ssh_pending_result_!=ssh::Phase::Idle)return {ssh_pending_result_,{},{}};return sshworker::snapshot();}
 void FirmwareBackend::pollUtilityNetwork(model::Uplink route,uint32_t now){
+ if(irc_waiting_ || ircworker::active()) {
+    if(!model_ || !utilityNetworkAllowed(model_->settings) || alarmBook.ring() ||
+       model_->call.state!=model::CallState::Idle || (irc_waiting_ && now-irc_requested_>=90000) || (ircworker::active() && route!=irc_route_)) {
+        if(irc_open_) {
+            auto failed=irc_open_|irc_failed_;
+            ircStop();irc_failed_=failed;
+        }
+    } else if(irc_waiting_ && route!=model::Uplink::None) {
+        auto* nif=route==model::Uplink::Wifi?reinterpret_cast<esp_netif_t*>(wifi::netif()):reinterpret_cast<esp_netif_t*>(datalink::pppNetif());
+        char ifname[8]{};
+        if(nif && esp_netif_get_default_netif()==nif && esp_netif_get_netif_impl_name(nif,ifname)==ESP_OK) {
+            if(!ircworker::start(irc_pending_,ifname)) {
+                irc_failed_|=1u<<irc_pending_.network;
+                irc_open_&=~(1u<<irc_pending_.network);
+            }
+            irc_route_=route;
+            irc_pending_.forget();
+            irc_waiting_=false;
+        }
+    }
+ }
  if(sshworker::active()&&(ssh_route_!=route||!model_||!utilityNetworkAllowed(model_->settings)||model_->call.state!=model::CallState::Idle||alarmBook.ring()))sshStop();
  if(ssh_waiting_){
   if(!model_||!utilityNetworkAllowed(model_->settings)||model_->call.state!=model::CallState::Idle||alarmBook.ring()||now-ssh_requested_>=90000){sshStop();ssh_pending_result_=ssh::Phase::Network;}

@@ -51,7 +51,7 @@ On first use, choose a six-digit PIN or a longer passphrase. Use 6–64 printabl
 
 Check the time, date, battery and radio status without opening an app. Tap `Unlock` to enter your code or `Sleep` to leave only the wallpaper and wake prompt on the display.
 
-<img src="screens/en/lockscreen.png" width="202" alt="Lock screen">
+<img src="screens/en/lockscreen.png" width="202" alt="Lock screen"> <img src="screens/en/lock-pin.png" width="202" alt="Unlock with PIN">
 
 **From a notification to the chat**
 
@@ -191,7 +191,7 @@ Open `Info` to check the sender. You can call the number, open an existing conta
 
 Open direct messages, RRC rooms and the node panel here. Reticulum can use LoRa without a SIM or Internet, or a configured IP connection. A route to the destination is needed over the chosen network.
 
-<img src="screens/en/lora-messages.png" width="202" alt="LoRa messaging menu">
+<img src="screens/en/lora-messages.png" width="202" alt="LoRa messaging menu"> <img src="screens/en/ux-lora.png" width="202" alt="LoRa conversations">
 
 **LXMF name**
 
@@ -273,9 +273,9 @@ Open **More → Hub replies** to scroll through each part of the reply and read 
 
 In **Messaging → LoRa**, separate counts show how many unread messages you have in **LXMF Direct** and **RRC Chat**. Open **RRC Chat** and choose a room with a number next to its name. The **Unread** marker shows where to start reading.
 
-<img src="screens/en/ux-lora.png" width="182" alt="LoRa menu with separate LXMF and RRC counts"> <img src="screens/en/ux-rooms.png" width="182" alt="Room list with unread counts"> <img src="screens/en/ux-room.png" width="182" alt="Room history with the Unread marker">
+<img src="screens/en/lora-messages.png" width="182" alt="LoRa menu with separate LXMF and RRC counts"> <img src="screens/en/ux-rooms.png" width="182" alt="Room list with unread counts"> <img src="screens/en/ux-room.png" width="182" alt="Room history with the Unread marker">
 
-The MAX opens saved messages from internal storage even while reconnecting. The count drops as messages come into view on the unlocked screen. If you skip a page, the messages you skipped stay unread.
+The MAX opens saved messages from internal storage even while reconnecting. The count drops as messages come into view on the unlocked screen. If you skip a page, the messages you skipped stay unread. Use the down arrow to jump to the latest message and mark everything up to it as read in that room. Registration replies stay in **More → Hub replies**. Reconnecting adds no local history notices to the chat.
 
 Tap **Older messages** at the top or **Newer messages** at the bottom to change pages. If you see **History unavailable**, tap **Try again**. Room history shows what the MAX received and saved. Messages sent during an outage may be missing.
 
@@ -340,6 +340,17 @@ Enable Wi-Fi on compatible devices using the same radio channel. Pick a name and
 Send up to 160 bytes per message. Anyone with the room key can post under any name. The room keeps up to 12 lines in memory and clears them when you leave. There is no forwarding between nodes or delivery receipt.
 
 <img src="screens/en/esp-now-chat.png" width="202" alt="Encrypted ESP-NOW room">
+
+### BitchX · IRC   /   BitchR · RRC
+
+Open **BitchX** for IRC. Use `/server +irc.example.org 6697 fox` for TLS. Substitute your server and nickname, then enter a channel with `/join #radio`. Type `/help` to explore commands.
+
+For RRC, open **BitchR** and pick a hub and room. Use `/window 1` to return to the hub and `/queue` to check pending messages.
+
+| BitchX · IRC | IRC command | BitchR · RRC | RRC room |
+| :---: | :---: | :---: | :---: |
+| <img src="screens/en/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="screens/en/bitchx-input.png" width="174" alt="IRC command"> | <img src="screens/en/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="screens/en/bitchr-chat.png" width="174" alt="RRC room"> |
+
 
 [↑ Contents](#contents) · [Italiano](guide.it.md#4-stanze-rrc-e-chat-di-prossimità) · [Español](guide.es.md#4-salas-rrc-y-chat-de-proximidad)
 
@@ -611,7 +622,7 @@ Open **Settings → Device & controls → USB Configuration** to adjust how the 
 - **USB timeout** starts at 10 seconds. Choose 1 to 120 seconds or set it to **0** to keep the prompt open without a countdown or automatic selection.
 - Under **File access**, you can require the device passcode or a separate USB password for **Storage**, or turn off this extra check. If enabled, the check applies even after the timeout. Changing protection requires the device passcode. Use 6–64 printable ASCII characters for the separate password, with at least two distinct characters and no leading or trailing spaces. USB access control does not encrypt files.
 
-**When the MAX is locked, both Serial and Storage require you to unlock it with your PIN, even after the timeout.** Locking the MAX again closes USB serial and ends any browser setup session. Start [LTE tethering](USB-LTE.md) and [modem maintenance](baseband-cli.md) separately on the unlocked MAX.
+**When the MAX is locked, both Serial and Storage require you to unlock it with your PIN, even after the timeout.** Locking the MAX ends browser setup and keeps the authorized serial port active until you unplug the cable or the port loses power. Start [LTE tethering](USB-LTE.md) and [modem maintenance](baseband-cli.md) separately on the unlocked MAX.
 
 The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may briefly detect a USB port during reset. To enter the bootloader, hold **BOOT**, press and release **RESET**, then release **BOOT**.
 
@@ -627,7 +638,7 @@ The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may 
 
 ### Configure your MAX in the browser
 
-1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5b-15 for the full set of fields.
+1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5c for the full set of fields.
 2. You can add one Wi-Fi network per transfer and configure LTE services, power profiles, sensors, display, keys and alerts. Under **Reticulum and RRC chat**, enter the TCP host and port, IFAC credentials if needed, and the 32-digit hexadecimal RRC destination. **Remove** clears IFAC on the selected interface only. **LoRa** has separate radio and IFAC settings.
 3. Unlock the MAX and choose **Serial**. Click **Connect T-Deck MAX** in the browser and select the port. On the MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
 4. Once the MAX is ready, click **Send settings**. Review the changes on the device and tap **Apply** within two minutes of tapping **Start**. Tap **Cancel** to discard them. Settings travel over the cable using `JACCE-CONFIG/1`. Manage your PIN, storage access, antenna selection and fall alert activation directly on the MAX.
@@ -938,7 +949,7 @@ Requiring stamps discards announces and path requests without a valid stamp. Rat
 
 ### Reading and notifications
 
-<img src="screens/en/lockscreen.png" width="158" alt="Lock screen"> <img src="screens/en/lock-message.png" width="158" alt="Notification"> <img src="screens/en/lock-pin.png" width="158" alt="Unlock"> <img src="screens/en/lock-opened.png" width="158" alt="Message">
+<img src="screens/en/lockscreen.png" width="158" alt="Lock screen"> <img src="screens/en/lock-message.png" width="158" alt="Notification"> <img src="screens/en/unlock.png" width="158" alt="Unlock"> <img src="screens/en/lock-opened.png" width="158" alt="Message">
 
 - **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap a card and enter your PIN to open the selected message. In **Settings → Alerts & SOS → Notifications → Home & lock screen**, choose hidden, counts only or a text preview.
 

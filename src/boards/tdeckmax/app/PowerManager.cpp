@@ -30,7 +30,7 @@ RTC_NOINIT_ATTR volatile uint32_t watchdogPc[kWatchdogDepth];
 RTC_NOINIT_ATTR volatile unsigned watchdogDepth;
 
 constexpr int kCount = int(Hold::Count);
-const char* const kNames[kCount] = {"boot", "usb", "modem", "gnss", "panel", "light", "audio", "wifi", "game", "ble", "alert", "utility", "ssh"};
+const char* const kNames[kCount] = {"boot", "usb", "modem", "gnss", "panel", "light", "audio", "wifi", "game", "ble", "alert", "utility", "ssh", "irc", "irc2"};
 
 constexpr int kLimitMhz = 240;
 int wantedFloorMhz = 80;

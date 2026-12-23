@@ -8,7 +8,8 @@
 namespace jacce::ui::apps {
 
 App* makeMessages(model::Kind k);
-App* makeRooms();
+App* makeRooms(bool terminal=false);
+App* makeBitchX();
 App* makePhone();
 App* makeContacts();
 App* makeMesh();

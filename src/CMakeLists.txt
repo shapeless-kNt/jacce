@@ -1,5 +1,5 @@
 if(CMAKE_BUILD_EARLY_EXPANSION)
-  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm fatfs)
+  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
   return()
 endif()
 
@@ -24,7 +24,7 @@ endif()
 
 idf_component_register(SRCS ${jacce_sources}
                        INCLUDE_DIRS ${jacce_includes} "${CMAKE_CURRENT_LIST_DIR}/../protocol/include"
-                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp_http_client usb lwip esp_pm fatfs)
+                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
 
 include("${src}/usbnet/network.cmake")
 
@@ -40,6 +40,12 @@ endif()
 
 if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
   target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Oz>")
+  # ISR, board drivers, codecs and statically placed assets stay
+  # outside LTO. The app linker enables the matching plugin in the root file.
+  if(JACCE_EXPERIMENTAL_SIZE_LINK AND IDF_TARGET STREQUAL "esp32s3")
+    file(GLOB jacce_app_lto "${src}/ui/*.cpp" "${src}/ui/apps/*.cpp" "${src}/modem/*.cpp")
+    set_property(SOURCE ${jacce_app_lto} APPEND PROPERTY COMPILE_OPTIONS -flto=6)
+  endif()
 endif()
 
 if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
@@ -65,6 +71,13 @@ endif()
 string(REPLACE "mp3dec_scratch_t scratch;" "static EXT_RAM_BSS_ATTR mp3dec_scratch_t scratch;" mp3_header "${mp3_header}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/jacce_mp3.h" "${mp3_header}")
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3")
+
+# The top-level UI, display and modem have no recovery handlers. Keep the
+# normal IDF exception ABI in the core, storage and radio services.
+if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set_property(SOURCE ${jacce_ui_sources} APPEND PROPERTY COMPILE_OPTIONS
+    "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-unwind-tables;-fno-asynchronous-unwind-tables>")
+endif()
 
 # warning settings for legacy single-line UI sources, keep diagnostics visible
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=misleading-indentation)

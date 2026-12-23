@@ -2,847 +2,1457 @@
 // Adapted from AOSP, Copyright 2006, The Android Open Source Project.
 // SPDX-License-Identifier: Apache-2.0
 // Includes public-domain GNOME data. See licenses/ApnDirectory.txt.
-    {120209u, "q-telcom", "myq"},
-    {120210u, "", "gint.b-online.gr"},
-    {120210u, "telestet", "gint.b-online.gr"},
-    {120404u, "hot mobile", "net.hotm"},
-    {120408u, "kpn mobiel", "internet"},
-    {120408u, "rabo mobiel", "rabo"},
-    {120412u, "", "internet"},
-    {120412u, "kpn mobiel", "internet"},
-    {120417u, "lebara", "internet.lebara.nl"},
-    {120465u, "", "agms"},
-    {120465u, "agms", "agms"},
-    {120605u, "", "telenetwap.be"},
-    {120605u, "telenet", "telenetwap.be"},
-    {120610u, "orange", "mworld.be"},
-    {120628u, "bics", "bicsapn"},
-    {120630u, "", "web.be"},
-    {120630u, "unleashed", "web.be"},
-    {120804u, "", "wordnet.com"},
-    {120804u, "netcom group", "wordnet.com"},
-    {120809u, "sfr", "sl2sfr"},
-    {120810u, "a mobile", "wap65"},
-    {120810u, "sfr", "sl2sfr"},
-    {120810u, "zero forfait", "internet68"},
-    {120815u, "free", "free"},
-    {120817u, "", "bornsip"},
-    {120817u, "legos", "bornsip"},
-    {120822u, "transatel", "mobiledata"},
-    {120838u, "lebara", "fr.lebara.mobi"},
-    {121303u, "", "internet"},
-    {121303u, "mobiland", "internet"},
-    {121402u, "altecom", "altecom.net"},
-    {121402u, "fibracat", "fibracat.cat"},
-    {121403u, "cable movil", "internettph"},
-    {121403u, "happy", "internettph"},
-    {121403u, "ibercom", "ibercominternet"},
-    {121403u, "jazztel", "jazzinternet"},
-    {121403u, "lcr", "lcrinternet"},
-    {121403u, "llamaya", "moreinternet"},
-    {121403u, "masmovil", "internetmas"},
-    {121403u, "mobil r", "internet.mundo-r.com"},
-    {121403u, "mobilr", "internet.mundo-r.com"},
-    {121403u, "movildia", "diainternet"},
-    {121403u, "virgin telco", "i.virgintelco.es"},
-    {121403u, "you mobile", "youinternet"},
-    {121404u, "cablemovil", "internet"},
-    {121404u, "euskaltel", "internet"},
-    {121404u, "guuk", "internet"},
-    {121404u, "lebara", "internet"},
-    {121404u, "llamaya", "internet"},
-    {121404u, "lycamobile", "internet"},
-    {121404u, "masmovil", "internet"},
-    {121404u, "mobilr", "internet"},
-    {121404u, "pepephone", "internet"},
-    {121404u, "populoos", "internet"},
-    {121404u, "r", "internet"},
-    {121404u, "racc", "internet"},
-    {121404u, "racctel+", "internet"},
-    {121404u, "simple", "internet"},
-    {121404u, "sweno", "internet"},
-    {121404u, "telecable", "internet"},
-    {121404u, "tu operador", "internet"},
-    {121404u, "virgin telco", "internet"},
-    {121404u, "yoigo", "internet"},
-    {121406u, "hits", "tel.hitsmobile.es"},
-    {121406u, "lebara", "gprsmov.lebaramobile.es"},
-    {121406u, "pepephone", "gprsmov.pepephone.com"},
-    {121406u, "ptv", "datos"},
-    {121415u, "ptv telecom", "datos"},
-    {121418u, "", "internet.ono.com"},
-    {121418u, "ono", "internet.ono.com"},
-    {121422u, "", "internet.digimobil.es"},
-    {121422u, "digi spain", "internet.digimobil.es"},
-    {121434u, "", "inet.es"},
-    {121434u, "ion mobile", "inet.es"},
-    {121601u, "yettel", "online"},
-    {121670u, "vodafone hu", "internet.vodafone.net"},
-    {121803u, "", "web.eronet.ba"},
-    {121805u, "", "mtelsmart"},
-    {121805u, "mobi's (mobilina srpske)", "mtelsmart"},
-    {121890u, "", "active.bhmobile.ba"},
-    {121890u, "gsmbih", "active.bhmobile.ba"},
-    {121902u, "", "internet.tele2.hr"},
-    {121902u, "telemach", "internet.tele2.hr"},
-    {121910u, "", "internet"},
-    {121910u, "a1/tomato", "internet"},
-    {122201u, "coop mobile", "web.coopvoce.it"},
-    {122201u, "gigsky", "gigsky"},
-    {122201u, "iusacell", "web.iusacellgsm.mx"},
-    {122201u, "kena mobile r", "web.kenamobile.it"},
-    {122201u, "tim", "wap.tim.it"},
-    {122201u, "unefon", "web.iusacellgsm.mx"},
-    {122207u, "", "web.kenamobile.it"},
-    {122207u, "kena", "web.kenamobile.it"},
-    {122207u, "kena mobile", "web.kenamobile.it"},
-    {122208u, "", "apn.fastweb.it"},
-    {122208u, "fastweb", "apn.fastweb.it"},
-    {122208u, "fastweb spa", "apn.fastweb.it"},
-    {122210u, "daily telecom", "wap.dtm.it"},
-    {122210u, "erg", "mobile.erg.it"},
-    {122210u, "ho.", "web.ho-mobile.it"},
-    {122210u, "massima energia", "web.massimaenergia.it"},
-    {122210u, "postemobile", "wap.postemobile.it"},
-    {122210u, "vodafone", "mobile.vodafone.it"},
-    {122210u, "vodafone it", "mobile.vodafone.it"},
-    {122233u, "postemobile", "wap.postemobile.it"},
-    {122236u, "", "digi.mobile"},
-    {122236u, "digi", "digi.mobile"},
-    {122236u, "digi italy", "digi.mobile"},
-    {122250u, "", "iliad"},
-    {122250u, "iliad", "iliad"},
-    {122253u, "", "internet.coopvoce.it"},
-    {122253u, "coopvoce", "internet.coopvoce.it"},
-    {122253u, "web coopvoce", "internet.coopvoce.it"},
-    {122288u, "very", "internet.it"},
-    {122288u, "very mobile", "internet.it"},
-    {122288u, "windtre", "internet.it"},
-    {122299u, "fastweb", "apn.fastweb.it"},
-    {122299u, "very", "internet.it"},
-    {122299u, "very mobile", "internet.it"},
-    {122299u, "windtre", "internet.it"},
-    {122603u, "cosmote", "broadband"},
-    {122603u, "frog", "broadband"},
-    {122603u, "mtv mobile", "broadband"},
-    {122603u, "telekom.ro", "broadband"},
-    {122606u, "cosmote", "broadband"},
-    {122606u, "frog", "broadband"},
-    {122606u, "mtv mobile", "broadband"},
-    {122606u, "telekom.ro", "broadband"},
-    {122610u, "", "net"},
-    {122610u, "orange", "net"},
-    {122802u, "", "internet"},
-    {122802u, "sunrise", "internet"},
-    {122872u, "solnet", "solnet"},
-    {122874u, "", "internet"},
-    {122874u, "netplus.ch", "internet"},
-    {123002u, "", "internet"},
-    {123002u, "o2", "internet"},
-    {123003u, "vodafone", "internet"},
-    {123101u, "orange", "internet"},
-    {123103u, "4ka sk", "internet"},
-    {123106u, "", "o2internet"},
-    {123106u, "o2", "o2internet"},
-    {123205u, "", "drei.at"},
-    {123205u, "drei", "drei.at"},
-    {123210u, "drei", "drei.at"},
-    {123212u, "", "webapn.at"},
-    {123401u, "", "internet"},
-    {123401u, "mapesbury communications ltd.", "internet"},
-    {123405u, "", "spitfire1"},
-    {123405u, "spitfire network services ltd", "spitfire1"},
-    {123410u, "jump", "mobiledata"},
-    {123410u, "kore", "data.apn.name"},
-    {123410u, "kore super sim", "super"},
-    {123410u, "twilio", "super"},
-    {123418u, "", "globaldata"},
-    {123418u, "wire9 telecom plc", "globaldata"},
-    {123420u, "three mobile", "three.co.uk"},
-    {123450u, "jersey telecom", "pepper"},
-    {123453u, "tango-uk", "globaldata"},
-    {123455u, "cable and wireless guensey ltd", "internet"},
-    {123487u, "lebara", "uk.lebara.mobi"},
-    {123594u, "", "three.co.uk"},
-    {123594u, "three mobile", "three.co.uk"},
-    {123801u, "tdc mobil", "internet"},
-    {123802u, "", "internet"},
-    {123802u, "telenor", "internet"},
-    {123820u, "telia", "www.internet.mtelia.dk"},
-    {123830u, "", "www.internet.mtelia.dk"},
-    {123830u, "telia", "www.internet.mtelia.dk"},
-    {123877u, "", "internet"},
-    {123877u, "tele2", "internet"},
-    {124001u, "halebop", "halebop.telia.se"},
-    {124004u, "", "data.tre.se"},
-    {124004u, "3g infrastructure services ab", "data.tre.se"},
-    {124005u, "tele2", "4g.tele2.se"},
-    {124007u, "tele2/comviq sverige/com hem", "internet.tele2.se"},
-    {124008u, "", "services.telenor.se"},
-    {124008u, "telenor sverige ab", "services.telenor.se"},
-    {124009u, "", "com4"},
-    {124009u, "telenor sweden (not used)", "com4"},
-    {124010u, "", "data.springmobil.se"},
-    {124010u, "spring mobil ab", "data.springmobil.se"},
-    {124024u, "tele2", "4g.tele2.se"},
-    {124201u, "telenor", "telenor.smart"},
-    {124202u, "telia", "telia"},
-    {124204u, "", "internet.tele2.no"},
-    {124204u, "tele2 norge as", "internet.tele2.no"},
-    {124209u, "", "com4"},
-    {124209u, "com4", "com4"},
-    {124214u, "", "ice.net"},
-    {124214u, "ice norway", "ice.net"},
-    {124403u, "", "internet"},
-    {124403u, "dna", "internet"},
-    {124405u, "elisa", "internet"},
-    {124412u, "", "internet"},
-    {124412u, "dna", "internet"},
-    {124413u, "", "internet"},
-    {124413u, "dna", "internet"},
-    {124491u, "", "internet"},
-    {124491u, "telia", "internet"},
-    {124602u, "", "internet"},
-    {124603u, "", "internet.tele2.lt"},
-    {124603u, "tele2", "internet.tele2.lt"},
-    {124701u, "", "internet.lmt.lv"},
-    {124701u, "lmt", "internet.lmt.lv"},
-    {124702u, "", "internet.tele2.lv"},
-    {124702u, "tele2/zz", "internet.tele2.lv"},
-    {124705u, "", "internet"},
-    {124705u, "bite", "internet"},
-    {124801u, "telia", "internet.emt.ee"},
-    {124802u, "", "internet"},
-    {124802u, "elisa", "internet"},
-    {124803u, "", "internet.tele2.ee"},
-    {124803u, "tele2", "internet.tele2.ee"},
-    {125002u, "megafon", "internet"},
-    {125020u, "tele2", "internet.tele2.ru"},
-    {125026u, "", "vtb"},
-    {125026u, "vtb mobile", "vtb"},
-    {125028u, "", "vodalte.ru"},
-    {125028u, "extel", "vodalte.ru"},
-    {125047u, "", "next"},
-    {125047u, "next mobile", "next"},
-    {125062u, "", "m.tinkoff"},
-    {125062u, "tinkoff", "m.tinkoff"},
-    {125501u, "", "www.umc.ua"},
-    {125502u, "", "internet.beeline.ua"},
-    {125502u, "t-mobile - ua", "internet.beeline.ua"},
-    {125503u, "djuice", "www.djuice.com.ua"},
-    {125506u, "", "internet"},
-    {125506u, "astelit", "internet"},
-    {125507u, "", "3g.utel.ua"},
-    {125507u, "ukrtelecom", "3g.utel.ua"},
-    {125901u, "", "wap.orange.md"},
-    {125901u, "orange moldova gsm", "wap.orange.md"},
-    {125902u, "", "internet"},
-    {125902u, "moldcell", "internet"},
-    {125915u, "idc", "internet"},
-    {126001u, "plus", "plus"},
-    {126006u, "play", "internet"},
-    {126044u, "", "rebtel"},
-    {126044u, "rebtel", "rebtel"},
-    {126202u, "1&1", "web.vodafone.de"},
-    {126202u, "atg mobile", "web.vodafone.de"},
-    {126202u, "callmobile.de", "web.vodafone.de"},
-    {126202u, "d3 mobile", "web.vodafone.de"},
-    {126202u, "edeka mobil", "web.vodafone.de"},
-    {126202u, "ewe.de", "web.vodafone.de"},
-    {126202u, "kabeldeutschland", "web.vodafone.de"},
-    {126202u, "klarmobil", "web.vodafone.de"},
-    {126202u, "mobi", "web.vodafone.de"},
-    {126202u, "mobilcom-debitel", "web.vodafone.de"},
-    {126202u, "otelo", "web.vodafone.de"},
-    {126202u, "rossmann mobil", "web.vodafone.de"},
-    {126202u, "talkline", "web.vodafone.de"},
-    {126202u, "tele2", "web.vodafone.de"},
-    {126202u, "tomtom", "web.vodafone.de"},
-    {126202u, "willkommen", "web.vodafone.de"},
-    {126203u, "o2 - de", "internet"},
-    {126207u, "o2 - de", "internet"},
-    {126221u, "", "web"},
-    {126221u, "spusu de", "web"},
-    {126223u, "", "internet"},
-    {126223u, "1&1", "internet"},
-    {126601u, "", "www.gibtele.com"},
-    {126601u, "gibtelecom gsm", "www.gibtele.com"},
-    {126803u, "get", "umts"},
-    {126803u, "nos", "umts"},
-    {126803u, "woo", "umts"},
-    {126803u, "wtf", "umts"},
-    {126806u, "", "internet"},
-    {126806u, "meo", "internet"},
-    {127001u, "", "web.pt.lu"},
-    {127001u, "p&t luxembourg", "web.pt.lu"},
-    {127002u, "", "internet"},
-    {127002u, "mtx connect", "internet"},
-    {127077u, "tango", "internet"},
-    {127099u, "", "orange.lu"},
-    {127099u, "orange", "orange.lu"},
-    {127201u, "postmobile", "isp.postfone.ie"},
-    {127201u, "vodafone", "live.vodafone.com"},
-    {127202u, "", "internet"},
-    {127202u, "3", "internet"},
-    {127203u, "", "data.myeirmobile.ie"},
-    {127205u, "", "3ireland.ie"},
-    {127205u, "3", "3ireland.ie"},
-    {127401u, "", "internet"},
-    {127401u, "iceland telecom ltd.", "internet"},
-    {127402u, "", "gprs.is"},
-    {127402u, "tal hf", "gprs.is"},
-    {127403u, "", "gprs.is"},
-    {127403u, "islandssimi gsm ehf", "gprs.is"},
-    {127411u, "", "net.nova.is"},
-    {127411u, "nova", "net.nova.is"},
-    {127601u, "", "internet.t"},
-    {127601u, "one telecommunications", "internet.t"},
-    {127602u, "vodafone al", "vodafoneweb"},
-    {127603u, "", "internet"},
-    {127603u, "one telecommunications", "internet"},
-    {128001u, "", "cytamobile"},
-    {128001u, "cyta", "cytamobile"},
-    {128010u, "", "internet"},
-    {128010u, "epic", "internet"},
-    {128020u, "", "ip.primetel"},
-    {128020u, "primetel", "ip.primetel"},
-    {128401u, "", "internet.a1.bg"},
-    {128401u, "a1", "internet.a1.bg"},
-    {128405u, "yettel bg", "internet"},
-    {128411u, "", "bulsat.com"},
-    {128411u, "bulsatcom", "bulsat.com"},
-    {128413u, "", "apn.maxtelecom.bg"},
-    {128413u, "max telecom", "apn.maxtelecom.bg"},
-    {128601u, "", "internet"},
-    {128801u, "", "internet"},
-    {128801u, "faroese telecom - gsm", "internet"},
-    {128802u, "", "gprs.fo"},
-    {128802u, "kall gsm", "gprs.fo"},
-    {129001u, "", "internet"},
-    {129001u, "tele greenland", "internet"},
-    {129364u, "", "internet.t-2.net"},
-    {129364u, "t-2 d.o.o.", "internet.t-2.net"},
-    {129370u, "", "internet"},
-    {129370u, "telemach", "internet"},
-    {129501u, "", "gprs.swisscom.ch"},
-    {129501u, "telecom fl ag", "gprs.swisscom.ch"},
-    {129502u, "", "internet-ofl"},
-    {129502u, "viag europlatform ag", "internet-ofl"},
-    {129509u, "bics", "bicsapn"},
-    {129703u, "", "mtelinternet"},
-    {129703u, "mtel d.o.o. podgorica", "mtelinternet"},
-    {133805u, "", "web"},
-    {133805u, "mossel (jamaica) ltd.", "web"},
-    {134002u, "", "internet.sfr"},
-    {134002u, "outremer telecom", "internet.sfr"},
-    {136301u, "", "internet.setar.aw"},
-    {136301u, "setar", "internet.setar.aw"},
-    {136449u, "", "pda.newcomobile.com"},
-    {136449u, "aliv bs", "pda.newcomobile.com"},
-    {136801u, "", "internet"},
-    {136801u, "etecsa", "internet"},
-    {137001u, "", "altice"},
-    {137001u, "altice dominicana", "altice"},
-    {137005u, "", "smart.wind4g.com.do"},
-    {137005u, "wind telecom", "smart.wind4g.com.do"},
-    {137203u, "", "natcom"},
-    {137203u, "rectel", "natcom"},
-    {140102u, "", "internet"},
-    {140102u, "kcell/activ", "internet"},
-    {140177u, "", "internet"},
-    {140177u, "tele2/altel", "internet"},
-    {140277u, "", "ticlnet"},
-    {140277u, "tashicell", "ticlnet"},
-    {141003u, "", "ufone.internet"},
-    {141003u, "pak telecom mobile ltd. (ufone)", "ufone.internet"},
-    {141004u, "", "zonginternet"},
-    {141004u, "zong", "zonginternet"},
-    {141006u, "", "internet"},
-    {141006u, "telenor", "internet"},
-    {141007u, "", "wap.warid"},
-    {141007u, "jazz", "wap.warid"},
-    {141401u, "", "mptnet"},
-    {141405u, "", "internet"},
-    {141405u, "ooredoo myanmar", "internet"},
-    {141406u, "atom", "internet"},
-    {141701u, "", "net.syriatel.com"},
-    {141701u, "syriatel", "net.syriatel.com"},
-    {141702u, "", "internet"},
-    {141702u, "spacetel syria", "internet"},
-    {141750u, "", "internet"},
-    {141750u, "rcell", "internet"},
-    {141805u, "", "net.asiacell.com"},
-    {141805u, "asiacell", "net.asiacell.com"},
-    {141904u, "", "viva"},
-    {141904u, "stc", "viva"},
-    {142001u, "", "jawalnet.com.sa"},
-    {142001u, "stc", "jawalnet.com.sa"},
-    {142004u, "", "zain"},
-    {142004u, "zain saudi arabia", "zain"},
-    {142111u, "", "ymdata"},
-    {142111u, "yemenmobile", "ymdata"},
-    {142403u, "", "du"},
-    {142403u, "du", "du"},
-    {142501u, "partner communications co. ltd.", "uwap.orange.co.il"},
-    {142502u, "", "sphone"},
-    {142502u, "cellcom israel ltd.", "sphone"},
-    {142507u, "", "net.hotm"},
-    {142507u, "hot mobile", "net.hotm"},
-    {142508u, "", "internet.golantelecom.net.il"},
-    {142508u, "golan telecom", "internet.golantelecom.net.il"},
-    {142510u, "partner communications co. ltd.", "uwap.orange.co.il"},
-    {142514u, "", "data.youphone.co.il"},
-    {142514u, "alon cellular ltd", "data.youphone.co.il"},
-    {142515u, "", "hcminternet"},
-    {142515u, "home cellular", "hcminternet"},
-    {142516u, "", "internet.rl"},
-    {142516u, "rami levy", "internet.rl"},
-    {142521u, "", "internet"},
-    {142521u, "xphone", "internet"},
-    {142526u, "", "annatel"},
-    {142526u, "annatel", "annatel"},
-    {142702u, "vodafone", "web.vodafone.com.qa"},
-    {142899u, "", "internet"},
-    {142899u, "mobicom", "internet"},
-    {143208u, "shatel mobile", "shatelmobile"},
-    {143211u, "", "mcinet"},
-    {143211u, "ir-mci (hamrahe avval)", "mcinet"},
-    {143214u, "", "mcinet"},
-    {143219u, "", "mcinet"},
-    {143219u, "mtce (espadan)", "mcinet"},
-    {143220u, "", "rightel"},
-    {143220u, "rightel", "rightel"},
-    {143235u, "", "mtnirancell"},
-    {143235u, "irancell", "mtnirancell"},
-    {143270u, "", "mcinet"},
-    {143270u, "mtce", "mcinet"},
-    {143293u, "", "mcinet"},
-    {143293u, "farzanegan pars", "mcinet"},
-    {143405u, "", "internet"},
-    {143405u, "coscom", "internet"},
-    {144011u, "rakuten mobile(mno)", "rakuten.jp"},
-    {145006u, "", "internet.lguplus.co.kr"},
-    {145006u, "lg u+", "internet.lguplus.co.kr"},
-    {145204u, "", "v-internet"},
-    {145204u, "viettel telecom", "v-internet"},
-    {145413u, "", "cmhk"},
-    {145430u, "", "hkia-5g"},
-    {145430u, "public mobile networks/reserved", "hkia-5g"},
-    {146000u, "china mobile", "cmnet"},
-    {146001u, "", "3gnet"},
-    {146001u, "china unicom", "3gnet"},
-    {146002u, "", "cmnet"},
-    {146002u, "china mobile", "cmnet"},
-    {146003u, "", "ctnet"},
-    {146003u, "china telecom", "ctnet"},
-    {146004u, "", "cmnet"},
-    {146004u, "china mobile", "cmnet"},
-    {146007u, "", "cmnet"},
-    {146007u, "china mobile", "cmnet"},
-    {146008u, "", "cmnet"},
-    {146008u, "china mobile", "cmnet"},
-    {146009u, "", "3gnet"},
-    {146009u, "china unicom", "3gnet"},
-    {146011u, "", "ctnet"},
-    {146011u, "china telecom", "ctnet"},
-    {146602u, "", "internet"},
-    {146605u, "", "gtnet"},
-    {146689u, "", "internet"},
-    {146692u, "", "internet"},
-    {146697u, "", "internet"},
-    {146699u, "", "internet"},
-    {146699u, "transasia telecoms", "internet"},
-    {147001u, "", "gpinternet"},
-    {147001u, "grameenphone", "gpinternet"},
-    {147202u, "", "ooredoodata"},
-    {147202u, "ooredoo", "ooredoodata"},
-    {150210u, "", "diginet"},
-    {150210u, "celcomdigi", "diginet"},
-    {150211u, "", "unifi"},
-    {150211u, "unifi mobile", "unifi"},
-    {150501u, "telstra", "telstra.wap"},
-    {150502u, "optus", "yesinternet"},
-    {150503u, "vodafone", "live.vodafone.com"},
-    {150552u, "", "optitel"},
-    {150552u, "optitel", "optitel"},
-    {150588u, "", "internet"},
-    {150588u, "pivotel", "internet"},
-    {150590u, "", "internet"},
-    {150590u, "optus", "internet"},
-    {151010u, "", "internet"},
-    {151010u, "telkomsel", "internet"},
-    {151503u, "smart communications", "internet"},
-    {151505u, "", "minternet"},
-    {151505u, "smart", "minternet"},
-    {151518u, "", "redinternet"},
-    {151518u, "redinternet", "redinternet"},
-    {152001u, "", "internet"},
-    {152001u, "ais gsm", "internet"},
-    {152003u, "", "internet"},
-    {152003u, "ais", "internet"},
-    {152005u, "", "www.dtac.co.th"},
-    {152005u, "dtac", "www.dtac.co.th"},
-    {152015u, "", "internet"},
-    {152015u, "act mobile", "internet"},
-    {152018u, "", "www.dtac.co.th"},
-    {152018u, "dtac", "www.dtac.co.th"},
-    {152047u, "", "www.dtac.co.th"},
-    {152047u, "tot", "www.dtac.co.th"},
-    {152503u, "", "sunsurf"},
-    {152503u, "m1", "sunsurf"},
-    {152505u, "giga", "giga"},
-    {152505u, "starhub", "shwap"},
-    {152510u, "simba", "tpg"},
-    {153001u, "vodafone", "vodafone"},
-    {153005u, "spark", "internet"},
-    {153024u, "", "internet"},
-    {153024u, "2degrees", "internet"},
-    {153988u, "", "web.digicelpacific.com"},
-    {153988u, "digicel", "web.digicelpacific.com"},
-    {154105u, "", "web.digicelpacific.com"},
-    {154105u, "digicel", "web.digicelpacific.com"},
-    {154202u, "", "web.digicelpacific.com"},
-    {154202u, "digicel", "web.digicelpacific.com"},
-    {155299u, "pmci", "pmci"},
-    {160201u, "", "mobinilweb"},
-    {160201u, "orange egypt", "mobinilweb"},
-    {160203u, "", "etisalat"},
-    {160203u, "etisalat", "etisalat"},
-    {160302u, "", "djezzy.internet"},
-    {160501u, "", "weborange"},
-    {160501u, "orange tunisie", "weborange"},
-    {160503u, "", "internet.ooredoo.tn"},
-    {160503u, "ooredoo tunisia", "internet.ooredoo.tn"},
-    {160802u, "", "web.sentel.com"},
-    {160802u, "sentel gsm", "web.sentel.com"},
-    {161404u, "", "orange.ne"},
-    {161404u, "orange niger", "orange.ne"},
-    {161701u, "", "orange"},
-    {161701u, "orange mauritius", "orange"},
-    {161807u, "", "orange"},
-    {161807u, "celcom", "orange"},
-    {162001u, "", "internet"},
-    {162001u, "mtn", "internet"},
-    {162002u, "vodafone", "browse"},
-    {162003u, "", "web.tigo.com.gh"},
-    {162003u, "airteltigo", "web.tigo.com.gh"},
-    {162303u, "", "orangeca3g"},
-    {162303u, "orange centrafricaine", "orangeca3g"},
-    {163001u, "", "vodanet"},
-    {163001u, "vodacom congo rdc sprl", "vodanet"},
-    {163089u, "", "tigo.web"},
-    {163089u, "tigo", "tigo.web"},
-    {163203u, "", "4gogb"},
-    {163203u, "orange", "4gogb"},
-    {163907u, "", "bew.orange.co.ke"},
-    {163907u, "telkom", "bew.orange.co.ke"},
-    {164101u, "", "internet"},
-    {164101u, "airtel uganda", "internet"},
-    {164110u, "", "internet"},
-    {164110u, "mtn uganda ltd.", "internet"},
-    {164114u, "", "orange.ug"},
-    {164703u, "free re", "free.re"},
-    {165101u, "vcl", "internet"},
-    {165502u, "", "internet"},
-    {165502u, "telkom", "internet"},
-    {165507u, "cell c (pty) ltd.", "internet"},
-    {165510u, "", "mymtn"},
-    {165510u, "mtn", "mymtn"},
-    {170401u, "", "ba.amx"},
-    {170401u, "claro gt", "ba.amx"},
-    {170402u, "", "broadband.tigo.gt"},
-    {170402u, "comunicaciones celulares s.a.", "broadband.tigo.gt"},
-    {170601u, "", "internet.ideasclaro"},
-    {170601u, "claro sv", "internet.ideasclaro"},
-    {170602u, "", "web.digicelsv.com"},
-    {170603u, "", "internet.tigo.sv"},
-    {170603u, "tigo", "internet.tigo.sv"},
-    {170802u, "", "internet.tigo.hn"},
-    {170802u, "celtel", "internet.tigo.hn"},
-    {171021u, "", "internet.ideasclaro"},
-    {171021u, "claro ni", "internet.ideasclaro"},
-    {171070u, "", "internet"},
-    {171070u, "yota nicaragua", "internet"},
-    {171073u, "", "internet.ideasclaro"},
-    {171201u, "", "kolbi3g"},
-    {171201u, "kolbi ice", "kolbi3g"},
-    {171202u, "", "kolbi3g"},
-    {171202u, "kolbi ice", "kolbi3g"},
-    {171203u, "", "internet.ideasclaro"},
-    {171203u, "claro cr", "internet.ideasclaro"},
-    {171401u, "", "apn01.cwpanama.com.pa"},
-    {171401u, "cable & wireless panama s.a.", "apn01.cwpanama.com.pa"},
-    {171404u, "", "web.digicelpanama.com"},
-    {171404u, "digicel", "web.digicelpanama.com"},
-    {171617u, "", "entel.pe"},
-    {171617u, "entel", "entel.pe"},
-    {172416u, "", "gprs.oi.com.br"},
-    {172416u, "brasil telecom gsm", "gprs.oi.com.br"},
-    {172421u, "", "internet.ligue.vc"},
-    {172421u, "telerj cel", "internet.ligue.vc"},
-    {172424u, "", "gprs.oi.com.br"},
-    {172424u, "oi", "gprs.oi.com.br"},
-    {172431u, "", "gprs.oi.com.br"},
-    {172431u, "oi", "gprs.oi.com.br"},
-    {172477u, "", "brisanet"},
-    {172477u, "brisanet", "brisanet"},
-    {173007u, "", "imovil.virginmobile.cl"},
-    {173007u, "movistar", "imovil.virginmobile.cl"},
-    {173009u, "", "internet"},
-    {173009u, "wom", "internet"},
-    {173401u, "", "internet.digitel.ve"},
-    {173401u, "infonet", "internet.digitel.ve"},
-    {173402u, "", "internet.digitel.ve"},
-    {173403u, "", "internet.digitel.ve"},
-    {173403u, "digicel", "internet.digitel.ve"},
-    {173404u, "", "internet.movistar.ve"},
-    {173404u, "movistar", "internet.movistar.ve"},
-    {173406u, "", "int.movilnet.com.ve"},
-    {173602u, "", "4g.entel"},
-    {173602u, "entel s.a.", "4g.entel"},
-    {173603u, "", "internet.tigo.bo"},
-    {173603u, "telecel s.a.", "internet.tigo.bo"},
-    {173801u, "", "web.digicelgy.com"},
-    {174001u, "", "internet.claro.com.ec"},
-    {174001u, "claro ec", "internet.claro.com.ec"},
-    {174402u, "", "igprs.claro.com.py"},
-    {174402u, "claro py", "igprs.claro.com.py"},
-    {174810u, "", "igprs.claro.com.uy"},
-    {174810u, "claro uy", "igprs.claro.com.uy"},
-    {1255702u, "", "internet"},
-    {1255702u, "bakhmuttelecom", "internet"},
-    {1302270u, "", "wisp.mobi.eastlink.ca"},
-    {1302270u, "eastlink", "wisp.mobi.eastlink.ca"},
-    {1302320u, "", "chatrweb.apn"},
-    {1302320u, "chatr mobile", "chatrweb.apn"},
-    {1302340u, "", "internet.execulink"},
-    {1302340u, "execulink telecom", "internet.execulink"},
-    {1302490u, "freedom mobile", "internet.freedommobile.ca"},
-    {1302660u, "mts", "sp.mts"},
-    {1302720u, "rogers", "ltemobile.apn"},
-    {1302780u, "sask tel mobility", "pda.stm.sk.ca"},
-    {1310020u, "", "smart.com"},
-    {1310020u, "union telephone company", "smart.com"},
-    {1310100u, "", "isp.plateau"},
-    {1310320u, "", "isp.cellularoneaz.net"},
-    {1310380u, "gigsky", "gigsky"},
-    {1310420u, "", "wap.gocbw.com"},
-    {1310420u, "cincinnati bell wireless llc", "wap.gocbw.com"},
-    {1310450u, "", "internet.vedge.com"},
-    {1310450u, "north east cellular inc.", "internet.vedge.com"},
-    {1310570u, "", "internet"},
-    {1310570u, "mtpcs llc", "internet"},
-    {1310610u, "", "internet.epictouch"},
-    {1311080u, "", "pine"},
-    {1311190u, "", "isp.cellular1.net"},
-    {1311190u, "cellular properties inc.", "isp.cellular1.net"},
-    {1311370u, "", "web.gci"},
-    {1311370u, "gci communications corp.", "web.gci"},
-    {1311500u, "mosaic mobile", "wap"},
-    {1311500u, "mosaic rpa", "wap"},
-    {1311500u, "mosaic rpo", "wap"},
-    {1311500u, "mosaic rpt", "wap"},
-    {1311500u, "norvado wireless", "wap"},
-    {1311500u, "norvado wireless rpa", "wap"},
-    {1311500u, "norvado wireless rpo", "wap"},
-    {1311500u, "norvado wireless rpt", "wap"},
-    {1311670u, "pinebelt", "lte.internet.pinebelt.net"},
-    {1311740u, "", "akcell.mobi"},
-    {1311740u, "telalaska cellular", "akcell.mobi"},
-    {1312630u, "netgenuity", "data"},
-    {1312630u, "persistent telecom", "data"},
-    {1312630u, "pti", "data"},
-    {1312870u, "", "gigsky"},
-    {1312870u, "gigsky", "gigsky"},
-    {1313380u, "", "internet"},
-    {1313380u, "optimera wireless", "internet"},
-    {1313770u, "tango-us", "globaldata"},
-    {1314720u, "", "internet"},
-    {1314720u, "oxio", "internet"},
-    {1314730u, "", "textnow.static"},
-    {1314730u, "textnow wireless", "textnow.static"},
-    {1334140u, "arlonet", "internet.arloesinet.com"},
-    {1334140u, "bait", "internet.wm.com"},
-    {1334140u, "byplus", "internet.plus.com"},
-    {1334140u, "cfe teipt", "internet.cfe.com"},
-    {1334140u, "chamo-movil", "internet.plus.com"},
-    {1334140u, "diri", "internet.diri.com"},
-    {1334140u, "freedompop", "internet.mvne1.com"},
-    {1334140u, "gurucomm", "internet.gugacom.com"},
-    {1334140u, "ientc", "internet.ientc.com"},
-    {1334140u, "inten", "internet.inten.com"},
-    {1334140u, "iusatel", "internet.iusacomm.com"},
-    {1334140u, "izzi", "internet.izzi.mx"},
-    {1334140u, "mega4.5 g", "mega45g.com"},
-    {1334140u, "mexfon", "internet.mexfon.com"},
-    {1334140u, "mistral", "internet.adm.com"},
-    {1334140u, "nemi", "internet.diveracy.com"},
-    {1334140u, "netwey", "internet.netwey.com.mx"},
-    {1334140u, "newww", "internet.newww.com"},
-    {1334140u, "oui", "internet.oui.com"},
-    {1334140u, "pagaphone", "internet.rocketel.com"},
-    {1334140u, "redpotencia", "internet.edilar.com"},
-    {1334140u, "retemex", "internet.retemex.com"},
-    {1334140u, "turbored", "internet.turbored.com"},
-    {1334140u, "ubix", "internet.ubix.com"},
-    {1334140u, "valor", "internet.valor.com"},
-    {1334140u, "wimo", "internet.wimo.com"},
-    {1334140u, "yo", "internet.yotelco.com"},
-    {1334160u, "izzi", "mvne.izzi.mx"},
-    {1334170u, "", "internet"},
-    {1334170u, "oxio", "internet"},
-    {1334230u, "", "internet"},
-    {1334230u, "vinoc", "internet"},
-    {1338050u, "", "web"},
-    {1338050u, "mossel (jamaica) ltd.", "web"},
-    {1405823u, "", "vinternet.com"},
-    {1405823u, "videocon", "vinternet.com"},
-    {1405824u, "", "vinternet.com"},
-    {1405824u, "videocon", "vinternet.com"},
-    {1405825u, "", "vinternet.com"},
-    {1405825u, "videocon", "vinternet.com"},
-    {1405826u, "", "vinternet.com"},
-    {1405826u, "videocon", "vinternet.com"},
-    {1405827u, "", "vinternet.com"},
-    {1405827u, "videocon", "vinternet.com"},
-    {1405828u, "", "vinternet.com"},
-    {1405828u, "videocon", "vinternet.com"},
-    {1405829u, "", "vinternet.com"},
-    {1405829u, "videocon", "vinternet.com"},
-    {1405830u, "", "vinternet.com"},
-    {1405830u, "videocon", "vinternet.com"},
-    {1405832u, "", "vinternet.com"},
-    {1405832u, "videocon", "vinternet.com"},
-    {1405833u, "", "vinternet.com"},
-    {1405833u, "videocon", "vinternet.com"},
-    {1405834u, "", "vinternet.com"},
-    {1405834u, "videocon", "vinternet.com"},
-    {1405835u, "", "vinternet.com"},
-    {1405835u, "videocon", "vinternet.com"},
-    {1405836u, "", "vinternet.com"},
-    {1405836u, "videocon", "vinternet.com"},
-    {1405837u, "", "vinternet.com"},
-    {1405837u, "videocon", "vinternet.com"},
-    {1405838u, "", "vinternet.com"},
-    {1405838u, "videocon", "vinternet.com"},
-    {1405840u, "", "jionet"},
-    {1405840u, "reliance jio", "jionet"},
-    {1405841u, "", "vinternet.com"},
-    {1405841u, "videocon", "vinternet.com"},
-    {1405842u, "", "vinternet.com"},
-    {1405842u, "videocon", "vinternet.com"},
-    {1405843u, "", "vinternet.com"},
-    {1405843u, "videocon", "vinternet.com"},
-    {1405854u, "", "jionet"},
-    {1405854u, "reliance jio", "jionet"},
-    {1405855u, "", "jionet"},
-    {1405855u, "reliance jio", "jionet"},
-    {1405856u, "", "jionet"},
-    {1405856u, "reliance jio", "jionet"},
-    {1405857u, "", "jionet"},
-    {1405857u, "reliance jio", "jionet"},
-    {1405858u, "", "jionet"},
-    {1405858u, "reliance jio", "jionet"},
-    {1405859u, "", "jionet"},
-    {1405859u, "reliance jio", "jionet"},
-    {1405860u, "", "jionet"},
-    {1405860u, "reliance jio", "jionet"},
-    {1405861u, "", "jionet"},
-    {1405861u, "reliance jio", "jionet"},
-    {1405862u, "", "jionet"},
-    {1405862u, "reliance jio", "jionet"},
-    {1405863u, "", "jionet"},
-    {1405863u, "reliance jio", "jionet"},
-    {1405864u, "", "jionet"},
-    {1405864u, "reliance jio", "jionet"},
-    {1405865u, "", "jionet"},
-    {1405865u, "reliance jio", "jionet"},
-    {1405866u, "", "jionet"},
-    {1405866u, "reliance jio", "jionet"},
-    {1405867u, "", "jionet"},
-    {1405867u, "reliance jio", "jionet"},
-    {1405868u, "", "jionet"},
-    {1405868u, "reliance jio", "jionet"},
-    {1405869u, "", "jionet"},
-    {1405869u, "reliance jio", "jionet"},
-    {1405870u, "", "jionet"},
-    {1405870u, "reliance jio", "jionet"},
-    {1405871u, "", "jionet"},
-    {1405871u, "reliance jio", "jionet"},
-    {1405872u, "", "jionet"},
-    {1405872u, "reliance jio", "jionet"},
-    {1405873u, "", "jionet"},
-    {1405873u, "reliance jio", "jionet"},
-    {1405874u, "", "jionet"},
-    {1405874u, "reliance jio", "jionet"},
-    {1405881u, "", "gprs.stel.in"},
-    {1405881u, "stel", "gprs.stel.in"},
-    {1405882u, "", "gprs.stel.in"},
-    {1405882u, "stel", "gprs.stel.in"},
-    {1405883u, "", "gprs.stel.in"},
-    {1405883u, "stel", "gprs.stel.in"},
-    {1405884u, "", "gprs.stel.in"},
-    {1405884u, "stel", "gprs.stel.in"},
-    {1405885u, "", "gprs.stel.in"},
-    {1405885u, "stel", "gprs.stel.in"},
-    {1405886u, "", "gprs.stel.in"},
-    {1405886u, "stel", "gprs.stel.in"},
-    {1405908u, "", "internet"},
-    {1405908u, "vi", "internet"},
-    {1405909u, "", "internet"},
-    {1405909u, "vi", "internet"},
-    {1405910u, "", "internet"},
-    {1405910u, "vi", "internet"},
-    {1405911u, "", "internet"},
-    {1405911u, "vi", "internet"},
-    {1405912u, "", "internet"},
-    {1405912u, "cheers", "internet"},
-    {1405913u, "", "internet"},
-    {1405913u, "cheers", "internet"},
-    {1405914u, "", "internet"},
-    {1405914u, "cheers", "internet"},
-    {1405915u, "", "internet"},
-    {1405915u, "cheers", "internet"},
-    {1405916u, "", "internet"},
-    {1405916u, "cheers", "internet"},
-    {1405917u, "", "internet"},
-    {1405917u, "cheers", "internet"},
-    {1405918u, "", "internet"},
-    {1405918u, "cheers", "internet"},
-    {1405919u, "", "internet"},
-    {1405919u, "cheers", "internet"},
-    {1405920u, "", "internet"},
-    {1405920u, "cheers", "internet"},
-    {1405921u, "", "internet"},
-    {1405921u, "cheers", "internet"},
-    {1405922u, "", "internet"},
-    {1405922u, "cheers", "internet"},
-    {1405923u, "", "internet"},
-    {1405923u, "cheers", "internet"},
-    {1405930u, "", "internet"},
-    {1405930u, "cheers", "internet"},
-    {1405932u, "", "vinternet.com"},
-    {1405932u, "videocon", "vinternet.com"},
-    {1502143u, "", "diginet"},
-    {1502143u, "celcomdigi", "diginet"},
-    {1502146u, "", "diginet"},
-    {1502146u, "celcomdigi", "diginet"},
-    {1502152u, "", "yesnet"},
-    {1502152u, "yes 5g", "yesnet"},
-    {1502153u, "", "unifi"},
-    {1502153u, "unifi mobile", "unifi"},
-    {1708001u, "", "internet.ideasclaro"},
-    {1708001u, "claro hn", "internet.ideasclaro"},
-    {1708020u, "", "internet.tigo.hn"},
-    {1708020u, "celtel", "internet.tigo.hn"},
-    {1722310u, "", "igprs.claro.com.ar"},
-    {1722310u, "claro ar", "igprs.claro.com.ar"},
-    {1732123u, "kore", "data.apn.name"},
-    {1732123u, "kore super sim", "super"},
-    {1732123u, "twilio", "super"},
-    {1732130u, "", "lte.avantel.com.co"},
-    {1732130u, "wom", "lte.avantel.com.co"},
-    {1732187u, "", "internetmovil.etb.net.co"},
-    {1732187u, "etb 4g", "internetmovil.etb.net.co"},
-    {1732360u, "", "internet.wom.co"},
-    {1732360u, "wom", "internet.wom.co"},
+inline constexpr char strings[] =
+    "pak telecom mobile ltd. (ufone)\0"
+    "partner communications co. ltd.\0"
+    "public mobile networks/reserved\0"
+    "cable and wireless guensey ltd\0"
+    "3g infrastructure services ab\0"
+    "comunicaciones celulares s.a.\0"
+    "mapesbury communications ltd.\0"
+    "spitfire network services ltd\0"
+    "cable & wireless panama s.a.\0"
+    "cincinnati bell wireless llc\0"
+    "internet.golantelecom.net.il\0"
+    "tele2/comviq sverige/com hem\0"
+    "internet.freedommobile.ca\0"
+    "lte.internet.pinebelt.net\0"
+    "telenor sweden (not used)\0"
+    "cellular properties inc.\0"
+    "gci communications corp.\0"
+    "internetmovil.etb.net.co\0"
+    "mobi's (mobilina srpske)\0"
+    "north east cellular inc.\0"
+    "gprsmov.lebaramobile.es\0"
+    "internet.arloesinet.com\0"
+    "union telephone company\0"
+    "imovil.virginmobile.cl\0"
+    "internet.lguplus.co.kr\0"
+    "internet.netwey.com.mx\0"
+    "ir-mci (hamrahe avval)\0"
+    "one telecommunications\0"
+    "vodacom congo rdc sprl\0"
+    "web.digicelpacific.com\0"
+    "www.internet.mtelia.dk\0"
+    "apn01.cwpanama.com.pa\0"
+    "faroese telecom - gsm\0"
+    "gprsmov.pepephone.com\0"
+    "internet.claro.com.ec\0"
+    "internet.digimobil.es\0"
+    "internet.diveracy.com\0"
+    "internet.iusacomm.com\0"
+    "internet.rocketel.com\0"
+    "internet.turbored.com\0"
+    "internet.vodafone.net\0"
+    "isp.cellularoneaz.net\0"
+    "mossel (jamaica) ltd.\0"
+    "mtel d.o.o. podgorica\0"
+    "orange centrafricaine\0"
+    "web.digicelpanama.com\0"
+    "web.massimaenergia.it\0"
+    "wisp.mobi.eastlink.ca\0"
+    "iceland telecom ltd.\0"
+    "internet.coopvoce.it\0"
+    "internet.gugacom.com\0"
+    "internet.movistar.ve\0"
+    "internet.mundo-r.com\0"
+    "internet.retemex.com\0"
+    "internet.yotelco.com\0"
+    "norvado wireless rpa\0"
+    "norvado wireless rpo\0"
+    "norvado wireless rpt\0"
+    "smart communications\0"
+    "viag europlatform ag\0"
+    "cellcom israel ltd.\0"
+    "data.myeirmobile.ie\0"
+    "data.springmobil.se\0"
+    "data.youphone.co.il\0"
+    "int.movilnet.com.ve\0"
+    "internet.beeline.ua\0"
+    "internet.digitel.ve\0"
+    "internet.edilar.com\0"
+    "internet.ideasclaro\0"
+    "internet.mexfon.com\0"
+    "internet.ooredoo.tn\0"
+    "islandssimi gsm ehf\0"
+    "pda.newcomobile.com\0"
+    "rakuten mobile(mno)\0"
+    "services.telenor.se\0"
+    "smart.wind4g.com.do\0"
+    "web.vodafone.com.qa\0"
+    "active.bhmobile.ba\0"
+    "brasil telecom gsm\0"
+    "igprs.claro.com.ar\0"
+    "igprs.claro.com.py\0"
+    "igprs.claro.com.uy\0"
+    "internet.epictouch\0"
+    "internet.execulink\0"
+    "internet.ientc.com\0"
+    "internet.inten.com\0"
+    "internet.lebara.nl\0"
+    "internet.mvne1.com\0"
+    "internet.newww.com\0"
+    "internet.valor.com\0"
+    "internet.vedge.com\0"
+    "lte.avantel.com.co\0"
+    "mobile.vodafone.it\0"
+    "orange moldova gsm\0"
+    "persistent telecom\0"
+    "telalaska cellular\0"
+    "telenor sverige ab\0"
+    "transasia telecoms\0"
+    "wap.postemobile.it\0"
+    "web.iusacellgsm.mx\0"
+    "alon cellular ltd\0"
+    "altice dominicana\0"
+    "apn.maxtelecom.bg\0"
+    "broadband.tigo.gt\0"
+    "cell c (pty) ltd.\0"
+    "execulink telecom\0"
+    "internet.diri.com\0"
+    "internet.ligue.vc\0"
+    "internet.plus.com\0"
+    "internet.setar.aw\0"
+    "internet.tele2.ee\0"
+    "internet.tele2.hr\0"
+    "internet.tele2.lt\0"
+    "internet.tele2.lv\0"
+    "internet.tele2.no\0"
+    "internet.tele2.ru\0"
+    "internet.tele2.se\0"
+    "internet.ubix.com\0"
+    "internet.wimo.com\0"
+    "isp.cellular1.net\0"
+    "live.vodafone.com\0"
+    "optimera wireless\0"
+    "sask tel mobility\0"
+    "tel.hitsmobile.es\0"
+    "uwap.orange.co.il\0"
+    "web.digicelgy.com\0"
+    "web.digicelsv.com\0"
+    "web.kenamobile.it\0"
+    "wire9 telecom plc\0"
+    "www.djuice.com.ua\0"
+    "zain saudi arabia\0"
+    "bew.orange.co.ke\0"
+    "gint.b-online.gr\0"
+    "gprs.swisscom.ch\0"
+    "halebop.telia.se\0"
+    "i.virgintelco.es\0"
+    "internet.adm.com\0"
+    "internet.cfe.com\0"
+    "internet.izzi.mx\0"
+    "internet.ono.com\0"
+    "internet.oui.com\0"
+    "internet.t-2.net\0"
+    "internet.tigo.bo\0"
+    "internet.tigo.hn\0"
+    "internet.tigo.sv\0"
+    "kabeldeutschland\0"
+    "mobilcom-debitel\0"
+    "net.asiacell.com\0"
+    "net.syriatel.com\0"
+    "norvado wireless\0"
+    "orange mauritius\0"
+    "outremer telecom\0"
+    "textnow wireless\0"
+    "web.ho-mobile.it\0"
+    "djezzy.internet\0"
+    "farzanegan pars\0"
+    "ibercominternet\0"
+    "internet.emt.ee\0"
+    "internet.lmt.lv\0"
+    "internet.wm.com\0"
+    "internet.wom.co\0"
+    "isp.postfone.ie\0"
+    "jawalnet.com.sa\0"
+    "massima energia\0"
+    "mtn uganda ltd.\0"
+    "ooredoo myanmar\0"
+    "ooredoo tunisia\0"
+    "spring mobil ab\0"
+    "viettel telecom\0"
+    "web.coopvoce.it\0"
+    "web.tigo.com.gh\0"
+    "web.vodafone.de\0"
+    "www.gibtele.com\0"
+    "apn.fastweb.it\0"
+    "bakhmuttelecom\0"
+    "fr.lebara.mobi\0"
+    "freedom mobile\0"
+    "gibtelecom gsm\0"
+    "gprs.oi.com.br\0"
+    "internet.a1.bg\0"
+    "jersey telecom\0"
+    "kore super sim\0"
+    "mtce (espadan)\0"
+    "orange tunisie\0"
+    "p&t luxembourg\0"
+    "rossmann mobil\0"
+    "spacetel syria\0"
+    "tele greenland\0"
+    "tele2 norge as\0"
+    "textnow.static\0"
+    "ufone.internet\0"
+    "uk.lebara.mobi\0"
+    "web.sentel.com\0"
+    "www.dtac.co.th\0"
+    "yota nicaragua\0"
+    "airtel uganda\0"
+    "callmobile.de\0"
+    "china telecom\0"
+    "daily telecom\0"
+    "data.apn.name\0"
+    "golan telecom\0"
+    "home cellular\0"
+    "kena mobile r\0"
+    "ltemobile.apn\0"
+    "mobile.erg.it\0"
+    "mosaic mobile\0"
+    "pda.stm.sk.ca\0"
+    "shatel mobile\0"
+    "t-mobile - ua\0"
+    "telecom fl ag\0"
+    "telenetwap.be\0"
+    "telenor.smart\0"
+    "vinternet.com\0"
+    "wap.gocbw.com\0"
+    "wap.orange.md\0"
+    "web.eronet.ba\0"
+    "chatr mobile\0"
+    "chatrweb.apn\0"
+    "china mobile\0"
+    "china unicom\0"
+    "fibracat.cat\0"
+    "gprs.stel.in\0"
+    "grameenphone\0"
+    "internet-ofl\0"
+    "internet.sfr\0"
+    "jazzinternet\0"
+    "moreinternet\0"
+    "mtelinternet\0"
+    "mvne.izzi.mx\0"
+    "netcom group\0"
+    "orange egypt\0"
+    "orange niger\0"
+    "reliance jio\0"
+    "shatelmobile\0"
+    "telecel s.a.\0"
+    "three mobile\0"
+    "unifi mobile\0"
+    "virgin telco\0"
+    "web coopvoce\0"
+    "wind telecom\0"
+    "zero forfait\0"
+    "zonginternet\0"
+    "3ireland.ie\0"
+    "4g.tele2.se\0"
+    "akcell.mobi\0"
+    "altecom.net\0"
+    "cable movil\0"
+    "chamo-movil\0"
+    "coop mobile\0"
+    "data.tre.se\0"
+    "diainternet\0"
+    "digi.mobile\0"
+    "edeka mobil\0"
+    "fastweb spa\0"
+    "hcminternet\0"
+    "internet.it\0"
+    "internet.rl\0"
+    "internetmas\0"
+    "internettph\0"
+    "ip.primetel\0"
+    "isp.plateau\0"
+    "kcell/activ\0"
+    "kena mobile\0"
+    "lcrinternet\0"
+    "max telecom\0"
+    "mega45g.com\0"
+    "mtnirancell\0"
+    "mtx connect\0"
+    "net.nova.is\0"
+    "next mobile\0"
+    "ooredoodata\0"
+    "postemobile\0"
+    "ptv telecom\0"
+    "rabo mobiel\0"
+    "redinternet\0"
+    "redpotencia\0"
+    "tele2/altel\0"
+    "telstra.wap\0"
+    "three.co.uk\0"
+    "tu operador\0"
+    "very mobile\0"
+    "vodafone al\0"
+    "vodafone hu\0"
+    "vodafone it\0"
+    "vodafoneweb\0"
+    "wordnet.com\0"
+    "yemenmobile\0"
+    "yesinternet\0"
+    "youinternet\0"
+    "3g.utel.ua\0"
+    "act mobile\0"
+    "airteltigo\0"
+    "atg mobile\0"
+    "bulsat.com\0"
+    "cablemovil\0"
+    "celcomdigi\0"
+    "cytamobile\0"
+    "digi italy\0"
+    "digi spain\0"
+    "entel s.a.\0"
+    "freedompop\0"
+    "globaldata\0"
+    "gpinternet\0"
+    "hot mobile\0"
+    "ice norway\0"
+    "internet.t\0"
+    "internet68\0"
+    "ion mobile\0"
+    "kpn mobiel\0"
+    "lycamobile\0"
+    "mobiledata\0"
+    "mobinilweb\0"
+    "mosaic rpa\0"
+    "mosaic rpo\0"
+    "mosaic rpt\0"
+    "mtv mobile\0"
+    "netgenuity\0"
+    "netplus.ch\0"
+    "o2internet\0"
+    "orangeca3g\0"
+    "postmobile\0"
+    "rakuten.jp\0"
+    "sentel gsm\0"
+    "t-2 d.o.o.\0"
+    "telekom.ro\0"
+    "telerj cel\0"
+    "ukrtelecom\0"
+    "v-internet\0"
+    "vodalte.ru\0"
+    "vtb mobile\0"
+    "wap.dtm.it\0"
+    "wap.tim.it\0"
+    "willkommen\0"
+    "www.umc.ua\0"
+    "you mobile\0"
+    "a1/tomato\0"
+    "broadband\0"
+    "bulsatcom\0"
+    "cfe teipt\0"
+    "d3 mobile\0"
+    "euskaltel\0"
+    "klarmobil\0"
+    "kolbi ice\0"
+    "m.tinkoff\0"
+    "mega4.5 g\0"
+    "mtelsmart\0"
+    "mtpcs llc\0"
+    "mworld.be\0"
+    "orange.lu\0"
+    "orange.ne\0"
+    "orange.ug\0"
+    "pagaphone\0"
+    "pepephone\0"
+    "rami levy\0"
+    "smart.com\0"
+    "spitfire1\0"
+    "tashicell\0"
+    "tdc mobil\0"
+    "telecable\0"
+    "telkomsel\0"
+    "transatel\0"
+    "unleashed\0"
+    "wap.warid\0"
+    "web.pt.lu\0"
+    "webapn.at\0"
+    "weborange\0"
+    "yettel bg\0"
+    "2degrees\0"
+    "4g.entel\0"
+    "asiacell\0"
+    "brisanet\0"
+    "claro ar\0"
+    "claro cr\0"
+    "claro ec\0"
+    "claro gt\0"
+    "claro hn\0"
+    "claro ni\0"
+    "claro py\0"
+    "claro sv\0"
+    "claro uy\0"
+    "eastlink\0"
+    "entel.pe\0"
+    "etisalat\0"
+    "fibracat\0"
+    "gurucomm\0"
+    "iusacell\0"
+    "kall gsm\0"
+    "masmovil\0"
+    "mobiland\0"
+    "moldcell\0"
+    "movildia\0"
+    "movistar\0"
+    "net.hotm\0"
+    "pinebelt\0"
+    "populoos\0"
+    "q-telcom\0"
+    "racctel+\0"
+    "spusu de\0"
+    "syriatel\0"
+    "talkline\0"
+    "tango-uk\0"
+    "tango-us\0"
+    "tele2/zz\0"
+    "telemach\0"
+    "telestet\0"
+    "tigo.web\0"
+    "turbored\0"
+    "videocon\0"
+    "vodafone\0"
+    "ais gsm\0"
+    "aliv bs\0"
+    "altecom\0"
+    "annatel\0"
+    "arlonet\0"
+    "astelit\0"
+    "bicsapn\0"
+    "bornsip\0"
+    "cosmote\0"
+    "digicel\0"
+    "diginet\0"
+    "drei.at\0"
+    "fastweb\0"
+    "free re\0"
+    "free.re\0"
+    "gprs.fo\0"
+    "gprs.is\0"
+    "halebop\0"
+    "hkia-5g\0"
+    "ibercom\0"
+    "ice.net\0"
+    "inet.es\0"
+    "infonet\0"
+    "iusatel\0"
+    "jazztel\0"
+    "kolbi3g\0"
+    "llamaya\0"
+    "megafon\0"
+    "mistral\0"
+    "mobicom\0"
+    "mobil r\0"
+    "o2 - de\0"
+    "ooredoo\0"
+    "optitel\0"
+    "pivotel\0"
+    "retemex\0"
+    "rightel\0"
+    "starhub\0"
+    "sunrise\0"
+    "sunsurf\0"
+    "telenet\0"
+    "telenor\0"
+    "telstra\0"
+    "ticlnet\0"
+    "vodanet\0"
+    "web.gci\0"
+    "windtre\0"
+    "4ka sk\0"
+    "altice\0"
+    "ba.amx\0"
+    "browse\0"
+    "byplus\0"
+    "celcom\0"
+    "celtel\0"
+    "cheers\0"
+    "coscom\0"
+    "djuice\0"
+    "etb 4g\0"
+    "etecsa\0"
+    "ewe.de\0"
+    "gigsky\0"
+    "gsmbih\0"
+    "jionet\0"
+    "lebara\0"
+    "mcinet\0"
+    "mexfon\0"
+    "mobilr\0"
+    "mptnet\0"
+    "natcom\0"
+    "netwey\0"
+    "online\0"
+    "pepper\0"
+    "rebtel\0"
+    "rectel\0"
+    "rogers\0"
+    "simple\0"
+    "sl2sfr\0"
+    "solnet\0"
+    "sp.mts\0"
+    "sphone\0"
+    "tal hf\0"
+    "telkom\0"
+    "tomtom\0"
+    "twilio\0"
+    "unefon\0"
+    "web.be\0"
+    "xphone\0"
+    "yes 5g\0"
+    "yesnet\0"
+    "yettel\0"
+    "ymdata\0"
+    "3gnet\0"
+    "4gogb\0"
+    "cmnet\0"
+    "ctnet\0"
+    "datos\0"
+    "elisa\0"
+    "extel\0"
+    "gtnet\0"
+    "happy\0"
+    "ientc\0"
+    "iliad\0"
+    "inten\0"
+    "legos\0"
+    "lg u+\0"
+    "mymtn\0"
+    "newww\0"
+    "optus\0"
+    "otelo\0"
+    "rcell\0"
+    "setar\0"
+    "shwap\0"
+    "simba\0"
+    "spark\0"
+    "super\0"
+    "sweno\0"
+    "tango\0"
+    "tele2\0"
+    "telia\0"
+    "unifi\0"
+    "valor\0"
+    "vinoc\0"
+    "wap65\0"
+    "yoigo\0"
+    "agms\0"
+    "atom\0"
+    "bait\0"
+    "bics\0"
+    "bite\0"
+    "cmhk\0"
+    "com4\0"
+    "cyta\0"
+    "diri\0"
+    "drei\0"
+    "dtac\0"
+    "epic\0"
+    "free\0"
+    "frog\0"
+    "giga\0"
+    "guuk\0"
+    "hits\0"
+    "izzi\0"
+    "jazz\0"
+    "jump\0"
+    "kena\0"
+    "kore\0"
+    "mtce\0"
+    "nemi\0"
+    "next\0"
+    "nova\0"
+    "oxio\0"
+    "pine\0"
+    "play\0"
+    "pmci\0"
+    "rabo\0"
+    "racc\0"
+    "stel\0"
+    "ubix\0"
+    "umts\0"
+    "very\0"
+    "viva\0"
+    "wimo\0"
+    "zain\0"
+    "zong\0"
+    "1&1\0"
+    "ais\0"
+    "dna\0"
+    "erg\0"
+    "get\0"
+    "ho.\0"
+    "idc\0"
+    "lcr\0"
+    "lmt\0"
+    "meo\0"
+    "myq\0"
+    "nos\0"
+    "ono\0"
+    "oui\0"
+    "pti\0"
+    "ptv\0"
+    "stc\0"
+    "tim\0"
+    "tot\0"
+    "tpg\0"
+    "vcl\0"
+    "vtb\0"
+    "wom\0"
+    "woo\0"
+    "wtf\0"
+    "a1\0"
+    "du\0"
+    "m1\0"
+    "o2\0"
+    "oi\0"
+    "vi\0"
+    "yo\0"
+    "3\0"
+;
+inline constexpr Entry directory[] = {
+    {120209u, 6082, 7330}, // {120209u, "q-telcom", "myq"}
+    {120210u, 31, 2800}, // {120210u, "", "gint.b-online.gr"}
+    {120210u, 6163, 2800}, // {120210u, "telestet", "gint.b-online.gr"}
+    {120404u, 5158, 6055}, // {120404u, "hot mobile", "net.hotm"}
+    {120408u, 5213, 3181}, // {120408u, "kpn mobiel", "internet"}
+    {120408u, 4812, 7240}, // {120408u, "rabo mobiel", "rabo"}
+    {120412u, 31, 3181}, // {120412u, "", "internet"}
+    {120412u, 5213, 3181}, // {120412u, "kpn mobiel", "internet"}
+    {120417u, 6696, 1959}, // {120417u, "lebara", "internet.lebara.nl"}
+    {120465u, 31, 7090}, // {120465u, "", "agms"}
+    {120465u, 7090, 7090}, // {120465u, "agms", "agms"}
+    {120605u, 31, 4018}, // {120605u, "", "telenetwap.be"}
+    {120605u, 6528, 4018}, // {120605u, "telenet", "telenetwap.be"}
+    {120610u, 5813, 5630}, // {120610u, "orange", "mworld.be"}
+    {120628u, 7105, 6256}, // {120628u, "bics", "bicsapn"}
+    {120630u, 31, 6850}, // {120630u, "", "web.be"}
+    {120630u, 5770, 6850}, // {120630u, "unleashed", "web.be"}
+    {120804u, 31, 4956}, // {120804u, "", "wordnet.com"}
+    {120804u, 4271, 4956}, // {120804u, "netcom group", "wordnet.com"}
+    {120809u, 4215, 6787}, // {120809u, "sfr", "sl2sfr"}
+    {120810u, 4132, 7078}, // {120810u, "a mobile", "wap65"}
+    {120810u, 4215, 6787}, // {120810u, "sfr", "sl2sfr"}
+    {120810u, 4414, 5191}, // {120810u, "zero forfait", "internet68"}
+    {120815u, 7150, 7150}, // {120815u, "free", "free"}
+    {120817u, 31, 6264}, // {120817u, "", "bornsip"}
+    {120817u, 6964, 6264}, // {120817u, "legos", "bornsip"}
+    {120822u, 5760, 5235}, // {120822u, "transatel", "mobiledata"}
+    {120838u, 6696, 3508}, // {120838u, "lebara", "fr.lebara.mobi"}
+    {121303u, 31, 3181}, // {121303u, "", "internet"}
+    {121303u, 6019, 3181}, // {121303u, "mobiland", "internet"}
+    {121402u, 6224, 4476}, // {121402u, "altecom", "altecom.net"}
+    {121402u, 5974, 4154}, // {121402u, "fibracat", "fibracat.cat"}
+    {121403u, 4488, 4632}, // {121403u, "cable movil", "internettph"}
+    {121403u, 6940, 4632}, // {121403u, "happy", "internettph"}
+    {121403u, 6360, 3206}, // {121403u, "ibercom", "ibercominternet"}
+    {121403u, 6400, 4219}, // {121403u, "jazztel", "jazzinternet"}
+    {121403u, 7318, 4692}, // {121403u, "lcr", "lcrinternet"}
+    {121403u, 6416, 4232}, // {121403u, "llamaya", "moreinternet"}
+    {121403u, 6010, 4620}, // {121403u, "masmovil", "internetmas"}
+    {121403u, 6448, 1280}, // {121403u, "mobil r", "internet.mundo-r.com"}
+    {121403u, 6717, 1280}, // {121403u, "mobilr", "internet.mundo-r.com"}
+    {121403u, 6037, 4536}, // {121403u, "movildia", "diainternet"}
+    {121403u, 4375, 2851}, // {121403u, "virgin telco", "i.virgintelco.es"}
+    {121403u, 5499, 4992}, // {121403u, "you mobile", "youinternet"}
+    {121404u, 5059, 3181}, // {121404u, "cablemovil", "internet"}
+    {121404u, 5560, 3181}, // {121404u, "euskaltel", "internet"}
+    {121404u, 7165, 3181}, // {121404u, "guuk", "internet"}
+    {121404u, 6696, 3181}, // {121404u, "lebara", "internet"}
+    {121404u, 6416, 3181}, // {121404u, "llamaya", "internet"}
+    {121404u, 5224, 3181}, // {121404u, "lycamobile", "internet"}
+    {121404u, 6010, 3181}, // {121404u, "masmovil", "internet"}
+    {121404u, 6717, 3181}, // {121404u, "mobilr", "internet"}
+    {121404u, 5680, 3181}, // {121404u, "pepephone", "internet"}
+    {121404u, 6073, 3181}, // {121404u, "populoos", "internet"}
+    {121404u, 682, 3181}, // {121404u, "r", "internet"}
+    {121404u, 7245, 3181}, // {121404u, "racc", "internet"}
+    {121404u, 6091, 3181}, // {121404u, "racctel+", "internet"}
+    {121404u, 6780, 3181}, // {121404u, "simple", "internet"}
+    {121404u, 7036, 3181}, // {121404u, "sweno", "internet"}
+    {121404u, 5740, 3181}, // {121404u, "telecable", "internet"}
+    {121404u, 4884, 3181}, // {121404u, "tu operador", "internet"}
+    {121404u, 4375, 3181}, // {121404u, "virgin telco", "internet"}
+    {121404u, 7084, 3181}, // {121404u, "yoigo", "internet"}
+    {121406u, 7170, 2639}, // {121406u, "hits", "tel.hitsmobile.es"}
+    {121406u, 6696, 566}, // {121406u, "lebara", "gprsmov.lebaramobile.es"}
+    {121406u, 5680, 866}, // {121406u, "pepephone", "gprsmov.pepephone.com"}
+    {121406u, 7350, 6916}, // {121406u, "ptv", "datos"}
+    {121415u, 4800, 6916}, // {121415u, "ptv telecom", "datos"}
+    {121418u, 31, 2919}, // {121418u, "", "internet.ono.com"}
+    {121418u, 7338, 2919}, // {121418u, "ono", "internet.ono.com"}
+    {121422u, 31, 910}, // {121422u, "", "internet.digimobil.es"}
+    {121422u, 5103, 910}, // {121422u, "digi spain", "internet.digimobil.es"}
+    {121434u, 31, 6376}, // {121434u, "", "inet.es"}
+    {121434u, 5202, 6376}, // {121434u, "ion mobile", "inet.es"}
+    {121601u, 6878, 6745}, // {121601u, "yettel", "online"}
+    {121670u, 4920, 1020}, // {121670u, "vodafone hu", "internet.vodafone.net"}
+    {121803u, 31, 4088}, // {121803u, "", "web.eronet.ba"}
+    {121805u, 31, 5610}, // {121805u, "", "mtelsmart"}
+    {121805u, 516, 5610}, // {121805u, "mobi's (mobilina srpske)", "mtelsmart"}
+    {121890u, 31, 1788}, // {121890u, "", "active.bhmobile.ba"}
+    {121890u, 6682, 1788}, // {121890u, "gsmbih", "active.bhmobile.ba"}
+    {121902u, 31, 2423}, // {121902u, "", "internet.tele2.hr"}
+    {121902u, 6154, 2423}, // {121902u, "telemach", "internet.tele2.hr"}
+    {121910u, 31, 3181}, // {121910u, "", "internet"}
+    {121910u, 5510, 3181}, // {121910u, "a1/tomato", "internet"}
+    {122201u, 4512, 3414}, // {122201u, "coop mobile", "web.coopvoce.it"}
+    {122201u, 6675, 6675}, // {122201u, "gigsky", "gigsky"}
+    {122201u, 5992, 2206}, // {122201u, "iusacell", "web.iusacellgsm.mx"}
+    {122201u, 3906, 2711}, // {122201u, "kena mobile r", "web.kenamobile.it"}
+    {122201u, 7358, 5466}, // {122201u, "tim", "wap.tim.it"}
+    {122201u, 6843, 2206}, // {122201u, "unefon", "web.iusacellgsm.mx"}
+    {122207u, 31, 2711}, // {122207u, "", "web.kenamobile.it"}
+    {122207u, 7190, 2711}, // {122207u, "kena", "web.kenamobile.it"}
+    {122207u, 4680, 2711}, // {122207u, "kena mobile", "web.kenamobile.it"}
+    {122208u, 31, 3478}, // {122208u, "", "apn.fastweb.it"}
+    {122208u, 6304, 3478}, // {122208u, "fastweb", "apn.fastweb.it"}
+    {122208u, 4572, 3478}, // {122208u, "fastweb spa", "apn.fastweb.it"}
+    {122210u, 3850, 5455}, // {122210u, "daily telecom", "wap.dtm.it"}
+    {122210u, 7302, 3934}, // {122210u, "erg", "mobile.erg.it"}
+    {122210u, 7310, 3157}, // {122210u, "ho.", "web.ho-mobile.it"}
+    {122210u, 3318, 1152}, // {122210u, "massima energia", "web.massimaenergia.it"}
+    {122210u, 4788, 2187}, // {122210u, "postemobile", "wap.postemobile.it"}
+    {122210u, 6199, 2073}, // {122210u, "vodafone", "mobile.vodafone.it"}
+    {122210u, 4932, 2073}, // {122210u, "vodafone it", "mobile.vodafone.it"}
+    {122233u, 4788, 2187}, // {122233u, "postemobile", "wap.postemobile.it"}
+    {122236u, 31, 4548}, // {122236u, "", "digi.mobile"}
+    {122236u, 5076, 4548}, // {122236u, "digi", "digi.mobile"}
+    {122236u, 5092, 4548}, // {122236u, "digi italy", "digi.mobile"}
+    {122250u, 31, 6952}, // {122250u, "", "iliad"}
+    {122250u, 6952, 6952}, // {122250u, "iliad", "iliad"}
+    {122253u, 31, 1217}, // {122253u, "", "internet.coopvoce.it"}
+    {122253u, 4392, 1217}, // {122253u, "coopvoce", "internet.coopvoce.it"}
+    {122253u, 4388, 1217}, // {122253u, "web coopvoce", "internet.coopvoce.it"}
+    {122288u, 7265, 4596}, // {122288u, "very", "internet.it"}
+    {122288u, 4896, 4596}, // {122288u, "very mobile", "internet.it"}
+    {122288u, 6576, 4596}, // {122288u, "windtre", "internet.it"}
+    {122299u, 6304, 3478}, // {122299u, "fastweb", "apn.fastweb.it"}
+    {122299u, 7265, 4596}, // {122299u, "very", "internet.it"}
+    {122299u, 4896, 4596}, // {122299u, "very mobile", "internet.it"}
+    {122299u, 6576, 4596}, // {122299u, "windtre", "internet.it"}
+    {122603u, 6272, 5520}, // {122603u, "cosmote", "broadband"}
+    {122603u, 7155, 5520}, // {122603u, "frog", "broadband"}
+    {122603u, 5290, 5520}, // {122603u, "mtv mobile", "broadband"}
+    {122603u, 5389, 5520}, // {122603u, "telekom.ro", "broadband"}
+    {122606u, 6272, 5520}, // {122606u, "cosmote", "broadband"}
+    {122606u, 7155, 5520}, // {122606u, "frog", "broadband"}
+    {122606u, 5290, 5520}, // {122606u, "mtv mobile", "broadband"}
+    {122606u, 5389, 5520}, // {122606u, "telekom.ro", "broadband"}
+    {122610u, 31, 411}, // {122610u, "", "net"}
+    {122610u, 5813, 411}, // {122610u, "orange", "net"}
+    {122802u, 31, 3181}, // {122802u, "", "internet"}
+    {122802u, 6512, 3181}, // {122802u, "sunrise", "internet"}
+    {122872u, 6794, 6794}, // {122872u, "solnet", "solnet"}
+    {122874u, 31, 3181}, // {122874u, "", "internet"}
+    {122874u, 5312, 3181}, // {122874u, "netplus.ch", "internet"}
+    {123002u, 31, 3181}, // {123002u, "", "internet"}
+    {123002u, 7399, 3181}, // {123002u, "o2", "internet"}
+    {123003u, 6199, 3181}, // {123003u, "vodafone", "internet"}
+    {123101u, 5813, 3181}, // {123101u, "orange", "internet"}
+    {123103u, 6584, 3181}, // {123103u, "4ka sk", "internet"}
+    {123106u, 31, 5323}, // {123106u, "", "o2internet"}
+    {123106u, 7399, 5323}, // {123106u, "o2", "o2internet"}
+    {123205u, 31, 6296}, // {123205u, "", "drei.at"}
+    {123205u, 7135, 6296}, // {123205u, "drei", "drei.at"}
+    {123210u, 7135, 6296}, // {123210u, "drei", "drei.at"}
+    {123212u, 31, 5800}, // {123212u, "", "webapn.at"}
+    {123401u, 31, 3181}, // {123401u, "", "internet"}
+    {123401u, 187, 3181}, // {123401u, "mapesbury communications ltd.", "internet"}
+    {123405u, 31, 5710}, // {123405u, "", "spitfire1"}
+    {123405u, 217, 5710}, // {123405u, "spitfire network services ltd", "spitfire1"}
+    {123410u, 7185, 5235}, // {123410u, "jump", "mobiledata"}
+    {123410u, 7195, 3864}, // {123410u, "kore", "data.apn.name"}
+    {123410u, 3598, 7030}, // {123410u, "kore super sim", "super"}
+    {123410u, 6836, 7030}, // {123410u, "twilio", "super"}
+    {123418u, 31, 5136}, // {123418u, "", "globaldata"}
+    {123418u, 2729, 5136}, // {123418u, "wire9 telecom plc", "globaldata"}
+    {123420u, 4349, 4872}, // {123420u, "three mobile", "three.co.uk"}
+    {123450u, 3583, 6752}, // {123450u, "jersey telecom", "pepper"}
+    {123453u, 6127, 5136}, // {123453u, "tango-uk", "globaldata"}
+    {123455u, 96, 3181}, // {123455u, "cable and wireless guensey ltd", "internet"}
+    {123487u, 6696, 3748}, // {123487u, "lebara", "uk.lebara.mobi"}
+    {123594u, 31, 4872}, // {123594u, "", "three.co.uk"}
+    {123594u, 4349, 4872}, // {123594u, "three mobile", "three.co.uk"}
+    {123801u, 5730, 3181}, // {123801u, "tdc mobil", "internet"}
+    {123802u, 31, 3181}, // {123802u, "", "internet"}
+    {123802u, 6536, 3181}, // {123802u, "telenor", "internet"}
+    {123820u, 7054, 799}, // {123820u, "telia", "www.internet.mtelia.dk"}
+    {123830u, 31, 799}, // {123830u, "", "www.internet.mtelia.dk"}
+    {123830u, 7054, 799}, // {123830u, "telia", "www.internet.mtelia.dk"}
+    {123877u, 31, 3181}, // {123877u, "", "internet"}
+    {123877u, 7048, 3181}, // {123877u, "tele2", "internet"}
+    {124001u, 6344, 2834}, // {124001u, "halebop", "halebop.telia.se"}
+    {124004u, 31, 4524}, // {124004u, "", "data.tre.se"}
+    {124004u, 127, 4524}, // {124004u, "3g infrastructure services ab", "data.tre.se"}
+    {124005u, 7048, 4452}, // {124005u, "tele2", "4g.tele2.se"}
+    {124007u, 334, 2513}, // {124007u, "tele2/comviq sverige/com hem", "internet.tele2.se"}
+    {124008u, 31, 1728}, // {124008u, "", "services.telenor.se"}
+    {124008u, 2149, 1728}, // {124008u, "telenor sverige ab", "services.telenor.se"}
+    {124009u, 31, 7120}, // {124009u, "", "com4"}
+    {124009u, 415, 7120}, // {124009u, "telenor sweden (not used)", "com4"}
+    {124010u, 31, 1488}, // {124010u, "", "data.springmobil.se"}
+    {124010u, 3382, 1488}, // {124010u, "spring mobil ab", "data.springmobil.se"}
+    {124024u, 7048, 4452}, // {124024u, "tele2", "4g.tele2.se"}
+    {124201u, 6536, 4032}, // {124201u, "telenor", "telenor.smart"}
+    {124202u, 7054, 7054}, // {124202u, "telia", "telia"}
+    {124204u, 31, 2477}, // {124204u, "", "internet.tele2.no"}
+    {124204u, 3703, 2477}, // {124204u, "tele2 norge as", "internet.tele2.no"}
+    {124209u, 31, 7120}, // {124209u, "", "com4"}
+    {124209u, 7120, 7120}, // {124209u, "com4", "com4"}
+    {124214u, 31, 6368}, // {124214u, "", "ice.net"}
+    {124214u, 5169, 6368}, // {124214u, "ice norway", "ice.net"}
+    {124403u, 31, 3181}, // {124403u, "", "internet"}
+    {124403u, 7298, 3181}, // {124403u, "dna", "internet"}
+    {124405u, 6922, 3181}, // {124405u, "elisa", "internet"}
+    {124412u, 31, 3181}, // {124412u, "", "internet"}
+    {124412u, 7298, 3181}, // {124412u, "dna", "internet"}
+    {124413u, 31, 3181}, // {124413u, "", "internet"}
+    {124413u, 7298, 3181}, // {124413u, "dna", "internet"}
+    {124491u, 31, 3181}, // {124491u, "", "internet"}
+    {124491u, 7054, 3181}, // {124491u, "telia", "internet"}
+    {124602u, 31, 3181}, // {124602u, "", "internet"}
+    {124603u, 31, 2441}, // {124603u, "", "internet.tele2.lt"}
+    {124603u, 7048, 2441}, // {124603u, "tele2", "internet.tele2.lt"}
+    {124701u, 31, 3238}, // {124701u, "", "internet.lmt.lv"}
+    {124701u, 7322, 3238}, // {124701u, "lmt", "internet.lmt.lv"}
+    {124702u, 31, 2459}, // {124702u, "", "internet.tele2.lv"}
+    {124702u, 6145, 2459}, // {124702u, "tele2/zz", "internet.tele2.lv"}
+    {124705u, 31, 3181}, // {124705u, "", "internet"}
+    {124705u, 7110, 3181}, // {124705u, "bite", "internet"}
+    {124801u, 7054, 3222}, // {124801u, "telia", "internet.emt.ee"}
+    {124802u, 31, 3181}, // {124802u, "", "internet"}
+    {124802u, 6922, 3181}, // {124802u, "elisa", "internet"}
+    {124803u, 31, 2405}, // {124803u, "", "internet.tele2.ee"}
+    {124803u, 7048, 2405}, // {124803u, "tele2", "internet.tele2.ee"}
+    {125002u, 6424, 3181}, // {125002u, "megafon", "internet"}
+    {125020u, 7048, 2495}, // {125020u, "tele2", "internet.tele2.ru"}
+    {125026u, 31, 7374}, // {125026u, "", "vtb"}
+    {125026u, 5444, 7374}, // {125026u, "vtb mobile", "vtb"}
+    {125028u, 31, 5433}, // {125028u, "", "vodalte.ru"}
+    {125028u, 6928, 5433}, // {125028u, "extel", "vodalte.ru"}
+    {125047u, 31, 7210}, // {125047u, "", "next"}
+    {125047u, 4764, 7210}, // {125047u, "next mobile", "next"}
+    {125062u, 31, 5590}, // {125062u, "", "m.tinkoff"}
+    {125062u, 5592, 5590}, // {125062u, "tinkoff", "m.tinkoff"}
+    {125501u, 31, 5488}, // {125501u, "", "www.umc.ua"}
+    {125502u, 31, 1548}, // {125502u, "", "internet.beeline.ua"}
+    {125502u, 3990, 1548}, // {125502u, "t-mobile - ua", "internet.beeline.ua"}
+    {125503u, 6647, 2747}, // {125503u, "djuice", "www.djuice.com.ua"}
+    {125506u, 31, 3181}, // {125506u, "", "internet"}
+    {125506u, 6248, 3181}, // {125506u, "astelit", "internet"}
+    {125507u, 31, 5004}, // {125507u, "", "3g.utel.ua"}
+    {125507u, 5411, 5004}, // {125507u, "ukrtelecom", "3g.utel.ua"}
+    {125901u, 31, 4074}, // {125901u, "", "wap.orange.md"}
+    {125901u, 2092, 4074}, // {125901u, "orange moldova gsm", "wap.orange.md"}
+    {125902u, 31, 3181}, // {125902u, "", "internet"}
+    {125902u, 6028, 3181}, // {125902u, "moldcell", "internet"}
+    {125915u, 7314, 3181}, // {125915u, "idc", "internet"}
+    {126001u, 6614, 6614}, // {126001u, "plus", "plus"}
+    {126006u, 7230, 3181}, // {126006u, "play", "internet"}
+    {126044u, 31, 6759}, // {126044u, "", "rebtel"}
+    {126044u, 6759, 6759}, // {126044u, "rebtel", "rebtel"}
+    {126202u, 7290, 3446}, // {126202u, "1&1", "web.vodafone.de"}
+    {126202u, 5037, 3446}, // {126202u, "atg mobile", "web.vodafone.de"}
+    {126202u, 3822, 3446}, // {126202u, "callmobile.de", "web.vodafone.de"}
+    {126202u, 5550, 3446}, // {126202u, "d3 mobile", "web.vodafone.de"}
+    {126202u, 4560, 3446}, // {126202u, "edeka mobil", "web.vodafone.de"}
+    {126202u, 6668, 3446}, // {126202u, "ewe.de", "web.vodafone.de"}
+    {126202u, 3021, 3446}, // {126202u, "kabeldeutschland", "web.vodafone.de"}
+    {126202u, 5570, 3446}, // {126202u, "klarmobil", "web.vodafone.de"}
+    {126202u, 3518, 3446}, // {126202u, "mobi", "web.vodafone.de"}
+    {126202u, 3038, 3446}, // {126202u, "mobilcom-debitel", "web.vodafone.de"}
+    {126202u, 6994, 3446}, // {126202u, "otelo", "web.vodafone.de"}
+    {126202u, 3658, 3446}, // {126202u, "rossmann mobil", "web.vodafone.de"}
+    {126202u, 6118, 3446}, // {126202u, "talkline", "web.vodafone.de"}
+    {126202u, 7048, 3446}, // {126202u, "tele2", "web.vodafone.de"}
+    {126202u, 6829, 3446}, // {126202u, "tomtom", "web.vodafone.de"}
+    {126202u, 5477, 3446}, // {126202u, "willkommen", "web.vodafone.de"}
+    {126203u, 6456, 3181}, // {126203u, "o2 - de", "internet"}
+    {126207u, 6456, 3181}, // {126207u, "o2 - de", "internet"}
+    {126221u, 31, 4952}, // {126221u, "", "web"}
+    {126221u, 6100, 4952}, // {126221u, "spusu de", "web"}
+    {126223u, 31, 3181}, // {126223u, "", "internet"}
+    {126223u, 7290, 3181}, // {126223u, "1&1", "internet"}
+    {126601u, 31, 3462}, // {126601u, "", "www.gibtele.com"}
+    {126601u, 3538, 3462}, // {126601u, "gibtelecom gsm", "www.gibtele.com"}
+    {126803u, 7306, 7260}, // {126803u, "get", "umts"}
+    {126803u, 7334, 7260}, // {126803u, "nos", "umts"}
+    {126803u, 7382, 7260}, // {126803u, "woo", "umts"}
+    {126803u, 7386, 7260}, // {126803u, "wtf", "umts"}
+    {126806u, 31, 3181}, // {126806u, "", "internet"}
+    {126806u, 7326, 3181}, // {126806u, "meo", "internet"}
+    {127001u, 31, 5790}, // {127001u, "", "web.pt.lu"}
+    {127001u, 3643, 5790}, // {127001u, "p&t luxembourg", "web.pt.lu"}
+    {127002u, 31, 3181}, // {127002u, "", "internet"}
+    {127002u, 4740, 3181}, // {127002u, "mtx connect", "internet"}
+    {127077u, 7042, 3181}, // {127077u, "tango", "internet"}
+    {127099u, 31, 5640}, // {127099u, "", "orange.lu"}
+    {127099u, 5813, 5640}, // {127099u, "orange", "orange.lu"}
+    {127201u, 5345, 3286}, // {127201u, "postmobile", "isp.postfone.ie"}
+    {127201u, 6199, 2585}, // {127201u, "vodafone", "live.vodafone.com"}
+    {127202u, 31, 3181}, // {127202u, "", "internet"}
+    {127202u, 7411, 3181}, // {127202u, "3", "internet"}
+    {127203u, 31, 1468}, // {127203u, "", "data.myeirmobile.ie"}
+    {127205u, 31, 4440}, // {127205u, "", "3ireland.ie"}
+    {127205u, 7411, 4440}, // {127205u, "3", "3ireland.ie"}
+    {127401u, 31, 3181}, // {127401u, "", "internet"}
+    {127401u, 1196, 3181}, // {127401u, "iceland telecom ltd.", "internet"}
+    {127402u, 31, 6336}, // {127402u, "", "gprs.is"}
+    {127402u, 6815, 6336}, // {127402u, "tal hf", "gprs.is"}
+    {127403u, 31, 6336}, // {127403u, "", "gprs.is"}
+    {127403u, 1668, 6336}, // {127403u, "islandssimi gsm ehf", "gprs.is"}
+    {127411u, 31, 4752}, // {127411u, "", "net.nova.is"}
+    {127411u, 7215, 4752}, // {127411u, "nova", "net.nova.is"}
+    {127601u, 31, 5180}, // {127601u, "", "internet.t"}
+    {127601u, 730, 5180}, // {127601u, "one telecommunications", "internet.t"}
+    {127602u, 4908, 4944}, // {127602u, "vodafone al", "vodafoneweb"}
+    {127603u, 31, 3181}, // {127603u, "", "internet"}
+    {127603u, 730, 3181}, // {127603u, "one telecommunications", "internet"}
+    {128001u, 31, 5081}, // {128001u, "", "cytamobile"}
+    {128001u, 7125, 5081}, // {128001u, "cyta", "cytamobile"}
+    {128010u, 31, 3181}, // {128010u, "", "internet"}
+    {128010u, 7145, 3181}, // {128010u, "epic", "internet"}
+    {128020u, 31, 4644}, // {128020u, "", "ip.primetel"}
+    {128020u, 4647, 4644}, // {128020u, "primetel", "ip.primetel"}
+    {128401u, 31, 3568}, // {128401u, "", "internet.a1.bg"}
+    {128401u, 7390, 3568}, // {128401u, "a1", "internet.a1.bg"}
+    {128405u, 5820, 3181}, // {128405u, "yettel bg", "internet"}
+    {128411u, 31, 5048}, // {128411u, "", "bulsat.com"}
+    {128411u, 5530, 5048}, // {128411u, "bulsatcom", "bulsat.com"}
+    {128413u, 31, 2261}, // {128413u, "", "apn.maxtelecom.bg"}
+    {128413u, 4704, 2261}, // {128413u, "max telecom", "apn.maxtelecom.bg"}
+    {128601u, 31, 3181}, // {128601u, "", "internet"}
+    {128801u, 31, 3181}, // {128801u, "", "internet"}
+    {128801u, 844, 3181}, // {128801u, "faroese telecom - gsm", "internet"}
+    {128802u, 31, 6328}, // {128802u, "", "gprs.fo"}
+    {128802u, 6001, 6328}, // {128802u, "kall gsm", "gprs.fo"}
+    {129001u, 31, 3181}, // {129001u, "", "internet"}
+    {129001u, 3688, 3181}, // {129001u, "tele greenland", "internet"}
+    {129364u, 31, 2953}, // {129364u, "", "internet.t-2.net"}
+    {129364u, 5378, 2953}, // {129364u, "t-2 d.o.o.", "internet.t-2.net"}
+    {129370u, 31, 3181}, // {129370u, "", "internet"}
+    {129370u, 6154, 3181}, // {129370u, "telemach", "internet"}
+    {129501u, 31, 2817}, // {129501u, "", "gprs.swisscom.ch"}
+    {129501u, 4004, 2817}, // {129501u, "telecom fl ag", "gprs.swisscom.ch"}
+    {129502u, 31, 4193}, // {129502u, "", "internet-ofl"}
+    {129502u, 1427, 4193}, // {129502u, "viag europlatform ag", "internet-ofl"}
+    {129509u, 7105, 6256}, // {129509u, "bics", "bicsapn"}
+    {129703u, 31, 4245}, // {129703u, "", "mtelinternet"}
+    {129703u, 1086, 4245}, // {129703u, "mtel d.o.o. podgorica", "mtelinternet"}
+    {133805u, 31, 4952}, // {133805u, "", "web"}
+    {133805u, 1064, 4952}, // {133805u, "mossel (jamaica) ltd.", "web"}
+    {134002u, 31, 4206}, // {134002u, "", "internet.sfr"}
+    {134002u, 3123, 4206}, // {134002u, "outremer telecom", "internet.sfr"}
+    {136301u, 31, 2387}, // {136301u, "", "internet.setar.aw"}
+    {136301u, 7006, 2387}, // {136301u, "setar", "internet.setar.aw"}
+    {136449u, 31, 1688}, // {136449u, "", "pda.newcomobile.com"}
+    {136449u, 6216, 1688}, // {136449u, "aliv bs", "pda.newcomobile.com"}
+    {136801u, 31, 3181}, // {136801u, "", "internet"}
+    {136801u, 6661, 3181}, // {136801u, "etecsa", "internet"}
+    {137001u, 31, 6591}, // {137001u, "", "altice"}
+    {137001u, 2243, 6591}, // {137001u, "altice dominicana", "altice"}
+    {137005u, 31, 1748}, // {137005u, "", "smart.wind4g.com.do"}
+    {137005u, 4401, 1748}, // {137005u, "wind telecom", "smart.wind4g.com.do"}
+    {137203u, 31, 6731}, // {137203u, "", "natcom"}
+    {137203u, 6766, 6731}, // {137203u, "rectel", "natcom"}
+    {140102u, 31, 3181}, // {140102u, "", "internet"}
+    {140102u, 4668, 3181}, // {140102u, "kcell/activ", "internet"}
+    {140177u, 31, 3181}, // {140177u, "", "internet"}
+    {140177u, 4848, 3181}, // {140177u, "tele2/altel", "internet"}
+    {140277u, 31, 6552}, // {140277u, "", "ticlnet"}
+    {140277u, 5720, 6552}, // {140277u, "tashicell", "ticlnet"}
+    {141003u, 31, 3733}, // {141003u, "", "ufone.internet"}
+    {141003u, 0, 3733}, // {141003u, "pak telecom mobile ltd. (ufone)", "ufone.internet"}
+    {141004u, 31, 4427}, // {141004u, "", "zonginternet"}
+    {141004u, 7285, 4427}, // {141004u, "zong", "zonginternet"}
+    {141006u, 31, 3181}, // {141006u, "", "internet"}
+    {141006u, 6536, 3181}, // {141006u, "telenor", "internet"}
+    {141007u, 31, 5780}, // {141007u, "", "wap.warid"}
+    {141007u, 7180, 5780}, // {141007u, "jazz", "wap.warid"}
+    {141401u, 31, 6724}, // {141401u, "", "mptnet"}
+    {141405u, 31, 3181}, // {141405u, "", "internet"}
+    {141405u, 3350, 3181}, // {141405u, "ooredoo myanmar", "internet"}
+    {141406u, 7095, 3181}, // {141406u, "atom", "internet"}
+    {141701u, 31, 3072}, // {141701u, "", "net.syriatel.com"}
+    {141701u, 6109, 3072}, // {141701u, "syriatel", "net.syriatel.com"}
+    {141702u, 31, 3181}, // {141702u, "", "internet"}
+    {141702u, 3673, 3181}, // {141702u, "spacetel syria", "internet"}
+    {141750u, 31, 3181}, // {141750u, "", "internet"}
+    {141750u, 7000, 3181}, // {141750u, "rcell", "internet"}
+    {141805u, 31, 3055}, // {141805u, "", "net.asiacell.com"}
+    {141805u, 5848, 3055}, // {141805u, "asiacell", "net.asiacell.com"}
+    {141904u, 31, 7270}, // {141904u, "", "viva"}
+    {141904u, 7354, 7270}, // {141904u, "stc", "viva"}
+    {142001u, 31, 3302}, // {142001u, "", "jawalnet.com.sa"}
+    {142001u, 7354, 3302}, // {142001u, "stc", "jawalnet.com.sa"}
+    {142004u, 31, 7280}, // {142004u, "", "zain"}
+    {142004u, 2765, 7280}, // {142004u, "zain saudi arabia", "zain"}
+    {142111u, 31, 6885}, // {142111u, "", "ymdata"}
+    {142111u, 4968, 6885}, // {142111u, "yemenmobile", "ymdata"}
+    {142403u, 31, 7393}, // {142403u, "", "du"}
+    {142403u, 7393, 7393}, // {142403u, "du", "du"}
+    {142501u, 32, 2657}, // {142501u, "partner communications co. ltd.", "uwap.orange.co.il"}
+    {142502u, 31, 6808}, // {142502u, "", "sphone"}
+    {142502u, 1448, 6808}, // {142502u, "cellcom israel ltd.", "sphone"}
+    {142507u, 31, 6055}, // {142507u, "", "net.hotm"}
+    {142507u, 5158, 6055}, // {142507u, "hot mobile", "net.hotm"}
+    {142508u, 31, 305}, // {142508u, "", "internet.golantelecom.net.il"}
+    {142508u, 3878, 305}, // {142508u, "golan telecom", "internet.golantelecom.net.il"}
+    {142510u, 32, 2657}, // {142510u, "partner communications co. ltd.", "uwap.orange.co.il"}
+    {142514u, 31, 1508}, // {142514u, "", "data.youphone.co.il"}
+    {142514u, 2225, 1508}, // {142514u, "alon cellular ltd", "data.youphone.co.il"}
+    {142515u, 31, 4584}, // {142515u, "", "hcminternet"}
+    {142515u, 3892, 4584}, // {142515u, "home cellular", "hcminternet"}
+    {142516u, 31, 4608}, // {142516u, "", "internet.rl"}
+    {142516u, 5690, 4608}, // {142516u, "rami levy", "internet.rl"}
+    {142521u, 31, 3181}, // {142521u, "", "internet"}
+    {142521u, 6857, 3181}, // {142521u, "xphone", "internet"}
+    {142526u, 31, 6232}, // {142526u, "", "annatel"}
+    {142526u, 6232, 6232}, // {142526u, "annatel", "annatel"}
+    {142702u, 6199, 1768}, // {142702u, "vodafone", "web.vodafone.com.qa"}
+    {142899u, 31, 3181}, // {142899u, "", "internet"}
+    {142899u, 6440, 3181}, // {142899u, "mobicom", "internet"}
+    {143208u, 3976, 4323}, // {143208u, "shatel mobile", "shatelmobile"}
+    {143211u, 31, 6703}, // {143211u, "", "mcinet"}
+    {143211u, 707, 6703}, // {143211u, "ir-mci (hamrahe avval)", "mcinet"}
+    {143214u, 31, 6703}, // {143214u, "", "mcinet"}
+    {143219u, 31, 6703}, // {143219u, "", "mcinet"}
+    {143219u, 3613, 6703}, // {143219u, "mtce (espadan)", "mcinet"}
+    {143220u, 31, 6496}, // {143220u, "", "rightel"}
+    {143220u, 6496, 6496}, // {143220u, "rightel", "rightel"}
+    {143235u, 31, 4728}, // {143235u, "", "mtnirancell"}
+    {143235u, 4731, 4728}, // {143235u, "irancell", "mtnirancell"}
+    {143270u, 31, 6703}, // {143270u, "", "mcinet"}
+    {143270u, 7200, 6703}, // {143270u, "mtce", "mcinet"}
+    {143293u, 31, 6703}, // {143293u, "", "mcinet"}
+    {143293u, 3190, 6703}, // {143293u, "farzanegan pars", "mcinet"}
+    {143405u, 31, 3181}, // {143405u, "", "internet"}
+    {143405u, 6640, 3181}, // {143405u, "coscom", "internet"}
+    {144011u, 1708, 5356}, // {144011u, "rakuten mobile(mno)", "rakuten.jp"}
+    {145006u, 31, 661}, // {145006u, "", "internet.lguplus.co.kr"}
+    {145006u, 6970, 661}, // {145006u, "lg u+", "internet.lguplus.co.kr"}
+    {145204u, 31, 5422}, // {145204u, "", "v-internet"}
+    {145204u, 3398, 5422}, // {145204u, "viettel telecom", "v-internet"}
+    {145413u, 31, 7115}, // {145413u, "", "cmhk"}
+    {145430u, 31, 6352}, // {145430u, "", "hkia-5g"}
+    {145430u, 64, 6352}, // {145430u, "public mobile networks/reserved", "hkia-5g"}
+    {146000u, 4128, 6904}, // {146000u, "china mobile", "cmnet"}
+    {146001u, 31, 6892}, // {146001u, "", "3gnet"}
+    {146001u, 4141, 6892}, // {146001u, "china unicom", "3gnet"}
+    {146002u, 31, 6904}, // {146002u, "", "cmnet"}
+    {146002u, 4128, 6904}, // {146002u, "china mobile", "cmnet"}
+    {146003u, 31, 6910}, // {146003u, "", "ctnet"}
+    {146003u, 3836, 6910}, // {146003u, "china telecom", "ctnet"}
+    {146004u, 31, 6904}, // {146004u, "", "cmnet"}
+    {146004u, 4128, 6904}, // {146004u, "china mobile", "cmnet"}
+    {146007u, 31, 6904}, // {146007u, "", "cmnet"}
+    {146007u, 4128, 6904}, // {146007u, "china mobile", "cmnet"}
+    {146008u, 31, 6904}, // {146008u, "", "cmnet"}
+    {146008u, 4128, 6904}, // {146008u, "china mobile", "cmnet"}
+    {146009u, 31, 6892}, // {146009u, "", "3gnet"}
+    {146009u, 4141, 6892}, // {146009u, "china unicom", "3gnet"}
+    {146011u, 31, 6910}, // {146011u, "", "ctnet"}
+    {146011u, 3836, 6910}, // {146011u, "china telecom", "ctnet"}
+    {146602u, 31, 3181}, // {146602u, "", "internet"}
+    {146605u, 31, 6934}, // {146605u, "", "gtnet"}
+    {146689u, 31, 3181}, // {146689u, "", "internet"}
+    {146692u, 31, 3181}, // {146692u, "", "internet"}
+    {146697u, 31, 3181}, // {146697u, "", "internet"}
+    {146699u, 31, 3181}, // {146699u, "", "internet"}
+    {146699u, 2168, 3181}, // {146699u, "transasia telecoms", "internet"}
+    {147001u, 31, 5147}, // {147001u, "", "gpinternet"}
+    {147001u, 4180, 5147}, // {147001u, "grameenphone", "gpinternet"}
+    {147202u, 31, 4776}, // {147202u, "", "ooredoodata"}
+    {147202u, 6464, 4776}, // {147202u, "ooredoo", "ooredoodata"}
+    {150210u, 31, 6288}, // {150210u, "", "diginet"}
+    {150210u, 5070, 6288}, // {150210u, "celcomdigi", "diginet"}
+    {150211u, 31, 7060}, // {150211u, "", "unifi"}
+    {150211u, 4362, 7060}, // {150211u, "unifi mobile", "unifi"}
+    {150501u, 6544, 4860}, // {150501u, "telstra", "telstra.wap"}
+    {150502u, 6988, 4980}, // {150502u, "optus", "yesinternet"}
+    {150503u, 6199, 2585}, // {150503u, "vodafone", "live.vodafone.com"}
+    {150552u, 31, 6472}, // {150552u, "", "optitel"}
+    {150552u, 6472, 6472}, // {150552u, "optitel", "optitel"}
+    {150588u, 31, 3181}, // {150588u, "", "internet"}
+    {150588u, 6480, 3181}, // {150588u, "pivotel", "internet"}
+    {150590u, 31, 3181}, // {150590u, "", "internet"}
+    {150590u, 6988, 3181}, // {150590u, "optus", "internet"}
+    {151010u, 31, 3181}, // {151010u, "", "internet"}
+    {151010u, 5750, 3181}, // {151010u, "telkomsel", "internet"}
+    {151503u, 1406, 3181}, // {151503u, "smart communications", "internet"}
+    {151505u, 31, 3212}, // {151505u, "", "minternet"}
+    {151505u, 4040, 3212}, // {151505u, "smart", "minternet"}
+    {151518u, 31, 4824}, // {151518u, "", "redinternet"}
+    {151518u, 4824, 4824}, // {151518u, "redinternet", "redinternet"}
+    {152001u, 31, 3181}, // {152001u, "", "internet"}
+    {152001u, 6208, 3181}, // {152001u, "ais gsm", "internet"}
+    {152003u, 31, 3181}, // {152003u, "", "internet"}
+    {152003u, 7294, 3181}, // {152003u, "ais", "internet"}
+    {152005u, 31, 3778}, // {152005u, "", "www.dtac.co.th"}
+    {152005u, 7140, 3778}, // {152005u, "dtac", "www.dtac.co.th"}
+    {152015u, 31, 3181}, // {152015u, "", "internet"}
+    {152015u, 5015, 3181}, // {152015u, "act mobile", "internet"}
+    {152018u, 31, 3778}, // {152018u, "", "www.dtac.co.th"}
+    {152018u, 7140, 3778}, // {152018u, "dtac", "www.dtac.co.th"}
+    {152047u, 31, 3778}, // {152047u, "", "www.dtac.co.th"}
+    {152047u, 7362, 3778}, // {152047u, "tot", "www.dtac.co.th"}
+    {152503u, 31, 6520}, // {152503u, "", "sunsurf"}
+    {152503u, 7396, 6520}, // {152503u, "m1", "sunsurf"}
+    {152505u, 7160, 7160}, // {152505u, "giga", "giga"}
+    {152505u, 6504, 7012}, // {152505u, "starhub", "shwap"}
+    {152510u, 7018, 7366}, // {152510u, "simba", "tpg"}
+    {153001u, 6199, 6199}, // {153001u, "vodafone", "vodafone"}
+    {153005u, 7024, 3181}, // {153005u, "spark", "internet"}
+    {153024u, 31, 3181}, // {153024u, "", "internet"}
+    {153024u, 5830, 3181}, // {153024u, "2degrees", "internet"}
+    {153988u, 31, 776}, // {153988u, "", "web.digicelpacific.com"}
+    {153988u, 6280, 776}, // {153988u, "digicel", "web.digicelpacific.com"}
+    {154105u, 31, 776}, // {154105u, "", "web.digicelpacific.com"}
+    {154105u, 6280, 776}, // {154105u, "digicel", "web.digicelpacific.com"}
+    {154202u, 31, 776}, // {154202u, "", "web.digicelpacific.com"}
+    {154202u, 6280, 776}, // {154202u, "digicel", "web.digicelpacific.com"}
+    {155299u, 7235, 7235}, // {155299u, "pmci", "pmci"}
+    {160201u, 31, 5246}, // {160201u, "", "mobinilweb"}
+    {160201u, 4284, 5246}, // {160201u, "orange egypt", "mobinilweb"}
+    {160203u, 31, 5965}, // {160203u, "", "etisalat"}
+    {160203u, 5965, 5965}, // {160203u, "etisalat", "etisalat"}
+    {160302u, 31, 3174}, // {160302u, "", "djezzy.internet"}
+    {160501u, 31, 5810}, // {160501u, "", "weborange"}
+    {160501u, 3628, 5810}, // {160501u, "orange tunisie", "weborange"}
+    {160503u, 31, 1648}, // {160503u, "", "internet.ooredoo.tn"}
+    {160503u, 3366, 1648}, // {160503u, "ooredoo tunisia", "internet.ooredoo.tn"}
+    {160802u, 31, 3763}, // {160802u, "", "web.sentel.com"}
+    {160802u, 5367, 3763}, // {160802u, "sentel gsm", "web.sentel.com"}
+    {161404u, 31, 5650}, // {161404u, "", "orange.ne"}
+    {161404u, 4297, 5650}, // {161404u, "orange niger", "orange.ne"}
+    {161701u, 31, 5813}, // {161701u, "", "orange"}
+    {161701u, 3106, 5813}, // {161701u, "orange mauritius", "orange"}
+    {161807u, 31, 5813}, // {161807u, "", "orange"}
+    {161807u, 6619, 5813}, // {161807u, "celcom", "orange"}
+    {162001u, 31, 3181}, // {162001u, "", "internet"}
+    {162001u, 6978, 3181}, // {162001u, "mtn", "internet"}
+    {162002u, 6199, 6605}, // {162002u, "vodafone", "browse"}
+    {162003u, 31, 3430}, // {162003u, "", "web.tigo.com.gh"}
+    {162003u, 5026, 3430}, // {162003u, "airteltigo", "web.tigo.com.gh"}
+    {162303u, 31, 5334}, // {162303u, "", "orangeca3g"}
+    {162303u, 1108, 5334}, // {162303u, "orange centrafricaine", "orangeca3g"}
+    {163001u, 31, 6560}, // {163001u, "", "vodanet"}
+    {163001u, 753, 6560}, // {163001u, "vodacom congo rdc sprl", "vodanet"}
+    {163089u, 31, 6172}, // {163089u, "", "tigo.web"}
+    {163089u, 5032, 6172}, // {163089u, "tigo", "tigo.web"}
+    {163203u, 31, 6898}, // {163203u, "", "4gogb"}
+    {163203u, 5813, 6898}, // {163203u, "orange", "4gogb"}
+    {163907u, 31, 2783}, // {163907u, "", "bew.orange.co.ke"}
+    {163907u, 6822, 2783}, // {163907u, "telkom", "bew.orange.co.ke"}
+    {164101u, 31, 3181}, // {164101u, "", "internet"}
+    {164101u, 3808, 3181}, // {164101u, "airtel uganda", "internet"}
+    {164110u, 31, 3181}, // {164110u, "", "internet"}
+    {164110u, 3334, 3181}, // {164110u, "mtn uganda ltd.", "internet"}
+    {164114u, 31, 5660}, // {164114u, "", "orange.ug"}
+    {164703u, 6312, 6320}, // {164703u, "free re", "free.re"}
+    {165101u, 7370, 3181}, // {165101u, "vcl", "internet"}
+    {165502u, 31, 3181}, // {165502u, "", "internet"}
+    {165502u, 6822, 3181}, // {165502u, "telkom", "internet"}
+    {165507u, 2297, 3181}, // {165507u, "cell c (pty) ltd.", "internet"}
+    {165510u, 31, 6976}, // {165510u, "", "mymtn"}
+    {165510u, 6978, 6976}, // {165510u, "mtn", "mymtn"}
+    {170401u, 31, 6598}, // {170401u, "", "ba.amx"}
+    {170401u, 5893, 6598}, // {170401u, "claro gt", "ba.amx"}
+    {170402u, 31, 2279}, // {170402u, "", "broadband.tigo.gt"}
+    {170402u, 157, 2279}, // {170402u, "comunicaciones celulares s.a.", "broadband.tigo.gt"}
+    {170601u, 31, 1608}, // {170601u, "", "internet.ideasclaro"}
+    {170601u, 5929, 1608}, // {170601u, "claro sv", "internet.ideasclaro"}
+    {170602u, 31, 2693}, // {170602u, "", "web.digicelsv.com"}
+    {170603u, 31, 3004}, // {170603u, "", "internet.tigo.sv"}
+    {170603u, 5032, 3004}, // {170603u, "tigo", "internet.tigo.sv"}
+    {170802u, 31, 2987}, // {170802u, "", "internet.tigo.hn"}
+    {170802u, 6626, 2987}, // {170802u, "celtel", "internet.tigo.hn"}
+    {171021u, 31, 1608}, // {171021u, "", "internet.ideasclaro"}
+    {171021u, 5911, 1608}, // {171021u, "claro ni", "internet.ideasclaro"}
+    {171070u, 31, 3181}, // {171070u, "", "internet"}
+    {171070u, 3793, 3181}, // {171070u, "yota nicaragua", "internet"}
+    {171073u, 31, 1608}, // {171073u, "", "internet.ideasclaro"}
+    {171201u, 31, 6408}, // {171201u, "", "kolbi3g"}
+    {171201u, 5580, 6408}, // {171201u, "kolbi ice", "kolbi3g"}
+    {171202u, 31, 6408}, // {171202u, "", "kolbi3g"}
+    {171202u, 5580, 6408}, // {171202u, "kolbi ice", "kolbi3g"}
+    {171203u, 31, 1608}, // {171203u, "", "internet.ideasclaro"}
+    {171203u, 5875, 1608}, // {171203u, "claro cr", "internet.ideasclaro"}
+    {171401u, 31, 822}, // {171401u, "", "apn01.cwpanama.com.pa"}
+    {171401u, 247, 822}, // {171401u, "cable & wireless panama s.a.", "apn01.cwpanama.com.pa"}
+    {171404u, 31, 1130}, // {171404u, "", "web.digicelpanama.com"}
+    {171404u, 6280, 1130}, // {171404u, "digicel", "web.digicelpanama.com"}
+    {171617u, 31, 5956}, // {171617u, "", "entel.pe"}
+    {171617u, 5842, 5956}, // {171617u, "entel", "entel.pe"}
+    {172416u, 31, 3553}, // {172416u, "", "gprs.oi.com.br"}
+    {172416u, 1807, 3553}, // {172416u, "brasil telecom gsm", "gprs.oi.com.br"}
+    {172421u, 31, 2351}, // {172421u, "", "internet.ligue.vc"}
+    {172421u, 5400, 2351}, // {172421u, "telerj cel", "internet.ligue.vc"}
+    {172424u, 31, 3553}, // {172424u, "", "gprs.oi.com.br"}
+    {172424u, 7402, 3553}, // {172424u, "oi", "gprs.oi.com.br"}
+    {172431u, 31, 3553}, // {172431u, "", "gprs.oi.com.br"}
+    {172431u, 7402, 3553}, // {172431u, "oi", "gprs.oi.com.br"}
+    {172477u, 31, 5857}, // {172477u, "", "brisanet"}
+    {172477u, 5857, 5857}, // {172477u, "brisanet", "brisanet"}
+    {173007u, 31, 638}, // {173007u, "", "imovil.virginmobile.cl"}
+    {173007u, 6046, 638}, // {173007u, "movistar", "imovil.virginmobile.cl"}
+    {173009u, 31, 3181}, // {173009u, "", "internet"}
+    {173009u, 7378, 3181}, // {173009u, "wom", "internet"}
+    {173401u, 31, 1568}, // {173401u, "", "internet.digitel.ve"}
+    {173401u, 6384, 1568}, // {173401u, "infonet", "internet.digitel.ve"}
+    {173402u, 31, 1568}, // {173402u, "", "internet.digitel.ve"}
+    {173403u, 31, 1568}, // {173403u, "", "internet.digitel.ve"}
+    {173403u, 6280, 1568}, // {173403u, "digicel", "internet.digitel.ve"}
+    {173404u, 31, 1259}, // {173404u, "", "internet.movistar.ve"}
+    {173404u, 6046, 1259}, // {173404u, "movistar", "internet.movistar.ve"}
+    {173406u, 31, 1528}, // {173406u, "", "int.movilnet.com.ve"}
+    {173602u, 31, 5839}, // {173602u, "", "4g.entel"}
+    {173602u, 5114, 5839}, // {173602u, "entel s.a.", "4g.entel"}
+    {173603u, 31, 2970}, // {173603u, "", "internet.tigo.bo"}
+    {173603u, 4336, 2970}, // {173603u, "telecel s.a.", "internet.tigo.bo"}
+    {173801u, 31, 2675}, // {173801u, "", "web.digicelgy.com"}
+    {174001u, 31, 888}, // {174001u, "", "internet.claro.com.ec"}
+    {174001u, 5884, 888}, // {174001u, "claro ec", "internet.claro.com.ec"}
+    {174402u, 31, 1845}, // {174402u, "", "igprs.claro.com.py"}
+    {174402u, 5920, 1845}, // {174402u, "claro py", "igprs.claro.com.py"}
+    {174810u, 31, 1864}, // {174810u, "", "igprs.claro.com.uy"}
+    {174810u, 5938, 1864}, // {174810u, "claro uy", "igprs.claro.com.uy"}
+    {1255702u, 31, 3181}, // {1255702u, "", "internet"}
+    {1255702u, 3493, 3181}, // {1255702u, "bakhmuttelecom", "internet"}
+    {1302270u, 31, 1174}, // {1302270u, "", "wisp.mobi.eastlink.ca"}
+    {1302270u, 5947, 1174}, // {1302270u, "eastlink", "wisp.mobi.eastlink.ca"}
+    {1302320u, 31, 4115}, // {1302320u, "", "chatrweb.apn"}
+    {1302320u, 4102, 4115}, // {1302320u, "chatr mobile", "chatrweb.apn"}
+    {1302340u, 31, 1902}, // {1302340u, "", "internet.execulink"}
+    {1302340u, 2315, 1902}, // {1302340u, "execulink telecom", "internet.execulink"}
+    {1302490u, 3523, 363}, // {1302490u, "freedom mobile", "internet.freedommobile.ca"}
+    {1302660u, 6804, 6801}, // {1302660u, "mts", "sp.mts"}
+    {1302720u, 6773, 3920}, // {1302720u, "rogers", "ltemobile.apn"}
+    {1302780u, 2621, 3962}, // {1302780u, "sask tel mobility", "pda.stm.sk.ca"}
+    {1310020u, 31, 5700}, // {1310020u, "", "smart.com"}
+    {1310020u, 614, 5700}, // {1310020u, "union telephone company", "smart.com"}
+    {1310100u, 31, 4656}, // {1310100u, "", "isp.plateau"}
+    {1310320u, 31, 1042}, // {1310320u, "", "isp.cellularoneaz.net"}
+    {1310380u, 6675, 6675}, // {1310380u, "gigsky", "gigsky"}
+    {1310420u, 31, 4060}, // {1310420u, "", "wap.gocbw.com"}
+    {1310420u, 276, 4060}, // {1310420u, "cincinnati bell wireless llc", "wap.gocbw.com"}
+    {1310450u, 31, 2035}, // {1310450u, "", "internet.vedge.com"}
+    {1310450u, 541, 2035}, // {1310450u, "north east cellular inc.", "internet.vedge.com"}
+    {1310570u, 31, 3181}, // {1310570u, "", "internet"}
+    {1310570u, 5620, 3181}, // {1310570u, "mtpcs llc", "internet"}
+    {1310610u, 31, 1883}, // {1310610u, "", "internet.epictouch"}
+    {1311080u, 31, 7225}, // {1311080u, "", "pine"}
+    {1311190u, 31, 2567}, // {1311190u, "", "isp.cellular1.net"}
+    {1311190u, 441, 2567}, // {1311190u, "cellular properties inc.", "isp.cellular1.net"}
+    {1311370u, 31, 6568}, // {1311370u, "", "web.gci"}
+    {1311370u, 466, 6568}, // {1311370u, "gci communications corp.", "web.gci"}
+    {1311500u, 3948, 4868}, // {1311500u, "mosaic mobile", "wap"}
+    {1311500u, 5257, 4868}, // {1311500u, "mosaic rpa", "wap"}
+    {1311500u, 5268, 4868}, // {1311500u, "mosaic rpo", "wap"}
+    {1311500u, 5279, 4868}, // {1311500u, "mosaic rpt", "wap"}
+    {1311500u, 3089, 4868}, // {1311500u, "norvado wireless", "wap"}
+    {1311500u, 1343, 4868}, // {1311500u, "norvado wireless rpa", "wap"}
+    {1311500u, 1364, 4868}, // {1311500u, "norvado wireless rpo", "wap"}
+    {1311500u, 1385, 4868}, // {1311500u, "norvado wireless rpt", "wap"}
+    {1311670u, 6064, 389}, // {1311670u, "pinebelt", "lte.internet.pinebelt.net"}
+    {1311740u, 31, 4464}, // {1311740u, "", "akcell.mobi"}
+    {1311740u, 2130, 4464}, // {1311740u, "telalaska cellular", "akcell.mobi"}
+    {1312630u, 5301, 4783}, // {1312630u, "netgenuity", "data"}
+    {1312630u, 2111, 4783}, // {1312630u, "persistent telecom", "data"}
+    {1312630u, 7346, 4783}, // {1312630u, "pti", "data"}
+    {1312870u, 31, 6675}, // {1312870u, "", "gigsky"}
+    {1312870u, 6675, 6675}, // {1312870u, "gigsky", "gigsky"}
+    {1313380u, 31, 3181}, // {1313380u, "", "internet"}
+    {1313380u, 2603, 3181}, // {1313380u, "optimera wireless", "internet"}
+    {1313770u, 6136, 5136}, // {1313770u, "tango-us", "globaldata"}
+    {1314720u, 31, 3181}, // {1314720u, "", "internet"}
+    {1314720u, 7220, 3181}, // {1314720u, "oxio", "internet"}
+    {1314730u, 31, 3718}, // {1314730u, "", "textnow.static"}
+    {1314730u, 3140, 3718}, // {1314730u, "textnow wireless", "textnow.static"}
+    {1334140u, 6240, 590}, // {1334140u, "arlonet", "internet.arloesinet.com"}
+    {1334140u, 7100, 3254}, // {1334140u, "bait", "internet.wm.com"}
+    {1334140u, 6612, 2369}, // {1334140u, "byplus", "internet.plus.com"}
+    {1334140u, 5540, 2885}, // {1334140u, "cfe teipt", "internet.cfe.com"}
+    {1334140u, 4500, 2369}, // {1334140u, "chamo-movil", "internet.plus.com"}
+    {1334140u, 7130, 2333}, // {1334140u, "diri", "internet.diri.com"}
+    {1334140u, 5125, 1978}, // {1334140u, "freedompop", "internet.mvne1.com"}
+    {1334140u, 5983, 1238}, // {1334140u, "gurucomm", "internet.gugacom.com"}
+    {1334140u, 6946, 1921}, // {1334140u, "ientc", "internet.ientc.com"}
+    {1334140u, 6958, 1940}, // {1334140u, "inten", "internet.inten.com"}
+    {1334140u, 6392, 954}, // {1334140u, "iusatel", "internet.iusacomm.com"}
+    {1334140u, 7175, 2902}, // {1334140u, "izzi", "internet.izzi.mx"}
+    {1334140u, 5600, 4716}, // {1334140u, "mega4.5 g", "mega45g.com"}
+    {1334140u, 6710, 1628}, // {1334140u, "mexfon", "internet.mexfon.com"}
+    {1334140u, 6432, 2868}, // {1334140u, "mistral", "internet.adm.com"}
+    {1334140u, 7205, 932}, // {1334140u, "nemi", "internet.diveracy.com"}
+    {1334140u, 6738, 684}, // {1334140u, "netwey", "internet.netwey.com.mx"}
+    {1334140u, 6982, 1997}, // {1334140u, "newww", "internet.newww.com"}
+    {1334140u, 7342, 2936}, // {1334140u, "oui", "internet.oui.com"}
+    {1334140u, 5670, 976}, // {1334140u, "pagaphone", "internet.rocketel.com"}
+    {1334140u, 4836, 1588}, // {1334140u, "redpotencia", "internet.edilar.com"}
+    {1334140u, 6488, 1301}, // {1334140u, "retemex", "internet.retemex.com"}
+    {1334140u, 6181, 998}, // {1334140u, "turbored", "internet.turbored.com"}
+    {1334140u, 7255, 2531}, // {1334140u, "ubix", "internet.ubix.com"}
+    {1334140u, 7066, 2016}, // {1334140u, "valor", "internet.valor.com"}
+    {1334140u, 7275, 2549}, // {1334140u, "wimo", "internet.wimo.com"}
+    {1334140u, 7408, 1322}, // {1334140u, "yo", "internet.yotelco.com"}
+    {1334160u, 7175, 4258}, // {1334160u, "izzi", "mvne.izzi.mx"}
+    {1334170u, 31, 3181}, // {1334170u, "", "internet"}
+    {1334170u, 7220, 3181}, // {1334170u, "oxio", "internet"}
+    {1334230u, 31, 3181}, // {1334230u, "", "internet"}
+    {1334230u, 7072, 3181}, // {1334230u, "vinoc", "internet"}
+    {1338050u, 31, 4952}, // {1338050u, "", "web"}
+    {1338050u, 1064, 4952}, // {1338050u, "mossel (jamaica) ltd.", "web"}
+    {1405823u, 31, 4046}, // {1405823u, "", "vinternet.com"}
+    {1405823u, 6190, 4046}, // {1405823u, "videocon", "vinternet.com"}
+    {1405824u, 31, 4046}, // {1405824u, "", "vinternet.com"}
+    {1405824u, 6190, 4046}, // {1405824u, "videocon", "vinternet.com"}
+    {1405825u, 31, 4046}, // {1405825u, "", "vinternet.com"}
+    {1405825u, 6190, 4046}, // {1405825u, "videocon", "vinternet.com"}
+    {1405826u, 31, 4046}, // {1405826u, "", "vinternet.com"}
+    {1405826u, 6190, 4046}, // {1405826u, "videocon", "vinternet.com"}
+    {1405827u, 31, 4046}, // {1405827u, "", "vinternet.com"}
+    {1405827u, 6190, 4046}, // {1405827u, "videocon", "vinternet.com"}
+    {1405828u, 31, 4046}, // {1405828u, "", "vinternet.com"}
+    {1405828u, 6190, 4046}, // {1405828u, "videocon", "vinternet.com"}
+    {1405829u, 31, 4046}, // {1405829u, "", "vinternet.com"}
+    {1405829u, 6190, 4046}, // {1405829u, "videocon", "vinternet.com"}
+    {1405830u, 31, 4046}, // {1405830u, "", "vinternet.com"}
+    {1405830u, 6190, 4046}, // {1405830u, "videocon", "vinternet.com"}
+    {1405832u, 31, 4046}, // {1405832u, "", "vinternet.com"}
+    {1405832u, 6190, 4046}, // {1405832u, "videocon", "vinternet.com"}
+    {1405833u, 31, 4046}, // {1405833u, "", "vinternet.com"}
+    {1405833u, 6190, 4046}, // {1405833u, "videocon", "vinternet.com"}
+    {1405834u, 31, 4046}, // {1405834u, "", "vinternet.com"}
+    {1405834u, 6190, 4046}, // {1405834u, "videocon", "vinternet.com"}
+    {1405835u, 31, 4046}, // {1405835u, "", "vinternet.com"}
+    {1405835u, 6190, 4046}, // {1405835u, "videocon", "vinternet.com"}
+    {1405836u, 31, 4046}, // {1405836u, "", "vinternet.com"}
+    {1405836u, 6190, 4046}, // {1405836u, "videocon", "vinternet.com"}
+    {1405837u, 31, 4046}, // {1405837u, "", "vinternet.com"}
+    {1405837u, 6190, 4046}, // {1405837u, "videocon", "vinternet.com"}
+    {1405838u, 31, 4046}, // {1405838u, "", "vinternet.com"}
+    {1405838u, 6190, 4046}, // {1405838u, "videocon", "vinternet.com"}
+    {1405840u, 31, 6689}, // {1405840u, "", "jionet"}
+    {1405840u, 4310, 6689}, // {1405840u, "reliance jio", "jionet"}
+    {1405841u, 31, 4046}, // {1405841u, "", "vinternet.com"}
+    {1405841u, 6190, 4046}, // {1405841u, "videocon", "vinternet.com"}
+    {1405842u, 31, 4046}, // {1405842u, "", "vinternet.com"}
+    {1405842u, 6190, 4046}, // {1405842u, "videocon", "vinternet.com"}
+    {1405843u, 31, 4046}, // {1405843u, "", "vinternet.com"}
+    {1405843u, 6190, 4046}, // {1405843u, "videocon", "vinternet.com"}
+    {1405854u, 31, 6689}, // {1405854u, "", "jionet"}
+    {1405854u, 4310, 6689}, // {1405854u, "reliance jio", "jionet"}
+    {1405855u, 31, 6689}, // {1405855u, "", "jionet"}
+    {1405855u, 4310, 6689}, // {1405855u, "reliance jio", "jionet"}
+    {1405856u, 31, 6689}, // {1405856u, "", "jionet"}
+    {1405856u, 4310, 6689}, // {1405856u, "reliance jio", "jionet"}
+    {1405857u, 31, 6689}, // {1405857u, "", "jionet"}
+    {1405857u, 4310, 6689}, // {1405857u, "reliance jio", "jionet"}
+    {1405858u, 31, 6689}, // {1405858u, "", "jionet"}
+    {1405858u, 4310, 6689}, // {1405858u, "reliance jio", "jionet"}
+    {1405859u, 31, 6689}, // {1405859u, "", "jionet"}
+    {1405859u, 4310, 6689}, // {1405859u, "reliance jio", "jionet"}
+    {1405860u, 31, 6689}, // {1405860u, "", "jionet"}
+    {1405860u, 4310, 6689}, // {1405860u, "reliance jio", "jionet"}
+    {1405861u, 31, 6689}, // {1405861u, "", "jionet"}
+    {1405861u, 4310, 6689}, // {1405861u, "reliance jio", "jionet"}
+    {1405862u, 31, 6689}, // {1405862u, "", "jionet"}
+    {1405862u, 4310, 6689}, // {1405862u, "reliance jio", "jionet"}
+    {1405863u, 31, 6689}, // {1405863u, "", "jionet"}
+    {1405863u, 4310, 6689}, // {1405863u, "reliance jio", "jionet"}
+    {1405864u, 31, 6689}, // {1405864u, "", "jionet"}
+    {1405864u, 4310, 6689}, // {1405864u, "reliance jio", "jionet"}
+    {1405865u, 31, 6689}, // {1405865u, "", "jionet"}
+    {1405865u, 4310, 6689}, // {1405865u, "reliance jio", "jionet"}
+    {1405866u, 31, 6689}, // {1405866u, "", "jionet"}
+    {1405866u, 4310, 6689}, // {1405866u, "reliance jio", "jionet"}
+    {1405867u, 31, 6689}, // {1405867u, "", "jionet"}
+    {1405867u, 4310, 6689}, // {1405867u, "reliance jio", "jionet"}
+    {1405868u, 31, 6689}, // {1405868u, "", "jionet"}
+    {1405868u, 4310, 6689}, // {1405868u, "reliance jio", "jionet"}
+    {1405869u, 31, 6689}, // {1405869u, "", "jionet"}
+    {1405869u, 4310, 6689}, // {1405869u, "reliance jio", "jionet"}
+    {1405870u, 31, 6689}, // {1405870u, "", "jionet"}
+    {1405870u, 4310, 6689}, // {1405870u, "reliance jio", "jionet"}
+    {1405871u, 31, 6689}, // {1405871u, "", "jionet"}
+    {1405871u, 4310, 6689}, // {1405871u, "reliance jio", "jionet"}
+    {1405872u, 31, 6689}, // {1405872u, "", "jionet"}
+    {1405872u, 4310, 6689}, // {1405872u, "reliance jio", "jionet"}
+    {1405873u, 31, 6689}, // {1405873u, "", "jionet"}
+    {1405873u, 4310, 6689}, // {1405873u, "reliance jio", "jionet"}
+    {1405874u, 31, 6689}, // {1405874u, "", "jionet"}
+    {1405874u, 4310, 6689}, // {1405874u, "reliance jio", "jionet"}
+    {1405881u, 31, 4167}, // {1405881u, "", "gprs.stel.in"}
+    {1405881u, 7250, 4167}, // {1405881u, "stel", "gprs.stel.in"}
+    {1405882u, 31, 4167}, // {1405882u, "", "gprs.stel.in"}
+    {1405882u, 7250, 4167}, // {1405882u, "stel", "gprs.stel.in"}
+    {1405883u, 31, 4167}, // {1405883u, "", "gprs.stel.in"}
+    {1405883u, 7250, 4167}, // {1405883u, "stel", "gprs.stel.in"}
+    {1405884u, 31, 4167}, // {1405884u, "", "gprs.stel.in"}
+    {1405884u, 7250, 4167}, // {1405884u, "stel", "gprs.stel.in"}
+    {1405885u, 31, 4167}, // {1405885u, "", "gprs.stel.in"}
+    {1405885u, 7250, 4167}, // {1405885u, "stel", "gprs.stel.in"}
+    {1405886u, 31, 4167}, // {1405886u, "", "gprs.stel.in"}
+    {1405886u, 7250, 4167}, // {1405886u, "stel", "gprs.stel.in"}
+    {1405908u, 31, 3181}, // {1405908u, "", "internet"}
+    {1405908u, 7405, 3181}, // {1405908u, "vi", "internet"}
+    {1405909u, 31, 3181}, // {1405909u, "", "internet"}
+    {1405909u, 7405, 3181}, // {1405909u, "vi", "internet"}
+    {1405910u, 31, 3181}, // {1405910u, "", "internet"}
+    {1405910u, 7405, 3181}, // {1405910u, "vi", "internet"}
+    {1405911u, 31, 3181}, // {1405911u, "", "internet"}
+    {1405911u, 7405, 3181}, // {1405911u, "vi", "internet"}
+    {1405912u, 31, 3181}, // {1405912u, "", "internet"}
+    {1405912u, 6633, 3181}, // {1405912u, "cheers", "internet"}
+    {1405913u, 31, 3181}, // {1405913u, "", "internet"}
+    {1405913u, 6633, 3181}, // {1405913u, "cheers", "internet"}
+    {1405914u, 31, 3181}, // {1405914u, "", "internet"}
+    {1405914u, 6633, 3181}, // {1405914u, "cheers", "internet"}
+    {1405915u, 31, 3181}, // {1405915u, "", "internet"}
+    {1405915u, 6633, 3181}, // {1405915u, "cheers", "internet"}
+    {1405916u, 31, 3181}, // {1405916u, "", "internet"}
+    {1405916u, 6633, 3181}, // {1405916u, "cheers", "internet"}
+    {1405917u, 31, 3181}, // {1405917u, "", "internet"}
+    {1405917u, 6633, 3181}, // {1405917u, "cheers", "internet"}
+    {1405918u, 31, 3181}, // {1405918u, "", "internet"}
+    {1405918u, 6633, 3181}, // {1405918u, "cheers", "internet"}
+    {1405919u, 31, 3181}, // {1405919u, "", "internet"}
+    {1405919u, 6633, 3181}, // {1405919u, "cheers", "internet"}
+    {1405920u, 31, 3181}, // {1405920u, "", "internet"}
+    {1405920u, 6633, 3181}, // {1405920u, "cheers", "internet"}
+    {1405921u, 31, 3181}, // {1405921u, "", "internet"}
+    {1405921u, 6633, 3181}, // {1405921u, "cheers", "internet"}
+    {1405922u, 31, 3181}, // {1405922u, "", "internet"}
+    {1405922u, 6633, 3181}, // {1405922u, "cheers", "internet"}
+    {1405923u, 31, 3181}, // {1405923u, "", "internet"}
+    {1405923u, 6633, 3181}, // {1405923u, "cheers", "internet"}
+    {1405930u, 31, 3181}, // {1405930u, "", "internet"}
+    {1405930u, 6633, 3181}, // {1405930u, "cheers", "internet"}
+    {1405932u, 31, 4046}, // {1405932u, "", "vinternet.com"}
+    {1405932u, 6190, 4046}, // {1405932u, "videocon", "vinternet.com"}
+    {1502143u, 31, 6288}, // {1502143u, "", "diginet"}
+    {1502143u, 5070, 6288}, // {1502143u, "celcomdigi", "diginet"}
+    {1502146u, 31, 6288}, // {1502146u, "", "diginet"}
+    {1502146u, 5070, 6288}, // {1502146u, "celcomdigi", "diginet"}
+    {1502152u, 31, 6871}, // {1502152u, "", "yesnet"}
+    {1502152u, 6864, 6871}, // {1502152u, "yes 5g", "yesnet"}
+    {1502153u, 31, 7060}, // {1502153u, "", "unifi"}
+    {1502153u, 4362, 7060}, // {1502153u, "unifi mobile", "unifi"}
+    {1708001u, 31, 1608}, // {1708001u, "", "internet.ideasclaro"}
+    {1708001u, 5902, 1608}, // {1708001u, "claro hn", "internet.ideasclaro"}
+    {1708020u, 31, 2987}, // {1708020u, "", "internet.tigo.hn"}
+    {1708020u, 6626, 2987}, // {1708020u, "celtel", "internet.tigo.hn"}
+    {1722310u, 31, 1826}, // {1722310u, "", "igprs.claro.com.ar"}
+    {1722310u, 5866, 1826}, // {1722310u, "claro ar", "igprs.claro.com.ar"}
+    {1732123u, 7195, 3864}, // {1732123u, "kore", "data.apn.name"}
+    {1732123u, 3598, 7030}, // {1732123u, "kore super sim", "super"}
+    {1732123u, 6836, 7030}, // {1732123u, "twilio", "super"}
+    {1732130u, 31, 2054}, // {1732130u, "", "lte.avantel.com.co"}
+    {1732130u, 7378, 2054}, // {1732130u, "wom", "lte.avantel.com.co"}
+    {1732187u, 31, 491}, // {1732187u, "", "internetmovil.etb.net.co"}
+    {1732187u, 6654, 491}, // {1732187u, "etb 4g", "internetmovil.etb.net.co"}
+    {1732360u, 31, 3270}, // {1732360u, "", "internet.wom.co"}
+    {1732360u, 7378, 3270}, // {1732360u, "wom", "internet.wom.co"}
+};

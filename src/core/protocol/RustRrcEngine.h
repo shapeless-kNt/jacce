@@ -1,4 +1,7 @@
 #pragma once
+#include "protocol/RrcProofs.h"
+#include "protocol/RrcResources.h"
+#include "protocol/RrcSessionTiming.h"
 #include "protocol/RrcTypes.h"
 #include "protocol/RrcReplyLog.h"
 #include "protocol/RrcResume.h"
@@ -52,6 +55,8 @@ public:
                  handheld::storage::rrc::Context&) const;
 
     void onRrcPacket(RustLinkManager::Handle, const uint8_t*, size_t, const uint8_t[32]) override;
+    void onRrcProof(RustLinkManager::Handle,const uint8_t*,size_t,const uint8_t[64]) override;
+    bool onRrcResource(RustLinkManager::Handle,const uint8_t*,size_t,bool) override;
     void onRrcClosed(RustLinkManager::Handle) override;
     void onRrcTransmit(RustLinkManager::Handle, uint32_t token, bool started) override;
 
@@ -69,8 +74,7 @@ private:
     struct Room {
         handheld::rrc::RoomView view;
         uint64_t deadline = 0;
-        uint8_t observation[16]{};
-        bool used = false, wanted = false, observationPending = false;
+        bool used = false, wanted = false;
         uint8_t retries = 0;
     };
     struct Receive {
@@ -82,6 +86,8 @@ private:
         bool confirming = false, statusPending = false, proofPending = false, newRecord = false;
     };
     struct Send {
+        handheld::rrc::proofs::Pending proofs;
+        bool prove=false;
         Ticket ticket;
         uint8_t packet[handheld::rrc::PacketCapacity]{}, file[16]{}, conversation[16]{};
         size_t length = 0;
@@ -134,7 +140,7 @@ private:
     bool roomStatus(Room&, const uint8_t*, size_t);
     void roomError(Room&, const uint8_t*, size_t);
     void wipeControl();
-    enum class PreferenceStep : uint8_t { Idle, ReadRoot, WriteRoot, ReadHub, WriteHub, ReadJoin, ReadJoinedPolicy, WriteRoom, ReadMute, ReadForgetKey, ReadForgetRoom, WriteForgetRoom, WriteDraft, ReadUnread, MarkRead, ClearHistory, Observe };
+    enum class PreferenceStep : uint8_t { Idle, ReadRoot, WriteRoot, ReadHub, WriteHub, ReadJoin, ReadJoinedPolicy, WriteRoom, ReadMute, ReadForgetKey, ReadForgetRoom, WriteForgetRoom, WriteDraft, ReadUnread, MarkRead, ClearHistory };
     struct Preferences {
         Record record;
         Ticket ticket;
@@ -156,6 +162,7 @@ private:
 
     Deps _d;
     handheld::rrc::Status _status;
+    handheld::rrc::TextOffers _offers;
     handheld::rrc::ReplyLog _replies;
     Hub _hubs[handheld::rrc::HubCapacity];
     uint32_t _hubsRevision = 0;
@@ -165,6 +172,7 @@ private:
     size_t _recentCount = 0, _recentNext = 0;
     Receive _receive[2];
     Send _send;
+    bool _hubProves=false;
     Control _control, _pong;
     Preferences _preferences;
     handheld::rrc::SavedIndex _bookmarks, _savedRooms;
@@ -176,9 +184,10 @@ private:
     handheld::rrc::Directory _directory;
     Handle _link, _candidate;
     uint64_t _deadline = 0, _retryAt = 0, _onlineAt = 0, _directoryDeadline = 0, _identifyBorn = 0;
-    uint32_t _sequence = 0, _rateCount = 0, _rateLimit = 0;
-    uint64_t _rateWindow = 0, _nextAlertAt = 0;
-    uint8_t _observation[16]{};
+    handheld::rrc::PendingPings _pings;
+    handheld::rrc::ContentRate _rate;
+    uint32_t _sequence = 0;
+    uint64_t _nextAlertAt = 0;
     uint8_t _interface = UINT8_MAX, _failures = 0;
     bool _stopped = true, _directoryWanted = false;
 };

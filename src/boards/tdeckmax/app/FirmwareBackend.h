@@ -98,7 +98,7 @@ public:
     bool espNowSend(const std::string&) override;
     ui::usbconfig::Session usb_config_;
     bool rrc_name_migrate_=false;
-    uint32_t rrc_name_at_=0;std::string rrc_name_tried_;uint8_t rrc_name_attempts_=0;
+    uint32_t rrc_name_at_=0;std::string rrc_name_tried_,rrc_name_source_;uint8_t rrc_name_attempts_=0,rrc_name_limit_=0;
     RrcProvision rrc_provision_;
     bool usbChoose(model::UsbMode mode,const std::string& password={},bool justUnlocked=false) override;
     bool serialReady() const;
@@ -119,10 +119,14 @@ public:
     void rrcDirectory() override;
     void rrcJoin(const std::string& room, bool join) override;
     void rrcOpenRoom(const std::string& room) override;
+    bool rrcLatest() override;
     void rrcPage(bool older) override;
     void rrcRead(const std::string& room, uint32_t line_id) override;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
+    uint32_t rrcCostMs(unsigned) override;
+    bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
+    bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
 
     void wifiScan() override;
     BasebandState basebandState() const override;
@@ -137,6 +141,17 @@ public:
     void alertRoom(const std::string&,const std::string&) override;
     bool silenceAlert() override;
     bool alertActive() const override;
+    std::string radioLogo() override;
+    bool saveRadioLogo(const std::string&) override;
+    bool ircCycle(unsigned,const std::string&) override;
+    bool ircReconnect(unsigned) override;
+    irc::StartError ircStartError() const override { return irc_error_; }
+    bool ircText(const std::string&,unsigned,std::string&) override;
+    bool ircSettings(unsigned slot,std::string& data,bool save) override;
+    bool ircStart(const irc::Config&) override;
+    void ircStop(unsigned = jacce::irc::networks) override;
+    bool ircRead(irc::Event&) override;
+    bool ircSend(unsigned, const std::string&) override;
     bool sshStart(ssh::Config&) override;
     void sshStop() override;
     bool sshSend(const std::string&) override;
@@ -234,6 +249,12 @@ private:
     uint32_t gnss_at_ = 0,sim_req_at_=0,ussd_req_at_=0;
     void pollMemo(model::Model& m, std::vector<ui::Change>& out);
     ssh::Config ssh_pending_;
+    irc::StartError irc_error_=irc::StartError::None;
+    irc::Config irc_pending_;
+    uint32_t irc_requested_=0;
+    bool irc_waiting_=false;
+    unsigned irc_failed_=0,irc_open_=0;
+    model::Uplink irc_route_=model::Uplink::None;
     bool ssh_waiting_=false;
     ssh::Phase ssh_pending_result_=ssh::Phase::Idle;
     uint32_t ssh_requested_=0;

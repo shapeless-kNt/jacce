@@ -53,6 +53,8 @@ public:
     uint32_t generation() const { return _generation; }
 
     float airtimeUtilization() const;
+    float packetAirtimeMs(size_t len) const;
+    uint32_t transmittedMs() const { return _transmittedMs.load(std::memory_order_relaxed); }
 
     int lastRxRssi() const { return _lastRxRssi; }
     float lastRxSnr() const { return _lastRxSnr; }
@@ -87,7 +89,6 @@ private:
     void removeQueued(size_t index, handheld::TxReceiptEvent event = handheld::TxReceiptEvent::Dropped,
                       const char* cause = "owner retired");
     void notifyReceipt(handheld::TxReceipt, handheld::TxReceiptEvent);
-    float packetAirtimeMs(size_t len) const;
     bool pacingReady() const;
     void refreshRadioTiming(bool forceLog = false);
     unsigned long computeSplitRxTimeoutMs(float frameAirtimeMs) const;
@@ -151,6 +152,7 @@ private:
 
     unsigned long _airtimeWindowStart = 0;
     float _airtimeAccumMs = 0;
+    std::atomic<uint32_t> _transmittedMs{0};
     static constexpr unsigned long AIRTIME_WINDOW_MS = 60000;
 public:
 

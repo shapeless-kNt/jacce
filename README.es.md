@@ -1,8 +1,8 @@
 [Italiano](README.md) · [English](README.en.md) · [**Español**](README.es.md) &nbsp; · &nbsp; [Guía ilustrada](#guía-ilustrada) · [Instalación y configuración por USB](#actualizar-por-usb) · [Descargar jacceOS](#descargar-jacceos) · [Compilación](#compilación)
 
-![jacceOS 0.5b-15 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5c para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
-# jacce
+# jacce · jacceOS 0.5c
 
 **jacce** es un proyecto independiente basado en [Bothy](https://github.com/Metro-Olografix/bothy) para el **LILYGO T-Deck MAX**. Su sistema operativo, **jacceOS**, permite intercambiar mensajes y notas de voz por Reticulum y LXMF, participar en salas RRC y gestionar llamadas, SMS y datos LTE con el módem A7682E. Escribe con el teclado físico o en la pantalla táctil de tinta electrónica. Puedes usar la interfaz en español, italiano o inglés.
 
@@ -11,11 +11,22 @@
 
 [![Instala y configura jacce por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
-[Novedades de la versión 0.5b-15](release/NOTES.md#español) · [Leer la guía en una sola página](docs/guide.es.md)
+[Novedades de la versión 0.5c](release/NOTES.md#español) · [Leer la guía en una sola página](docs/guide.es.md)
 
 | Arranque | Inicio | Salas RRC | Acerca de |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screens/es/boot.png" width="174" alt="Arranque"> | <img src="docs/screens/es/home.png" width="174" alt="Inicio"> | <img src="docs/screens/es/ux-rooms.png" width="174" alt="Salas RRC"> | <img src="docs/screens/es/about.png" width="174" alt="Acerca de"> |
+
+## Primeros pasos con 0.5c
+
+| ¿Qué quieres hacer? | En el T-Deck MAX |
+| :--- | :--- |
+| [Actualizar](#actualizar-por-usb) | Para actualizar un MAX compatible elige **App** en `0x10000`. Comprueba las particiones y guarda una copia antes de empezar. |
+| [Instalar](#descargar-jacceos) | En la primera instalación usa **Full** en `0x0`. Sobrescribe los ajustes NVS y la aplicación. Guarda una copia completa antes de escribir. |
+| [USB](https://shapeless-knt.github.io/jacce/#es) | El bloqueo cierra la configuración del navegador. El modo USB elegido sigue activo hasta que desconectes el cable o el puerto deje de suministrar energía. |
+| [RRC](docs/guide.es.md#4-salas-rrc-y-chat-de-proximidad) | La flecha hacia abajo te lleva al último mensaje y marca como leídos todos los anteriores de esa sala. Las respuestas de registro quedan en **Más → Respuestas del hub**. Al reconectar no aparecen avisos de historial local en el chat. |
+
+**BitchX · IRC** &nbsp; / &nbsp; **BitchR · RRC** &nbsp; · &nbsp; Dos clientes para el teclado. Encontrarás los primeros comandos en el capítulo 4.
 
 ## De Pescara a los Apeninos
 
@@ -88,7 +99,7 @@ Elige un PIN de seis cifras o una contraseña de 6 a 64 caracteres ASCII imprimi
 
 Consulta la hora, la fecha, la batería y el estado de las radios. Pulsa `Desbloquear` para introducir el código o `Reposo` para dejar en pantalla solo el fondo y la indicación para volver a activarla.
 
-<img src="docs/screens/es/lockscreen.png" width="202" alt="Pantalla de bloqueo">
+<img src="docs/screens/es/lockscreen.png" width="202" alt="Pantalla de bloqueo"> <img src="docs/screens/es/lock-pin.png" width="202" alt="Desbloquear con PIN">
 
 **De la notificación al chat**
 
@@ -234,7 +245,7 @@ Abre la información del remitente para comprobar el número. Puedes llamar, abr
 
 Desde aquí accedes a mensajes directos, salas RRC y al panel del nodo. Reticulum funciona por LoRa sin SIM ni Internet o con una conexión IP configurada. Hace falta una ruta hasta el destino.
 
-<img src="docs/screens/es/lora-messages.png" width="202" alt="Mensajes → LoRa">
+<img src="docs/screens/es/lora-messages.png" width="202" alt="Mensajes → LoRa"> <img src="docs/screens/es/ux-lora.png" width="202" alt="Conversaciones LoRa">
 
 **Nombre LXMF**
 
@@ -319,9 +330,9 @@ En **Más → Respuestas del hub** puedes recorrer todas las partes de la respue
 
 En **Mensajes → LoRa** verás por separado cuántos mensajes tienes sin leer en **LXMF directo** y en **Chat RRC**. Abre **Chat RRC** y elige una sala con un número junto al nombre. La marca **Sin leer** señala dónde retomar la lectura.
 
-<img src="docs/screens/es/ux-lora.png" width="182" alt="Menú LoRa con los contadores de LXMF y RRC"> <img src="docs/screens/es/ux-rooms.png" width="182" alt="Lista de salas con mensajes sin leer"> <img src="docs/screens/es/ux-room.png" width="182" alt="Historial de la sala con la marca Sin leer">
+<img src="docs/screens/es/lora-messages.png" width="182" alt="Menú LoRa con los contadores de LXMF y RRC"> <img src="docs/screens/es/ux-rooms.png" width="182" alt="Lista de salas con mensajes sin leer"> <img src="docs/screens/es/ux-room.png" width="182" alt="Historial de la sala con la marca Sin leer">
 
-El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura.
+El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura. La flecha hacia abajo te lleva al último mensaje y marca como leídos todos los anteriores de esa sala. Las respuestas de registro quedan en **Más → Respuestas del hub**. Al reconectar no aparecen avisos de historial local en el chat.
 
 Pulsa **Mensajes anteriores** arriba o **Mensajes posteriores** abajo para cambiar de página. Si aparece **Historial no disponible**, pulsa **Reintentar**. El historial muestra los mensajes que el MAX ha recibido y guardado. Pueden faltar los que se enviaron durante una interrupción.
 
@@ -386,6 +397,16 @@ Activa el Wi-Fi en equipos compatibles que usen el mismo canal de radio. Elige u
 Los mensajes admiten hasta 160 bytes. Cualquiera que conozca la clave puede escribir con cualquier nombre. Se guardan en memoria hasta 12 líneas y se borran al salir. No hay reenvío entre nodos ni acuse de recibo.
 
 <img src="docs/screens/es/esp-now-chat.png" width="202" alt="Sala ESP-NOW">
+
+#### BitchX · IRC   /   BitchR · RRC
+
+Abre **BitchX** para IRC. Usa `/server +irc.example.org 6697 fox` para activar TLS. Sustituye el servidor y el apodo por los tuyos y entra con `/join #radio`. Consulta los comandos con `/help`.
+
+Para RRC abre **BitchR** y elige un hub y una sala. Vuelve al hub con `/window 1` y revisa los mensajes pendientes con `/queue`.
+
+| BitchX · IRC | Comando IRC | BitchR · RRC | Sala RRC |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/es/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="docs/screens/es/bitchx-input.png" width="174" alt="Comando IRC"> | <img src="docs/screens/es/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="docs/screens/es/bitchr-chat.png" width="174" alt="Sala RRC"> |
 
 </details>
 
@@ -676,7 +697,7 @@ En **Ajustes → Dispositivo y teclas → Configuración USB** puedes ajustar el
 - **Espera USB** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
 - En **Acceso a archivos** puedes exigir el código de desbloqueo o una contraseña USB independiente para **Almacenamiento**, o desactivar esta comprobación adicional. Si la activas, se aplica incluso al terminar la cuenta atrás. Para cambiar la protección necesitas el código de desbloqueo. Usa de 6 a 64 caracteres ASCII imprimibles para la contraseña independiente, con al menos dos caracteres distintos y sin espacios al principio ni al final. El control de acceso USB no cifra los archivos.
 
-**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al volver a bloquear el MAX se cierran el puerto serie USB y la sesión de configuración del navegador. La [conexión LTE compartida](docs/USB-LTE.md) y el [mantenimiento del módem](docs/baseband-cli.md) se activan por separado en el MAX desbloqueado.
+**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al bloquear el MAX se cierra la configuración del navegador. El puerto serie autorizado sigue activo hasta que desconectes el cable o el puerto deje de suministrar energía. La [conexión LTE compartida](docs/USB-LTE.md) y el [mantenimiento del módem](docs/baseband-cli.md) se activan por separado en el MAX desbloqueado.
 
 El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de jacceOS. Al reiniciar, el ordenador puede detectar brevemente un puerto USB. Para iniciar el cargador de arranque, mantén pulsado **BOOT**, pulsa y suelta **RESET** y suelta **BOOT**.
 
@@ -692,7 +713,7 @@ El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de ja
 
 #### Configurar el MAX desde el navegador
 
-1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5b-15 para acceder a todos los campos.
+1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5c para acceder a todos los campos.
 2. Puedes añadir una red Wi-Fi por envío y configurar los servicios LTE, el perfil de energía, los sensores, la pantalla, las teclas y los avisos. En **Reticulum y chat RRC** indica el host y el puerto TCP, los datos IFAC si hacen falta y el destino RRC de 32 dígitos hexadecimales. **Eliminar** borra el IFAC solo de la interfaz elegida. En **LoRa** encontrarás los ajustes de radio y su propio IFAC.
 3. Desbloquea el MAX y elige **Serie**. Pulsa **Conectar T-Deck MAX** en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
 4. Cuando el MAX esté listo, pulsa **Enviar configuración**. Revisa los cambios en el dispositivo y toca **Aplicar** antes de que transcurran dos minutos desde que pulsaste **Iniciar**. Pulsa **Cancelar** para descartarlos. Los ajustes se transfieren por cable con `JACCE-CONFIG/1`. Gestiona el PIN, el acceso a las unidades, la antena y la activación de avisos de caídas en el MAX.
@@ -1011,7 +1032,7 @@ Si exiges sellos, se descartan anuncios y solicitudes de ruta sin un sello váli
 
 #### Lectura y notificaciones
 
-<img src="docs/screens/es/lockscreen.png" width="158" alt="Pantalla de bloqueo"> <img src="docs/screens/es/lock-message.png" width="158" alt="Notificación"> <img src="docs/screens/es/lock-pin.png" width="158" alt="Desbloquear"> <img src="docs/screens/es/lock-opened.png" width="158" alt="Mensaje">
+<img src="docs/screens/es/lockscreen.png" width="158" alt="Pantalla de bloqueo"> <img src="docs/screens/es/lock-message.png" width="158" alt="Notificación"> <img src="docs/screens/es/unlock.png" width="158" alt="Desbloquear"> <img src="docs/screens/es/lock-opened.png" width="158" alt="Mensaje">
 
 - **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca una tarjeta e introduce el PIN para abrir el mensaje. En **Ajustes → Alertas y SOS → Notificaciones → Inicio y bloqueo** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
 
@@ -1224,7 +1245,7 @@ Si solo quieres cambiar los ajustes, abre **Configurar** en la [página USB](htt
 
 ### Modo USB predeterminado
 
-Por defecto, el MAX activa **Solo carga** tras 10 segundos. Si el dispositivo está bloqueado, **Serie** y **Almacenamiento** requieren que lo desbloquees incluso al terminar la cuenta atrás. Al bloquear el MAX se cierra el puerto serie.
+Por defecto, el MAX activa **Solo carga** tras 10 segundos. Si el dispositivo está bloqueado, **Serie** y **Almacenamiento** requieren que lo desbloquees incluso al terminar la cuenta atrás. El bloqueo cierra la configuración del navegador. El modo USB elegido sigue activo hasta que desconectes el cable o el puerto deje de suministrar energía.
 
 Abre **Configuración USB → Elegir modo USB** para cambiar de modo sin desconectar el cable. En el mismo menú puedes ajustar la espera y exigir un código de acceso a los archivos. El código no cifra los archivos. Si confirmas Serie o Almacenamiento como modo predeterminado, un ordenador podría acceder automáticamente al MAX desbloqueado.
 
@@ -1247,17 +1268,17 @@ Si el MAX sigue en Almacenamiento, desconecta el cable solo cuando el ordenador 
 
 ## Descargar jacceOS
 
-[Versión 0.5b-15](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-15) · [Todas las versiones](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Código fuente LGPL](release/jacce-0.5b-15-library-sources.tar.xz)
+[Versión 0.5c](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c) · [Todas las versiones](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Código fuente LGPL](release/jacce-0.5c-library-sources.tar.xz)
 
 | Imagen | Dirección | Uso |
 | --- | --- | --- |
-| [Aplicación](release/jacce-0.5b-15-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y la partición `app0` activa y estable. |
-| [Firmware completo](release/jacce-0.5b-15-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. Sobrescribe los ajustes de NVS y la aplicación. |
+| [Aplicación](release/jacce-0.5c-T-Deck-MAX-app.bin) | `0x10000` | Actualización con un cargador de arranque compatible, [las mismas particiones](partitions/jacce-16mb.csv) y la partición `app0` activa y estable. |
+| [Firmware completo](release/jacce-0.5c-T-Deck-MAX-full.bin) | `0x0` | Primera instalación. Sobrescribe los ajustes de NVS y la aplicación. |
 
 <details>
 <summary>Actualizar solo la aplicación desde el terminal</summary>
 
-Descomprime el [paquete completo del proyecto](https://github.com/shapeless-kNt/jacce/releases/download/0.5b-15/jacce-0.5b-15.zip). Usa el script y la imagen de la aplicación del mismo paquete.
+Descomprime el [paquete completo del proyecto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c/jacce-0.5c.zip). Usa el script y la imagen de la aplicación del mismo paquete.
 
 Guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
 
@@ -1279,14 +1300,14 @@ Notas técnicas en italiano · [Hardware](docs/T-Deck-MAX.md) · [Consumo](docs/
 
 En Linux x86-64, incluido WSL, instala Python 3.12 con `venv` y `pip`, las herramientas de compilación de C/C++, Git, Bash, curl y coreutils. Mantén las carpetas de trabajo fuera del repositorio. El primer comando descarga el firmware de Bosch. El segundo comprueba las descargas, prepara las herramientas y compila para ESP32-S3.
 
-Para usar la misma fecha de compilación que en la versión 0.5b-15, define `SOURCE_DATE_EPOCH` como se indica a continuación.
+Este ejemplo fija la fecha de las dependencias que leen `SOURCE_DATE_EPOCH`.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 SOURCE_DATE_EPOCH=1797985672 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-La imagen completa queda en `../jacce-build/jacce-0.5b-15-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
+La imagen completa queda en `../jacce-build/jacce-0.5c-T-Deck-MAX-full.bin` y la aplicación en `../jacce-build/build/jacce.bin`. Puedes reutilizar la carpeta de dependencias con una carpeta de compilación nueva. El [núcleo del protocolo](protocol/) incluye la biblioteca Xtensa y su código fuente. Para volver a compilarlo con las [herramientas indicadas](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), ejecuta `bash scripts/fetch-core-sources.sh` y luego `bash protocol/build-xtensa-jacce.sh` con las dependencias de Cargo en caché.
 
 Para preparar la página USB con el firmware verificado y las bibliotecas locales, ejecuta `python3 scripts/prepare-web.py ../jacce-web` con una carpeta de destino nueva. Sirve esa carpeta mediante HTTPS.
 
@@ -1317,3 +1338,52 @@ ctest --test-dir build/host --output-on-failure
 El proyecto jacce conserva la [licencia Reticulum](LICENSE) de [Bothy](https://github.com/Metro-Olografix/bothy). Las condiciones completas incluyen los derechos de autor de Ratspeak LLC y obligan a conservar los avisos. Prohíben el uso en sistemas concebidos para causar daño deliberado a las personas y en la creación de conjuntos de datos para entrenar modelos de inteligencia artificial, aprendizaje automático o lenguaje. Consulta [NOTICE](NOTICE) y las [licencias de terceros](THIRD_PARTY_NOTICES.md).
 
 Gracias a [Michelangelo (@michelangelomo)](https://github.com/michelangelomo) por crear Bothy y compartir su código fuente. Gracias también a quienes alojan nodos, instalan antenas y prueban enlaces sobre el terreno en Metro Olografix y Abruzzo Off-Grid, a Mark Qvist por Reticulum y LXMF y a Ratspeak por el software del dispositivo portátil.
+
+Gracias a los autores de [BitchX](https://sourceforge.net/projects/bitchx/files/ircii-pana/bitchx-1.2.1/), en especial a Colten Edwards (panasync) y Kevin Easton (caf), y a NeURo por [BitchR](https://github.com/Metro-Olografix/bitchr).
+
+### Licencia de BitchX
+
+El [texto original](licenses/BitchX.txt) incluye los créditos de los gráficos y del rediseño de BitchR.
+
+<details>
+<summary><strong>Leer la licencia completa</strong></summary>
+
+```text
+BitchX artwork, including the BitchR redraw by kNt (shapeless).
+
+Copyright (c) 1990 Michael Sandroff.
+Copyright (c) 1991, 1992 Troy Rollo.
+Copyright (c) 1992-1996 Matthew Green.
+Copyright 1993, 1997 Jeremy Nelson.
+Copyright 1994 Jake Khuon.
+Copyright 1995, 1998 Jeremy Nelson and others ("EPIC Software Labs").
+Copyright 1996-2004 Colten Edwards et al.
+Copyright 2008-2012 Kevin Easton et al.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. The names of the author(s) may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
+</details>

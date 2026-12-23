@@ -126,6 +126,7 @@ public:
             if (lv_obj_get_height(thread_) != position_height_) positionThread();
             position_ = nullptr;
         }
+        w::showLatest(latest_, thread_, more_);
         if (rows_.empty() || !shell::canReadMessages() || lv_obj_is_scrolling(thread_)) {
             candidate_first_ = 0;
             return;
@@ -275,7 +276,7 @@ protected:
         candidate_first_ = 0;
         compose_ = nullptr;
         link_ = recipient_ = nullptr;
-        thread_ = nullptr;
+        latest_ = thread_ = nullptr;
         counter_ = nullptr;
         contact_name_ = nullptr;
         lv_obj_t* pg = w::page(root);
@@ -307,6 +308,7 @@ private:
     void closeThread() {
         if (thread_conv_) shell::backend().messageHistory(thread_conv_, HistoryAction::Close);
         thread_conv_ = 0;
+        jumping_ = false;
         rows_.clear();
         position_ = nullptr;
         candidate_first_ = 0;
@@ -378,8 +380,23 @@ private:
         thread_conv_ = conv_id;
         refresh_ = true;
         if (c->history_full) return;
+        auto jump = [this] {
+            const auto* cv = shell::model().conversation(thread_conv_);
+            if (!cv || cv->history_loading) return;
+            position_ = nullptr;
+            focus_message_ = 0;
+            if (!more_) { w::scrollEnd(thread_); return; }
+            jumping_ = true;
+            if (cv->history_newer) {
+                if (!requestPage(HistoryAction::Latest)) jumping_ = false;
+            } else {
+                rows_.clear();
+                fillThread();
+            }
+        };
 
         if (c->kind == Kind::Sms && c->sms_sender_id) {
+            latest_ = w::latestButton(pg, jump);
             w::label(pg, TR("Sender ID only. Replies are unavailable."),theme::kFontSmall);
             return;
         }
@@ -409,6 +426,7 @@ private:
         lv_obj_set_height(compose_, LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(compose_, 52, 0);
         lv_textarea_set_text(compose_, drafts_[conv_id].c_str());
+        latest_ = w::latestButton(bar, jump);
         if (c->kind == Kind::Lxmf) w::button(bar, LV_SYMBOL_AUDIO, [this] { toggleMemo(); });
         w::button(bar, LV_SYMBOL_RIGHT, [this] { send(); }, true);
 
@@ -432,7 +450,7 @@ private:
         window_first_ = SIZE_MAX;
         rows_.clear();
         refresh_ = true;
-        if (action == HistoryAction::Back || action == HistoryAction::Full || action == HistoryAction::Latest)
+        if (action == HistoryAction::Back || action == HistoryAction::Full || action == HistoryAction::Retry)
             invalidate();
         return true;
     }
@@ -453,7 +471,7 @@ private:
     }
 
     void fillThread() {
-        refresh_ = false;
+        refresh_ = more_ = false;
         position_ = nullptr;
         candidate_first_ = 0;
         const auto* c = shell::model().conversation(thread_conv_);
@@ -483,7 +501,7 @@ private:
         shown_unread_ = c->unread;
         if (loading || c->history_failed || (!count && c->unread)) {
             w::label(thread_, loading ? TR("Loading messages...") : TR("History unavailable"), theme::kFontSmall);
-            if (!loading) pageControl(TR("Try again"), HistoryAction::Latest);
+            if (!loading) pageControl(TR("Try again"), HistoryAction::Retry);
             // A snippet can help identify the thread, but never consumes the unread marker.
             if (preview) for (const auto& msg : c->messages)
                 if (msg.lxmf_preview && !msg.text.empty()) bubble(thread_, msg, shell::now());
@@ -493,7 +511,9 @@ private:
         if (!count) { w::label(thread_, TR("No messages yet."), theme::kFontSmall); return; }
 
         const size_t unread = firstUnread(*c);
-        size_t selected = unread;
+        size_t selected = jumping_ ? count : unread;
+        if (jumping_) window_first_ = SIZE_MAX;
+        jumping_ = false;
         if (focus_message_) {
             for (size_t i = 0; i < count; ++i)
                 if (c->messages[i].id == focus_message_) { selected = i; break; }
@@ -530,7 +550,8 @@ private:
                 lv_obj_set_style_border_width(lv_obj_get_child(last, 0), 2, 0);
             if (msg.lxmf_more && !c->history_full) pageControl(TR("Full message"), HistoryAction::Full, msg.id);
         }
-        if (missingSms) pageControl(TR("Try again"), HistoryAction::Latest);
+        if (missingSms) pageControl(TR("Try again"), HistoryAction::Retry);
+        more_ = end < count || c->history_newer;
         if (end < count) localPage(TR("Newer messages"), end, false);
         else if (c->history_newer) pageControl(c->history_full ? TR("Next part") : TR("Newer messages"), HistoryAction::Newer);
 
@@ -549,7 +570,7 @@ private:
 
     void positionThread() {
         if (!position_) lv_obj_scroll_to_y(thread_, 0, LV_ANIM_OFF);
-        else if (bottom_) lv_obj_scroll_to_view(position_, LV_ANIM_OFF);
+        else if (bottom_) w::scrollEnd(thread_);
         else {
             lv_area_t box, view;
             lv_obj_get_content_coords(thread_, &view);
@@ -815,6 +836,8 @@ private:
     lv_obj_t* compose_ = nullptr;
     lv_obj_t* recipient_ = nullptr;
     lv_obj_t* link_ = nullptr;
+    bool jumping_ = false, more_ = false;
+    lv_obj_t* latest_ = nullptr;
     lv_obj_t* thread_ = nullptr;
     lv_obj_t* counter_ = nullptr;
     uint32_t thread_conv_ = 0;

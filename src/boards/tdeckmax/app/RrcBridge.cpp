@@ -64,6 +64,10 @@ model::Delivery lineState(uint8_t status) {
 
 handheld::ServiceClient& client() { return mesh::client(); }
 
+void signalRrc(std::vector<ui::Change>& out) {
+    out.push_back({ui::Change::Rrc});
+}
+
 }
 
 void RrcBridge::begin() {
@@ -74,14 +78,16 @@ void RrcBridge::begin() {
     }
 }
 
-void RrcBridge::command(uint8_t action, const std::string& room, const std::string& body, bool track_send) {
+// ServiceClient copies the room and body synchronously. Keep the explicit
+// byte count for the body, even when it contains a zero byte.
+void RrcBridge::command(uint8_t action, const char* room, std::string_view body, bool track_send) {
     if (!mesh::running()) return;
     const auto& s = client().status().rrc;
     core::Command c;
     c.action = core::Action(action);
     c.generation = s.generation;
     std::memcpy(c.hub, s.hub, 16);
-    std::strncpy(c.room, room.c_str(), sizeof c.room - 1);
+    std::strncpy(c.room, room, sizeof c.room - 1);
     const uint32_t id = client().rrcCommand(
         c, reinterpret_cast<const uint8_t*>(body.data()), body.size(),
         [this, track_send](const Result& r) {
@@ -136,7 +142,7 @@ void RrcBridge::saveHub(const std::string& hub, bool saved,std::function<void(bo
 void RrcBridge::nickname(const std::string& nick) { command(uint8_t(core::Action::Nickname), "", nick); }
 void RrcBridge::directory() { command(uint8_t(core::Action::Directory), "", ""); }
 void RrcBridge::join(const std::string& room, bool j) {
-    command(uint8_t(j ? core::Action::Join : core::Action::Leave), room, "");
+    command(uint8_t(j ? core::Action::Join : core::Action::Leave), room.c_str(), "");
     rooms_wanted_ = true;
 }
 
@@ -144,6 +150,12 @@ void RrcBridge::openRoom(const std::string& room) {
     if (room.empty() && room_.empty()) return;
     room_ = room;
     room_changed_ = true;
+}
+
+bool RrcBridge::latest() {
+    if (!mesh::running() || !watching_ || !client().rrcHistory() || room_changed_ || page_pending_) return false;
+    read_latest_ = page_pending_ = client().historyWindow().newest();
+    return page_pending_;
 }
 
 void RrcBridge::page(bool older) {
@@ -159,7 +171,7 @@ void RrcBridge::read(const std::string& room, uint32_t line_id) {
 
 void RrcBridge::clearHistory(const std::string& room) {
     if (room.empty()) return;
-    command(uint8_t(core::Action::ClearHistory), room, "");
+    command(uint8_t(core::Action::ClearHistory), room.c_str(), "");
     rooms_wanted_ = true;
     Serial.println("[rrc] clear history asked");
 }
@@ -176,6 +188,39 @@ void RrcBridge::queueReply(model::RrcLine line) {
     replies_.push_back(std::move(line));
 }
 
+bool RrcBridge::resolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {
+    if(!mesh::running() || !done || nick.empty() || nick.size()>32) return false;
+    const auto& state=client().status();
+    if(hub!=hex16(state.rrc.hub) || identity_!=state.generation || generation_!=state.rrc.generation) return false;
+    return client().requestRrcPeople("",[hub,nick,gen=generation_,owner=identity_,done=std::move(done)](
+            const Result& result,const core::PersonView* people,size_t count) {
+        const auto& current=client().status();
+        uint8_t target[16]{};
+        if(result.outcome==Outcome::Ok && current.generation==owner && result.revision==gen &&
+           current.rrc.generation==gen && hub==hex16(current.rrc.hub) &&
+           core::uniqueRecipient(nick,people,count,target)) done(hex16(target));
+        else done({});
+    });
+}
+
+bool RrcBridge::queuedText(const std::string& hub,const std::string& room,const std::string& text) {
+    if (send_id_ || room_changed_ || command_pending_ || !mesh::running()) return false;
+    const auto& s=client().status().rrc;
+    if(generation_!=s.generation || identity_!=client().status().generation || hub!=hex16(s.hub)) return false;
+    const auto cmd=core::parseSlash(text,room);
+    if(cmd.kind==core::SlashKind::Private) {
+        uint8_t recipient[16]{};
+        if(!parse16(cmd.target,recipient)) return false;
+        send(text);
+    } else {
+        if(!core::slash::validRoom(room) || (cmd.kind!=core::SlashKind::Text && cmd.kind!=core::SlashKind::Emote)) return false;
+        bool action=cmd.kind==core::SlashKind::Emote;
+        send_done_=false;
+        command(uint8_t(action?core::Action::Emote:core::Action::Message),room.c_str(),action?cmd.body:text,true);
+    }
+    return send_id_!=0;
+}
+
 void RrcBridge::send(const std::string& body) {
     using K = core::SlashKind;
     if (body.empty() || send_id_) return;
@@ -183,7 +228,7 @@ void RrcBridge::send(const std::string& body) {
     if (cmd.kind == K::Text) {
         if (room_.empty()) return;
         send_done_ = false;
-        command(uint8_t(core::Action::Message), room_, body, true);
+        command(uint8_t(core::Action::Message), room_.c_str(), body, true);
         return;
     }
     if (command_pending_) return;
@@ -274,6 +319,7 @@ void RrcBridge::submitSlash(const core::SlashCommand& cmd, const uint8_t* recipi
         send_id_ = id;
         if (cmd.kind == K::Private) {
             private_target_ = cmd.target;
+            private_peer_ = hex16(recipient);
             private_text_ = cmd.body;
         }
     }
@@ -291,6 +337,7 @@ void RrcBridge::requestKnownMembers() {
         members.text = "#" + command_room_;
         for (size_t i = 0; i < count; ++i) {
             members.text += '\n';
+            if (people[i].operators || people[i].voices) members.text += people[i].operators ? '@' : '+';
             if (people[i].nickname[0]) {
                 members.text += clean(people[i].nickname, sizeof people[i].nickname);
                 members.text += " · ";
@@ -323,6 +370,7 @@ void RrcBridge::pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed) {
                 line.system = row.kind != core::ReplyKind::Direct;
                 if (!line.system) {
                     const auto id = hex16(row.source);
+                    line.peer = id;
                     line.nick = row.nickname[0] ? clean(row.nickname, sizeof row.nickname) + " · " + id.substr(0, 12) : id;
                 }
                 line.time = row.timestamp;
@@ -357,6 +405,11 @@ void RrcBridge::pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed) {
 }
 
 void RrcBridge::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
+    const auto air=air_.update(now_ms,mesh::transmittedMs());
+    if(m.rrc.air_ms!=air) {
+        m.rrc.air_ms=air;
+        if(!room_.empty()) signalRrc(out);
+    }
     if (mesh::running()) pollStatus(m, now_ms, out);
     pollLines(m, now_ms, out);
 }
@@ -404,6 +457,8 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             r.notice = notice;
         }
         r.body_limit = s.bodyLimit;
+        r.nickname_limit = s.nicknameLimit;
+        r.link_rtt_ms = s.linkRttMs;
         r.directory_pending = s.directoryPending;
         hubs_wanted_ = rooms_wanted_ = true;
         changed = true;
@@ -529,7 +584,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         alert_rev_ = s.alertRevision;
         r.rooms = std::move(rooms_);
         rooms_.clear();
-        out.push_back({ui::Change::Rrc});
+        signalRrc(out);
         changed = false;
     }
     if (dir_ready_) {
@@ -542,6 +597,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         if (!private_target_.empty()) {
             model::RrcLine sent;
             sent.nick = std::move(private_target_);
+            sent.peer = std::move(private_peer_);
             sent.text = std::move(private_text_);
             sent.outgoing = true;
             sent.state = !send_done_ && s.sending == core::SendPhase::Transmitted
@@ -560,7 +616,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         changed = true;
     }
     pollReplies(r, now_ms, changed);
-    if (changed) out.push_back({ui::Change::Rrc});
+    if (changed) signalRrc(out);
 }
 
 void RrcBridge::pollRead(uint32_t now_ms) {
@@ -641,7 +697,7 @@ void RrcBridge::pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Chan
     if (room_changed_) {
         room_changed_ = false;
         ++view_;
-        watching_ = read_pending_ = page_pending_ = detail_pending_ = detail_failed_ = false;
+        watching_ = read_pending_ = read_latest_ = page_pending_ = detail_pending_ = detail_failed_ = false;
         watch_failures_ = detail_failures_ = read_failures_ = 0;
         watch_retry_ = failure_query_ = detail_retry_ = read_retry_ = 0;
         history_rev_ = UINT32_MAX;
@@ -692,6 +748,7 @@ void RrcBridge::pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Chan
     if (watch_failures_ >= kMaxAttempts || h.state() == State::Exhausted) {
         watch_failures_ = kMaxAttempts;
         watching_ = false;
+        read_latest_ = page_pending_ = false;
         c.closeHistory();
         return publish(false, true);
     }
@@ -742,6 +799,14 @@ void RrcBridge::pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Chan
         r.history_older = h.canOlder();
         r.history_newer = h.canNewer();
         if (!r.history_newer && !h.followsNewest()) h.setViewportAtNewest(true);
+        if (read_latest_) {
+            read_latest_ = false;
+            const auto through = core::latestThrough(lines, h.firstUnread(), h.canNewer());
+            if (through > read_sent_) {
+                read_through_ = through;
+                read_failures_ = read_retry_ = 0;
+            }
+        }
         r.lines = std::move(lines);
         changed = true;
         if (!first_lines_ && !r.lines.empty()) {
@@ -760,6 +825,12 @@ void RrcBridge::pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Chan
         }
         detail_id_ = 0;
         detail_text_.clear();
+    }
+    for (auto& line : r.lines) {
+        if (line.unread && line.id <= read_sent_) {
+            line.unread = false;
+            changed = true;
+        }
     }
     pollDetail(r, now_ms);
     if (displayed_) {

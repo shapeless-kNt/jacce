@@ -83,6 +83,15 @@ static void checkDirectPath(FakeBackend::Config config) {
     CHECK(!phone.unread);
     click("Older messages"); tick();
     CHECK(findLabel(lv_scr_act(), "09:00"));
+    auto* compose=findType(lv_scr_act(),&lv_textarea_class);
+    CHECK(compose);
+    auto* down=findLabel(lv_obj_get_parent(compose),LV_SYMBOL_DOWN);
+    CHECK(down && lv_obj_is_visible(down));
+    lv_event_send(lv_obj_get_parent(down),LV_EVENT_CLICKED,nullptr);
+    tick();tick();
+    auto* newest=findLabel(lv_scr_act(),"09:33");
+    CHECK(newest && lv_obj_is_visible(newest));
+    CHECK(!findLabel(lv_obj_get_parent(compose),LV_SYMBOL_DOWN));
     back();
     CHECK(!findLabel(lv_obj_get_parent(findLabel(lv_scr_act(), "Nora")), "34"));
     shell::stop();

@@ -37,10 +37,13 @@ public:
         virtual ~RrcSink() = default;
         virtual void onRrcPacket(Handle, const uint8_t* data, size_t length,
                                  const uint8_t packetHash[32]) = 0;
+        virtual void onRrcProof(Handle,const uint8_t*,size_t,const uint8_t[64]) {}
+        virtual bool onRrcResource(Handle,const uint8_t*,size_t,bool) {return false;}
         virtual void onRrcClosed(Handle) = 0;
 
         virtual void onRrcTransmit(Handle, uint32_t token, bool started) = 0;
     };
+    bool rrcResource(uint8_t iface,const uint8_t* linkId,const uint8_t* data,size_t size,bool deliver);
     void setRrcSink(RrcSink* sink) { _rrcSink = sink; }
     bool openRrc(const uint8_t dest[16], const uint8_t pubkey[64],
                   const rs_handheld_route_t&, Handle&);
@@ -48,7 +51,8 @@ public:
     bool rrcActive(Handle) const;
     bool rrcIdentified(Handle) const;
     bool identifyRrc(Handle, uint64_t bornMs, uint32_t waitMs);
-    bool sendRrc(Handle, const uint8_t*, size_t, uint32_t token, uint64_t bornMs, uint32_t waitMs);
+    bool sendRrc(Handle, const uint8_t*, size_t, uint32_t token, uint64_t bornMs, uint32_t waitMs, uint8_t* hash=nullptr);
+    double rrcRtt(Handle) const;
     bool proveRrc(Handle, const uint8_t packetHash[32]);
     void closeRrc(Handle);
     static constexpr uint8_t RrcReceiptSlot = 66;
@@ -169,7 +173,7 @@ private:
     Handle handle(const Link& l) const { return {_generations[&l - _links], uint8_t(&l - _links)}; }
     Link* rrcLink(Handle);
     const Link* rrcLink(Handle) const;
-    bool offerRrc(Handle, bool identify, const uint8_t*, size_t, uint32_t token, uint64_t, uint32_t);
+    bool offerRrc(Handle, bool identify, const uint8_t*, size_t, uint32_t token, uint64_t, uint32_t,uint8_t* hash=nullptr);
     bool rrcTxLive() const;
     Link* voiceLink(Handle);
     const Link* voiceLink(Handle) const;

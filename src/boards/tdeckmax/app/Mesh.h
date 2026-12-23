@@ -12,10 +12,12 @@ class ServiceClient;
 
 namespace jacce::fw::mesh {
 
-bool begin();
+bool begin(void (*historyWake)() = nullptr);
 
 void loop();
 bool running();
+uint32_t transmittedMs();
+uint32_t rrcCostMs(unsigned envelope);
 void setLoraTxAllowed(bool allowed);
 void setEnergyPolicy(power::EnergyPolicy policy);
 void setRadioAvailability(bool lora,bool gnss);

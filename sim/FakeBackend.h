@@ -12,6 +12,33 @@
 
 class FakeBackend final : public jacce::ui::Backend {
 public:
+    std::string lastIrcLine;
+    bool ircSimulated=false,classicIrc=false;
+    unsigned ircTarget=0;
+    std::vector<jacce::irc::Event> ircEvents;
+    bool ircRead(jacce::irc::Event& e) override {
+        if(ircEvents.empty()) return false;
+        e=std::move(ircEvents.front());
+        ircEvents.erase(ircEvents.begin());
+        return true;
+    }
+    std::string savedIrc[2];
+    bool ircSettings(unsigned slot,std::string& data,bool save) override {
+        if(slot>=2) return false;
+        if(save) savedIrc[slot]=data; else data=savedIrc[slot];
+        return !data.empty();
+    }
+    bool ircStart(const jacce::irc::Config& c) override {
+        classicIrc=c.host=="irc.ircnet.com" && c.nick=="fox" && c.channel=="#ex" &&
+                   !c.tls && !c.capabilities() && c.port==6667;
+        return ircSimulated=(classicIrc || (c.host=="two.example" && c.tls && c.port==6697)) && c.valid();
+    }
+    void ircStop(unsigned id = jacce::irc::networks) override { if(id==jacce::irc::networks) ircSimulated=false; }
+    bool ircSend(unsigned id, const std::string& line) override {
+        if(!ircSimulated) return false;
+        ircTarget=id; lastIrcLine=line;
+        return true;
+    }
     struct Boot {
         bool storage_ok = true;
         bool lora_ok = true;
@@ -228,6 +255,7 @@ public:
     void rrcDirectory() override;
     void rrcJoin(const std::string& room, bool join) override;
     void rrcOpenRoom(const std::string& room) override;
+    bool rrcLatest() override;
     void rrcPage(bool older) override;
     void rrcRead(const std::string& room, uint32_t line_id) override;
     void receiveRoomLine(const std::string& name, const std::string& text);
@@ -237,6 +265,9 @@ public:
     bool denyRoomCommand = false;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
+    bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
+    bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
+    void rrcSendTo(const std::string& text,const std::string& room);
     void wifiScan() override;
     void restart() override;
     void powerOff() override;

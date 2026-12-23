@@ -13,6 +13,7 @@
 #include "ClockSettings.h"
 #include "PasscodePolicy.h"
 #include "assets/assets.h"
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include "boards/tdeckmax/hal/KeyboardMap.h"
@@ -636,9 +637,12 @@ static void captureReleaseTour(FakeBackend::Config config) {
     snap("tour-menu");
     click("Settings"); click("About");
     CHECK(hasLabelText(lv_scr_act(),version));
-    CHECK(findLabel(lv_scr_act(),"This device"));
-    CHECK(!hasLabelText(lv_scr_act(),"T-Deck MAX"));
+    CHECK(findLabel(lv_scr_act(),"Lilygo T-Deck MAX"));
+    CHECK(!findLabel(lv_scr_act(),"This device"));
+    CHECK(findLabel(lv_scr_act(),"Thanks to the authors of BitchX"));
+    CHECK(findLabel(lv_scr_act(),"Thanks to NeURo for BitchR"));
     snap("tour-about");
+    shell::scrollPage(1); tick(); snap("tour-credits");
     shell::back(); tick(); click("Connections"); click("SIM"); click("Modem diagnostics");
     checkDiagnosticRow("Operator","Demo");
     checkDiagnosticRow("Radio technology","LTE");
@@ -664,7 +668,7 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     auto back = [] { shell::back(); tick(); };
     auto mode = [&](Mode expected, const char* text) {
         CHECK(w::modalOpen() && saved.lteMode() == expected);
-        for (auto* name : {text, "Quick controls", "Keyboard", "Invert", "Audio"}) {
+        for (auto* name : {text, "Quick controls", "Keyboard", "Invert", "Mute"}) {
             auto* label = findLabel(lv_layer_top(), name);
             CHECK(label && std::string(lv_label_get_text(label)) == TR(name));
             auto* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
@@ -1103,6 +1107,129 @@ static void checkMessagePath(FakeBackend::Config config) {
     click("Newer messages");
     CHECK(findLabel(lv_scr_act(), "Older messages") && findLabel(lv_scr_act(), "11:19"));
     click("Older messages"); CHECK(findLabel(lv_scr_act(), "11:10"));
+    for (int i=0;i<32;++i) backend.receiveRoomLine("ridge","later-"+std::to_string(i));
+    tick();
+    auto* composer=findType(lv_scr_act(),&lv_textarea_class);
+    CHECK(composer);
+    auto* arrow=findLabel(lv_obj_get_parent(composer),LV_SYMBOL_DOWN);
+    CHECK(arrow && lv_obj_is_visible(arrow)); snap("jump-test");
+    lv_event_send(lv_obj_get_parent(arrow),LV_EVENT_CLICKED,nullptr);
+    tick();
+    CHECK(findLabel(lv_scr_act(),"later-31"));
+    CHECK(m.rrc.unreadTotal() >= 32);
+    shell::openApp("bitchr"); tick();
+    click("#ridge"); tick();
+    auto command=[](const char* line) {
+        auto* field=findType(lv_scr_act(),&lv_textarea_class);
+        CHECK(field); lv_group_focus_obj(field);
+        lv_textarea_set_text(field,line);
+        shell::key(LV_KEY_ENTER); tick();
+    };
+    snap("BitchR-chat");
+    CHECK(hasLabelText(lv_scr_act(),"[-- MORE --]"));
+    CHECK(!m.rrc.lines.empty() && m.rrc.history_newer);
+    auto firstPageId=m.rrc.lines.front().id;
+    for(int page=0;page<12 && m.rrc.lines.front().id==firstPageId;++page) {
+        shell::key(shell::kTerminalChord|'+');tick();
+    }
+    CHECK(m.rrc.history_older && m.rrc.lines.front().id!=firstPageId);
+    for(int page=0;page<12 && m.rrc.lines.front().id!=firstPageId;++page) {
+        shell::key(shell::kTerminalChord|'-');tick();
+    }
+    CHECK(m.rrc.lines.front().id==firstPageId);
+    for(int n=1;n<=29;++n) {
+        if(n==20 || (n>24 && n<28)) continue;
+        command(("/logo "+std::to_string(n)).c_str());
+        CHECK(findType(lv_scr_act(),&lv_img_class));
+    }
+    command("/logo 21");
+    CHECK(findType(lv_scr_act(),&lv_img_class));
+    command("/logo pandur");
+    CHECK(findType(lv_scr_act(),&lv_img_class));
+    snap("BitchR-pandur");
+    backend.roomDelay=500;
+    command("/query Leo");
+    auto* typing=findType(lv_scr_act(),&lv_textarea_class);
+    CHECK(typing);
+    lv_textarea_set_text(typing,"draft");
+    tick();tick();tick();
+    CHECK(!findLabel(lv_scr_act(),"@Leo"));
+    CHECK(typing==findType(lv_scr_act(),&lv_textarea_class) && std::string(lv_textarea_get_text(typing))=="draft");
+    backend.roomDelay=0;
+    command("/query Leo unintended");
+    CHECK(w::noticeOpen() && !findLabel(lv_scr_act(),"@Leo"));click("OK");
+    command("/query Missing");
+    CHECK(w::noticeOpen() && !findLabel(lv_scr_act(),"@Missing"));click("OK");
+    command("/query Leo");
+    command("/query @leo");
+    CHECK(findLabel(lv_scr_act(),"@Leo"));
+    command("/query Ada");
+    shell::key(16); tick();
+    CHECK(findLabel(lv_scr_act(),"@Leo"));
+    shell::key(14); tick();
+    CHECK(findLabel(lv_scr_act(),"@Ada"));
+    command("/close");
+    shell::key(shell::kTerminalChord|'1');
+    tick();
+    command("/query Leo");
+    CHECK(findLabel(lv_scr_act(),"@Leo"));
+    command("/window 1");
+    auto completeHub=[](const char* start,const char* expected) {
+        auto* input=findType(lv_scr_act(),&lv_textarea_class);
+        CHECK(input);lv_group_focus_obj(input);lv_textarea_set_text(input,start);
+        shell::key(LV_KEY_NEXT);tick();
+        CHECK(std::string(lv_textarea_get_text(findType(lv_scr_act(),&lv_textarea_class)))==expected);
+    };
+    completeHub("/join #ri","/join #ridge ");
+    completeHub("/query Le","/query Leo ");
+    completeHub("@Le","@Leo ");
+    {
+        auto* field=findType(lv_scr_act(),&lv_textarea_class);
+        lv_textarea_set_text(field,"é @Leoggi");
+        lv_textarea_set_cursor_pos(field,5);
+        shell::key(LV_KEY_NEXT);tick();
+        CHECK(std::string(lv_textarea_get_text(field))=="é @Leo oggi");
+        CHECK(lv_textarea_get_cursor_pos(field)==7);
+    }
+    m.rrc.phase=model::RrcPhase::Online;tick();
+    command("/names ridge");tick();
+    CHECK(findLabel(lv_scr_act(),"/names #ridge") && backend.lastRoomCommand=="/who ridge");back();tick();
+    command("/history RiDGe 7");tick();
+    CHECK(backend.lastRoomCommand=="/history ridge 7");back();tick();
+    command("/topic RiDGe");tick();
+    CHECK(backend.lastRoomCommand=="/topic ridge");back();tick();
+    completeHub("/names #ri","/names #ridge ");
+    m.rrc.phase=model::RrcPhase::Recovering;tick();
+    command("/join #ridge"); tick();
+    CHECK(m.rrc.open_room=="ridge");
+    command("/query Leo");
+    command("/close");
+    CHECK(!findLabel(lv_scr_act(),"@Leo"));
+    jacce::model::RrcLine pm;
+    pm.id=101; pm.nick="Leo"; pm.text="first";
+    pm.peer="abcdef12345600000000000000000001";
+    m.rrc.replies.push_back(pm);
+    pm.id++; pm.text="second"; pm.peer.back()='2';
+    m.rrc.replies.push_back(pm);
+    command("/query ABCDEF12345600000000000000000001");
+    CHECK(findLabel(lv_scr_act(),"<Leo> first"));
+    command("/me private-only");
+    CHECK(std::string(lv_textarea_get_text(findType(lv_scr_act(),&lv_textarea_class)))=="/me private-only");
+    CHECK(!findLabel(lv_scr_act(),"<Leo> second"));
+    pm.id++;pm.nick="Leon";pm.peer.back()='1';pm.text="third";
+    m.rrc.replies.push_back(pm);
+    backend.rrcNickname(m.rrc.nickname);tick();tick();
+    CHECK(findLabel(lv_scr_act(),"@Leon") && findLabel(lv_scr_act(),"<Leon> third"));
+    CHECK(findLabel(lv_scr_act(),"<Leo> first") && !findLabel(lv_scr_act(),"<Leo> second"));
+    CHECK(std::string(lv_textarea_get_text(findType(lv_scr_act(),&lv_textarea_class)))=="/me private-only");
+    command("/clear");
+    command("/win 1");
+    command("/query ABCDEF12345600000000000000000001");
+    CHECK(!findLabel(lv_scr_act(),"<Leo> first"));
+    command("/wc");
+    command("/help");
+    CHECK(findLabel(lv_scr_act(),"Commands"));
+    back();
     shell::lock(); tick();
     backend.receiveRoomLine("ridge", "12:00");
     auto before = m.rrc.unreadTotal();
@@ -1308,10 +1435,23 @@ static void checkRrcCommands(FakeBackend::Config config) {
     CHECK(r.lines.size() == count);
     submit("/disconnect"); CHECK(w::modalOpen()); click("Cancel");
     CHECK(r.online());
+    submit("/nick abcdefghijklmnopqrstuvwxyz0123456789");
+    CHECK(r.nickname=="abcdefghijklmnopqrstuvwxyz012345");
+    r.nickname_limit=6;
+    submit("/nick abcde\xc3\xa9xyz");CHECK(r.nickname=="abcde");
+    submit("/nick ab   cd");CHECK(r.nickname=="ab cd");
+    r.nickname_limit=32;
     submit("/nick Mira"); CHECK(r.nickname == "Mira");
     submit("/me hello"); CHECK(r.lines.size() == count + 1 && r.lines.back().text == "hello");
     const std::string full = "An explanation that spans several lines. " + std::string(320, 'A') + " END";
-    shell::toast("Status",full); tick();
+    {
+        // The details callback must own both values after the caller returns.
+        std::string title = "Status", message = full;
+        shell::toast(title, message);
+        std::fill(title.begin(), title.end(), '?');
+        std::fill(message.begin(), message.end(), '?');
+    }
+    tick();
     CHECK(findLabel(lv_layer_top(), "Tap for details"));
     click("Tap for details");
     auto* body = findLabel(lv_layer_top(), "Status\n\n" + full);
@@ -1321,6 +1461,50 @@ static void checkRrcCommands(FakeBackend::Config config) {
     for (unsigned i = 0; i < 20; ++i) { shell::key(LV_KEY_DOWN); tick(); }
     CHECK(lv_obj_get_scroll_bottom(viewport) <= 1);
     click("OK");
+    shell::openApp("bitchr"); tick();
+    click("#ridge"); tick();
+    for(int i=0;i<8;i++) tick();
+    submit("/history 4"); tick(); tick(); tick();
+    CHECK(backend.lastRoomCommand=="/history ridge 4");
+    back();
+    submit("/help hub"); CHECK(w::noticeOpen()); click("OK");
+    model::RrcHub radio; radio.address=r.hub; radio.route="LoRa"; radio.hops=2;
+    r.hubs.insert(r.hubs.begin(),radio);
+    r.air_ms=36000;
+    auto previous=r.lines.size();
+    submit("queued");
+    submit("/me testing");
+    submit("/msg 00112233445566778899aabbccddeeff private");
+    submit("/msg Leo byname");
+    submit("/msg Missing unknown");
+    CHECK(w::noticeOpen());click("OK");
+    submit("/coda");
+    CHECK(w::noticeOpen() && hasLabelText(lv_layer_top(),"#ridge queued") &&
+          hasLabelText(lv_layer_top(),"#ridge /me testing") && hasLabelText(lv_layer_top(),"private") &&
+          hasLabelText(lv_layer_top(),"abcdef12345600000000000000000001 byname") &&
+          !hasLabelText(lv_layer_top(),"unknown"));
+    click("OK");
+    CHECK(r.lines.size()==previous);
+    submit("/queue"); CHECK(w::noticeOpen() && hasLabelText(lv_layer_top(),"queued")); click("OK");
+    submit("/queue clear");
+    CHECK(r.lines.size()==previous);
+    r.air_ms=0;
+    submit(std::string(165,'a').c_str());
+    for(int i=0;i<25;i++) tick();
+    CHECK(r.lines.size()==previous+2);
+    CHECK(r.lines.back().text.size()<165);
+    submit("/join #other"); tick(); tick(); tick();
+    CHECK(r.open_room=="other");
+    auto savedHub=r.hub;
+    submit("/quit");tick();
+    CHECK(r.hub==savedHub && !r.hub.empty() && std::string(shell::currentAppId())!="bitchr");
+    for(auto quit:{"/bye","/exit"}) {
+        shell::openApp("bitchr");tick();
+        auto* hubInput=findField(lv_scr_act(),"/help");CHECK(hubInput);
+        lv_group_focus_obj(hubInput);lv_textarea_set_text(hubInput,quit);
+        CHECK(shell::key(LV_KEY_ENTER));tick();tick();
+        CHECK(r.hub==savedHub && std::string(shell::currentAppId())!="bitchr");
+    }
     shell::stop();
 }
 
@@ -1330,6 +1514,7 @@ static void checkRrcCommands(FakeBackend::Config config) {
 int main() {
     using namespace jacce;
     CHECK(jacce_ink_assets_init());
+    CHECK(jacce_images_init());
     lv_init();
     static lv_disp_draw_buf_t draw; lv_disp_draw_buf_init(&draw,buffer,nullptr,240*320);
     static lv_disp_drv_t drv; lv_disp_drv_init(&drv);
@@ -1499,6 +1684,178 @@ int main() {
     shell::back();tick();click("Calendar");click("1");auto* storedFlag=findType(lv_scr_act(),&lv_checkbox_class);CHECK(storedFlag&&lv_obj_has_state(storedFlag,LV_STATE_CHECKED));lv_obj_clear_state(storedFlag,LV_STATE_CHECKED);lv_event_send(storedFlag,LV_EVENT_VALUE_CHANGED,nullptr);tick();click("Save");shell::back();tick();click("Tasks");CHECK(!findLabel(lv_scr_act(),"Linked event"));CHECK(jacce::utility::calendarEvent(jacce::utility::lines(backend.utilityLoad("calendar")).front()).title=="Linked event");shell::back();tick();shell::back();tick();
     click("Media");CHECK(findLabel(lv_scr_act(),"Player"));CHECK(findLabel(lv_scr_act(),"Stream"));CHECK(findLabel(lv_scr_act(),"Library"));CHECK(!findLabel(lv_scr_act(),"Notes"));snap("75-media");shell::back();tick();
     click("Tools");CHECK(findLabel(lv_scr_act(),"Files"));CHECK(findLabel(lv_scr_act(),"Steps"));CHECK(!findLabel(lv_scr_act(),"Navigation"));CHECK(findLabel(lv_scr_act(),"SSH"));CHECK(!findLabel(lv_scr_act(),"RSS"));snap("76-tools");
+    for(auto app:{"BitchR","BitchX"}) {
+        click(app);
+        CHECK(hasLabelText(lv_scr_act(),app)); snap(app);
+        if(std::string(app)=="BitchR") {
+            click("?");
+            CHECK(w::helpOpen() && hasLabelText(w::helpBody(),app));
+            w::closeHelp();
+        } else {
+            CHECK(!findLabel(lv_scr_act(),"Connect"));
+            fill("/help"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(hasLabelText(lv_scr_act(),config.language == i18n::Language::Italian ? "vero BitchX" : config.language == i18n::Language::Spanish ? "BitchX original" : "original BitchX") && !w::noticeOpen());
+            fill("/clear"); shell::key(LV_KEY_ENTER); tick();
+            fill("/server irc.ircnet.com 6667 fox #ex"); tick(); snap("BitchX-input"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.ircSimulated && backend.classicIrc);
+            snap("BitchX-ircnet");
+            jacce::irc::Session session;
+            auto server=[&](const char* body){
+                CHECK(session.receive(jacce::irc::Message(body),
+                    [&](const std::string& line){ return backend.ircSend(0,line); },
+                    [&](jacce::irc::Event event){backend.ircEvents.push_back(event);}));
+                tick();
+            };
+            server("PING :sample");
+            CHECK(backend.lastIrcLine=="PONG :sample");
+            server(":irc.example 001 fox :Welcome");
+            CHECK(session.ready);
+            server(":fox!user@host JOIN :#ex");
+            server(":irc.example 353 fox = #ex :fox @Ada Bob");
+            server(":Ada!user@host PRIVMSG #ex :ciao");
+            CHECK(hasLabelText(lv_scr_act(),"[2] #ex") && hasLabelText(lv_scr_act(),"<Ada> ciao"));
+            snap("BitchX-simulated-join");
+            server(":extra!a@b JOIN #ex");
+            server(":extra!a@b NICK :changed");
+            CHECK(hasLabelText(lv_scr_act(),"extra nick"));
+            server(":changed!a@b QUIT :offline");
+            CHECK(hasLabelText(lv_scr_act(),"changed quit"));
+            server(":stranger!a@b QUIT :offline");
+            CHECK(!hasLabelText(lv_scr_act(),"stranger quit"));
+            auto beforeLocal=backend.lastIrcLine;
+            auto localCommand=[&](const char* command){fill(command);shell::key(LV_KEY_ENTER);tick();};
+            localCommand("/on msg \"Ada *\" {echo fired $1-}");
+            localCommand("/shook msg Ada local");
+            CHECK(hasLabelText(lv_scr_act(),"fired local"));
+            localCommand("/pretend :Ada!u@example PRIVMSG fox :testhook");
+            CHECK(hasLabelText(lv_scr_act(),"fired testhook"));
+            localCommand("/pretend PING :local");
+            CHECK(hasLabelText(lv_scr_act(),"PONG :local") && backend.lastIrcLine==beforeLocal);
+            localCommand("/on -msg \"Ada *\"");
+            localCommand("/alias twice {@ function_return = $0 * 2}");
+            localCommand("/echo total=$twice(21)");
+            CHECK(hasLabelText(lv_scr_act(),"total=42"));
+            localCommand("/alias inner {bless; echo $x $0}");
+            localCommand("/alias outer {local x nested; inner ok}");
+            localCommand("/outer");
+            CHECK(hasLabelText(lv_scr_act(),"nested ok"));
+            localCommand("/echo net=$servername()/$serverport()/$isconnected()");
+            CHECK(hasLabelText(lv_scr_act(),"net=irc.ircnet.com/6667/1"));
+            localCommand("/echo win=$winchan()/$winvisible()");
+            CHECK(hasLabelText(lv_scr_act(),"win=#ex/1"));
+            localCommand("/echo first=$setitem(test 0 alpha)");
+            CHECK(hasLabelText(lv_scr_act(),"first=1"));
+            localCommand("/echo result=$getitem(TEST 0)");
+            CHECK(hasLabelText(lv_scr_act(),"result=alpha"));
+            localCommand("/cdcc secure #1");
+            CHECK(lv_textarea_get_password_mode(findType(lv_scr_act(),&lv_textarea_class)));
+            localCommand("CaseTest27");
+            CHECK(backend.lastIrcLine=="/bx pack 1 CaseTest27");
+            CHECK(!lv_textarea_get_password_mode(findType(lv_scr_act(),&lv_textarea_class)));
+            CHECK(!hasLabelText(lv_scr_act(),"CaseTest27"));
+            localCommand("/cdcc request Carol #2 resend");
+            CHECK(lv_textarea_get_password_mode(findType(lv_scr_act(),&lv_textarea_class)));
+            localCommand("CaseTest27");
+            CHECK(backend.lastIrcLine=="PRIVMSG Carol :\001CDCC RESEND #2 CaseTest27\001");
+            CHECK(!hasLabelText(lv_scr_act(),"CaseTest27"));
+            localCommand("/cdcc request #ex #2");
+            CHECK(!lv_textarea_get_password_mode(findType(lv_scr_act(),&lv_textarea_class)));
+            localCommand("/msg * room");
+            CHECK(backend.lastIrcLine=="PRIVMSG #ex :room");
+            localCommand("/clear");
+            shell::key(shell::kTerminalChord|'-');tick();
+            shell::key(shell::kTerminalChord|'+');tick();
+            fill("/input \"Name\" {echo Hello $0}");shell::key(LV_KEY_ENTER);tick();
+            fill("Ada");shell::key(LV_KEY_ENTER);tick();
+            CHECK(hasLabelText(lv_scr_act(),"Hello Ada"));
+            fill("/bind Q ENTER_DIGRAPH");shell::key(LV_KEY_ENTER);tick();
+            fill("caf");
+            shell::key(shell::kTerminalChord|'#');shell::key('e');shell::key(39);tick();
+            CHECK(std::string(lv_textarea_get_text(findType(lv_scr_act(),&lv_textarea_class)))=="caf\xc3\xa9");
+            fill("/bind Q /query Ada");shell::key(LV_KEY_ENTER);tick();
+            shell::key(shell::kTerminalChord|'#');tick();
+            CHECK(std::string(lv_textarea_get_text(findType(lv_scr_act(),&lv_textarea_class)))=="/query Ada");
+            fill("/ignore Bob public"); shell::key(LV_KEY_ENTER); tick();
+            server(":Bob!x@y PRIVMSG #ex :hidden_message");
+            CHECK(!hasLabelText(lv_scr_act(),"hidden_message"));
+            fill("/unignore Bob"); shell::key(LV_KEY_ENTER); tick();
+            server(":Bob!x@y PRIVMSG #ex :visible_message");
+            CHECK(hasLabelText(lv_scr_act(),"visible_message"));
+            fill("/scano"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(hasLabelText(lv_scr_act(),"[1] @1"));
+            server(":srv MODE #ex +o Bob");
+            fill("/scano"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(hasLabelText(lv_scr_act(),"@Ada @Bob"));
+            fill("test"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="PRIVMSG #ex :test");
+            fill("/close"); shell::key(LV_KEY_ENTER); tick();
+            fill("/join #example"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="join #example");
+            fill("hello"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="PRIVMSG #example :hello");
+            fill("/query Ada"); shell::key(LV_KEY_ENTER); tick();
+            fill("secret"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="PRIVMSG Ada :secret");
+            localCommand("/wi");
+            CHECK(backend.lastIrcLine=="WHOIS Ada");
+            localCommand("/set num_of_whowas 6");
+            localCommand("/ww Bob");
+            CHECK(backend.lastIrcLine=="WHOWAS Bob 6");
+            localCommand("/window name privata");
+            localCommand("/echo testwin=$winnam()/$iscurchan(#example)/$getset(num_of_whowas)");
+            CHECK(hasLabelText(lv_scr_act(),"testwin=privata/1/6"));
+            localCommand("/window push");
+            localCommand("/window new");
+            localCommand("/window name appunti");
+            localCommand("/window echo \"nota locale\"");
+            CHECK(hasLabelText(lv_scr_act(),"nota locale"));
+            localCommand("/window pop");
+            CHECK(hasLabelText(lv_scr_act(),"privata"));
+            localCommand("/window refnum appunti");
+            CHECK(hasLabelText(lv_scr_act(),"nota locale"));
+            localCommand("/window push");
+            localCommand("/window kill");
+            localCommand("/window goto privata");
+            localCommand("/window pop");
+            CHECK(hasLabelText(lv_scr_act(),"privata"));
+            localCommand("/window name Ada");
+            server(":Bob!x@y PRIVMSG #example :unreadtest");
+            localCommand("/window unread");
+            CHECK(hasLabelText(lv_scr_act(),"unreadtest"));
+            localCommand("/window last");
+            CHECK(hasLabelText(lv_scr_act(),"Ada"));
+            fill("/saveirc 1"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.savedIrc[0].find("BX1 irc.ircnet.com")!=std::string::npos);
+            CHECK(backend.savedIrc[0].find("secret")==std::string::npos);
+            fill("/load 1"); shell::key(LV_KEY_ENTER); tick();
+            fill("/alias hi /msg Ada"); shell::key(LV_KEY_ENTER); tick();
+            fill("/server +two.example 6697 neo"); shell::key(LV_KEY_ENTER); tick();
+            fill("/join #example"); shell::key(LV_KEY_ENTER); tick();
+            fill("second"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.ircTarget==1 && backend.lastIrcLine=="PRIVMSG #example :second");
+            fill("/alias hi /msg Bob"); shell::key(LV_KEY_ENTER); tick();
+            fill("/hi test"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.ircTarget==1 && backend.lastIrcLine=="PRIVMSG Bob :test");
+            fill("/disconnect"); shell::key(LV_KEY_ENTER); tick();
+            fill("/window 2"); shell::key(LV_KEY_ENTER); tick();
+            fill("/hi hello"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.ircTarget==0 && backend.lastIrcLine=="PRIVMSG Ada :hello");
+            fill("/assign greet Ciao"); shell::key(LV_KEY_ENTER); tick();
+            fill("/alias greet /msg $0 $greet $1-"); shell::key(LV_KEY_ENTER); tick();
+            fill("/greet Leo come va"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="PRIVMSG Leo :Ciao come va");
+            fill("/alias salute {if ($0 == Leo) {msg $0 $greet} {echo skip}}"); shell::key(LV_KEY_ENTER); tick();
+            fill("/salute Leo"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(backend.lastIrcLine=="PRIVMSG Leo :Ciao");
+            fill("/history"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(!w::noticeOpen() && hasLabelText(lv_scr_act(),"/query Ada"));
+            fill("/window"); shell::key(LV_KEY_ENTER); tick();
+            CHECK(!w::modalOpen() && hasLabelText(lv_scr_act(),"[2] #example"));
+            shell::back();tick(); CHECK(!backend.ircSimulated);
+            continue;
+        }
+        shell::back();tick();
+    }
     for(auto app:{"PING","TRACEROUTE"}){
         click(app);fill("example.test");click("Start");
         for(int i=0;i<35;++i)tick();
@@ -1534,6 +1891,18 @@ int main() {
     CHECK(findLabel(lv_scr_act(),"SMS")&&!findLabel(lv_scr_act(),"Announce"));
     shell::openApp("settings"); tick();
     snap("02-settings");
+    click("Find");tick();
+    auto* searchBox=findType(lv_scr_act(),&lv_textarea_class);
+    CHECK(searchBox);
+    const char* locale = std::getenv("JACCE_LANGUAGE_TEST");
+    const char* search = locale && *locale == '1' ? "   oRoLoGio   fuso  " :
+                         locale && *locale == '2' ? "   rELoj   zona  " : "   cLoCk   zone  ";
+    lv_textarea_set_text(searchBox, search);
+    tick();
+    CHECK(findLabel(lv_scr_act(),"Time zone") && !findLabel(lv_scr_act(),"Network time"));
+    lv_textarea_set_text(searchBox,"   ");tick();
+    CHECK(findLabel(lv_scr_act(),"Try font, clock, LoRa or PIN."));
+    shell::back();tick();
     backend.dataUsage.update({1024,2048},202612);click("Connections");click("Mobile network");click("Data usage");CHECK(findLabel(lv_scr_act(),"Lifetime"));CHECK(findLabel(lv_scr_act(),"Current month"));CHECK(findLabel(lv_scr_act(),"Since reset"));snap("data-usage");click("Reset counter");click("Reset");CHECK(backend.dataUsage.trip.total()==0&&backend.dataUsage.lifetime.total()==3072);shell::back();tick();shell::back();tick();shell::back();tick();
 
     click("Mute");CHECK(backend.savedSettings().mute_audio);
@@ -1545,9 +1914,10 @@ int main() {
     CHECK(findLabel(lv_layer_top(),"100%"));
     click("\xee\x85\x82");CHECK(backend.savedSettings().audio_volume==90);CHECK(findLabel(lv_layer_top(),"90%"));
     click("\xee\x85\x81");CHECK(backend.savedSettings().audio_volume==100);
-    click("Audio");CHECK(backend.savedSettings().mute_audio);
-    click("\xee\x85\x82");CHECK(backend.savedSettings().audio_volume==90);CHECK(backend.savedSettings().mute_audio);
-    click("Audio");CHECK(!backend.savedSettings().mute_audio);
+    click("Mute");CHECK(backend.savedSettings().mute_audio);
+    CHECK(findLabel(lv_layer_top(),"Unmute"));
+    click("\xee\x85\x82");CHECK(backend.savedSettings().audio_volume==90);CHECK(!backend.savedSettings().mute_audio);
+    click("Mute");click("Unmute");CHECK(!backend.savedSettings().mute_audio);
     click("\xee\x85\x81");CHECK(backend.savedSettings().audio_volume==100);
     click("LoRa");CHECK(!backend.savedSettings().lora_power);CHECK(w::modalOpen());
     click("LoRa");CHECK(backend.savedSettings().lora_power);

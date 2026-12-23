@@ -32,6 +32,7 @@ class Decoder {
     uint32_t held_=0;
 public:
     uint32_t heldMask() const { return held_; }
+    bool bothSymbolsHeld() const { return alt_held_ && sym_held_; }
     char feed(uint8_t event) {
         const bool pressed=(event & 0x80)!=0;
         const int index=int(event & 0x7f)-1;

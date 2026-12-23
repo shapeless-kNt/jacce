@@ -51,16 +51,18 @@ int main() {
     unsigned count = 0, homes = 0, plain = 0;
     for (const auto& r : detail::directory) {
         const auto h = std::to_string(r.key).substr(1);
-        assert(r.key > previous || (r.key == previous && last < r.spn));
+        assert(r.spnOffset < sizeof detail::strings && r.internetOffset < sizeof detail::strings);
+        const char* spn = detail::strings + r.spnOffset;
+        assert(r.key > previous || (r.key == previous && last < spn));
         if (previous != r.key) ++homes;
-        if (!*r.spn) ++plain;
-        auto found = lookup(h, r.spn);
-        assert(!found.empty() && found == r.internet && found.size() <= 62 && internet(found));
+        if (!*spn) ++plain;
+        auto found = lookup(h, spn);
+        assert(!found.empty() && found == detail::strings + r.internetOffset && found.size() <= 62 && internet(found));
         assert(found.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") == std::string::npos);
         assert(found != "default" && found != "ims" && found != "mms" && found != "sos");
         assert(lookup(h, "unknown#operator").empty());
         previous = r.key;
-        last = r.spn;
+        last = spn;
         ++count;
     }
     std::printf("PASS: %u records, %u home PLMNs, %u without SPN\n", count, homes, plain);

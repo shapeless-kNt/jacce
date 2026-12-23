@@ -50,6 +50,11 @@
 #define LV_USE_THEME_BASIC 0
 #define LV_USE_THEME_MONO 1
 
+/* No grid layouts, dropdown or switch objects are instantiated by JacceOS.
+ * Suppress their indirect registration through lv_extra and the mono theme. */
+#define LV_USE_GRID 0
+#define LV_USE_DROPDOWN 0
+#define LV_USE_SWITCH 0
 #define LV_USE_ARC 0
 #define LV_USE_CANVAS 0
 #define LV_USE_ROLLER 0

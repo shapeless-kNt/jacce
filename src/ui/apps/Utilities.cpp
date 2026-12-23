@@ -52,6 +52,21 @@ std::string extension(const std::string& path) {
  return ext;
 }
 
+// The app owns the draft for the entire field lifetime. Populate the
+// textarea before connecting its change handler so initial formatting
+// or truncation never overwrites the draft.
+[[gnu::noinline]] lv_obj_t* draftField(lv_obj_t* parent, const char* hint, std::string& value,
+                                       unsigned limit, bool oneLine=true, bool digits=false) {
+ auto* field=w::textarea(parent,hint,oneLine);
+ if(digits)lv_textarea_set_accepted_chars(field,"0123456789");
+ lv_textarea_set_max_length(field,limit);
+ lv_textarea_set_text(field,value.c_str());
+ w::on(field,LV_EVENT_VALUE_CHANGED,[field,target=&value]{
+  *target=lv_textarea_get_text(field);
+ });
+ return field;
+}
+
 void pageButtons(lv_obj_t* body, w::Fn previous, w::Fn next) {
  if(!previous && !next) return;
  auto* controls = w::buttonRow(body);
@@ -66,7 +81,10 @@ void pageButtons(lv_obj_t* body, w::Fn previous, w::Fn next) {
 }
 
 // The storage backend enumerates at most 24 entries, before filtering by format.
-void directoryPages(lv_obj_t* body, unsigned offset, size_t count, std::function<void(unsigned)> go) {
+// Capturing the caller's single pointer directly keeps both handlers
+// inline in w::Fn even with the page offset.
+template<class Go>
+void directoryPages(lv_obj_t* body, unsigned offset, size_t count, Go go) {
  w::Fn previous, next;
  if(offset) previous = [offset,go]{go(offset >= 24 ? offset - 24 : 0);};
  if(count == 24) next = [offset,go]{go(offset + 24);};
@@ -212,10 +230,10 @@ protected:
  void build(lv_obj_t* root,const Page& p)override{
   auto* pg=w::page(root);w::header(pg,p.kind==2?TR("Go to month"):p.kind==1?TR("Event"):name(),p.kind==2?TR("Go"):p.kind==1?TR("Save"):TR("Today"),[this,p]{if(p.kind==1)saveEvent();else if(p.kind==2){int y=std::atoi(jumpYear.c_str()),m=std::atoi(jumpMonth.c_str());if(y<1||y>9999||m<1||m>12){shell::toast(TR("Invalid date"),TR("Enter a valid year and month."));return;}year=y;month=m;selected=std::min(selected,days(year,month));PagedApp::onBack();}else{auto t=std::time_t(shell::now());std::tm tm{};if(t>0&&localtime_r(&t,&tm)){year=tm.tm_year+1900;month=tm.tm_mon+1;selected=tm.tm_mday;invalidate();}}});body_=w::scrollBody(pg);
   if(p.kind==2){
-    w::label(body_,TR("Year"));auto* y=w::textarea(body_,"",true);lv_textarea_set_accepted_chars(y,"0123456789");lv_textarea_set_max_length(y,4);lv_textarea_set_text(y,jumpYear.c_str());w::on(y,LV_EVENT_VALUE_CHANGED,[this,y]{jumpYear=lv_textarea_get_text(y);});
-    w::label(body_,TR("Month"));auto* m=w::textarea(body_,"",true);lv_textarea_set_accepted_chars(m,"0123456789");lv_textarea_set_max_length(m,2);lv_textarea_set_text(m,jumpMonth.c_str());w::on(m,LV_EVENT_VALUE_CHANGED,[this,m]{jumpMonth=lv_textarea_get_text(m);});return;
+    w::label(body_,TR("Year"));draftField(body_,"",jumpYear,4,true,true);
+    w::label(body_,TR("Month"));draftField(body_,"",jumpMonth,2,true,true);return;
   }
-  if(p.kind){w::label(body_,dateKey());auto* f=w::textarea(body_,TR("Event"),true);lv_textarea_set_max_length(f,96);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});auto* cb=lv_checkbox_create(body_);lv_checkbox_set_text(cb,TR("Also show in Tasks"));lv_obj_set_style_text_font(cb,theme::kFontBody,0);if(taskFlag)lv_obj_add_state(cb,LV_STATE_CHECKED);w::on(cb,LV_EVENT_VALUE_CHANGED,[this,cb]{taskFlag=lv_obj_has_state(cb,LV_STATE_CHECKED)?(taskFlag?taskFlag:1):0;});
+  if(p.kind){w::label(body_,dateKey());draftField(body_,TR("Event"),draft,96);auto* cb=lv_checkbox_create(body_);lv_checkbox_set_text(cb,TR("Also show in Tasks"));lv_obj_set_style_text_font(cb,theme::kFontBody,0);if(taskFlag)lv_obj_add_state(cb,LV_STATE_CHECKED);w::on(cb,LV_EVENT_VALUE_CHANGED,[this,cb]{taskFlag=lv_obj_has_state(cb,LV_STATE_CHECKED)?(taskFlag?taskFlag:1):0;});
    if(hasEvent())w::button(w::buttonRow(body_),TR("Delete"),[this]{deleteEvent();});
    return;
   }
@@ -304,10 +322,7 @@ protected:
     }return;
   }
   if(p.kind==1){
-   auto* f=w::textarea(body_,tasks?TR("Task"):TR("Note"),false);
-   lv_textarea_set_max_length(f,120);
-   lv_textarea_set_text(f,draft.c_str());
-   w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});
+   auto* f=draftField(body_,tasks?TR("Task"):TR("Note"),draft,120,false);
    if(edit>=0)w::button(w::buttonRow(body_),TR("Delete"),[this]{
     w::confirm(TR("Delete"),TR("Delete this item?"),TR("Delete"),[this]{
      if(edit<0||size_t(edit)>=data.size())return;
@@ -405,10 +420,7 @@ protected:
   });
   body_=w::scrollBody(pg);
   if(!active){
-   auto* input=w::textarea(body_,TR("Host"),true);
-   lv_textarea_set_max_length(input,253);
-   lv_textarea_set_text(input,host.c_str());
-   w::on(input,LV_EVENT_VALUE_CHANGED,[this,input]{host=lv_textarea_get_text(input);});
+   auto* input=draftField(body_,TR("Host"),host,253);
    w::on(input,LV_EVENT_READY,[this]{if(!active)start();});
   }else w::label(body_,host,theme::kFontSmall);
   if(!active&&report.empty())
@@ -468,11 +480,7 @@ class SshApp final:public PagedApp{
    });
    body_=w::scrollBody(pg);
    w::section(body_,TR("Port"));
-   auto* f=w::textarea(body_,"22",true);
-   lv_textarea_set_accepted_chars(f,"0123456789");
-   lv_textarea_set_max_length(f,5);
-   lv_textarea_set_text(f,portDraft.c_str());
-   w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{portDraft=lv_textarea_get_text(f);});
+   auto* f=draftField(body_,"22",portDraft,5,true,true);
    lv_group_focus_obj(f);
    return;
   }
@@ -482,7 +490,7 @@ class SshApp final:public PagedApp{
   body_=w::scrollBody(pg);
   if(p.kind){auto s=shell::backend().sshSnapshot();last=s.phase;w::label(body_,status(s.phase),theme::kFontEmphasis);
    if(s.phase==ssh::Phase::HostKey){w::label(body_,TR("Untrusted server. No password sent."));w::label(body_,s.fingerprint,theme::kFontSmall);}
-   if(s.phase==ssh::Phase::Connected){auto text=tail(s.output);lastOutput=s.output;terminal=w::label(body_,text,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0));lv_obj_set_height(terminal,126);lv_label_set_long_mode(terminal,LV_LABEL_LONG_CLIP);auto* f=w::textarea(body_,TR("Command"),true);lv_textarea_set_max_length(f,240);lv_textarea_set_text(f,line.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{line=lv_textarea_get_text(f);});auto* row=w::buttonRow(body_);w::button(row,TR("Send"),[this,f]{if(shell::backend().sshSend(line)){line.clear();lv_textarea_set_text(f,"");}});w::button(row,TR("Interrupt"),[]{shell::backend().sshSend(std::string(1,char(3)));});}
+   if(s.phase==ssh::Phase::Connected){auto text=tail(s.output);lastOutput=s.output;terminal=w::label(body_,text,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0));lv_obj_set_height(terminal,126);lv_label_set_long_mode(terminal,LV_LABEL_LONG_CLIP);auto* f=draftField(body_,TR("Command"),line,240);auto* row=w::buttonRow(body_);w::button(row,TR("Send"),[this,f]{if(shell::backend().sshSend(line)){line.clear();lv_textarea_set_text(f,"");}});w::button(row,TR("Interrupt"),[]{shell::backend().sshSend(std::string(1,char(3)));});}
    return;
   }
   auto field=[&](const char* title,std::string& val,int max,bool secret=false){w::label(body_,title,theme::kFontSmall);auto* f=w::textarea(body_,"",true);lv_textarea_set_max_length(f,max);lv_textarea_set_password_mode(f,secret);if(secret)passwordField=f;lv_textarea_set_text(f,val.c_str());auto* target=&val;w::on(f,LV_EVENT_VALUE_CHANGED,[target,f]{*target=lv_textarea_get_text(f);});};
@@ -500,8 +508,16 @@ class SshApp final:public PagedApp{
 enum class Kind{Library,Files,Player,Navigation,Stream,Rss};
 class FilesApp final:public PagedApp{
  Kind kind;std::string path="/",file,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
+ [[gnu::noinline]] void saveFavorites(std::vector<std::string>&& next, bool returnToList) {
+  if(shell::backend().utilitySave(id(),join(next))){
+   favorites=std::move(next);
+   if(returnToList)PagedApp::onBack();else invalidate();
+   if(kind==Kind::Stream)favoriteFeedback(true);
+  }else if(kind==Kind::Stream)favoriteFeedback(false);
+  else failed();
+ }
  std::string streamText(){auto q=shell::backend().streamInfo();std::string info;
-  auto add=[&](const char* key,const std::string& value){if(!value.empty()){if(!info.empty())info+='\n';info+=std::string(key)+": "+value;}};
+  auto add=[&](const char* key,const std::string& value){if(!value.empty()){if(!info.empty())info+='\n';info+=key;info+=": ";info+=value;}};
   add(TR("Now playing"),q.title);add(TR("Station"),q.station);add(TR("Genre"),q.genre);add(TR("Description"),q.description);add(TR("Bitrate"),q.bitrate.empty()?"":q.bitrate+" kb/s");add(TR("Sample rate"),q.sampleRate.empty()?"":q.sampleRate+" Hz");add(TR("Format"),q.contentType);add(TR("Website"),q.url);add(TR("Session received"),byteCount(q.bytes));return info;
  }
  bool internal()const{return path.compare(0,5,"int:/")==0;}
@@ -602,8 +618,8 @@ protected:
   if(kind==Kind::Stream||kind==Kind::Rss){
    bool rss=kind==Kind::Rss;auto status=jobStarted?shell::backend().utilityStatus():0;
    if(p.kind==3){
-    auto* f=w::textarea(body_,TR("URL"),true);lv_textarea_set_max_length(f,512);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});
-    w::button(w::buttonRow(body_),TR("Save favorite"),[this]{if(!validFavoriteUrl(draft)||(favorites.size()>=16&&std::find(favorites.begin(),favorites.end(),draft)==favorites.end())){shell::toast(TR("Unavailable"),TR("Invalid URL or favorites limit reached."));return;}auto next=favorites;if(std::find(next.begin(),next.end(),draft)==next.end())next.push_back(draft);if(shell::backend().utilitySave(id(),join(next))){favorites=std::move(next);PagedApp::onBack();if(kind==Kind::Stream)favoriteFeedback(true);}else if(kind==Kind::Stream)favoriteFeedback(false);else failed();});return;
+    draftField(body_,TR("URL"),draft,512);
+    w::button(w::buttonRow(body_),TR("Save favorite"),[this]{if(!validFavoriteUrl(draft)||(favorites.size()>=16&&std::find(favorites.begin(),favorites.end(),draft)==favorites.end())){shell::toast(TR("Unavailable"),TR("Invalid URL or favorites limit reached."));return;}auto next=favorites;if(std::find(next.begin(),next.end(),draft)==next.end())next.push_back(draft);saveFavorites(std::move(next),true);});return;
    }
    if(status==1){w::label(body_,shell::backend().utilityWaitingNetwork()?TR("Connecting via Wi-Fi or LTE…"):rss?TR("Fetching feed…"):TR("Playing stream…"));w::button(w::buttonRow(body_),TR("Stop"),[]{shell::backend().utilityStop();});if(!rss)streamLabel=w::label(body_,streamText(),theme::kFontSmall);return;}
    if(!rss&&jobStarted)w::label(body_,std::string(TR("Session received"))+": "+byteCount(shell::backend().streamInfo().bytes),theme::kFontSmall);
@@ -617,7 +633,7 @@ protected:
     w::label(body_,rss?TR("RSS and Atom over Wi-Fi or LTE"):TR("MP3 radio over Wi-Fi or LTE"),theme::kFontSmall);
    w::row(body_,TR("Add favorite"),"",LV_SYMBOL_PLUS,[this]{draft.clear();push(3);});
    for(unsigned i=0;i<favorites.size();i++){auto url=favorites[i];w::row(body_,url,"",rss?LV_SYMBOL_RIGHT:LV_SYMBOL_PLAY,[this,url,rss]{if(shell::backend().utilityJob(rss?3:1,url)){jobStarted=true;if(rss)push(4);else invalidate();}else utilityFailure();});}
-   if(!favorites.empty())w::row(body_,TR("Remove favorite"),"",LV_SYMBOL_TRASH,[this]{std::vector<std::pair<std::string,w::Fn>> choices;for(unsigned i=0;i<favorites.size();i++)choices.push_back({favorites[i],[this,i]{auto next=favorites;if(i>=next.size())return;next.erase(next.begin()+i);if(shell::backend().utilitySave(id(),join(next))){favorites=std::move(next);invalidate();if(kind==Kind::Stream)favoriteFeedback(true);}else if(kind==Kind::Stream)favoriteFeedback(false);else failed();}});w::choose(TR("Remove favorite"),choices);});
+   if(!favorites.empty())w::row(body_,TR("Remove favorite"),"",LV_SYMBOL_TRASH,[this]{std::vector<std::pair<std::string,w::Fn>> choices;for(unsigned i=0;i<favorites.size();i++)choices.push_back({favorites[i],[this,i]{auto next=favorites;if(i>=next.size())return;next.erase(next.begin()+i);saveFavorites(std::move(next),false);}});w::choose(TR("Remove favorite"),choices);});
    if(!rss&&shell::backend().utilitySaveLocation()==SaveLocation::Missing)w::label(body_,TR("Insert the microSD containing the latest favorites."),theme::kFontSmall);
    else if(!rss&&shell::backend().utilitySaveLocation()==SaveLocation::Sd)w::label(body_,TR("Favorites on microSD"),theme::kFontSmall);
    return;
@@ -628,13 +644,10 @@ protected:
    if(kind==Kind::Library)pageText(true);
    return;
   }
-  if(p.kind==8){auto* f=w::textarea(body_,TR("Destination path"),true);lv_textarea_set_max_length(f,240);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});w::button(w::buttonRow(body_),TR("Extract"),[this]{if(!shell::backend().userWrite(draft,archiveText))failed();else PagedApp::onBack();});return;}
+  if(p.kind==8){draftField(body_,TR("Destination path"),draft,240);w::button(w::buttonRow(body_),TR("Extract"),[this]{if(!shell::backend().userWrite(draft,archiveText))failed();else PagedApp::onBack();});return;}
   if(p.kind==5||p.kind==6){
    w::section(body_,TR("Destination path"));
-   auto* f=w::textarea(body_,TR("Destination path"),true);
-   lv_textarea_set_max_length(f,240);
-   lv_textarea_set_text(f,draft.c_str());
-   w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});
+   auto* f=draftField(body_,TR("Destination path"),draft,240);
    w::button(w::buttonRow(body_),p.kind==5?TR("Rename"):TR("Copy"),[this,p]{
     if(p.kind==5){
      if(!shell::backend().userMove(file,draft)){failed();return;}
@@ -649,7 +662,7 @@ protected:
    lv_group_focus_obj(f);
    return;
   }
-  if(p.kind==2){auto* f=w::textarea(body_,TR("Name"),true);lv_textarea_set_max_length(f,48);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});w::button(w::buttonRow(body_),TR("Create"),[this]{if(draft.empty()||draft.find('/')!=std::string::npos||!shell::backend().userMkdir(itemPath(draft)))failed();else PagedApp::onBack();});return;}
+  if(p.kind==2){draftField(body_,TR("Name"),draft,48);w::button(w::buttonRow(body_),TR("Create"),[this]{if(draft.empty()||draft.find('/')!=std::string::npos||!shell::backend().userMkdir(itemPath(draft)))failed();else PagedApp::onBack();});return;}
   if(p.kind==1){
    w::label(body_,file,theme::kFontSmall);
    if(kind==Kind::Player){int st=jobStarted?shell::backend().utilityStatus():0;w::label(body_,st==1?TR("Playing"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Ready"));w::button(w::buttonRow(body_),st==1?TR("Stop"):TR("Play"),[this,st]{if(st==1)shell::backend().utilityStop();else if(!shell::backend().utilityJob(0,file))failed();else {jobStarted=true;invalidate();}});return;}

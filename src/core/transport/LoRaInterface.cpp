@@ -318,6 +318,7 @@ bool LoRaInterface::transmitNow(const uint8_t* data, size_t len) {
         _airtimeWindowStart = txNow;
     }
     _airtimeAccumMs += airtimeMs;
+    _transmittedMs.fetch_add(uint32_t(airtimeMs),std::memory_order_relaxed);
     return true;
 }
 
@@ -365,6 +366,7 @@ void LoRaInterface::pollActiveTx(bool completionOnly, bool drainQueued) {
 
                 float airtimeMs = _radio->getAirtime(frame2Size + RNODE_HEADER_L);
                 _airtimeAccumMs += airtimeMs;
+                _transmittedMs.fetch_add(uint32_t(airtimeMs),std::memory_order_relaxed);
                 return;
             }
 

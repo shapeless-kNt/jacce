@@ -1,9 +1,12 @@
 #include "../I18n.h"
+#include "../RrcSplit.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cctype>
 #include <cstring>
 #include <map>
+#include <memory>
 
 #include "../../core/protocol/RrcSlash.h"
 #include "../Shell.h"
@@ -11,6 +14,8 @@
 #include "../Theme.h"
 #include "../Widgets.h"
 #include "Apps.h"
+#include "RadioArt.h"
+#include "TerminalInput.h"
 
 namespace jacce::ui::apps {
 
@@ -71,12 +76,303 @@ std::string hubTitle(const Rrc& r) {
 }
 
 class Rooms final : public PagedApp {
+    bool terminal_;
+    std::string query_, windowHub_, hubDraft_;
+    bool awaitFirstRoom_=false;
+    void hubSubmit() {
+        if(!compose_ || top().kind!=kHome) return;
+        std::string line=lv_textarea_get_text(compose_);
+        auto end=line.find_last_not_of(" \r\n\t");
+        if(end==line.npos) return;
+        line.resize(end+1);
+        line.erase(0,line.find_first_not_of(" \t\r\n"));
+        if(line[0]!='/' && line.find_first_not_of("0123456789")==line.npos)
+            line="/window "+line;
+        if(line[0]!='/' || line=="/part" || line=="/me") {
+            shell::toast("BitchR","/join #room"); return;
+        }
+        if(line=="/hubs") {clearEditor();push(kHubs);return;}
+        if(line=="/replies") {clearEditor();openReplies();return;}
+        if(line=="/rooms") {clearEditor();push(kDirectory);return;}
+        if(line.compare(0,8,"/server ")==0) line="/connect "+line.substr(8);
+        submitCommand(line);
+    }
+    std::vector<std::string> queries_;
+    struct Lookup {
+        std::string nick,hub,peer,message,editor;
+        uint32_t started;
+        bool ready=false;
+    };
+    std::shared_ptr<Lookup> lookup_;
+    void openQuery(std::string name,std::string peer) {
+        if(!isAddress(peer)) {
+            w::notice(TR("Not sent"),TR("Unknown or ambiguous nickname. Use the full 32-digit identity."));
+            return;
+        }
+        // A nickname can be reused. Keep a draft bound to its original peer.
+        for(auto& q:queries_) {
+            if(view_["@"+q].peer==peer) {name=q;break;}
+            if(canonical(q)==canonical(name)) name=peer;
+        }
+        if(std::find(queries_.begin(),queries_.end(),name)==queries_.end()) {
+            if(queries_.size()>=16) {shell::toast("BitchR","/close");return;}
+            queries_.push_back(name);
+        }
+        view_["@"+name].peer=peer;
+        if(top().kind==kHome) push(kRoom); else replace(kRoom);
+        privateClear_=0;query_=name;completion_={};
+    }
+    void startQuery(const std::string& name,const std::string& message={}) {
+        if(message.empty()) clearEditor();
+        lookup_.reset();
+        auto id=canonical(name);
+        if(isAddress(id)) {openQuery(name,id);return;}
+        lookup_=std::make_shared<Lookup>();
+        auto& pending=*lookup_;
+        pending.message=message;
+        pending.editor=compose_?lv_textarea_get_text(compose_):"";
+        pending.hub=shell::model().rrc.hub;pending.nick=name;pending.started=lv_tick_get();
+        std::weak_ptr<Lookup> weak=lookup_;
+        if(!shell::backend().rrcResolve(pending.hub,name,[weak](std::string value){
+            if(auto p=weak.lock()) {p->peer=std::move(value);p->ready=true;}
+        })) {lookup_.reset();shell::toast("BitchR",TR("Busy; try again"));}
+        else finishQuery();
+    }
+    void finishQuery() {
+        if(!lookup_) return;
+        if(!compose_ || lookup_->editor!=lv_textarea_get_text(compose_) || lookup_->hub!=shell::model().rrc.hub || !shell::canReadMessages() ||
+            (top().kind!=kHome && top().kind!=kRoom)) {lookup_.reset();return;}
+        if(!lookup_->ready && lv_tick_get()-lookup_->started<5000) return;
+        auto pending=std::move(lookup_);
+        if(pending->message.empty() || !isAddress(pending->peer)) {
+            openQuery(pending->nick,pending->peer);
+            return;
+        }
+        if(!queueText(pending->message,shell::model().rrc,"/msg "+pending->peer+" ")) {
+            shell::toast(TR("Not sent"),TR("Too long"));return;
+        }
+        clearEditor();updateRoomStatus();
+    }
+    struct WindowState {
+        uint32_t clear=0,read=0,newest=0;
+        std::string peer;
+    };
+    std::map<std::string,WindowState> view_;
+    uint32_t checkedReply_=0;
+    static std::string canonical(std::string name) {
+        handheld::rrc::slash::lower(name);
+        return name;
+    }
+    static bool isAddress(const std::string& n) {
+        return n.size()==32 && n.find_first_not_of("0123456789abcdef")==n.npos;
+    }
+    static std::string replyName(const RrcLine& line) {
+        return line.nick.substr(0,line.nick.find(" · "));
+    }
+    bool belongs(const RrcLine& l,const std::string& name,WindowState& state) {
+        if(l.system) return false;
+        auto id=canonical(l.peer);
+        auto key=canonical(name);
+        if(isAddress(key)) return (id.empty()?canonical(l.nick):id)==key;
+        if(!state.peer.empty()) return state.peer==id;
+        if(replyName(l)!=name) return false;
+        if(isAddress(id)) state.peer=id;
+        return true;
+    }
+    void privateActivity(const Rrc& r) {
+        for(const auto& l:r.replies) {
+            if(l.id<=checkedReply_) continue;
+            checkedReply_=l.id;
+            if(l.system) continue;
+            bool matched=false;
+            for(auto& name:queries_) {
+                auto& state=view_["@"+name];
+                if(!belongs(l,name,state)) continue;
+                matched=true;
+                // An outgoing reply often carries a raw address. It must not
+                // rename an existing query or mark our own message unread.
+                if(l.outgoing) break;
+                state.newest=l.id;
+                auto next=replyName(l);
+                const auto id=canonical(l.peer);
+                if(!isAddress(id) || state.peer!=id || next==name || next.empty() || next.size()>32 ||
+                   next.find_first_of(" #/\t\r\n")!=next.npos || isAddress(canonical(next))) break;
+                // Keep drafts and read markers bound to the peer even if another user reuses a nick.
+                if(std::any_of(queries_.begin(),queries_.end(),[&](const auto& other) {
+                    return other!=name && canonical(other)==canonical(next);
+                })) next=id;
+                if(next==name) break;
+                auto from="@"+name,to="@"+next;
+                if(query_==name) {query_=next;invalidate();}
+                view_[to]=std::move(state);view_.erase(from);
+                auto draft=drafts_.find(from);
+                if(draft!=drafts_.end()) {drafts_[to]=std::move(draft->second);drafts_.erase(draft);}
+                else drafts_.erase(to);
+                name=next;completion_={};
+                break;
+            }
+            if(matched || queries_.size()>=16) continue;
+            auto id=canonical(l.peer);
+            if(!isAddress(id)) continue;
+            auto name=replyName(l);
+            if(name.empty() || name.size()>32 || name.find_first_of(" #/\t\r\n")!=name.npos ||
+               isAddress(canonical(name)) || std::any_of(queries_.begin(),queries_.end(),[&](const auto& other){
+                   return canonical(other)==canonical(name);
+               })) name=id;
+            queries_.push_back(name);
+            auto& state=view_["@"+name];
+            state.peer=id;
+            if(!l.outgoing) state.newest=l.id;
+        }
+    }
+    bool activeQuery(const std::string& name) const {
+        auto i=view_.find("@"+name);
+        return i!=view_.end() && i->second.newest>i->second.read;
+    }
+    std::string activity(const Rrc& r) const {
+        std::string act;
+        unsigned active=windowNumber();
+        auto add=[&](unsigned index,bool direct) {
+            if(index==active) return;
+            if(!act.empty()) act+=",";
+            if(direct) act+="!";
+            act+=std::to_string(index);
+        };
+        for(unsigned i=0;i<r.rooms.size();++i)
+            if(r.rooms[i].unread && !r.rooms[i].muted) add(i+2,false);
+        for(unsigned i=0;i<queries_.size();++i)
+            if(activeQuery(queries_[i])) add(2+r.rooms.size()+i,true);
+        return act.empty()?"":"[Act: "+act+"] ";
+    }
+    NickCompletion completion_;
+    const radioart::Art *logo_=nullptr, *hubLogo_=nullptr;
+    bool picked_=false;
+    void logoCommand(std::string arg) {
+        handheld::rrc::slash::lower(arg);
+        bool save=arg=="save" || arg.compare(0,5,"save ")==0;
+        if(save) arg.erase(0,std::min<size_t>(5,arg.size()));
+        if(arg=="list") {
+            std::string names;
+            for(const auto& art:radioart::gallery) names+=std::string(art.name)+"\n";
+            w::notice("BitchR",names);
+            return;
+        }
+        auto* next=save && arg.empty()?logo_:radioart::find(arg,logo_);
+        if(!next && arg!="none" && !arg.empty()) { shell::toast("BitchR","/logo list"); return; }
+        if(save) {
+            if(!next && arg.empty()) { shell::toast("BitchR","/logo save <name>"); return; }
+            if(arg!="random" && arg!="auto") arg=next?next->name:"none";
+            if(!shell::backend().saveRadioLogo(arg)) { shell::toast("BitchR",TR("Try again")); return; }
+            shell::toast("BitchR","/logo save "+arg);
+            return;
+        }
+        logo_=next;
+        if(top().kind==kHome) { hubLogo_=logo_;invalidate(); return; }
+        fillLines();
+        if(logo_) radioart::show(lines_,*logo_);
+        position_=nullptr;
+        w::scrollEnd(lines_);
+    }
+    std::string draftKey() const { return query_.empty()?room_:"@"+query_; }
+    unsigned windowNumber() const {
+        const auto& rooms=shell::model().rrc.rooms;
+        if(top().kind==kHome) return 1;
+        if(query_.empty()) {
+            for(unsigned i=0;i<rooms.size();++i) if(rooms[i].name==room_) return i+2;
+        } else {
+            for(unsigned i=0;i<queries_.size();++i) if(queries_[i]==query_) return 2+rooms.size()+i;
+        }
+        return 1;
+    }
+    void switchWindow(unsigned n) {
+        const auto& rooms=shell::model().rrc.rooms;
+        if(!n || n>1+rooms.size()+queries_.size()) { shell::toast("BitchR","/window N"); return; }
+        if(n==1) { if(top().kind!=kHome) reset(kHome); return; }
+        if(top().kind==kHome) push(kRoom); else replace(kRoom);
+        query_.clear(); cleared_=privateClear_=0; jumping_=false;
+        if(n<=rooms.size()+1) room_=rooms[n-2].name;
+        else {
+            if(!shell::model().rrc.room(room_)) room_=rooms.empty()?"":rooms.front().name;
+            query_=queries_[n-rooms.size()-2];
+        }
+    }
+    void cycleWindow(bool forward) {
+        unsigned count=1+shell::model().rrc.rooms.size()+queries_.size();
+        switchWindow(1+(windowNumber()-1+(forward?1:count-1))%count);
+    }
+    uint32_t cleared_ = 0, privateClear_ = 0, nextSend_ = 0;
+    struct Pending {std::string room,prefix,body;bool forced=false,held=false;};
+    std::vector<Pending> queue_;
+    std::string queuedHub_,split_="auto";
+    const RrcHub* radioHub(const Rrc& r) const {
+        for(const auto& hub:r.hubs)
+            if(hub.address==r.hub && hub.route=="LoRa") return &hub;
+        return nullptr;
+    }
+    size_t overhead(const Rrc& r,bool direct) const {
+        const auto field=[](size_t n){ return n ? n+2+(n>=24) : 0; };
+        return 43+(direct?19:field(room_.size()))+field(r.nickname.size())+3;
+    }
+    size_t partLimit(const Rrc& r,bool direct=false) const {
+        if (!rrcsplit::active(split_,radioHub(r))) return r.body_limit;
+        // Room MSG, CBOR integer keys, timestamp, 8-byte ID and 16-byte source.
+        // Leave room for the text length headers in a 175-byte link envelope.
+        auto bytes=overhead(r,direct);
+        return bytes<175 ? std::min<size_t>(r.body_limit,175-bytes) : 0;
+    }
+    bool throttled_=false;
+    bool held(const Rrc& r) {
+        throttled_=rrcsplit::blocking(radioHub(r),r.air_ms,throttled_);
+        return throttled_;
+    }
+    void flushQueue(uint32_t now) {
+        if (queue_.empty() || !isOpen() || !shell::canReadMessages()) return;
+        const auto& r = shell::model().rrc;
+        if (!r.online() || r.hub!=queuedHub_ || r.sending || r.command_pending || int32_t(now-nextSend_)<0) return;
+        auto it=std::find_if(queue_.begin(),queue_.end(),[&](const Pending& p){
+            if(p.room.empty()) return true;
+            auto* room=r.room(p.room);
+            return room && room->state==RrcRoomState::Joined;
+        });
+        if(it==queue_.end() || (!it->forced && held(r)) || it->body.size()>r.body_limit) return;
+        if (!shell::backend().rrcQueuedText(queuedHub_,it->room,it->prefix+it->body)) {
+            nextSend_ = now + 2500;
+            return;
+        }
+        auto gap=rrcsplit::pace(r.link_rtt_ms/1000.0);
+        if(it->held && !it->forced) gap=std::max(2000u,gap);
+        queue_.erase(it);
+        nextSend_ = now + gap;
+        updateRoomStatus();
+    }
+
+    bool queueText(std::string text, const Rrc& r,const std::string& prefix={}) {
+        const size_t limit=partLimit(r,prefix.compare(0,5,"/msg ")==0);
+        if (limit < 8 || rrcsplit::tooLong(text.size(),r.body_limit,rrcsplit::active(split_,radioHub(r))) ||
+            (!queue_.empty() && queuedHub_ != r.hub)) return false;
+        auto parts=rrcsplit::pieces(text,limit,8-queue_.size());
+        for(const auto& part:parts) {
+            const auto expected=prefix.empty()?SlashKind::Text:
+                prefix=="/me "?SlashKind::Emote:SlashKind::Private;
+            if(part.find_first_not_of(" \t\r\n")==part.npos ||
+               handheld::rrc::parseSlash(prefix+part,room_).kind!=expected) return false;
+        }
+        if(parts.empty() || r.hub.empty()) return false;
+        bool direct=prefix.compare(0,5,"/msg ")==0;
+        if(!direct && room_.empty()) return false;
+        queuedHub_=r.hub;
+        if (queue_.empty()) nextSend_ = lv_tick_get();
+        const bool wait=held(r);
+        for (auto& part : parts) queue_.push_back({direct?"":room_,prefix,std::move(part),false,wait});
+        return true;
+    }
 public:
-    const char* id() const override { return "rrc"; }
-    const char* name() const override { return TR("RRC Chat"); }
+    explicit Rooms(bool terminal) : terminal_(terminal) {}
+    const char* id() const override { return terminal_ ? "bitchr" : "rrc"; }
+    const char* name() const override { return terminal_ ? "BitchR" : TR("RRC Chat"); }
     const char* icon() const override { return LV_SYMBOL_COPY; }
-    char shortcut() const override { return 'o'; }
-    uint32_t badge() const override { return shell::model().rrc.unreadTotal(); }
+    char shortcut() const override { return terminal_ ? 'r' : 'o'; }
+    uint32_t badge() const override { return terminal_ ? 0 : shell::model().rrc.unreadTotal(); }
     void openItem(uint32_t index) override {
         const auto& rooms = shell::model().rrc.rooms;
         reset(kHome);
@@ -84,20 +380,45 @@ public:
     }
 
     void onStop() override {
+        lookup_.reset();queue_.clear(); query_.clear(); queries_.clear(); view_.clear(); checkedReply_=0; completion_={}; picked_=false; logo_=nullptr;
+        if(terminal_) {drafts_.clear(); hubDraft_.clear(); awaitFirstRoom_=false; throttled_=false;}
         shell::backend().rrcOpenRoom("");
         PagedApp::onStop();
     }
 
     void onChange(const Change& c) override {
         if (!isOpen()) return;
+        if(terminal_ && windowHub_!=shell::model().rrc.hub) {
+            windowHub_=shell::model().rrc.hub;
+            throttled_=false;
+            queries_.clear(); view_.clear(); checkedReply_=0; drafts_.clear(); query_.clear(); queue_.clear();
+            hubDraft_.clear(); if(top().kind==kHome && compose_) lv_textarea_set_text(compose_,"");
+            if(top().kind==kRoom) { reset(kHome); drafts_.clear(); return; }
+        }
+        if(terminal_ && c.what==Change::Rrc) {
+            held(shell::model().rrc);
+            privateActivity(shell::model().rrc);
+        }
         const int page = top().kind;
         if (page == kRoom) {
             if (c.what == Change::RrcLines) fillLines();
-            if (c.what == Change::Rrc) updateRoomStatus();
+            if (c.what == Change::Rrc) {
+                if (!query_.empty() && (lastReply(shell::model().rrc) != last_reply_ ||
+                    error_ != shell::model().rrc.command_error)) fillLines();
+                else updateRoomStatus();
+            }
             return;
         }
         if (c.what != Change::Rrc || page == kAddress || page == kCommands) return;
         const auto& r = shell::model().rrc;
+        if(terminal_ && page==kHome && lookup_) return;
+        if(terminal_ && page==kHome && awaitFirstRoom_ && r.online() &&
+           (!compose_ || !*lv_textarea_get_text(compose_))) {
+            for(const auto& item:r.rooms) if(item.state==RrcRoomState::Joined) {
+                awaitFirstRoom_=false;
+                openRoom(item.name); return;
+            }
+        }
         if (page == kReplies && last_reply_ == lastReply(r) && pending_ == r.command_pending &&
             error_ == r.command_error) return;
         invalidate();
@@ -105,16 +426,28 @@ public:
 
     void tick(uint32_t now) override {
         PagedApp::tick(now);
+        if (terminal_) {finishQuery();flushQueue(lv_tick_get());}
+        if(terminal_ && lines_ && top().kind==kRoom && !query_.empty() && shell::canReadMessages() &&
+           !lv_obj_is_scrolling(lines_) && lv_obj_get_scroll_bottom(lines_)<=2) {
+            auto& st=view_[draftKey()];
+            st.read=st.newest;
+        }
         // The keyboard switch is attached by the shell after page layout.
         // Adjust once more if it reduced the available height.
+        if (lines_) w::showLatest(latest_, lines_, query_.empty() && shell::model().rrc.history_newer);
         if (lines_ && position_) {
             lv_obj_update_layout(lines_);
             if (lv_obj_get_height(lines_) != position_height_) positionRows();
             if (!--position_ticks_) position_ = nullptr;
         }
+        if(terminal_ && lines_ && top().kind==kRoom) {
+            bool reading=lv_obj_get_scroll_bottom(lines_)>2 ||
+                (query_.empty() && shell::model().rrc.history_newer);
+            if(reading!=reading_) {reading_=reading;updateRoomStatus();}
+        }
         // Only the foreground app gets a tick. Require a rendered frame at
         // the same scroll position, with no banner, help or modal in front.
-        if (!isOpen() || top().kind != kRoom || !lines_ || rows_.empty() ||
+        if (!isOpen() || top().kind != kRoom || !query_.empty() || !lines_ || rows_.empty() ||
             !shell::canReadMessages() || lv_obj_is_scrolling(lines_)) {
             candidate_ = 0;
             return;
@@ -148,6 +481,66 @@ public:
     }
 
     bool onKey(uint32_t k) override {
+        if(terminal_ && (top().kind==kHome || top().kind==kRoom)) {
+            if(k & shell::kTerminalChord) {
+                auto c=k&255;
+                if(c=='-' || c=='+') {
+                    auto* view=top().kind==kHome?body_:lines_;
+                    const auto& r=shell::model().rrc;
+                    bool up=c=='-';
+                    if(view && top().kind==kRoom && query_.empty() && !r.history_loading &&
+                       (up?(r.history_older && lv_obj_get_scroll_top(view)<=2):
+                           (r.history_newer && lv_obj_get_scroll_bottom(view)<=2)))
+                        shell::backend().rrcPage(up);
+                    else if(view) lv_obj_scroll_by(view,0,(up?1:-1)*lv_obj_get_height(view)*4/5,LV_ANIM_OFF);
+                } else if(c=='"') invalidate();
+                else if(c>='1' && c<='9') switchWindow(c-'0');
+                return true;
+            }
+            if(k==14 || k==16) { cycleWindow(k==14); return true; }
+            if(k==3 || k==4) {submitCommand("/quit");return true;}
+            if(k==12) {invalidate();shell::requestFullRefresh();return true;}
+            if(top().kind==kHome && compose_) {
+                if(k==LV_KEY_ENTER && w::focused()==compose_) {hubSubmit();return true;}
+                if(k>=32 && k<127 && w::focused()!=compose_) lv_group_focus_obj(compose_);
+            }
+            if(compose_ && k==LV_KEY_NEXT) {
+                std::string full=lv_textarea_get_text(compose_);
+                const auto cursor=lv_textarea_get_cursor_pos(compose_);
+                size_t split=0;
+                for(uint32_t n=0;n<cursor && split<full.size();++n) {
+                    ++split;
+                    while(split<full.size() && (full[split]&0xc0)==0x80) ++split;
+                }
+                auto head=full.substr(0,split);
+                auto result=completion_.complete(head,[&](auto add){
+                    const auto& r=shell::model().rrc;
+                    const auto cmd=canonical(head);
+                    if(cmd.compare(0,5,"/who ")==0 || cmd.compare(0,7,"/names ")==0 || cmd.compare(0,7,"/leave ")==0 ||
+                       cmd.compare(0,6,"/join ")==0 || cmd.compare(0,6,"/part ")==0 ||
+                       cmd.compare(0,9,"/history ")==0 || cmd.compare(0,7,"/topic ")==0) {
+                        for(const auto& item:r.rooms) add("#"+item.name);
+                        for(const auto& item:r.directory) add("#"+item.name);
+                        return;
+                    }
+                    const auto self=canonical(r.nickname);
+                    auto candidate=[&](const std::string& n){if(canonical(n)!=self) add(n);};
+                    if(!query_.empty()) candidate(query_);
+                    for(const auto& q:queries_) candidate(q);
+                    for(auto it=r.lines.rbegin();it!=r.lines.rend();++it)
+                        if(!it->system && !it->outgoing) candidate(shortNick(it->nick));
+                },true);
+                auto pos=std::count_if(result.begin(),result.end(),[](unsigned char ch){return (ch&0xc0)!=0x80;});
+                result.append(full,split,std::string::npos);
+                if(!lv_textarea_get_max_length(compose_) ||
+                   std::count_if(result.begin(),result.end(),[](unsigned char ch){return (ch&0xc0)!=0x80;})<=lv_textarea_get_max_length(compose_)) {
+                    lv_textarea_set_text(compose_,result.c_str());
+                    lv_textarea_set_cursor_pos(compose_,pos);
+                }
+                lv_group_focus_obj(compose_);
+                return true;
+            }
+        }
         if (top().kind == kAddress && address_ && k == LV_KEY_ENTER) { connectTyped(); return true; }
         if (top().kind == kJoin && join_name_ && k == LV_KEY_ENTER) {
             joinTyped();
@@ -178,7 +571,7 @@ public:
     bool onAction() override {
         switch (top().kind) {
             case kRoom: send(); return true;
-            case kHome: push(shell::model().rrc.online() ? kDirectory : kHub); return true;
+            case kHome: if(terminal_) {hubSubmit();return true;} push(shell::model().rrc.online() ? kDirectory : kHub); return true;
             case kDirectory: shell::backend().rrcDirectory(); return true;
             case kJoin: joinTyped(); return true;
             default: return false;
@@ -199,11 +592,26 @@ protected:
         if (p.kind != kRoom && p.kind != kCommands && p.kind != kReplies)
             shell::backend().rrcOpenRoom("");
 
-        if (p.kind == kHome) nick_editing_ = false;
+        completion_={};
+        if (p.kind == kHome) { windowHub_=shell::model().rrc.hub; nick_editing_ = false; query_.clear(); }
         if (p.kind != kJoin) join_draft_.clear();
         lv_obj_t* pg = w::page(root);
         switch (p.kind) {
-            case kHome: buildHome(pg); break;
+            case kHome:
+                buildHome(pg);
+                if(terminal_) {
+                    auto* bar=w::buttonRow(pg);
+                    compose_=w::textarea(bar,"/help",false);
+                    lv_obj_set_width(compose_,10);
+                    lv_obj_set_flex_grow(compose_,1);
+                    lv_obj_set_height(compose_,LV_SIZE_CONTENT);
+                    lv_obj_set_style_max_height(compose_,62,0);
+                    lv_textarea_set_max_length(compose_,400);
+                    lv_textarea_set_text(compose_,hubDraft_.c_str());
+                    w::button(bar,LV_SYMBOL_RIGHT,[this]{hubSubmit();},true);
+                    lv_group_focus_obj(compose_);
+                }
+                break;
             case kRoom: buildRoom(pg); break;
             case kDirectory: buildDirectory(pg); break;
             case kJoin: buildJoin(pg); break;
@@ -220,23 +628,42 @@ protected:
     }
 
     void leaving(const Page& p) override {
-        if (p.kind == kRoom && compose_) drafts_[room_] = lv_textarea_get_text(compose_);
+        lookup_.reset();
+        if (terminal_ && p.kind==kHome && compose_) hubDraft_=lv_textarea_get_text(compose_);
+        if (p.kind == kRoom && compose_) drafts_[draftKey()] = lv_textarea_get_text(compose_);
         if (p.kind == kHub && nick_) nick_draft_ = lv_textarea_get_text(nick_);
         if (p.kind == kJoin && join_name_) join_draft_ = lv_textarea_get_text(join_name_);
     }
 
 private:
     void openRoom(const std::string& name) {
+        query_.clear(); cleared_ = 0;
+        jumping_ = false;
         room_ = name;
         push(kRoom);
     }
 
     void buildHome(lv_obj_t* pg) {
         const Rrc& r = shell::model().rrc;
-        if (r.online()) w::header(pg, TR("RRC Chat"), TR("All rooms"), [this] { push(kDirectory); });
-        else w::header(pg, TR("RRC Chat"));
+        if (r.online()) w::header(pg, name(), TR("All rooms"), [this] { push(kDirectory); });
+        else w::header(pg, name());
         body_ = w::scrollBody(pg);
 
+        if (terminal_) {
+            if(!picked_) {
+                picked_=true;
+                hubLogo_=logo_=radioart::find(shell::backend().radioLogo(),nullptr);
+            }
+            room_.clear();
+            if(hubLogo_) radioart::show(body_,*hubLogo_);
+            auto act=activity(r);
+            if(!act.empty()) w::label(body_,act,theme::kFontSmall);
+            w::label(body_,"[1] /hubs /connect /nick /rooms /join /window /query /help",theme::kFontSmall);
+            for(unsigned i=0;i<queries_.size();++i) {
+                unsigned n=2+r.rooms.size()+i;
+                w::row(body_,"@"+queries_[i],"["+std::to_string(n)+(activeQuery(queries_[i])?" *]":"]"),LV_SYMBOL_RIGHT,[this,n]{switchWindow(n);});
+            }
+        }
         if (r.phase == RrcPhase::Off && r.rooms.empty()) {
             w::label(body_, TR("Choose a hub or enter its address."), theme::kFontSmall);
             buildHubRows(true);
@@ -254,6 +681,7 @@ private:
             std::string sub2 = rm.problem.empty() ? std::string(roomStateText(rm.state)) : TR(rm.problem.c_str());
             if (sub2.empty()) sub2 = rm.topic;
             if (rm.muted) sub2 = std::string(TR("Muted")) + (sub2.empty() ? "" : " · " + sub2);
+            if (terminal_) sub2 = "[" + std::to_string(&rm - shell::model().rrc.rooms.data() + 2) + "] " + sub2;
             w::iconRow(body_, 0, "#" + name, sub2, LV_SYMBOL_RIGHT,
                        [this, name] { openRoom(name); }, rm.unread);
         };
@@ -307,7 +735,8 @@ private:
 
     void buildRoom(lv_obj_t* pg) {
         shell::backend().rrcOpenRoom(room_);
-        w::header(pg, "#" + room_, TR("More"), [this] {
+        if(terminal_) w::header(pg,query_.empty()?"#"+room_:"@"+query_, "/help",[this]{push(kCommands);});
+        else w::header(pg, "#" + room_, TR("More"), [this] {
             const std::string name = room_;
             w::choose("#" + name,
                       {{TR("Commands"), [this] { push(kCommands); }},
@@ -351,8 +780,18 @@ private:
         lv_obj_set_width(compose_, 10);
         lv_obj_set_height(compose_, LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(compose_, 52, 0);
-        lv_textarea_set_text(compose_, drafts_[room_].c_str());
+        lv_textarea_set_text(compose_, drafts_[draftKey()].c_str());
         w::on(compose_, LV_EVENT_VALUE_CHANGED, [this] { updateRoomStatus(); });
+        latest_ = w::latestButton(bar, [this] {
+            position_ = nullptr;
+            if (!query_.empty()) { w::scrollEnd(lines_); return; }
+            if (!shell::model().rrc.history_newer) w::scrollEnd(lines_);
+            jumping_ = true;
+            if (!shell::backend().rrcLatest()) {
+                jumping_ = false;
+                shell::toast(TR("History unavailable"), TR("Try again"));
+            }
+        });
         w::button(bar, LV_SYMBOL_RIGHT, [this] { send(); }, true);
         // The composer takes space from the scroll area. Position the
         // unread boundary only once the final viewport is known.
@@ -360,6 +799,7 @@ private:
         lv_group_focus_obj(compose_);
     }
 
+    bool reading_=false;
     void updateRoomStatus() {
         if (!status_) return;
         const Rrc& r = shell::model().rrc;
@@ -375,6 +815,34 @@ private:
         else if (used * 5 >= size_t(r.body_limit) * 4)
             s = std::to_string(used) + "/" + std::to_string(r.body_limit) + TR(" bytes");
         else s = rm->topic.empty() ? hubTitle(r) : rm->topic;
+        if (terminal_ && r.online() && !r.sending && !hasReply()) {
+            if (const auto* hub=radioHub(r)) {
+                const auto percent=r.air_ms/360;
+                s="LoRa "+std::to_string(hub->hops)+"h "+std::to_string(percent/100)+"."+
+                  (percent%100<10?"0":"")+std::to_string(percent%100)+"% "+std::to_string(used)+"/"+std::to_string(partLimit(r));
+            } else if(used) s=std::to_string(used)+"/"+std::to_string(r.body_limit)+TR(" bytes");
+        }
+        if (!query_.empty()) {
+            auto& peer=view_[draftKey()].peer;
+            s="[ /msg "+query_+" ] "+(peer.empty()?"":peer.substr(0,8)+" ")+std::to_string(used)+"/"+std::to_string(partLimit(r,true));
+        }
+        if(terminal_) {
+            if(used && radioHub(r) && r.online()) {
+                const bool direct=!query_.empty();
+                const auto header=overhead(r,direct);
+                const auto limit=partLimit(r,direct);
+                uint32_t cost=0;
+                if(used<=limit) cost=shell::backend().rrcCostMs(header+used);
+                else if(rrcsplit::active(split_,true) && !rrcsplit::tooLong(used,r.body_limit,true)) {
+                    for(const auto& part:rrcsplit::pieces(lv_textarea_get_text(compose_),limit,8))
+                        cost+=shell::backend().rrcCostMs(header+part.size());
+                }
+                if(cost) s="~"+std::to_string(cost)+"ms "+s;
+            }
+            if (!queue_.empty()) s = "[/coda " + std::to_string(queue_.size()) + "] " + s;
+            auto act=activity(r);
+            s="["+std::to_string(windowNumber())+"] "+(reading_?"[-- MORE --] ":"")+act+s;
+        }
         full_status_ = s;
         lv_label_set_text(status_, s.c_str());
     }
@@ -403,6 +871,33 @@ private:
         rows_.clear();
         candidate_ = acknowledged_ = 0;
         lv_obj_clean(lines_);
+        if(terminal_) {
+            if(query_.empty()) cleared_=view_[draftKey()].clear;
+            else privateClear_=view_[draftKey()].clear;
+        }
+        if (!query_.empty()) {
+            last_reply_ = lastReply(r);
+            error_ = r.command_error;
+            if(!terminal_) w::section(lines_, "@"+query_);
+            auto& state=view_[draftKey()];
+            lv_obj_t* keep=nullptr;
+            for (const auto& reply : r.replies) {
+                if (reply.id<=privateClear_ || !belongs(reply,query_,state)) continue;
+                auto* row=terminalLine(reply,shell::now());
+                if(anchor && reply.id==anchor) keep=row;
+                rows_.push_back({row,reply.id,false,true});
+            }
+            if (!error_.empty()) w::label(lines_,TR(error_.c_str()));
+            updateRoomStatus();
+            position_ = keep;
+            if(keep) {
+                position_ticks_=2;bottom_=false;position_offset_=offset;
+                lv_obj_update_layout(lines_);
+                position_height_=lv_obj_get_height(lines_);
+                positionRows();
+            } else w::scrollEnd(lines_);
+            return;
+        }
         auto retry = [this] {
             w::button(w::buttonRow(lines_), TR("Try again"), [this] {
                 shell::backend().rrcOpenRoom(room_);
@@ -417,9 +912,10 @@ private:
         const int64_t now = shell::now();
         if (same && r.history_older) page(true);
         if (same) for (const auto& line : r.lines) {
+            if (terminal_ && line.id <= cleared_ && cleared_) continue;
             if (line.unread && !line.system && !firstUnread)
                 firstUnread = w::tag(lines_, TR("Unread"));
-            auto* row = bubble(lines_, line, now);
+            auto* row = terminal_ ? terminalLine(line, now) : bubble(lines_, line, now);
             if (anchor && line.id == anchor) keep = row;
             rows_.push_back({row, line.id, line.unread && !line.outgoing && !line.system,
                              !line.truncated && !line.unavailable && !line.text.empty()});
@@ -439,7 +935,8 @@ private:
         }
         updateRoomStatus();
         lv_obj_update_layout(lines_);
-        position_ = keep ? keep : firstUnread;
+        position_ = jumping_ ? nullptr : keep ? keep : firstUnread;
+        if (!r.history_loading && (!r.history_newer || r.history_error)) jumping_ = false;
         position_offset_ = keep ? offset : 0;
         position_height_ = lv_obj_get_height(lines_);
         position_ticks_ = 2;
@@ -450,7 +947,7 @@ private:
 
     void positionRows() {
         if (!position_) lv_obj_scroll_to_y(lines_, 0, LV_ANIM_OFF);
-        else if (bottom_) lv_obj_scroll_to_view(position_, LV_ANIM_OFF);
+        else if (bottom_) w::scrollEnd(lines_);
         else {
             lv_area_t view, box;
             lv_obj_get_content_coords(lines_, &view);
@@ -458,6 +955,27 @@ private:
             lv_obj_scroll_to_y(lines_, lv_obj_get_scroll_y(lines_) + box.y1 - view.y1 - position_offset_,
                                LV_ANIM_OFF);
         }
+    }
+
+    lv_obj_t* terminalLine(const RrcLine& l, int64_t now) {
+        const auto& nick = l.outgoing ? shell::model().rrc.nickname : l.nick;
+        std::string prefix = l.system ? "*** " : "<" + text::foldForFont(shortNick(nick)) + "> ";
+        if (!l.system && !l.outgoing) {
+            const auto nickKey=canonical(shell::model().rrc.nickname);
+            const auto body=canonical(l.text);
+            if(!nickKey.empty()) {
+                auto isNick=[](unsigned char c){return std::isalnum(c) || c=='_' || c=='-';};
+                size_t at=0;
+                while((at=body.find(nickKey,at))!=body.npos) {
+                    if((!at || !isNick(body[at-1])) && !isNick(body[at+nickKey.size()])) {prefix="! "+prefix;break;}
+                    at+=nickKey.size();
+                }
+            }
+        }
+        if (l.time) prefix = text::shortTime(l.time, now) + " " + prefix;
+        if (l.outgoing) prefix += std::string(lineStateText(l.state)) + " ";
+        return w::label(lines_, prefix + (l.unavailable ? TR("Message unavailable") :
+            l.truncated ? TR("Loading messages...") : text::foldForFont(l.text)), theme::fontFor(2,theme::FontRole::Body,theme::selectedFontSize()));
     }
 
     lv_obj_t* bubble(lv_obj_t* parent, const RrcLine& l, int64_t now) {
@@ -572,6 +1090,11 @@ private:
     void buildCommands(lv_obj_t* pg) {
         w::header(pg, TR("Commands"));
         body_ = w::scrollBody(pg);
+        if (terminal_) {
+            w::label(body_,TR("Independent port of the original BitchR by NeURo. Choose an RRC hub and room. /window N changes rooms, /query nick starts private replies, /close closes the query or leaves the room. /queue shows pending messages. /help lists commands. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab)."));
+            w::label(body_,"/hubs /connect /nick /rooms /join /part /next /prev /close\n/msg /notice /query /me /clear /list /who /names /topic /history /whois /ping\n/help hub /mode /op /deop /voice /devoice /kick /ban /invite\n/coda /coda forza /coda svuota /logo /quit /exit /bye /disconnect");
+            return;
+        }
         w::section(body_, TR("Ask the hub"));
         auto query = [this](const char* command, const char* description) {
             w::row(body_, command, description, LV_SYMBOL_RIGHT, [this, command] {
@@ -595,14 +1118,17 @@ private:
     }
 
     void clearEditor() {
-        drafts_.erase(room_);
+        completion_={};
+        if(terminal_ && top().kind==kHome) hubDraft_.clear();
+        else drafts_.erase(draftKey());
         if (compose_) lv_textarea_set_text(compose_, "");
     }
 
     void localCommand(const std::string& verb, std::string argument) {
         if (verb == "nick") {
-            if (argument.empty() || !usbconfig::name(argument)) {
-                w::notice(TR("Nickname"), TR("Use up to 16 characters."));
+            argument=usbconfig::rrcNick(argument,shell::model().rrc.nickname_limit);
+            if (argument.empty()) {
+                w::notice(TR("Nickname"), TR("Check the entered value"));
                 return;
             }
             shell::backend().rrcNickname(argument);
@@ -616,6 +1142,11 @@ private:
                 return;
             }
             for (char& c : argument) if (c >= 'A' && c <= 'F') c = char(c - 'A' + 'a');
+            if(terminal_) {
+                clearEditor(); awaitFirstRoom_=true;
+                shell::backend().rrcConnect(argument);
+                reset(kHome); return;
+            }
             w::confirm(TR("Connect"), argument, TR("Connect"), [this, argument] {
                 clearEditor();
                 shell::backend().rrcConnect(argument);
@@ -636,14 +1167,146 @@ private:
         } else w::notice(TR("Not sent"), TR("Invalid command. Try /help."));
     }
 
-    void submitCommand(const std::string& txt, bool menu = false) {
+    void submitCommand(std::string txt, bool menu = false) {
+        if (terminal_ && !menu) {
+            lookup_.reset();
+            std::string_view args(txt);
+            args.remove_prefix(1);
+            auto verb = handheld::rrc::slash::word(args);
+            handheld::rrc::slash::lower(verb);
+            if(!query_.empty() || top().kind==kHome) {
+                bool roomCommand=verb=="topic" || verb=="who" || verb=="names" || verb=="history" ||
+                    verb=="part" || verb=="leave" || handheld::rrc::slash::takesRoom(verb);
+                bool named=verb=="part" || verb=="leave" || verb=="who" || verb=="names";
+                auto rest=args;
+                auto first=handheld::rrc::slash::word(rest);
+                const auto* rm=shell::model().rrc.room(handheld::rrc::slash::room(first));
+                const bool explicitRoom=(!first.empty() && first.front()=='#') ||
+                    (verb=="history"?first.find_first_not_of("0123456789")!=first.npos:
+                     (rm && rm->state==RrcRoomState::Joined));
+                if(verb=="me" || (roomCommand && (args.empty() || (!named && !explicitRoom)))) {
+                    shell::toast("BitchR","/join #room");return;
+                }
+            }
+            if (verb == "exit" || verb == "bye" || verb=="quit") {
+                auto leave=[this]{reset(kHome);shell::back();};
+                if(queue_.empty()) leave();
+                else w::confirm(TR("Exit"),"/coda svuota ("+std::to_string(queue_.size())+")",TR("Discard"),leave);
+                return;
+            }
+            if(verb=="next" || verb=="prev") { clearEditor(); cycleWindow(verb=="next"); return; }
+            if (verb == "window" || verb == "win" || verb == "w") {
+                const auto& rooms = shell::model().rrc.rooms;
+                unsigned n = 0;
+                for (char c : args) {
+                    if (c < '0' || c > '9' || n > rooms.size()+queries_.size()+1) { n = 0; break; }
+                    n = 10*n + c-'0';
+                }
+                clearEditor();
+                if(n && n<=rooms.size()+queries_.size()+1) switchWindow(n);
+                return;
+            }
+            if (verb == "close" || verb == "wc") {
+                clearEditor();
+                if(top().kind==kHome) return;
+                if (query_.empty()) submitCommand("/part");
+                else {
+                    const unsigned previous=windowNumber()-1;
+                    view_.erase(draftKey());
+                    queries_.erase(std::remove(queries_.begin(),queries_.end(),query_),queries_.end());
+                    switchWindow(previous);
+                }
+                return;
+            }
+            if(verb=="query" && !args.empty() && args.front()=='@') args.remove_prefix(1);
+            if (verb == "query" && !args.empty() && args.size() <= 32 &&
+                args.find_first_of(" #/\t\r\n") == args.npos) {
+                startQuery(std::string(args));
+                return;
+            }
+            if (verb == "query") {
+                w::notice("BitchR","/query nick");
+                return;
+            }
+            if (verb == "clear" && args.empty()) {
+                clearEditor();
+                if(top().kind==kHome) {hubLogo_=nullptr;invalidate();return;}
+                const auto& lines = shell::model().rrc.lines;
+                if (!query_.empty()) privateClear_ = lastReply(shell::model().rrc);
+                else if (!lines.empty()) cleared_ = lines.back().id;
+                view_[draftKey()].clear=query_.empty()?cleared_:privateClear_;
+                fillLines();
+                return;
+            }
+            if (verb == "split") {
+                if(args=="off" || args=="always" || args=="auto") split_=std::string(args);
+                clearEditor();
+                shell::toast("BitchR","/split "+split_);updateRoomStatus();return;
+            }
+            if (verb == "coda" || verb == "queue") {
+                clearEditor();
+                if (args == "svuota" || args == "clear") { queue_.clear(); }
+                else if (args == "forza" || args == "force") { for(auto& part:queue_) part.forced=true; nextSend_ = lv_tick_get(); }
+                else {
+                    std::string list;
+                    for (const auto& part : queue_) list += (part.room.empty()?"":"#"+part.room+" ")+part.prefix+part.body+"\n";
+                    w::notice("/coda " + std::to_string(queue_.size()), list + "/coda forza  /coda svuota");
+                }
+                updateRoomStatus();
+                return;
+            }
+            if (verb == "logo") {
+                clearEditor();
+                logoCommand(std::string(args));
+                return;
+            }
+            if (verb == "join") {
+                auto room = handheld::rrc::slash::room(handheld::rrc::slash::word(args));
+                const auto* rm = shell::model().rrc.room(room);
+                if (rm && rm->state == RrcRoomState::Joined && args.empty()) {
+                    clearEditor();
+                    if(top().kind==kHome) push(kRoom); else replace(kRoom);
+                    query_.clear(); cleared_ = 0; jumping_ = false;
+                    room_ = room;
+                    return;
+                }
+            }
+            if (verb == "help" && (args == "hub" || args == "mod" || args == "server")) {
+                clearEditor();
+                w::notice("BitchR", "/list  /who  /names  /whois  /history  /ping  /stats\n/op  /deop  /voice  /devoice  /mode  /kick  /ban  /invite  /topic\n/register  /unregister  /kline");
+                return;
+            }
+            if (verb == "history") {
+                auto rest=args;
+                auto first=handheld::rrc::slash::word(rest);
+                bool countOnly=rest.empty() && first.find_first_not_of("0123456789")==first.npos;
+                auto target=countOnly?room_:handheld::rrc::slash::room(first);
+                auto count=countOnly?first:std::string(rest);
+                if(!handheld::rrc::slash::validRoom(target) || count.find_first_not_of("0123456789")!=count.npos) {
+                    shell::toast("BitchR","/history [#room] [N]");return;
+                }
+                txt = "/history " + target + (count.empty()?"":" "+count);
+            } else if (verb == "topic" || handheld::rrc::slash::takesRoom(verb)) {
+                auto rest = args;
+                auto first = handheld::rrc::slash::word(rest);
+                auto target=handheld::rrc::slash::room(first);
+                const auto* rm = shell::model().rrc.room(target);
+                const bool explicitRoom = (!first.empty() && first.front() == '#') ||
+                    (rm && rm->state == RrcRoomState::Joined);
+                if(explicitRoom) {
+                    if(!handheld::rrc::slash::validRoom(target)) {shell::toast("BitchR","/join #room");return;}
+                    txt="/"+verb+" #"+target+(rest.empty()?"":" "+std::string(rest));
+                } else if (!room_.empty())
+                    txt = "/" + verb + " #" + room_ + (args.empty() ? "" : " " + std::string(args));
+            }
+        }
         const auto cmd = handheld::rrc::parseSlash(txt, room_);
         if (!menu && (txt == "/" || (cmd.verb == "help" && cmd.body == "/help"))) {
             clearEditor();
             push(kCommands);
             return;
         }
-        if (cmd.kind == SlashKind::Invalid || cmd.kind == SlashKind::Text) {
+        if ((top().kind==kHome && cmd.kind==SlashKind::Emote) || cmd.kind == SlashKind::Invalid || cmd.kind == SlashKind::Text) {
             w::notice(TR("Not sent"), TR("Invalid command. Try /help."));
             return;
         }
@@ -652,7 +1315,19 @@ private:
             return;
         }
         const Rrc& r = shell::model().rrc;
-        if (!readyToSend(r, txt)) return;
+        bool direct=cmd.kind==SlashKind::Private;
+        bool action=cmd.kind==SlashKind::Emote;
+        if(terminal_ && !menu && (direct || (action && top().kind==kRoom)) &&
+           (!queue_.empty() || held(r) || r.sending || !r.online() || cmd.body.size()>partLimit(r,direct))) {
+            if(direct && !isAddress(canonical(cmd.target))) {
+                startQuery(cmd.target,cmd.body);return;
+            }
+            if(!queueText(cmd.body,r,direct?"/msg "+cmd.target+" ":"/me ")) {
+                shell::toast(TR("Not sent"),TR("Too long"));return;
+            }
+            clearEditor();updateRoomStatus();return;
+        }
+        if (!readyToSend(r, (direct || action)?cmd.body:txt)) return;
         if (r.command_pending) {
             w::notice(TR("Wait a moment"), TR("Waiting for a reply..."));
             return;
@@ -664,6 +1339,17 @@ private:
             request_name_ += " #" + (cmd.room.empty() ? room_ : cmd.room);
         shell::backend().rrcSend(txt);
         if (!menu) clearEditor();
+        if (terminal_ && !menu && cmd.kind == SlashKind::Join) {
+            if(top().kind==kHome) push(kRoom); else replace(kRoom);
+            query_.clear(); cleared_=0; jumping_=false;
+            room_=cmd.room;
+            return;
+        }
+        if (terminal_ && !menu && cmd.kind == SlashKind::Leave && cmd.room == room_) {
+            onBack();
+            return;
+        }
+        if (cmd.kind == SlashKind::Private && !query_.empty() && (cmd.target == query_ || cmd.target==view_[draftKey()].peer)) return;
         if (cmd.kind != SlashKind::Emote) {
             if (menu) replace(kReplies);
             else push(kReplies);
@@ -698,8 +1384,21 @@ private:
             return;
         }
         const auto& r = shell::model().rrc;
-        if (!readyToSend(r, txt)) return;
+        if(terminal_) txt.erase(0,start);
+        if (!query_.empty()) {
+            auto& state=view_[draftKey()];
+            submitCommand("/msg " + (state.peer.empty()?query_:state.peer) + " " + txt);
+            return;
+        }
         const RrcRoom* rm = r.room(room_);
+        if (terminal_ && rm && rm->state == RrcRoomState::Joined &&
+            (!queue_.empty() || r.sending || held(r) || txt.size() > partLimit(r) || !r.online())) {
+            if (!queueText(txt,r)) { shell::toast(TR("Not sent"),TR("Too long")); return; }
+            clearEditor();
+            updateRoomStatus();
+            return;
+        }
+        if (!readyToSend(r, txt)) return;
         if (!rm || rm->state != RrcRoomState::Joined) {
             const std::string name = room_;
             w::confirm(TR("Join #") + name + "?", TR("You need to be in the room to write in it."), TR("Join"),
@@ -782,7 +1481,7 @@ private:
         lv_obj_set_style_pad_column(row, 4, 0);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         nick_ = w::textarea(row, TR("Nickname"), true);
-        lv_textarea_set_max_length(nick_, 16);
+        lv_textarea_set_max_length(nick_, 32);
 
         if (!nick_editing_) nick_draft_ = shell::model().settings.rrc_name;
         nick_editing_ = true;
@@ -830,9 +1529,10 @@ private:
 
     void saveNick() {
         if (!nick_) return;
-        const std::string n = lv_textarea_get_text(nick_);
-        if (!usbconfig::name(n)) {
-            shell::toast(TR("Nickname"), TR("Use up to 16 characters."));
+        const std::string raw=lv_textarea_get_text(nick_);
+        auto n=usbconfig::rrcNick(raw,shell::model().rrc.nickname_limit);
+        if (!raw.empty() && n.empty()) {
+            shell::toast(TR("Nickname"), TR("Check the entered value"));
             return;
         }
         shell::backend().rrcNickname(n);
@@ -854,6 +1554,8 @@ private:
     std::string nick_draft_, join_draft_;
     bool nick_editing_ = false;
     lv_obj_t* compose_ = nullptr;
+    bool jumping_ = false;
+    lv_obj_t* latest_ = nullptr;
     lv_obj_t* lines_ = nullptr;
     lv_obj_t* position_ = nullptr;
     lv_coord_t position_height_ = 0, position_offset_ = 0;
@@ -867,6 +1569,6 @@ private:
 
 }
 
-App* makeRooms() { return new Rooms(); }
+App* makeRooms(bool terminal) { return new Rooms(terminal); }
 
 }

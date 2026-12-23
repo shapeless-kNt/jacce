@@ -15,6 +15,7 @@ public:
     bool begin();
 
     void setFrame(const uint8_t* ink, const epd::Rect& redrawn, uint32_t now_ms);
+    void transition(uint32_t now,bool game){policy_.transition(now,game);}
     void arcade(bool on){policy_.arcade(on);}
     void requestFull(uint32_t now_ms) { policy_.requestFull(now_ms); }
     void typing(uint32_t now_ms) { policy_.typing(now_ms); }

@@ -7,7 +7,8 @@
 
 namespace jacce::epd {
 
-inline Rect diffWithin(const uint8_t* a, const uint8_t* b, int w, const Rect& within) {
+inline Rect diffWithin(const uint8_t* a, const uint8_t* b, int w, const Rect& within, uint32_t* changed=nullptr) {
+    if(changed) *changed=0;
     Rect d;
     if (within.empty()) return d;
     const int x1 = within.x1, x2 = within.x2, n = x2 - x1 + 1;
@@ -18,6 +19,7 @@ inline Rect diffWithin(const uint8_t* a, const uint8_t* b, int w, const Rect& wi
         int l = x1, r = x2;
         while (ra[l] == rb[l]) ++l;
         while (ra[r] == rb[r]) --r;
+        if(changed) for(int x=l;x<=r;++x) *changed+=ra[x]!=rb[x];
         d.join(Rect{int16_t(l), int16_t(y), int16_t(r), int16_t(y)});
     }
     return d;

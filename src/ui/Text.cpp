@@ -9,7 +9,7 @@ namespace jacce::text {
 
 namespace {
 
-int32_t next(const std::string& s, size_t& i) {
+int32_t next(std::string_view s, size_t& i) {
     const auto b = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
     const unsigned char c = b(i);
     if (c < 0x80) {
@@ -118,7 +118,7 @@ std::string sanitizeUntrusted(const std::string& in, size_t max_bytes) {
     return out;
 }
 
-std::string foldForFont(const std::string& in) {
+std::string foldForFont(std::string_view in) {
     std::string out;
     out.reserve(in.size());
     size_t i = 0;

@@ -396,4 +396,144 @@ TEST(rrc_recent_admission_and_inbound_traffic_prevent_duplicate_probes) {
     CHECK(w.poll(2*K + Watchdog::AdmissionMs, 2*K, K, Grace) == Tick::Wait);
 }
 
+#include "protocol/RrcSessionTiming.h"
+#include "protocol/RrcResources.h"
+
+TEST(rrc_ping_echo_and_legacy_expiry) {
+    handheld::rrc::PendingPings p;
+    uint8_t echo[9]={0x48,1};
+    uint32_t lag=0;
+    p.sent(echo+1,1000);
+    echo[1]=2;
+    p.sent(echo+1,1200);
+    CHECK(p.match(echo,9,1300,lag));
+    CHECK_EQ(lag,100u);
+    CHECK(!p.match(echo,9,1301,lag));
+    CHECK(!p.match(echo,8,1302,lag));
+    CHECK(p.match(nullptr,0,121000,lag));
+    CHECK_EQ(lag,120000u);
+    p.sent(echo+1,121000);
+    CHECK(!p.match(echo,9,241001,lag));
+}
+
+TEST(rrc_rate_rolling_window_margin_and_wrap) {
+    handheld::rrc::ContentRate r;
+    const uint64_t base=UINT32_MAX-100;
+    r.configure(3);
+    CHECK(r.ready(base)); r.record(base);
+    CHECK(r.ready(base+500)); r.record(base+500);
+    CHECK(!r.ready(base+60000));
+    CHECK(r.ready(base+60001)); r.record(base+60001);
+    CHECK(!r.ready(base+60500));
+    CHECK(r.ready(base+60501));
+    r.configure(1);
+    CHECK(!r.ready(base+60501));
+    CHECK(r.ready(base+120002));
+    r.configure(0);
+    for(unsigned i=0;i<192;i++) {CHECK(r.ready(base+120002)); r.record(base+120002);}
+    CHECK(!r.ready(base+120002));
+}
+
+TEST(rrc_resource_pending_ttl_replacement_and_digest) {
+    handheld::rrc::TextOffers offers;
+    uint8_t key[16]={};
+    uint8_t frame[47]={0xa4,0,0x41,0,1,0x64,'m','o','t','d',2,1,3,0x58,32};
+    for(uint8_t i=1;i<=9;++i) {
+        frame[3]=frame[11]=frame[15]=i;
+        CHECK(offers.add(frame,sizeof frame,key,i,10));
+    }
+    CHECK(!offers.find(1,10));
+    CHECK(offers.find(2,10));
+    CHECK(!offers.find(2,10,frame+15));
+    CHECK(offers.find(9,10,frame+15));
+    frame[11]=10;
+    CHECK(offers.add(frame,sizeof frame,key,20,10));
+    CHECK(!offers.find(9,21));
+    CHECK(offers.find(10,60020));
+    CHECK(!offers.find(10,60021));
+    CHECK(!offers.add(frame,sizeof frame-1,key,30,10));
+    CHECK(!offers.add(frame,sizeof frame,key,30,9));
+}
+
+TEST(rrc_resource_encoding_and_max_expansion) {
+    using namespace handheld::rrc;
+    TextOffers offers;
+    uint8_t key[16]={};
+    uint8_t frame[56]={0xa5,0,0x41,0,1,0x64,'m','o','t','d',2,1,3,0x58,32};
+    frame[47]=4; frame[48]=0x67;
+    memcpy(frame+49,"Latin-1",7);
+    CHECK(offers.add(frame,sizeof frame,key,0,10));
+    auto* entry=offers.find(1,1);
+    CHECK(entry && entry->show && entry->latin1);
+    memcpy(frame+6,"blob",4);
+    CHECK(offers.add(frame,sizeof frame,key,1,10));
+    entry=offers.find(1,2);
+    CHECK(entry && !entry->show);
+    char out[432];
+    uint8_t bytes[]={0xe9,'A',9,0x1b,'Z',10};
+    CHECK_EQ(resourceText(out,sizeof out,bytes,sizeof bytes,true),sizeof bytes);
+    CHECK(!strcmp(out,"\xc3\xa9" "A Z\n"));
+    uint8_t utf8[]={'A',0xe2,0x80,0xae,'B',0xe2,0x80,0x8d,0xc3,0xa9};
+    CHECK_EQ(resourceText(out,6,utf8,sizeof utf8,false),8u);
+    CHECK(!strcmp(out,"AB\xe2\x80\x8d"));
+    std::vector<uint8_t> invalid(3659,255);
+    size_t i=0,total=0;
+    for(unsigned n=0;i<invalid.size() && n<26;++n) {
+        i+=resourceText(out,sizeof out,invalid.data()+i,invalid.size()-i,false);
+        total+=strlen(out);
+    }
+    CHECK_EQ(i,invalid.size()); CHECK_EQ(total,3*invalid.size());
+}
+
+TEST(resume_protected_join_only_after_commit) {
+    using handheld::rrc::Resume;
+    LocalFlash flash;
+    uint8_t me[16]={1},hub[16]={2};
+    Resume r,reboot;
+    r.load(&flash,me);
+    r.welcomed(hub);
+    r.confirmed("open",true,false,false);
+    r.confirmed("keyed",true,true,false);
+    CHECK(r.flush(&flash,0,true));
+    reboot.load(&flash,me);
+    CHECK(reboot.contains("open") && !reboot.contains("keyed"));
+    r.confirmed("keyed",true,true,true);
+    CHECK(r.flush(&flash,1,true));
+    reboot.load(&flash,me);
+    CHECK(reboot.contains("keyed"));
+    r.confirmed("keyed",true,true,false);
+    r.confirmed("left",false,true,true);
+    CHECK(r.flush(&flash,2,true));
+    reboot.load(&flash,me);
+    CHECK(!reboot.contains("keyed") && !reboot.contains("left"));
+}
+#include "protocol/RrcMemberNotice.h"
+TEST(rrc_hub_member_notices) {
+    using namespace handheld::rrc;
+    PersonView p[2]{};
+    p[0].rooms=3; p[1].rooms=1;
+    p[0].identity[0]=0xaa; p[1].identity[0]=0xbb;
+    strcpy(p[1].nickname,"known");
+    auto apply=[&](const char* line){return members::apply(line,"chat",1,p,2);};
+    CHECK(apply("members in #chat: @Ada (aa0000000000), +Bob (bb0000000000)"));
+    CHECK(p[0].listedOnly && !strcmp(p[0].nickname,"Ada") && p[0].operators==1);
+    CHECK(!p[1].listedOnly && !strcmp(p[1].nickname,"known") && p[1].voices==1);
+    CHECK(apply("mode for chat is now: +v Ada (aa0000000000) by OP"));
+    CHECK(p[0].operators==1 && !p[0].voices);
+    CHECK(apply("mode for chat is now: -o aa0000000000"));
+    CHECK(!p[0].operators && !p[0].voices);
+    CHECK(apply("mode for chat is now: +v aa0000000000"));
+    CHECK(p[0].voices==1);
+    CHECK(!apply("mode for chatter is now: +o aa0000000000"));
+    CHECK(!apply("Ada (aa0000000000) was unbanned from chat by OP"));
+    CHECK(!apply("aa0000000000 was banned from other by OP"));
+    p[1].identity[0]=0xaa;
+    CHECK(!apply("aa0000000000 was banned from chat by OP"));
+    p[1].identity[0]=0xbb;
+    CHECK(apply("Ada (aa0000000000) was kicked from #chat by OP: reason"));
+    CHECK(p[0].rooms==2 && !p[0].voices);
+    CHECK(apply("bb0000000000 was banned from chat by OP"));
+    CHECK(!p[1].rooms && !p[1].voices);
+}
+
 int main() { return jacce_test::runAll(); }

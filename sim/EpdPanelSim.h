@@ -17,6 +17,7 @@ public:
     EpdPanelSim(int w, int h, Timing timing, jacce::epd::EpdRefreshPolicy::Config policy_cfg);
 
     void setFrame(const std::vector<uint8_t>& ink, const jacce::epd::Rect& redrawn, uint32_t now);
+    void transition(uint32_t now,bool game){policy_.transition(now,game);}
     void arcade(bool on){policy_.arcade(on);}
     void requestFull(uint32_t now) { policy_.requestFull(now); }
     void typing(uint32_t now) { policy_.typing(now); }

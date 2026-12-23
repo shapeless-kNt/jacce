@@ -60,6 +60,14 @@ class Filters(unittest.TestCase):
                 re.findall(r'\{(\d+)u, "([^"]*)", "([^"]+)"\}', data.decode('ascii'))]
         self.assertEqual(len(rows), len({(k, s) for k, s, _ in rows}))
         self.assertEqual(data, g['render'](sorted(rows)))
+        # Decode the actual firmware representation independently of render().
+        text = data.decode('ascii')
+        pool = ''.join(v + '\0' for v in re.findall(r'^    "(.*)\\0"$', text, re.M))
+        def read(offset):
+            self.assertLess(int(offset), len(pool))
+            return pool[int(offset):].split('\0', 1)[0]
+        self.assertEqual(rows, [(int(k), read(s), read(a)) for k, s, a in
+                                re.findall(r'\{(\d+)u, (\d+), (\d+)\}', text)])
         self.assertEqual(125, len({str(k)[1:4] for k, _, _ in rows}))
         self.assertEqual(420, len({k for k, _, _ in rows}))
         self.assertEqual(844, len(rows))

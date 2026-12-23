@@ -1091,6 +1091,10 @@
     "es": "Canal ",
     "it": "Canale "
   },
+  "Channel (optional)": {
+    "es": "Canal (opcional)",
+    "it": "Canale (facoltativo)"
+  },
   "Channel details updated": {
     "es": "Detalles del canal actualizados",
     "it": "Dettagli canale aggiornati"
@@ -1758,6 +1762,10 @@
   "Delivery failed": {
     "es": "Envío fallido",
     "it": "Invio fallito"
+  },
+  "Delivery not confirmed": {
+    "es": "Entrega sin confirmar",
+    "it": "Consegna non confermata"
   },
   "Delta rejected. Check its format and SHA-256 with SIMCom.": {
     "es": "Delta rechazado. Comprueba el formato y SHA-256 con SIMCom.",
@@ -2587,6 +2595,10 @@
     "es": "IPv4 para PPP",
     "it": "IPv4 per PPP"
   },
+  "IRC connection still busy. Try again shortly.": {
+    "es": "Conexión IRC ocupada. Inténtalo en un momento.",
+    "it": "Connessione IRC ancora occupata. Riprova tra poco."
+  },
   "If this screen stays open after ejection, unplug USB.": {
     "es": "Si tras la expulsión sigues viendo esta pantalla, desconecta el USB.",
     "it": "Se dopo l’espulsione vedi ancora questa schermata, scollega il cavo USB."
@@ -2622,6 +2634,14 @@
   "Incoming since boot": {
     "es": "Entrantes desde inicio",
     "it": "Ricevute dall’avvio"
+  },
+  "Independent port of the original BitchR by NeURo. Choose an RRC hub and room. /window N changes rooms, /query nick starts private replies, /close closes the query or leaves the room. /queue shows pending messages. /help lists commands. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).": {
+    "es": "Port independiente del BitchR original de NeURo. Elige un hub RRC y una sala. /window N cambia de sala, /query nick activa los mensajes privados, /close cierra el privado o sale de la sala. /queue muestra los mensajes pendientes. /help muestra los comandos. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Espacio (Tab).",
+    "it": "Porting indipendente del vero BitchR di NeURo. Scegli un hub RRC e una stanza. /window N cambia stanza, /query nick attiva i messaggi privati, /close chiude il privato o lascia la stanza. /queue mostra i messaggi in attesa. /help elenca i comandi. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Spazio (Tab)."
+  },
+  "Independent port of the original BitchX. /server host 6667 nick #room (TCP), /server +host 6697 nick (TLS). /sasl user, /pass, /ircv3 on, /tls on. /join #room, /query nick, /window N, /msg, /me, /topic, /names, /whois, /mode, /op, /kick, /ban, /part, /away, /help dcc, /help script, /help scan, /help set, /help rel, /help on, /help mode, /help sasl, /disconnect, /alias, /assign, /timer 5 /who, /queue q {names}, /queue -do q, /ignore, /reply, /history, /chathistory, /notify, /lastlog, /next, /prev, /cycle, /partall, /reconnect, /raw, /quit. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).": {
+    "es": "Port independiente del BitchX original. /server host 6667 nick #room (TCP), /server +host 6697 nick (TLS). /sasl user, /pass, /ircv3 on, /tls on. /join #room, /query nick, /window N, /msg, /me, /topic, /names, /whois, /mode, /op, /kick, /ban, /part, /away, /help dcc, /help script, /help scan, /help set, /help rel, /help on, /help mode, /help sasl, /disconnect, /alias, /assign, /timer 5 /who, /queue q {names}, /queue -do q, /ignore, /reply, /history, /chathistory, /notify, /lastlog, /next, /prev, /cycle, /partall, /reconnect, /raw, /quit. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Espacio (Tab).",
+    "it": "Porting indipendente del vero BitchX. /server host 6667 nick #room (TCP), /server +host 6697 nick (TLS). /sasl user, /pass, /ircv3 on, /tls on. /join #room, /query nick, /window N, /msg, /me, /topic, /names, /whois, /mode, /op, /kick, /ban, /part, /away, /help dcc, /help script, /help scan, /help set, /help rel, /help on, /help mode, /help sasl, /disconnect, /alias, /assign, /timer 5 /who, /queue q {names}, /queue -do q, /ignore, /reply, /history, /chathistory, /notify, /lastlog, /next, /prev, /cycle, /partall, /reconnect, /raw, /quit. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Spazio (Tab)."
   },
   "Info": {
     "es": "Info",
@@ -2758,6 +2778,10 @@
   "Invalid pattern": {
     "es": "Secuencia no válida",
     "it": "Sequenza non valida"
+  },
+  "Invalid port": {
+    "es": "Puerto no válido",
+    "it": "Porta non valida"
   },
   "Invalid server": {
     "es": "Servidor no válido",
@@ -3389,7 +3413,7 @@
   },
   "Mute": {
     "es": "Silenciar",
-    "it": "Muto"
+    "it": "Silenzia"
   },
   "Muted": {
     "es": "Silenciada",
@@ -4031,6 +4055,10 @@
     "es": "Número de teléfono",
     "it": "Numero di telefono"
   },
+  "Plain IRC by default. Use +host for TLS.": {
+    "es": "IRC sin cifrar. Usa +host para TLS.",
+    "it": "IRC in chiaro. Usa +host per TLS."
+  },
   "Plan events, tasks and alarms, take notes or calculate. Navigation can use GNSS. RSS needs Wi-Fi or mobile data.": {
     "es": "Organiza eventos, tareas y alarmas, toma notas o haz cálculos. La navegación puede usar GNSS. RSS necesita Wi-Fi o datos móviles.",
     "it": "Organizza eventi, attività e sveglie, scrivi note o fai calcoli. La navigazione può usare il GNSS. Per RSS servono Wi-Fi o dati mobili."
@@ -4662,6 +4690,10 @@
   "S Down": {
     "es": "S Abajo",
     "it": "S Giù"
+  },
+  "SASL and server passwords require TLS.": {
+    "es": "SASL y las contraseñas del servidor requieren TLS.",
+    "it": "SASL e le password del server richiedono TLS."
   },
   "SD": {
     "es": "SD",
@@ -5463,6 +5495,14 @@
     "es": "Gracias a Michelangelo\n@michelangelomo",
     "it": "Grazie a Michelangelo\n@michelangelomo"
   },
+  "Thanks to NeURo for BitchR": {
+    "es": "Gracias a NeURo por BitchR",
+    "it": "Grazie a NeURo per BitchR"
+  },
+  "Thanks to the authors of BitchX": {
+    "es": "Gracias a los autores de BitchX",
+    "it": "Grazie agli autori di BitchX"
+  },
   "The TCP server interface of your Reticulum transport node. Leave the host empty to remove it.": {
     "es": "Interfaz TCP del servidor de tu nodo de transporte Reticulum. Deja el host vacío para eliminarlo.",
     "it": "Interfaccia server TCP del tuo nodo di trasporto Reticulum. Lascia l'host vuoto per rimuoverlo."
@@ -5836,8 +5876,8 @@
     "it": "Sblocca per vedere"
   },
   "Unmute": {
-    "es": "Activar audio",
-    "it": "Riattiva audio"
+    "es": "Activar",
+    "it": "Riattiva"
   },
   "Unread": {
     "es": "Sin leer",

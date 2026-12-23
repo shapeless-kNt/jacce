@@ -45,6 +45,19 @@ TEST(room_and_hub_commands_are_distinct_from_public_text) {
     CHECK_EQ(parseSlash("/mode #Camp +k AbC", "room").body, std::string("/mode Camp +k AbC"));
 }
 
+TEST(hub_commands_preserve_targets_and_case) {
+    for (const char* verb : {"/op", "/deop", "/voice", "/devoice", "/invite", "/kick"}) {
+        const auto q = parseSlash(std::string(verb) + " #Camp Bob", "other");
+        CHECK(q.kind == K::Hub && q.room.empty());
+        CHECK_EQ(q.body, std::string(verb) + " Camp Bob");
+    }
+    for (const char* line : {"/whois Bob", "/stats", "/kline list"}) {
+        const auto q = parseSlash(line, "other");
+        CHECK(q.kind == K::Hub && q.room.empty());
+        CHECK_EQ(q.body, std::string(line));
+    }
+}
+
 TEST(malformed_or_private_input_cannot_fall_back_to_room_chat) {
     for (const char* cmd : {"/", "//", " /msg", " /w #room secret", "/msg target /stats", "/join",
                             "/me", "/who\nsecret", "/join ##camp key", " / invalid", "/part #room reason"})

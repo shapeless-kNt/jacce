@@ -137,8 +137,11 @@ void EpdPanel::setFrame(const uint8_t* ink, const epd::Rect& redrawn, uint32_t n
 
 void EpdPanel::tick(uint32_t now_ms) {
     if (busy(now_ms)) return;
-    if (have_frame_ && policy_.pending() && !policy_.explicitFullPending())
-        policy_.reconcile(epd::diffWithin(frame_.data(),dispatched_.data(),w_,policy_.pendingArea()));
+    if (have_frame_ && policy_.pending() && !policy_.explicitFullPending()) {
+        uint32_t changed=0;
+        auto area=epd::diffWithin(frame_.data(),dispatched_.data(),w_,policy_.pendingArea(),&changed);
+        policy_.reconcile(area,changed);
+    }
     const epd::RefreshRequest r = policy_.poll(now_ms, false);
     if (r.kind != epd::RefreshKind::None) start(r, now_ms);
 }

@@ -215,4 +215,35 @@ TEST(only_complete_visible_incoming_messages_advance_the_cursor) {
     CHECK_EQ(readableThrough(lines, 5, 10), 0u);
 }
 
+TEST(jump_to_latest_acknowledges_earlier_pages_only_after_reaching_the_tail) {
+    struct Line { uint32_t id; };
+    using handheld::rrc::latestThrough;
+    std::vector<Line> lines{{91}, {95}, {100}};
+    CHECK_EQ(latestThrough(lines, 1, true), 0u);
+    CHECK_EQ(latestThrough(lines, 1, false), 100u);
+    CHECK_EQ(latestThrough(lines, 95, false), 100u);
+    CHECK_EQ(latestThrough(lines, 101, false), 0u);
+    CHECK_EQ(latestThrough(lines, 0, false), 0u);
+    lines.clear();
+    CHECK_EQ(latestThrough(lines, 1, false), 0u);
+}
+
+TEST(room_reply_filter_keeps_chat_and_private_messages) {
+    using handheld::rrc::hubText::roomReply;
+    rs_handheld_rrc_view_t v{};
+    v.room.length = 9;
+    v.meta.kind = 21;
+    CHECK(roomReply(v));
+    v.meta.kind = 40;
+    CHECK(roomReply(v));
+    v.meta.kind = 20;
+    CHECK(!roomReply(v));
+    v.meta.kind = 22;
+    CHECK(!roomReply(v));
+    v.meta.kind = 21;
+    v.room.length = 0;
+    v.meta.has_destination = 1;
+    CHECK(!roomReply(v));
+}
+
 int main() { return jacce_test::runAll(); }

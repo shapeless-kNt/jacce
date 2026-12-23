@@ -53,12 +53,16 @@ void plain(lv_obj_t* o) {
     lv_obj_add_style(o, &st_plain, 0);
 }
 
-lv_obj_t* rawLabel(lv_obj_t* parent, const std::string& text, const lv_font_t* font) {
+lv_obj_t* foldedLabel(lv_obj_t* parent, const std::string& folded, const lv_font_t* font) {
     lv_obj_t* l = lv_label_create(parent);
     lv_obj_remove_style_all(l);
     if (font) lv_obj_set_style_text_font(l, font, 0);
-    lv_label_set_text(l, text::foldForFont(text).c_str());
+    lv_label_set_text(l, folded.c_str());
     return l;
+}
+
+lv_obj_t* rawLabel(lv_obj_t* parent, std::string_view text, const lv_font_t* font) {
+    return foldedLabel(parent, text::foldForFont(text), font);
 }
 
 int cornerInset(int row,int r){
@@ -226,7 +230,7 @@ static void fitHeaderTitle(lv_obj_t* h, int actionWidth) {
     lv_label_set_text(label,full.c_str());
 }
 
-lv_obj_t* header(lv_obj_t* parent, const std::string& title, const char* action, Fn on_action) {
+lv_obj_t* header(lv_obj_t* parent, std::string_view title, const char* action, Fn on_action) {
     lv_obj_t* h = lv_obj_create(parent);
     lv_obj_remove_style_all(h);
     lv_obj_add_style(h, &st_header, 0);
@@ -273,7 +277,7 @@ lv_obj_t* header(lv_obj_t* parent, const std::string& title, const char* action,
     lv_obj_set_style_pad_all(guide,0,0);
     lv_obj_set_style_text_font(guide,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1),0);
     lv_obj_set_size(guide,32,32);
-    if (!customHelp) lv_obj_add_event_cb(guide,guideEvent,LV_EVENT_ALL,new HeaderGuide{title,{}});
+    if (!customHelp) lv_obj_add_event_cb(guide,guideEvent,LV_EVENT_ALL,new HeaderGuide{std::string(title),{}});
     fitHeaderTitle(h,actionWidth);
     return h;
 }
@@ -331,7 +335,7 @@ lv_obj_t* buttonRow(lv_obj_t* parent) {
     return r;
 }
 
-lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font, bool wrap) {
+lv_obj_t* label(lv_obj_t* parent, std::string_view text, const lv_font_t* font, bool wrap) {
     lv_obj_t* l = rawLabel(parent, text, font);
     lv_obj_set_width(l, LV_PCT(100));
     lv_obj_set_style_pad_hor(l, 6, 0);
@@ -345,7 +349,7 @@ lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font
     return l;
 }
 
-lv_obj_t* section(lv_obj_t* parent, const std::string& text) {
+lv_obj_t* section(lv_obj_t* parent, std::string_view text) {
     lv_obj_t* l = rawLabel(parent, text, theme::kFontSmall);
     lv_obj_set_width(l, LV_PCT(100));
     lv_obj_set_style_pad_left(l, 9, 0);
@@ -355,12 +359,12 @@ lv_obj_t* section(lv_obj_t* parent, const std::string& text) {
     return l;
 }
 
-lv_obj_t* row(lv_obj_t* parent, const std::string& title, const std::string& sub, const std::string& right, Fn fn) {
+lv_obj_t* row(lv_obj_t* parent, std::string_view title, std::string_view sub, std::string_view right, Fn fn) {
     return iconRow(parent, 0, title, sub, right, std::move(fn));
 }
 
-lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, const std::string& title, const std::string& sub,
-                  const std::string& right, Fn fn, uint32_t unread) {
+lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, std::string_view title, std::string_view sub,
+                  std::string_view right, Fn fn, uint32_t unread) {
     lv_obj_t* r = lv_btn_create(parent);
     styleClickable(r, &st_row);
     lv_obj_set_height(r, LV_SIZE_CONTENT);
@@ -429,7 +433,7 @@ lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, const std::string& title, co
     return r;
 }
 
-lv_obj_t* valueRow(lv_obj_t* parent, const std::string& label_text, const std::string& value, Fn fn) {
+lv_obj_t* valueRow(lv_obj_t* parent, RowText label_text, RowText value, Fn fn) {
 
     if (value.empty()) return row(parent, label_text, "", fn ? LV_SYMBOL_RIGHT : "", std::move(fn));
     lv_point_t labelSize{}, valueSize{};
@@ -445,7 +449,7 @@ lv_obj_t* valueRow(lv_obj_t* parent, const std::string& label_text, const std::s
     return row(parent, label_text, "", value, std::move(fn));
 }
 
-lv_obj_t* button(lv_obj_t* parent, const std::string& text, Fn fn, bool primary) {
+lv_obj_t* button(lv_obj_t* parent, std::string_view text, Fn fn, bool primary) {
     lv_obj_t* b = lv_btn_create(parent);
     styleClickable(b, &st_btn);
     if (primary) lv_obj_add_style(b, &st_btn_primary, 0);
@@ -455,6 +459,31 @@ lv_obj_t* button(lv_obj_t* parent, const std::string& text, Fn fn, bool primary)
     lv_obj_center(l);
     if (fn) onClick(b, std::move(fn));
     return b;
+}
+
+lv_obj_t* latestButton(lv_obj_t* bar, Fn fn) {
+    auto* b = button(bar, LV_SYMBOL_DOWN, std::move(fn), true);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_set_style_min_width(b, 28, 0);
+    lv_obj_set_style_min_height(b, 28, 0);
+    lv_obj_set_style_text_font(b, theme::fontFor(0,theme::FontRole::Emphasis,2), 0);
+    lv_obj_set_style_bg_color(b, theme::ink(), 0);
+    lv_obj_set_style_text_color(b, theme::paper(), 0);
+    lv_obj_set_size(b, 28, 28);
+    lv_obj_set_flex_grow(b, 0);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    return b;
+}
+
+void showLatest(lv_obj_t* b, lv_obj_t* view, bool more) {
+    if (!b) return;
+    if (more || lv_obj_get_scroll_bottom(view) > 2) lv_obj_clear_flag(b, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+}
+
+void scrollEnd(lv_obj_t* view) {
+    lv_obj_update_layout(view);
+    lv_obj_scroll_to_y(view, lv_obj_get_scroll_y(view) + lv_obj_get_scroll_bottom(view), LV_ANIM_OFF);
 }
 
 lv_obj_t* tag(lv_obj_t* parent, const char* text) {
@@ -866,7 +895,7 @@ void closeModal() {
 
 namespace {
 
-lv_obj_t* modalBox(const std::string& title, const std::string& body) {
+lv_obj_t* modalBox(std::string_view title, std::string_view body) {
     closeModal();
     keyboardClose();
     s_modal.group = lv_group_create();
@@ -904,7 +933,7 @@ lv_obj_t* modalBox(const std::string& title, const std::string& body) {
         titleFont=theme::kFontEmphasis;
     if(lv_txt_get_width(titleText.c_str(),titleText.size(),titleFont,0,LV_TEXT_FLAG_NONE)>textWidth)
         titleFont=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1);
-    lv_obj_t* t=rawLabel(box,title,titleFont);
+    lv_obj_t* t=foldedLabel(box,titleText,titleFont);
     lv_obj_set_width(t,LV_PCT(100));lv_label_set_long_mode(t,LV_LABEL_LONG_WRAP);
     if (!body.empty()) {
 
@@ -928,7 +957,7 @@ lv_obj_t* modalBox(const std::string& title, const std::string& body) {
         lv_obj_set_style_max_height(scroll,limit,0);
         lv_obj_set_scroll_dir(scroll,LV_DIR_VER);
         lv_obj_set_scrollbar_mode(scroll,LV_SCROLLBAR_MODE_AUTO);
-        auto* b=rawLabel(scroll,body,font);lv_obj_set_width(b,LV_PCT(100));
+        auto* b=foldedLabel(scroll,bodyText,font);lv_obj_set_width(b,LV_PCT(100));
         lv_label_set_long_mode(b,LV_LABEL_LONG_WRAP);
     }
     return box;
@@ -940,7 +969,7 @@ void finishModal() {
 
 }
 
-void confirm(const std::string& title, const std::string& body, const char* ok, Fn on_ok, const char* cancel) {
+void confirm(std::string_view title, std::string_view body, const char* ok, Fn on_ok, const char* cancel) {
     lv_obj_t* box = modalBox(title, body);
     auto* btns=buttonRow(box);
     lv_obj_set_style_pad_all(btns,0,0);
@@ -1016,7 +1045,7 @@ void usbPrompt(const std::string& title, const char* hint, UsbChoice preferred) 
     finishModal();
 }
 
-void notice(const std::string& title,const std::string& body){
+void notice(std::string_view title,std::string_view body){
     auto* box=modalBox(title,body);
     s_modal.notice = true;
     auto* btns=buttonRow(box);
@@ -1080,7 +1109,7 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
     finishModal();
 }
 
-void choose(const std::string& title, const std::vector<std::pair<std::string, Fn>>& options) {
+static lv_obj_t* beginChoices(std::string_view title) {
     lv_obj_t* box = modalBox(title, "");
     lv_obj_t* list = lv_obj_create(box);
     plain(list);
@@ -1089,24 +1118,63 @@ void choose(const std::string& title, const std::vector<std::pair<std::string, F
     lv_obj_set_style_max_height(list, 176, 0);
     lv_obj_set_scroll_dir(list,LV_DIR_VER);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    for (const auto& [text, fn] : options) {
-        Fn f = fn;
-        row(list, text, "", "", [f] {
-            later([f] {
-                closeModal();
-                if (f) f();
-            });
+    return list;
+}
+
+static void addChoice(lv_obj_t* list, std::string_view text, const Fn& fn) {
+    row(list, text, "", "", [f = fn] {
+        later([f] {
+            closeModal();
+            if (f) f();
         });
-    }
+    });
+}
+
+static void endChoices(lv_obj_t* list, std::string_view title) {
+    auto* box = lv_obj_get_parent(list);
     lv_obj_t* btns = buttonRow(box);
     auto* cancel = button(btns, TR("Cancel"), [] { later(closeModal); });
-    auto* guide = button(btns, TR("Help"), [title]{ showHelp(title); });
+    auto* guide = button(btns, TR("Help"), [title=std::string(title)]{ showHelp(title); });
     for (auto* b : {cancel, guide}) {
         lv_obj_set_size(b,92,34);
         lv_obj_set_style_pad_all(b,0,0);
         lv_obj_set_style_text_font(b,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,1),0);
     }
     finishModal();
+}
+
+void choose(std::string_view title, const std::vector<std::pair<std::string, Fn>>& options) {
+    auto* list = beginChoices(title);
+    for (const auto& [text, fn] : options) addChoice(list, text, fn);
+    endChoices(list, title);
+}
+
+void choose(std::string_view title, std::initializer_list<Choice> options) {
+    auto* list = beginChoices(title);
+    for (const auto& choice : options) addChoice(list, choice.text, choice.action);
+    endChoices(list, title);
+}
+
+[[gnu::noinline]] lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font, bool wrap) {
+    return label(parent, std::string_view(text), font, wrap);
+}
+[[gnu::noinline]] lv_obj_t* section(lv_obj_t* parent, const char* text) {
+    return section(parent, std::string_view(text));
+}
+[[gnu::noinline]] lv_obj_t* button(lv_obj_t* parent, const char* text, Fn fn, bool primary) {
+    return button(parent, std::string_view(text), std::move(fn), primary);
+}
+[[gnu::noinline]] lv_obj_t* row(lv_obj_t* parent, const char* title, const char* sub, const char* right, Fn fn) {
+    return row(parent, std::string_view(title), sub, right, std::move(fn));
+}
+[[gnu::noinline]] lv_obj_t* header(lv_obj_t* parent, const char* title, const char* action, Fn on_action) {
+    return header(parent, std::string_view(title), action, std::move(on_action));
+}
+[[gnu::noinline]] void notice(const char* title, const char* body) {
+    notice(std::string_view(title), body);
+}
+[[gnu::noinline]] void confirm(const char* title, const char* body, const char* ok, Fn on_ok, const char* cancel) {
+    confirm(std::string_view(title), body, ok, std::move(on_ok), cancel);
 }
 
 void setKeypad(lv_indev_t* kp) { s_keypad = kp; }

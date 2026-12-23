@@ -17,7 +17,7 @@ def require(path):
     return path
 
 def main():
-    parser=argparse.ArgumentParser(description="Build jacceOS 0.5b-15 for the T-Deck MAX using local ESP-IDF sources")
+    parser=argparse.ArgumentParser(description="Build jacceOS 0.5c for the T-Deck MAX using local ESP-IDF sources")
     parser.add_argument("--deps",type=Path,required=True,help="Directory with fw/, lvgl-8.3.11/, ninja and cmake-4.0.3-linux-x86_64/")
     parser.add_argument("--output",type=Path,required=True,help="New empty/nonexistent build directory")
     parser.add_argument("--python",default=sys.executable,help="Python with IDF and esptool dependencies, including intelhex")
@@ -42,7 +42,6 @@ def main():
     for dirname in ("src","config","partitions","protocol"):
         shutil.copytree(root/dirname,out/dirname)
     shutil.copy2(root/"CMakeLists.txt",out)
-    require(out/"src/boards/tdeckmax/hal/bosch/BHI260AP.packed.h")
     components=out/"components"
     components.mkdir()
     netif=components/"esp_netif"
@@ -96,6 +95,11 @@ idf_component_register(SRCS ${{LV_SRC}} ${{ADA_BUS}} ${{ADA_KBD}}
  INCLUDE_DIRS "${{LV}}" "${{FW}}/Adafruit_BusIO-1.17.4" "${{FW}}/Adafruit_TCA8418-1.0.2" "${{FW}}/ArduinoJson-7.4.3/src" "{out}/src/ui"
  REQUIRES framework-arduinoespressif32)
 target_compile_definitions(${{COMPONENT_LIB}} PUBLIC LV_CONF_INCLUDE_SIMPLE=1)
+# Compile only LVGL with the same LTO policy as the UI. Leave BusIO and
+# the hardware keyboard library under their original compiler settings.
+if(JACCE_EXPERIMENTAL_SIZE_LINK AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
+  set_property(SOURCE ${{LV_SRC}} APPEND PROPERTY COMPILE_OPTIONS -Oz -flto=6)
+endif()
 target_compile_options(${{COMPONENT_LIB}} PRIVATE "-ffile-prefix-map={deps}=/deps")
 ''')
     third=out/"third_party";third.mkdir()
@@ -145,14 +149,15 @@ CONFIG_ARDUINO_SELECTIVE_LittleFS=y
     subprocess.run(cmd,env=env,check=True)
     if args.prepare_only:return
     subprocess.run([str(cmake),"--build",str(build),"-j",str(args.jobs)],env=env,check=True)
+    subprocess.run([args.python, str(root/"scripts"/"check-boot-stack.py"), str(build/"jacce.elf")], env=env, check=True)
     cfg=(out/"sdkconfig").read_text()
     panic="CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y" if args.panic_diagnostics else "CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y"
     for feature in ["CONFIG_HEAP_POISONING_LIGHT=y","CONFIG_ESP_TASK_WDT_PANIC=y",panic,"CONFIG_COMPILER_STACK_CHECK_MODE_STRONG=y","# CONFIG_SECURE_BOOT is not set","# CONFIG_SECURE_FLASH_ENC_ENABLED is not set"]:
         if feature not in cfg:raise SystemExit("Unexpected sdkconfig: "+feature)
     flash=json.loads((build/"flasher_args.json").read_text())
     opts=flash["flash_settings"]
-    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5b-15-T-Deck-MAX-full.bin")]
+    cmd=[args.python,"-m","esptool","--chip","esp32s3","merge-bin","--flash-mode",opts["flash_mode"],"--flash-size",opts["flash_size"],"--flash-freq",opts["flash_freq"],"-o",str(out/"jacce-0.5c-T-Deck-MAX-full.bin")]
     for address,path in flash["flash_files"].items():cmd.extend([address,str(build/path)])
     subprocess.run(cmd,env=env,check=True)
-    print("Merged firmware:",out/"jacce-0.5b-15-T-Deck-MAX-full.bin")
+    print("Merged firmware:",out/"jacce-0.5c-T-Deck-MAX-full.bin")
 if __name__=="__main__":main()

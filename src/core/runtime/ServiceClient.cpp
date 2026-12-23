@@ -42,11 +42,15 @@ bool NodeView::deleteContactByHex(const std::string& hex) { return _client.actio
 bool NodeView::setContactName(const std::string& hex, const std::string& name) { return _client.action(Operation::RenameContact, hex, name) != 0; }
 bool NodeView::addManualContact(const std::string& hex, const std::string& name) { return _client.action(Operation::SaveContact, hex, name) != 0; }
 
-uint32_t ServiceClient::submit(Request request, const std::string& body, size_t capacity, ValueCompletion callback) {
-    return submit(request, body.data(), body.size(), capacity, std::move(callback));
+uint32_t ServiceClient::submitCommand(Request& request, const void* body, size_t length, Completion&& completion) {
+    // All four result-only operations share the same adapter. An empty
+    // callback still reserves a slot until poll() releases the response.
+    if (!completion) return submit(request, body, length, 0, {});
+    return submit(request, body, length, 0,
+        [done = std::move(completion)](const Result& result, const char*) { done(result); });
 }
 
-uint32_t ServiceClient::submit(Request request, const void* body, size_t length, size_t capacity, ValueCompletion callback) {
+uint32_t ServiceClient::submit(Request& request, const void* body, size_t length, size_t capacity, ValueCompletion&& callback) {
     request.generation = _status.generation;
     Callback* pending = nullptr;
     for (auto& item : _callbacks) if (!item.id) { pending = &item; break; }
@@ -69,15 +73,13 @@ uint32_t ServiceClient::markReadRange(const std::string& peer, uint32_t first, u
     request.offset = first;
     request.argument = last;
     strlcpy(request.peer, peer.c_str(), sizeof(request.peer));
-    return submit(request, nullptr, 0, 0, [completion = std::move(completion)](const Result& result, const char*) {
-        if (completion) completion(result);
-    });
+    return submitCommand(request, nullptr, 0, std::move(completion));
 }
 
 uint32_t ServiceClient::deleteRecord(const storage::RecordKey& key,uint32_t revision,Completion completion) {
     Request request;request.operation=Operation::DeleteRecord;request.argument=key.counter;request.incoming=key.incoming;request.revision=revision;
     storage::encodeHex(key.peer,16,request.peer);
-    return submit(request,nullptr,0,0,[completion=std::move(completion)](const Result& result,const char*) {if(completion) completion(result);});
+    return submitCommand(request, nullptr, 0, std::move(completion));
 }
 uint32_t ServiceClient::copyRecord(const storage::RecordKey& key,RecordCompletion completion) {
     Request request;request.operation=Operation::ReadRecord;request.argument=key.counter;request.incoming=key.incoming;
@@ -92,16 +94,12 @@ uint32_t ServiceClient::copyRecord(const storage::RecordKey& key,RecordCompletio
 }
 uint32_t ServiceClient::voiceCommand(const voice::Command& command, Completion completion) {
     Request request;request.operation=Operation::VoiceCommand;
-    return submit(request,&command,sizeof command,0,[completion=std::move(completion)](const Result& result,const char*) {
-        if(completion) completion(result);
-    });
+    return submitCommand(request, &command, sizeof command, std::move(completion));
 }
 
 uint32_t ServiceClient::memoCommand(const memo::Command& command, Completion completion) {
     Request request;request.operation=Operation::MemoCommand;
-    return submit(request,&command,sizeof command,0,[completion=std::move(completion)](const Result& result,const char*) {
-        if(completion) completion(result);
-    });
+    return submitCommand(request, &command, sizeof command, std::move(completion));
 }
 
 uint32_t ServiceClient::requestPropagationNodes(PropagationCompletion completion) {
@@ -132,7 +130,7 @@ uint32_t ServiceClient::action(Operation op, const std::string& peer, const std:
         beforeLifecycle && !beforeLifecycle()) return 0;
     Request request; request.operation = op; request.argument = argument;
     strlcpy(request.peer, peer.c_str(), sizeof(request.peer));
-    return submit(request, body, 0, [this, completion](const Result& result, const char*) {
+    return submit(request, body.data(), body.size(), 0, [this, completion](const Result& result, const char*) {
         if (result.outcome != Outcome::Ok) tell(result.detail[0] ? result.detail : "Operation failed");
         else if (result.detail[0]) tell(result.detail);
         if (completion) completion(result);
@@ -144,7 +142,7 @@ uint32_t ServiceClient::requestPeerName(const std::string& peer, TextCompletion 
     if (!storage::decodeHex(peer.data(), peer.size(), decoded, sizeof(decoded))) return 0;
     Request request; request.operation = Operation::PeerName;
     strlcpy(request.peer, peer.c_str(), sizeof(request.peer));
-    return submit(request, "", ServiceMailbox::LimitPayload, std::move(completion));
+    return submit(request, nullptr, 0, ServiceMailbox::LimitPayload, std::move(completion));
 }
 
 bool ServiceClient::discardSettingsEdit() {
@@ -263,7 +261,7 @@ void ServiceClient::poll() {
 void ServiceClient::requestNodes() {
     Request request; request.operation = Operation::Nodes; request.offset = _nodeOffset; request.revision = _nodeCursorRevision;
     if (!_nodeOffset) _nodeStaging.clear();
-    _nodesPending = submit(request, "", 4096, [this](const Result& result, const char* data) {
+    _nodesPending = submit(request, nullptr, 0, 4096, [this](const Result& result, const char* data) {
         _nodesPending = false;
         JsonDocument doc;
         if (result.outcome != Outcome::Ok || deserializeJson(doc, data)) { _nodeOffset = 0; return; }
@@ -288,6 +286,8 @@ void ServiceClient::watchHistory(const std::string& peer) {
     _history.observeHistoryRevision(_status.historyRevision);
     _history.observeStatusRevision(_status.statusRevision);
     _history.resume(decoded, _status.generation);
+    // The UI can open a chat after this pass has already polled the client.
+    if (_mailbox.accepting() && !_unhealthy) requestHistory();
 }
 void ServiceClient::closeHistory() {
 
@@ -341,22 +341,26 @@ void ServiceClient::requestConversationWindow() {
                     status ? 0 : sizeof(envelope), query.capacity);
 }
 
+static storage::Result storageResult(const Result& result, bool status) {
+    storage::Result stored;
+    stored.key = result.key; stored.length = result.length; stored.total = result.total;
+    stored.nextOffset = result.next; stored.more = result.more;
+    stored.revision = status ? result.statusRevision : result.revision;
+    stored.outcome = result.outcome == Outcome::Ok ? storage::Outcome::Committed :
+                     result.outcome == Outcome::Cancelled ? storage::Outcome::Cancelled : storage::Outcome::Failed;
+    stored.error = result.storageError;
+    if (result.outcome == Outcome::Stale) stored.error = storage::Error::Stale;
+    else if (result.outcome != Outcome::Ok && stored.error == storage::Error::None)
+        stored.error = storage::Error::Unavailable;
+    return stored;
+}
+
 template<class Window>
-void ServiceClient::submitReadQuery(Window& window, uint32_t nonce, bool status, Request request,
+void ServiceClient::submitReadQuery(Window& window, uint32_t nonce, bool status, Request& request,
                                      const void* body, size_t length, size_t capacity) {
     const auto id = submit(request, body, length, capacity,
         [this, &window, nonce, status](const Result& result, const char* data) {
-            storage::Result stored;
-            stored.key = result.key; stored.length = result.length; stored.total = result.total;
-            stored.nextOffset = result.next; stored.more = result.more;
-            stored.revision = status ? result.statusRevision : result.revision;
-            stored.outcome = result.outcome == Outcome::Ok ? storage::Outcome::Committed :
-                             result.outcome == Outcome::Cancelled ? storage::Outcome::Cancelled : storage::Outcome::Failed;
-            stored.error = result.storageError;
-            if (result.outcome == Outcome::Stale) stored.error = storage::Error::Stale;
-            else if (result.outcome != Outcome::Ok && stored.error == storage::Error::None)
-                stored.error = storage::Error::Unavailable;
-
+            auto stored = storageResult(result, status);
             const bool copied = window.result(nonce, stored, data, result.length, millis());
             configASSERT(copied);
             if (!copied) { tell("Message query ownership failed"); return; }
@@ -375,7 +379,7 @@ void ServiceClient::submitReadQuery(Window& window, uint32_t nonce, bool status,
 void ServiceClient::requestSettings() {
     Request request; request.operation = Operation::Settings;
     _lastSettingsQuery = millis();
-    _settingsQuery = submit(request, "", UserConfig::SnapshotLimit, [this](const Result& result, const char* data) {
+    _settingsQuery = submit(request, nullptr, 0, UserConfig::SnapshotLimit, [this](const Result& result, const char* data) {
         _settingsQuery = false;
         if (result.outcome == Outcome::Ok && publishSettings(data, result.length)) {
             _configRevision = result.revision;
@@ -388,7 +392,7 @@ void ServiceClient::requestSettings() {
 }
 void ServiceClient::requestIdentities() {
     Request request; request.operation = Operation::Identities;
-    _identitiesPending = submit(request, "", 4096, [this](const Result& result, const char* data) {
+    _identitiesPending = submit(request, nullptr, 0, 4096, [this](const Result& result, const char* data) {
         _identitiesPending = false;
         JsonDocument doc;
         if (result.outcome != Outcome::Ok || deserializeJson(doc, data)) return;
@@ -406,7 +410,7 @@ int ServiceClient::activeIdentity() const {
 }
 bool ServiceClient::scan(Completion completion) {
     Request request; request.operation = Operation::Scan;
-    return submit(request, "", 4096, [this, completion](const Result& result, const char* data) {
+    return submit(request, nullptr, 0, 4096, [this, completion](const Result& result, const char* data) {
         _scanJson = result.outcome == Outcome::Ok ? data : "[]";
         Result checked = result;
         if (result.outcome == Outcome::Ok && _scanJson.length() != result.length) {

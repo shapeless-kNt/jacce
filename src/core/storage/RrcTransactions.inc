@@ -176,8 +176,19 @@ Error rrcIndexRoom(Medium& medium, const rrc::Context& context,
         const auto error = rrcLoad(medium, name, context, rrc::Kind::Message, record, present);
         if (error != Error::None) { index.rows.clear(); return error; }
         if (present) {
+            // Keep legacy rows on disk and in quota accounting, but exclude
+            // them from pagination and unread counts. Never match body text.
             row.counter = record.counter(); row.revision = record.revision();
             row.status = record.status(); row.flags = record.flags();
+            if (!row.flags && row.status == rrc::Status::Received) {
+                rs_handheld_rrc_view_t view{};
+                namespace hub = handheld::rrc::hubText;
+                if (rs_handheld_rrc_decode(record.payload(),record.payloadLength(),&view)==RS_HANDHELD_OK &&
+                    hub::roomReply(view) && hub::source(view.meta.source,context.hub)) {
+                    char invited[65];
+                    if (!hub::invitation(record.payload(),view,invited)) row.flags = 1;
+                }
+            }
             try { index.rows.push_back(row); } catch (...) { index.rows.clear(); return Error::Allocation; }
         }
         rrcPause();
@@ -376,7 +387,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         result.error = rrcIndexRoom(flash, context, all);
         if (result.error != Error::None) return;
         for (const auto& entry : *all) {
-            if (!entry.counter || entry.counter <= deleted) continue;
+            if (!entry.counter || entry.counter <= deleted || entry.flags) continue;
             ++result.total;
             if (entry.status == rrc::Status::Received && !entry.flags && entry.counter > readThrough) {
                 ++result.unreadDelta;

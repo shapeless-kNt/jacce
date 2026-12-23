@@ -16,6 +16,34 @@
 #endif
 
 namespace {
+// Read through a const document so ArduinoJson resolves each member once,
+// even when operator| performs both a type check and a conversion. Keep the
+// exact fallback type (notably int vs long), and the literal's known length.
+class ConfigReader {
+    const JsonDocument& doc;
+
+    template<class T>
+    [[gnu::noinline]] T read(const char* key, size_t length, T fallback) const {
+        return doc[JsonString(key, length, true)] | fallback;
+    }
+    [[gnu::noinline]] int readBounded(const char* key, size_t length, int fallback, int low, int high) const {
+        const int value = read(key, length, fallback);
+        return constrain(value, low, high);
+    }
+public:
+    explicit ConfigReader(const JsonDocument& document) : doc(document) {}
+
+    template<size_t N, class T>
+    [[gnu::always_inline]] inline T get(const char (&key)[N], T fallback) const {
+        return read(key, N - 1, fallback);
+    }
+
+    template<size_t N>
+    [[gnu::always_inline]] inline int bounded(const char (&key)[N], int fallback, int low, int high) const {
+        return readBounded(key, N - 1, fallback, low, high);
+    }
+};
+
 bool sameConfigString(const String& left, const String& right) {
     return left.length() == right.length() && (!left.length() ||
         !std::memcmp(left.c_str(), right.c_str(), left.length()));
@@ -214,13 +242,14 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
         }
 
         if (!doc.is<JsonObject>() || !doc["lora_freq"].is<uint32_t>()) return false;
+        const ConfigReader fields(doc);
         UserSettings parsed;
         parsed.sdStorageEnabled = _settings.sdStorageEnabled;
         bool nameBound = false, namePending = false;
         uint8_t nameIdentity[16]{};
         if (persisted) {
             if (!doc["name_identity"].isNull()) {
-                const char* hex = doc["name_identity"] | "";
+                const char* hex = fields.get("name_identity", "");
                 if (strlen(hex) != 32) return false;
                 for (size_t i = 0; i < 32; ++i) {
                     const char c = hex[i];
@@ -231,32 +260,32 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
                 nameBound = true;
             }
             if (!doc["name_pending"].isNull() && !doc["name_pending"].is<bool>()) return false;
-            namePending = doc["name_pending"] | false;
+            namePending = fields.get("name_pending", false);
             if (namePending && !nameBound) return false;
         }
 
-        parsed.radioRegion   = constrain((int)(doc["radio_region"] | 0), 0, REGION_COUNT - 1);
-        parsed.loraFrequency = doc["lora_freq"] | (long)LORA_DEFAULT_FREQ;
+        parsed.radioRegion   = constrain((int)(fields.get("radio_region", 0)), 0, REGION_COUNT - 1);
+        parsed.loraFrequency = fields.get("lora_freq", (long)LORA_DEFAULT_FREQ);
 
-        parsed.loraSF        = constrain(doc["lora_sf"] | (int)LORA_DEFAULT_SF, 5, 12);
-        parsed.loraBW        = constrain(doc["lora_bw"] | (long)LORA_DEFAULT_BW, 7800L, 500000L);
-        parsed.loraCR        = constrain(doc["lora_cr"] | (int)LORA_DEFAULT_CR, 5, 8);
-        parsed.loraTxPower   = constrain(doc["lora_txp"] | (int)LORA_DEFAULT_TX_POWER, -9, 22);
-        parsed.loraPreamble  = doc["lora_pre"]  | (long)LORA_DEFAULT_PREAMBLE;
-        parsed.loraEnabled   = doc["lora_on"]   | true;
+        parsed.loraSF        = fields.bounded("lora_sf", (int)LORA_DEFAULT_SF, 5, 12);
+        parsed.loraBW        = constrain(fields.get("lora_bw", (long)LORA_DEFAULT_BW), 7800L, 500000L);
+        parsed.loraCR        = fields.bounded("lora_cr", (int)LORA_DEFAULT_CR, 5, 8);
+        parsed.loraTxPower   = fields.bounded("lora_txp", (int)LORA_DEFAULT_TX_POWER, -9, 22);
+        parsed.loraPreamble  = fields.get("lora_pre", (long)LORA_DEFAULT_PREAMBLE);
+        parsed.loraEnabled   = fields.get("lora_on", true);
 
-        int mode = doc["wifi_mode"] | -1;
+        int mode = fields.get("wifi_mode", -1);
         if (mode >= 0) {
             parsed.wifiMode = (RatWiFiMode)constrain(mode, 0, 2);
         } else {
-            parsed.wifiMode = (doc["wifi_enabled"] | true) ? RAT_WIFI_AP : RAT_WIFI_OFF;
+            parsed.wifiMode = (fields.get("wifi_enabled", true)) ? RAT_WIFI_AP : RAT_WIFI_OFF;
         }
-        int restoreMode = doc["wifi_restore_mode"] | (int)(parsed.wifiMode == RAT_WIFI_OFF ? RAT_WIFI_STA : parsed.wifiMode);
+        int restoreMode = fields.get("wifi_restore_mode", (int)(parsed.wifiMode == RAT_WIFI_OFF ? RAT_WIFI_STA : parsed.wifiMode));
         parsed.wifiRestoreMode = (RatWiFiMode)constrain(restoreMode, 1, 2);
         if (parsed.wifiMode != RAT_WIFI_OFF) parsed.wifiRestoreMode = parsed.wifiMode;
-        if (!assignConfigString(parsed.wifiAPSSID, doc["wifi_ap_ssid"]     | "")) return memoryFailure();
-        if (!assignConfigString(parsed.wifiAPPassword, doc["wifi_ap_pass"]     | WIFI_AP_PASSWORD)) return memoryFailure();
-        parsed.wifiSTASelected = constrain((int)(doc["wifi_sta_selected"] | 0), 0, (int)WIFI_STA_MAX_NETWORKS - 1);
+        if (!assignConfigString(parsed.wifiAPSSID, fields.get("wifi_ap_ssid", ""))) return memoryFailure();
+        if (!assignConfigString(parsed.wifiAPPassword, fields.get("wifi_ap_pass", WIFI_AP_PASSWORD))) return memoryFailure();
+        parsed.wifiSTASelected = constrain((int)(fields.get("wifi_sta_selected", 0)), 0, (int)WIFI_STA_MAX_NETWORKS - 1);
 
         JsonArray staArr = doc["wifi_sta_networks"];
         if (staArr) {
@@ -271,17 +300,17 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
             }
         } else {
             WiFiNetwork legacy;
-            if (!assignConfigString(legacy.ssid, doc["wifi_sta_ssid"] | "")) return memoryFailure();
-            if (!assignConfigString(legacy.password, doc["wifi_sta_pass"] | "")) return memoryFailure();
+            if (!assignConfigString(legacy.ssid, fields.get("wifi_sta_ssid", ""))) return memoryFailure();
+            if (!assignConfigString(legacy.password, fields.get("wifi_sta_pass", ""))) return memoryFailure();
             if (!legacy.ssid.isEmpty()) {
                 if (!reserveConfigVector(parsed.wifiSTANetworks, 1)) return memoryFailure();
                 parsed.wifiSTANetworks.push_back(std::move(legacy));
             }
         }
 
-        parsed.autoIfaceEnabled  = doc["autoiface_en"]    | false;
-        if (!assignConfigString(parsed.autoIfaceGroupId, doc["autoiface_group"] | "reticulum")) return memoryFailure();
-        parsed.autoIfaceLimitPeers = constrain(doc["autoiface_max"] | (int)BOARD_DEFAULT_AUTOIFACE_MAX_PEERS, 1, 16);
+        parsed.autoIfaceEnabled  = fields.get("autoiface_en", false);
+        if (!assignConfigString(parsed.autoIfaceGroupId, fields.get("autoiface_group", "reticulum"))) return memoryFailure();
+        parsed.autoIfaceLimitPeers = fields.bounded("autoiface_max", (int)BOARD_DEFAULT_AUTOIFACE_MAX_PEERS, 1, 16);
 
         JsonArray tcpArr = doc["tcp_connections"];
         if (tcpArr) {
@@ -303,66 +332,66 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
             }
         }
 
-        parsed.screenDimTimeout = constrain(doc["screen_dim"] | 30, 5, 3600);
-        parsed.screenOffTimeout = constrain(doc["screen_off"] | 60, 10, 7200);
+        parsed.screenDimTimeout = fields.bounded("screen_dim", 30, 5, 3600);
+        parsed.screenOffTimeout = fields.bounded("screen_off", 60, 10, 7200);
 
-        int rawBri = doc["brightness"] | BOARD_DEFAULT_BRIGHTNESS;
+        int rawBri = fields.get("brightness", BOARD_DEFAULT_BRIGHTNESS);
         if (rawBri > 100) rawBri = std::min(rawBri, 255) * 100 / 255;
         parsed.brightness = constrain(rawBri, 1, 100);
-        parsed.denseFontMode    = doc["dense_font"] | false;
-        parsed.themeLight       = doc["theme_light"] | false;
-        parsed.keyboardBrightness = constrain(doc["kb_brightness"] | 0, 0, 100);
-        parsed.keyboardAutoOn     = doc["kb_auto_on"] | false;
-        parsed.keyboardAutoOff    = doc["kb_auto_off"] | false;
-        parsed.trackballSpeed   = constrain(doc["trackball_speed"] | 3, 1, 5);
-        parsed.touchSensitivity = constrain(doc["touch_sens"] | 3, 1, 5);
+        parsed.denseFontMode    = fields.get("dense_font", false);
+        parsed.themeLight       = fields.get("theme_light", false);
+        parsed.keyboardBrightness = fields.bounded("kb_brightness", 0, 0, 100);
+        parsed.keyboardAutoOn     = fields.get("kb_auto_on", false);
+        parsed.keyboardAutoOff    = fields.get("kb_auto_off", false);
+        parsed.trackballSpeed   = fields.bounded("trackball_speed", 3, 1, 5);
+        parsed.touchSensitivity = fields.bounded("touch_sens", 3, 1, 5);
         parsed.bleEnabled       = false;
 
-        parsed.batteryDisplay = constrain(doc["batt_display"] | (int)BATTERY_DISPLAY_BAR, (int)BATTERY_DISPLAY_PERCENT, (int)BATTERY_DISPLAY_BAR);
-        parsed.batteryModel = constrain(doc["batt_model"] | (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LINEAR);
-        parsed.chargeThresholdV = doc["charge_thresh_v"] | BATTERY_CHARGE_THRESHOLD_DEFAULT;
-        parsed.fullBatteryV = doc["full_battery_v"] | BATTERY_FULL_VOLTAGE_DEFAULT;
+        parsed.batteryDisplay = fields.bounded("batt_display", (int)BATTERY_DISPLAY_BAR, (int)BATTERY_DISPLAY_PERCENT, (int)BATTERY_DISPLAY_BAR);
+        parsed.batteryModel = fields.bounded("batt_model", (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LIPO, (int)BATTERY_MODEL_LINEAR);
+        parsed.chargeThresholdV = fields.get("charge_thresh_v", BATTERY_CHARGE_THRESHOLD_DEFAULT);
+        parsed.fullBatteryV = fields.get("full_battery_v", BATTERY_FULL_VOLTAGE_DEFAULT);
 
-        parsed.gpsTimeEnabled     = doc["gps_time"]     | true;
+        parsed.gpsTimeEnabled     = fields.get("gps_time", true);
     #if LEGACY_GPS_LOC_MIGRATION
         parsed.gpsLocationEnabled = doc["gps_location"].isNull()
-            ? (doc["gps_loc"] | false)
-            : (doc["gps_location"] | false);
+            ? (fields.get("gps_loc", false))
+            : (fields.get("gps_location", false));
     #else
-        parsed.gpsLocationEnabled = doc["gps_location"] | false;
+        parsed.gpsLocationEnabled = fields.get("gps_location", false);
     #endif
-        const int timezoneIdx = doc["tz_idx"] | 6;
+        const int timezoneIdx = fields.get("tz_idx", 6);
         parsed.timezoneIdx = timezoneIdx >= 0 && timezoneIdx < 21 ? timezoneIdx : 6;
-        parsed.timezoneSet        = doc["tz_set"]       | false;
-        parsed.use24HourTime      = doc["time_24h"]     | false;
+        parsed.timezoneSet        = fields.get("tz_set", false);
+        parsed.use24HourTime      = fields.get("time_24h", false);
 
-        parsed.audioEnabled = doc["audio_on"]  | true;
-        parsed.audioVolume  = constrain(doc["audio_vol"] | 80, 0, 100);
+        parsed.audioEnabled = fields.get("audio_on", true);
+        parsed.audioVolume  = fields.bounded("audio_vol", 80, 0, 100);
 
-        if (!assignConfigString(parsed.displayName, doc["display_name"] | "")) return memoryFailure();
-        parsed.nameComplete = doc["name_complete"] | !parsed.displayName.isEmpty();
-        parsed.sdStorageEnabled = doc["sd_storage"] | parsed.sdStorageEnabled;
-        parsed.announceInterval = handheld::announce::normalizeMinutes(doc["announce_int"] | 30);
-        parsed.devMode     = doc["dev_mode"]     | false;
+        if (!assignConfigString(parsed.displayName, fields.get("display_name", ""))) return memoryFailure();
+        parsed.nameComplete = fields.get("name_complete", !parsed.displayName.isEmpty());
+        parsed.sdStorageEnabled = fields.get("sd_storage", parsed.sdStorageEnabled);
+        parsed.announceInterval = handheld::announce::normalizeMinutes(fields.get("announce_int", 30));
+        parsed.devMode     = fields.get("dev_mode", false);
 
         if ((!doc["prop_on"].isNull() && !doc["prop_on"].is<bool>()) ||
             (!doc["prop_select"].isNull() && !doc["prop_select"].is<uint8_t>()) ||
             (!doc["prop_delivery"].isNull() && !doc["prop_delivery"].is<uint8_t>()) ||
             (!doc["prop_node"].isNull() && !doc["prop_node"].is<const char*>())) return false;
-        parsed.voice.enabled=doc["voice_on"] | false;
-        parsed.voice.contactsOnly=doc["voice_contacts"] | true;
-        const int voiceVolume=doc["voice_volume"] | 70;
-        const int voiceRoute=doc["voice_route"] | 0;
+        parsed.voice.enabled=fields.get("voice_on", false);
+        parsed.voice.contactsOnly=fields.get("voice_contacts", true);
+        const int voiceVolume=fields.get("voice_volume", 70);
+        const int voiceRoute=fields.get("voice_route", 0);
         if(voiceVolume<0 || voiceVolume>100 || voiceRoute<0 || voiceRoute>2) return false;
         if(!doc["voice_max_messages"].isNull() && !doc["voice_max_messages"].is<uint8_t>()) return false;
-        const unsigned voiceLimit=doc["voice_max_messages"] | 2u;
+        const unsigned voiceLimit=fields.get("voice_max_messages", 2u);
         if(voiceLimit<1 || voiceLimit>50) return false;
         parsed.voice.maxMessages=uint8_t(voiceLimit);
         parsed.voice.volume=static_cast<uint8_t>(voiceVolume);
         parsed.voice.route=static_cast<handheld::voice::Route>(voiceRoute);
-        parsed.propagation.enabled = doc["prop_on"] | false;
-        parsed.propagation.selection = static_cast<handheld::propagation::Selection>(doc["prop_select"] | 0);
-        parsed.propagation.delivery = static_cast<handheld::propagation::Delivery>(doc["prop_delivery"] | 0);
+        parsed.propagation.enabled = fields.get("prop_on", false);
+        parsed.propagation.selection = static_cast<handheld::propagation::Selection>(fields.get("prop_select", 0));
+        parsed.propagation.delivery = static_cast<handheld::propagation::Delivery>(fields.get("prop_delivery", 0));
         const JsonString node = doc["prop_node"].as<JsonString>();
         if (!parsed.propagation.valid() ||
             !parsed.propagation.setManual(node.c_str(), node.size())) return false;

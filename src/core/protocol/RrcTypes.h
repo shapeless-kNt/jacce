@@ -103,7 +103,8 @@ struct RoomView {
 struct PersonView {
     uint8_t identity[16]{};
     char nickname[33]{};
-    uint8_t rooms = 0;
+    uint8_t rooms = 0, operators = 0, voices = 0;
+    bool listedOnly = false;
 };
 enum class ReplyKind : uint8_t { Hub, Direct, Pong, Failure };
 struct ReplyView {
@@ -123,6 +124,7 @@ struct Status {
     uint8_t hub[16]{}, identity[16]{};
     char name[33]{}, nickname[33]{}, notice[129]{};
     uint16_t bodyLimit = 350, roomLimit = 64;
+    uint16_t linkRttMs = 0;
     uint8_t nicknameLimit = 32, roomsLimit = RoomCapacity, capabilities = 0;
     Phase phase = Phase::Disconnected;
     SendPhase sending = SendPhase::Idle;

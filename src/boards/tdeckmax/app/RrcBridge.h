@@ -3,9 +3,11 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Backend.h"
+#include "transport/AirTimeHour.h"
 #include "protocol/RrcSlash.h"
 
 namespace jacce::fw {
@@ -22,15 +24,19 @@ public:
     void join(const std::string& room, bool join);
     void openRoom(const std::string& room);
     void page(bool older);
+    bool latest();
     void read(const std::string& room, uint32_t line_id);
     void clearHistory(const std::string& room);
     void send(const std::string& text);
+    bool resolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done);
+    bool queuedText(const std::string& hub,const std::string& room,const std::string& text);
 
     bool roomOpen() const { return !room_.empty(); }
     void closeRoom() { openRoom(""); }
 
 private:
-    void command(uint8_t action, const std::string& room, const std::string& body, bool track_send = false);
+    jacce::airtime::AirTimeHour air_;
+    void command(uint8_t action, const char* room, std::string_view body, bool track_send = false);
     void pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollRead(uint32_t now_ms);
@@ -63,7 +69,7 @@ private:
     uint32_t history_rev_ = UINT32_MAX;
     uint32_t view_ = 0, identity_ = 0;
     uint32_t displayed_ = 0, read_through_ = 0, read_sent_ = 0, read_retry_ = 0;
-    bool read_pending_ = false, page_pending_ = false;
+    bool read_pending_ = false, page_pending_ = false, read_latest_ = false;
     bool detail_pending_ = false, detail_failed_ = false;
     uint32_t detail_id_ = 0, detail_retry_ = 0;
     std::string detail_text_;
@@ -78,7 +84,7 @@ private:
     handheld::rrc::SlashKind command_kind_ = handheld::rrc::SlashKind::Invalid;
     uint32_t command_serial_ = 0, command_at_ = 0, command_after_ = 0;
     bool command_pending_ = false, members_requested_ = false;
-    std::string command_error_, command_room_, private_target_, private_text_;
+    std::string command_error_, command_room_, private_target_, private_peer_, private_text_;
 };
 
 }

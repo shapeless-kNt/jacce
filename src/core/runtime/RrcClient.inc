@@ -1,5 +1,5 @@
 template<class Row, size_t Capacity>
-uint32_t ServiceClient::rrcQuery(Request request, const void* payload, size_t length, RrcCompletion<Row> completion) {
+uint32_t ServiceClient::rrcQuery(Request& request, const void* payload, size_t length, RrcCompletion<Row>&& completion) {
     if (!completion) return 0;
     request.revision = _status.rrc.generation;
     return submit(request, payload, length, Capacity * sizeof(Row),

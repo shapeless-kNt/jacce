@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace jacce::text {
 
@@ -9,7 +10,7 @@ std::string sanitizeUntrusted(const std::string& in, size_t max_bytes = 4096);
 // Bounded diagnostics only. Do not pass an SMS, raw AT command or SIM code.
 std::string modemDetail(const std::string& input);
 
-std::string foldForFont(const std::string& in);
+std::string foldForFont(std::string_view in);
 
 struct SmsLength {
     bool gsm7 = true;

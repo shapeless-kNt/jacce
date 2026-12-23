@@ -83,6 +83,11 @@ public:
         for(const auto& room:data_.rooms)if(room[0]&&!strcmp(room,name))return true;
         return false;
     }
+    // A replacement key in the pending write buffer is not durable yet.
+    // Avoid replay of either an old key or a passwordless JOIN on power loss.
+    void confirmed(const char* name,bool wanted,bool needsKey,bool stored) {
+        membership(name,wanted && (!needsKey || stored));
+    }
     void membership(const char* name,bool joined) {
         if(!active()||(joined&&!welcomed_)||!name||!*name||strlen(name)>64)return;
         char* freeSlot=nullptr;

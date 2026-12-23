@@ -1,8 +1,8 @@
 [Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Illustrated guide](#illustrated-guide) · [USB installation and setup](#update-over-usb) · [Download jacceOS](#download-jacceos) · [Build](#build)
 
-![jacceOS 0.5b-15 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
+![jacceOS 0.5c for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
-# jacce
+# jacce · jacceOS 0.5c
 
 **jacce** is an independent fork of [Bothy](https://github.com/Metro-Olografix/bothy) for the **LILYGO T-Deck MAX**. Its operating system, **jacceOS**, lets you exchange messages and voice notes over Reticulum and LXMF, join RRC rooms and use calls, SMS and LTE data with the A7682E modem. Type on the physical keyboard or the e-paper touchscreen. The interface supports English, Italian and Spanish.
 
@@ -11,11 +11,22 @@
 
 [![Install and configure jacce via USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-[What’s new in 0.5b-15](release/NOTES.md#english) · [Read the guide on one page](docs/guide.en.md)
+[What’s new in 0.5c](release/NOTES.md#english) · [Read the guide on one page](docs/guide.en.md)
 
 | Startup | Home | RRC rooms | About |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screens/en/boot.png" width="174" alt="Startup"> | <img src="docs/screens/en/home.png" width="174" alt="Home"> | <img src="docs/screens/en/ux-rooms.png" width="174" alt="RRC rooms"> | <img src="docs/screens/en/about.png" width="174" alt="About"> |
+
+## First steps with 0.5c
+
+| What would you like to do? | On the T-Deck MAX |
+| :--- | :--- |
+| [Update](#update-over-usb) | To update a compatible MAX choose **App** at `0x10000`. Check the partition layout and back up first. |
+| [Install](#download-jacceos) | For first installation use **Full** at `0x0`. It overwrites NVS settings and the app. Make a full backup before writing. |
+| [USB](https://shapeless-knt.github.io/jacce/#en) | Locking ends browser setup. Your chosen USB mode stays active until you unplug the cable or the port loses power. |
+| [RRC](docs/guide.en.md#4-rrc-rooms-and-nearby-chat) | Use the down arrow to jump to the latest message and mark everything up to it as read in that room. Registration replies stay in **More → Hub replies**. Reconnecting adds no local history notices to the chat. |
+
+**BitchX · IRC** &nbsp; / &nbsp; **BitchR · RRC** &nbsp; · &nbsp; Two keyboard clients. See chapter 4 for your first commands.
 
 ## From Pescara to the Apennines
 
@@ -88,7 +99,7 @@ On first use, choose a six-digit PIN or a longer passphrase. Use 6–64 printabl
 
 Check the time, date, battery and radio status without opening an app. Tap `Unlock` to enter your code or `Sleep` to leave only the wallpaper and wake prompt on the display.
 
-<img src="docs/screens/en/lockscreen.png" width="202" alt="Lock screen">
+<img src="docs/screens/en/lockscreen.png" width="202" alt="Lock screen"> <img src="docs/screens/en/lock-pin.png" width="202" alt="Unlock with PIN">
 
 **From a notification to the chat**
 
@@ -234,7 +245,7 @@ Open `Info` to check the sender. You can call the number, open an existing conta
 
 Open direct messages, RRC rooms and the node panel here. Reticulum can use LoRa without a SIM or Internet, or a configured IP connection. A route to the destination is needed over the chosen network.
 
-<img src="docs/screens/en/lora-messages.png" width="202" alt="LoRa messaging menu">
+<img src="docs/screens/en/lora-messages.png" width="202" alt="LoRa messaging menu"> <img src="docs/screens/en/ux-lora.png" width="202" alt="LoRa conversations">
 
 **LXMF name**
 
@@ -319,9 +330,9 @@ Open **More → Hub replies** to scroll through each part of the reply and read 
 
 In **Messaging → LoRa**, separate counts show how many unread messages you have in **LXMF Direct** and **RRC Chat**. Open **RRC Chat** and choose a room with a number next to its name. The **Unread** marker shows where to start reading.
 
-<img src="docs/screens/en/ux-lora.png" width="182" alt="LoRa menu with separate LXMF and RRC counts"> <img src="docs/screens/en/ux-rooms.png" width="182" alt="Room list with unread counts"> <img src="docs/screens/en/ux-room.png" width="182" alt="Room history with the Unread marker">
+<img src="docs/screens/en/lora-messages.png" width="182" alt="LoRa menu with separate LXMF and RRC counts"> <img src="docs/screens/en/ux-rooms.png" width="182" alt="Room list with unread counts"> <img src="docs/screens/en/ux-room.png" width="182" alt="Room history with the Unread marker">
 
-The MAX opens saved messages from internal storage even while reconnecting. The count drops as messages come into view on the unlocked screen. If you skip a page, the messages you skipped stay unread.
+The MAX opens saved messages from internal storage even while reconnecting. The count drops as messages come into view on the unlocked screen. If you skip a page, the messages you skipped stay unread. Use the down arrow to jump to the latest message and mark everything up to it as read in that room. Registration replies stay in **More → Hub replies**. Reconnecting adds no local history notices to the chat.
 
 Tap **Older messages** at the top or **Newer messages** at the bottom to change pages. If you see **History unavailable**, tap **Try again**. Room history shows what the MAX received and saved. Messages sent during an outage may be missing.
 
@@ -386,6 +397,16 @@ Enable Wi-Fi on compatible devices using the same radio channel. Pick a name and
 Send up to 160 bytes per message. Anyone with the room key can post under any name. The room keeps up to 12 lines in memory and clears them when you leave. There is no forwarding between nodes or delivery receipt.
 
 <img src="docs/screens/en/esp-now-chat.png" width="202" alt="Encrypted ESP-NOW room">
+
+#### BitchX · IRC   /   BitchR · RRC
+
+Open **BitchX** for IRC. Use `/server +irc.example.org 6697 fox` for TLS. Substitute your server and nickname, then enter a channel with `/join #radio`. Type `/help` to explore commands.
+
+For RRC, open **BitchR** and pick a hub and room. Use `/window 1` to return to the hub and `/queue` to check pending messages.
+
+| BitchX · IRC | IRC command | BitchR · RRC | RRC room |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/en/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="docs/screens/en/bitchx-input.png" width="174" alt="IRC command"> | <img src="docs/screens/en/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="docs/screens/en/bitchr-chat.png" width="174" alt="RRC room"> |
 
 </details>
 
@@ -676,7 +697,7 @@ Open **Settings → Device & controls → USB Configuration** to adjust how the 
 - **USB timeout** starts at 10 seconds. Choose 1 to 120 seconds or set it to **0** to keep the prompt open without a countdown or automatic selection.
 - Under **File access**, you can require the device passcode or a separate USB password for **Storage**, or turn off this extra check. If enabled, the check applies even after the timeout. Changing protection requires the device passcode. Use 6–64 printable ASCII characters for the separate password, with at least two distinct characters and no leading or trailing spaces. USB access control does not encrypt files.
 
-**When the MAX is locked, both Serial and Storage require you to unlock it with your PIN, even after the timeout.** Locking the MAX again closes USB serial and ends any browser setup session. Start [LTE tethering](docs/USB-LTE.md) and [modem maintenance](docs/baseband-cli.md) separately on the unlocked MAX.
+**When the MAX is locked, both Serial and Storage require you to unlock it with your PIN, even after the timeout.** Locking the MAX ends browser setup and keeps the authorized serial port active until you unplug the cable or the port loses power. Start [LTE tethering](docs/USB-LTE.md) and [modem maintenance](docs/baseband-cli.md) separately on the unlocked MAX.
 
 The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may briefly detect a USB port during reset. To enter the bootloader, hold **BOOT**, press and release **RESET**, then release **BOOT**.
 
@@ -692,7 +713,7 @@ The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may 
 
 #### Configure your MAX in the browser
 
-1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5b-15 for the full set of fields.
+1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5c for the full set of fields.
 2. You can add one Wi-Fi network per transfer and configure LTE services, power profiles, sensors, display, keys and alerts. Under **Reticulum and RRC chat**, enter the TCP host and port, IFAC credentials if needed, and the 32-digit hexadecimal RRC destination. **Remove** clears IFAC on the selected interface only. **LoRa** has separate radio and IFAC settings.
 3. Unlock the MAX and choose **Serial**. Click **Connect T-Deck MAX** in the browser and select the port. On the MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
 4. Once the MAX is ready, click **Send settings**. Review the changes on the device and tap **Apply** within two minutes of tapping **Start**. Tap **Cancel** to discard them. Settings travel over the cable using `JACCE-CONFIG/1`. Manage your PIN, storage access, antenna selection and fall alert activation directly on the MAX.
@@ -1011,7 +1032,7 @@ Requiring stamps discards announces and path requests without a valid stamp. Rat
 
 #### Reading and notifications
 
-<img src="docs/screens/en/lockscreen.png" width="158" alt="Lock screen"> <img src="docs/screens/en/lock-message.png" width="158" alt="Notification"> <img src="docs/screens/en/lock-pin.png" width="158" alt="Unlock"> <img src="docs/screens/en/lock-opened.png" width="158" alt="Message">
+<img src="docs/screens/en/lockscreen.png" width="158" alt="Lock screen"> <img src="docs/screens/en/lock-message.png" width="158" alt="Notification"> <img src="docs/screens/en/unlock.png" width="158" alt="Unlock"> <img src="docs/screens/en/lock-opened.png" width="158" alt="Message">
 
 - **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap a card and enter your PIN to open the selected message. In **Settings → Alerts & SOS → Notifications → Home & lock screen**, choose hidden, counts only or a text preview.
 
@@ -1224,7 +1245,7 @@ To change settings only, open **Configure** on the [USB page](https://shapeless-
 
 ### Default USB mode
 
-The MAX defaults to **Charge only** after 10 seconds. If the device is locked, **Serial** and **Storage** require you to unlock it even after the timer expires. Locking the MAX closes the serial port.
+The MAX defaults to **Charge only** after 10 seconds. If the device is locked, **Serial** and **Storage** require you to unlock it even after the timer expires. Locking ends browser setup. Your chosen USB mode stays active until you unplug the cable or the port loses power.
 
 Go to **USB Configuration → Choose USB mode** to switch modes with the cable connected. In the same menu you can adjust the timer and require a passcode for file access. The passcode does not encrypt files. If you confirm Serial or Storage as the default, a computer may get automatic access to an unlocked MAX.
 
@@ -1247,17 +1268,17 @@ If the MAX stays in Storage, unplug only after the computer confirms safe remova
 
 ## Download jacceOS
 
-[0.5b-15 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5b-15) · [All releases](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [LGPL sources](release/jacce-0.5b-15-library-sources.tar.xz)
+[0.5c release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c) · [All releases](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [LGPL sources](release/jacce-0.5c-library-sources.tar.xz)
 
 | Image | Address | Use |
 | --- | --- | --- |
-| [Application](release/jacce-0.5b-15-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and a stable, active `app0` slot. |
-| [Full firmware](release/jacce-0.5b-15-T-Deck-MAX-full.bin) | `0x0` | First installation. Overwrites NVS settings and the application. |
+| [Application](release/jacce-0.5c-T-Deck-MAX-app.bin) | `0x10000` | Update with a compatible bootloader, [matching partitions](partitions/jacce-16mb.csv) and a stable, active `app0` slot. |
+| [Full firmware](release/jacce-0.5c-T-Deck-MAX-full.bin) | `0x0` | First installation. Overwrites NVS settings and the application. |
 
 <details>
 <summary>Update only the app from the command line</summary>
 
-Extract the [complete project archive](https://github.com/shapeless-kNt/jacce/releases/download/0.5b-15/jacce-0.5b-15.zip). Use the script and application image from the same package.
+Extract the [complete project archive](https://github.com/shapeless-kNt/jacce/releases/download/0.5c/jacce-0.5c.zip). Use the script and application image from the same package.
 
 Save your microSD data, close the serial monitor and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. In PowerShell, from the project directory, replace `COM5` with your own port.
 
@@ -1279,14 +1300,14 @@ Technical notes in Italian · [Hardware](docs/T-Deck-MAX.md) · [Power use](docs
 
 On Linux x86-64, including under WSL, install Python 3.12 with `venv` and `pip`, a C/C++ toolchain, Git, Bash, curl and coreutils. Keep work directories outside the repository. The first command retrieves the Bosch firmware. The second verifies downloads, sets up the toolchain and builds for ESP32-S3.
 
-To use the build date of 0.5b-15, set `SOURCE_DATE_EPOCH` as shown below.
+This build example sets a fixed date for dependencies that read `SOURCE_DATE_EPOCH`.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 SOURCE_DATE_EPOCH=1797985672 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-The merged image is at `../jacce-build/jacce-0.5b-15-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
+The merged image is at `../jacce-build/jacce-0.5c-T-Deck-MAX-full.bin` and the application at `../jacce-build/build/jacce.bin`. Reuse the dependency directory with a fresh build directory. The [protocol core](protocol/) includes the Xtensa library and its source. To rebuild with the [specified toolchain](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt), run `bash scripts/fetch-core-sources.sh` followed by `bash protocol/build-xtensa-jacce.sh` with Cargo dependencies cached.
 
 To stage the USB page with the verified firmware and local libraries, run `python3 scripts/prepare-web.py ../jacce-web` with a new destination directory. Serve that directory over HTTPS.
 
@@ -1317,3 +1338,52 @@ ctest --test-dir build/host --output-on-failure
 The jacce project retains the [Reticulum License](LICENSE) from [Bothy](https://github.com/Metro-Olografix/bothy). The full terms include the Ratspeak LLC copyright and require preservation of the notices. They exclude use in systems designed to deliberately harm people and in creating datasets for AI, machine learning or language model training. See [NOTICE](NOTICE) and [third-party licenses](THIRD_PARTY_NOTICES.md).
 
 Thank you to [Michelangelo (@michelangelomo)](https://github.com/michelangelomo) for creating Bothy and sharing its source. Thanks to the people at Metro Olografix and Abruzzo Off-Grid who host nodes, install antennas and test links in the field, to Mark Qvist for Reticulum and LXMF, and to Ratspeak for the handheld software.
+
+Thanks to the authors of [BitchX](https://sourceforge.net/projects/bitchx/files/ircii-pana/bitchx-1.2.1/), especially Colten Edwards (panasync) and Kevin Easton (caf), and to NeURo for [BitchR](https://github.com/Metro-Olografix/bitchr).
+
+### BitchX license
+
+The [original text](licenses/BitchX.txt) includes the artwork credits and the BitchR redraw.
+
+<details>
+<summary><strong>Read the full license</strong></summary>
+
+```text
+BitchX artwork, including the BitchR redraw by kNt (shapeless).
+
+Copyright (c) 1990 Michael Sandroff.
+Copyright (c) 1991, 1992 Troy Rollo.
+Copyright (c) 1992-1996 Matthew Green.
+Copyright 1993, 1997 Jeremy Nelson.
+Copyright 1994 Jake Khuon.
+Copyright 1995, 1998 Jeremy Nelson and others ("EPIC Software Labs").
+Copyright 1996-2004 Colten Edwards et al.
+Copyright 2008-2012 Kevin Easton et al.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. The names of the author(s) may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
+</details>

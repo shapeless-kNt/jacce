@@ -4,6 +4,8 @@
 
 #include <Arduino.h>
 #include <esp_app_desc.h>
+#include <esp_attr.h>
+#include <esp_system.h>
 #include <esp_chip_info.h>
 #include <esp_flash.h>
 #include <esp_heap_caps.h>
@@ -50,7 +52,8 @@
 #include "voice/VoiceWorker.h"
 #include "ratspeak_protocol.h"
 
-SET_LOOP_TASK_STACK_SIZE(16384);
+// Budget for Rust FFI frames plus the Arduino / Mesh callers.
+SET_LOOP_TASK_STACK_SIZE(24576);
 
 #if !defined(JACCE_TDECKMAX) || !defined(CONFIG_IDF_TARGET_ESP32S3) || \
     !defined(CONFIG_SPIRAM_MODE_QUAD) || !defined(CONFIG_ESPTOOLPY_FLASHSIZE_16MB)
@@ -262,7 +265,19 @@ void pollKeyboard() {
         const bool silenced=shell::running()&&shell::backend().silenceAlert();
         if(!silenced)touchClick();
         if(silenced&&shell::model().call.state==jacce::model::CallState::Incoming)continue;
-        input.key(k);
+        auto key=k;
+        if(k & shell::kTerminalChord) {
+            key=k & ~shell::kTerminalChord;
+            const char* app=shell::currentAppId();
+            if(!strcmp(app,"bitchr") || !strcmp(app,"bitchx")) {
+                if(key==',') key=14; // Alt+Sym+N
+                else if(key=='@') key=16; // Alt+Sym+P
+                else if(key==' ') key=LV_KEY_NEXT;
+                else if((key>='1' && key<='9') || key=='-' || key=='+' || key=='"' ||
+                    (!strcmp(app,"bitchx") && key<128 && std::strchr("#()_:;'?!./*",int(key)))) key=k;
+            }
+        }
+        input.key(key);
     }
     const uint32_t seq=keyboard.pressSequence();
     if(seq!=seen){seen=seq;uiBusy();if(!any&&shell::running())shell::backend().silenceAlert();}
@@ -435,9 +450,14 @@ void audioTest() {
 }
 
 #if JACCE_ENABLE_DEV_CONSOLE
-void pollConsole() {
+void pollConsole(bool unlocked) {
     static char line[201];
     static size_t len = 0;
+    if (!unlocked) {
+        len = 0;
+        for (unsigned i=0; i<256 && Serial.available(); ++i) Serial.read();
+        return;
+    }
     while (Serial.available()) {
         uiBusy();
         const char c = char(Serial.read());
@@ -659,11 +679,21 @@ void keepMemoAlive() {
     if (::jacceMemoForeground()) handheld::voice::VoiceWorker::keepInputAlive();
 }
 
+// Retained diagnostic words only. No user data, flash writes or USB access.
+// Word 0 is the latest stage. Word 1 preserves the preceding failed boot.
+// Word 2 holds its reset reason. Inspect via the ROM loader after a fault.
+RTC_NOINIT_ATTR volatile uint32_t jacceBootTrace[3];
+constexpr uint32_t kBootTag = 0x4a430000u;
+static inline void bootStage(unsigned n) { jacceBootTrace[0] = kBootTag | n; }
+static bool displayReady = false;
+
 bool startDisplay() {
-    if (!jacce_ink_assets_init()) {
+    bootStage(5);
+    if (!jacce_ink_assets_init() || !jacce_images_init()) {
         Serial.println("[ui] native bitmap asset integrity/allocation failure");
         return false;
     }
+    bootStage(6);
     lv_init();
 
     static lv_disp_draw_buf_t draw_buf;
@@ -671,6 +701,9 @@ bool startDisplay() {
     auto* buf = static_cast<lv_color_t*>(heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_SPIRAM));
     ink = static_cast<uint8_t*>(heap_caps_malloc(px, MALLOC_CAP_SPIRAM));
     if (!buf || !ink) {
+        heap_caps_free(buf);
+        heap_caps_free(ink);
+        ink = nullptr;
         Serial.println("[ui] cannot allocate the frame buffers in PSRAM; UI not started");
         return false;
     }
@@ -684,6 +717,13 @@ bool startDisplay() {
     disp_drv.draw_buf = &draw_buf;
     disp_drv.direct_mode = 1;
     lv_disp_t* disp = lv_disp_drv_register(&disp_drv);
+    if (!disp) {
+        heap_caps_free(buf);
+        heap_caps_free(ink);
+        ink = nullptr;
+        return false;
+    }
+    bootStage(7);
     jacce::ui::theme::init(disp);
 
     panel.requestFull(millis());
@@ -714,6 +754,7 @@ void startShell() {
 
     jacce::ui::shell::Hooks hooks;
     hooks.request_full_refresh = requestFullRefresh;
+    hooks.transition=[](bool game){panel.transition(millis(),game);};
         hooks.arcade=[](bool on){panel.arcade(on);};
     hooks.typing = typing;
     hooks.interaction = interaction;
@@ -729,6 +770,16 @@ void startShell() {
 }
 
 void setup() {
+    const auto reason = esp_reset_reason();
+    const auto last = jacceBootTrace[0];
+    if (reason == ESP_RST_POWERON || (last & 0xffff0000u) != kBootTag) {
+        jacceBootTrace[1] = 0;
+        jacceBootTrace[2] = 0;
+    } else {
+        jacceBootTrace[1] = last;
+        jacceBootTrace[2] = static_cast<uint32_t>(reason);
+    }
+    bootStage(1);
 
     usbBusAttach(false);
     const bool serviceMode = jacce::fw::baseband::consume();
@@ -738,10 +789,12 @@ void setup() {
     // The local (card) updater and ordinary boot never need a data port.
     if (serviceMode && !jacce::fw::baseband::fromCard && rxReady) jacceSerialAccess(true);
     jacce::fw::baseband::protect();
+    bootStage(2);
     jacce::fw::pm::init();
     delay(1500);
     printBuildInfo();
     seedEntropy();
+    bootStage(3);
     checkProtocolCore();
 
     Wire.begin(I2C_SDA, I2C_SCL, I2C_FREQUENCY);
@@ -756,8 +809,11 @@ void setup() {
         const bool prepareBt=prefs.getBool("bt_on",false)&&!prefs.getBool("silence",false);prefs.end();
         if(!serviceMode && !storageMode && prepareBt){jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,true);jacce::fw::btchat::prepare();jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,false);}
     }}
+    bootStage(4);
     const bool panelReady = panel.begin();
     const bool ui = startDisplay();
+    displayReady = ui;
+    if (!ui) bootStage(0x80 | (jacceBootTrace[0] & 0x7f));
 
     {Preferences prefs;if(prefs.begin("jacce_ui",true)){
         jacce::i18n::select(jacce::i18n::valid(prefs.getUChar("language",0)));jacce::ui::displayInverted=prefs.getBool("invert",false);prefs.end();
@@ -785,6 +841,7 @@ void setup() {
     using jacce::ui::boot::StageResult;
     static const char* const kStages[] = {"I/O expander", "Keyboard & touch", "Mesh (LoRa, Reticulum)", "Modem"};
     if (ui) {
+        bootStage(8);
         jacce::ui::boot::show(kStages, 4, "jacceOS " JACCE_VERSION);
         jacce::ui::boot::stageBegin(0);
         jacce::ui::boot::stageEnd(0, io ? StageResult::Ok : StageResult::Failed, io ? nullptr : "XL9555 not found");
@@ -798,6 +855,7 @@ void setup() {
         if (ui) jacce::ui::boot::stageEnd(i, ok ? StageResult::Ok : StageResult::Failed, ok ? nullptr : why);
     };
 
+    bootStage(9);
     begin(1);
     uiWake = xSemaphoreCreateBinary();
     keyboard.onKeys(uiWakeFromTask);
@@ -817,12 +875,14 @@ void setup() {
     jacceMotionEnabled(needMotion);
     end(1, kbd, "keyboard not found");
 
+    bootStage(10);
     begin(2);
-    const bool mesh = jacce::fw::mesh::begin();
+    const bool mesh = jacce::fw::mesh::begin(uiWakeFromTask);
     if (mesh) jacce::fw::drives::mountInternal();
     if (!mesh) Serial.println("[mesh] not running");
     end(2, mesh, "mesh not running");
 
+    bootStage(11);
     begin(3);
     const bool phone = jacce::fw::phone::begin(expander, enablePhone);
     end(3, phone, "modem task not started");
@@ -833,6 +893,7 @@ void setup() {
         jacce::ui::boot::finish();
         pumpDisplay();
         delay(600);
+        bootStage(12);
         startShell();
     }
 }
@@ -1073,7 +1134,7 @@ void loop() {
     runShutdown(now);
     pollBootButton(now);
 #if defined(JACCE_ENABLE_DEV_CONSOLE) && JACCE_ENABLE_DEV_CONSOLE
-    if (serialAllowed && jacce::ui::shell::ownerUnlocked()) pollConsole();
+    if (serialAllowed) pollConsole(jacce::ui::shell::ownerUnlocked());
 #endif
     pollBench(now);
     if (now > 60000) jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);
@@ -1091,12 +1152,19 @@ void loop() {
         imuRetryAt = millis() + 10000;
     }
     mark(4);
-    lv_timer_handler();
-    if(renderSoon) { renderSoon=false;lv_refr_now(nullptr); }
+    if (displayReady) {
+        lv_timer_handler();
+        if(renderSoon) { renderSoon=false;lv_refr_now(nullptr); }
+    }
     keepMemoAlive();
     mark(5);
     panel.tick(millis());
     mark(6);
+    static bool firstPass = true;
+    if (firstPass) {
+        firstPass = false;
+        bootStage(displayReady ? 13 : 0x8d);
+    }
     if (::jacceMemoForeground() && t[6] - t[0] > 1500)
         Serial.printf("[memo] UI loop %lu ms: console %lu, mesh %lu, input %lu, shell %lu, lvgl %lu, panel %lu\n",
                       (unsigned long)(t[6] - t[0]), (unsigned long)(t[1] - t[0]), (unsigned long)(t[2] - t[1]),

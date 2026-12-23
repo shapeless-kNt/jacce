@@ -5,7 +5,7 @@
 
 namespace jacce::fw::pm {
 
-enum class Hold : uint8_t { Boot, Usb, Modem, Gnss, Panel, Light, Audio, Wifi, Game, Bluetooth, Alert, Utility, Ssh, Count };
+enum class Hold : uint8_t { Boot, Usb, Modem, Gnss, Panel, Light, Audio, Wifi, Game, Bluetooth, Alert, Utility, Ssh, Irc, Irc2, Count };
 
 void init();
 
