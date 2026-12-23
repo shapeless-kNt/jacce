@@ -1,51 +1,48 @@
-## jacceOS 0.5b-14 · T-Deck MAX
+## jacceOS 0.5b-15 · T-Deck MAX
 
-[Italiano](https://github.com/shapeless-kNt/jacce/blob/main/README.md) · [English](https://github.com/shapeless-kNt/jacce/blob/main/README.en.md) · [Español](https://github.com/shapeless-kNt/jacce/blob/main/README.es.md)
+[Italiano](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/release/NOTES.md#italiano) · [English](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/release/NOTES.md#english) · [Español](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/release/NOTES.md#español)
 
 ### Italiano
 
-**Archivio USB** riavvia il MAX all’ingresso e sospende app e telefonia. Puoi perdere chiamate durante i trasferimenti. La sessione termina quando il MAX conferma al computer l’espulsione dell’ultima unità.
+**Trasferimenti USB.** Il MAX riserva più spazio alle code di ricezione e trasmissione USB. Conferma una scrittura al computer solo quando è terminata.
 
-1. Attendi la fine delle scritture ed espelli in sicurezza **tutte** le unità del MAX dal computer. Se sono presenti due unità, puoi espellerne una e continuare a usare l’altra.
-2. Puoi lasciare il cavo collegato. Il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB per questa connessione. Per aprire una nuova sessione usa **Configurazione USB → Scegli modalità USB**.
-3. Alcuni computer completano l’espulsione senza inviare il comando al dispositivo. Se il MAX resta in **Archivio**, scollega il cavo solo dopo che il computer ha confermato la rimozione sicura di tutte le unità.
+- **jacce Internal** evita copie ripetute della tabella FAT e prepara in anticipo alcuni blocchi liberi. Prima di usarli, verifica che siano stati cancellati correttamente nella sessione in corso. Il volume per i file personali resta separato da chiavi, impostazioni e database privati.
+- **jacce microSD** può trasferire un blocco via USB mentre legge o scrive un altro blocco sulla scheda via SPI. Il computer vede l’intera scheda se il MAX la riconosce. In questa versione il driver microSD è stato verificato in simulazione. La velocità su una scheda fisica non è stata misurata.
 
-**jacce Internal** è un volume FAT12 per file personali, fino a 4 MiB secondo lo spazio disponibile. Può apparire vuoto. Impostazioni, chiavi e database privati restano separati. **jacce microSD** espone l’intera scheda, compresi eventuali archivi delle app. Per cambiare scheda attendi il ritorno a **Solo ricarica** e scollega il cavo.
+**Interfaccia.** Le schermate ora usano «Questo dispositivo». La nuova [guida illustrata](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.it.md) raccoglie le procedure in 13 capitoli.
 
-Il buffer USB è di 4 KiB. Il MAX raggruppa le operazioni su settori consecutivi e completa le scritture prima di confermarle al computer. La velocità dipende dal supporto e dal tipo di trasferimento.
+**Aggiornamento dalla 0.5b-14.** Sblocca il MAX, scegli **Seriale** e usa [Aggiornamento app](https://shapeless-knt.github.io/jacce/#it) per conservare file, chiavi e preferenze USB. Salva e verifica la copia privata della flash e copia la microSD separatamente. **Installazione completa** cancella tutti i 16 MiB della flash dopo due conferme. Alla seconda devi digitare `MAX`. Senza le chiavi originali potresti perdere l’accesso agli archivi cifrati sulla scheda.
 
-**Aggiornamento dalla 0.5b-13.** Per conservare i dati e le preferenze USB scegli **Aggiornamento app**. Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco anche allo scadere dell’attesa. L’eventuale password USB dedicata resta necessaria per **Archivio**.
+**Archivio sospende app e telefonia. Puoi perdere chiamate.** Attendi la fine delle scritture ed espelli tutte le unità del MAX dal computer. Quando conferma l’ultima espulsione, il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB. Se resta in Archivio, scollega il cavo solo dopo la conferma di rimozione sicura di tutte le unità.
 
-[Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un browser compatibile con Web Serial. Verifica il modello e scegli **Aggiornamento app** per conservare file, chiavi e impostazioni su una versione riconosciuta oppure **Installazione completa** per cancellare tutta la flash. Prima della scrittura salva e verifica la copia privata dei 16 MiB. Salva la microSD separatamente. L’installazione completa richiede due conferme e la digitazione di `MAX` alla seconda. Senza le chiavi i file cifrati sulla scheda potrebbero diventare illeggibili.
+[Guida illustrata](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.it.md) · [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it)
 
 ### English
 
-**USB storage** restarts the MAX on entry and pauses apps and phone service. You may miss calls during transfers. The session ends when the MAX confirms ejection of the last drive to the computer.
+**USB transfers.** The MAX allocates more space to the USB receive and transmit queues. It acknowledges a write to the computer only after the write completes.
 
-1. Wait for writes to finish and safely eject **all** MAX drives on the computer. If you see two drives, you can eject one and keep using the other.
-2. You can leave the cable connected. The MAX restarts in **Charge only** without showing the USB prompt again for this connection. To start another session, go to **USB Configuration → Choose USB mode**.
-3. Some computers finish ejecting the drives without sending the eject command to the MAX. If the **Storage** screen stays open, unplug USB only after the computer confirms it is safe to remove all drives.
+- **jacce Internal** avoids repeated copies of the file allocation table and prepares free blocks in advance. Before using them, it verifies that they were successfully erased during the current session. The personal file volume stays separate from keys, settings and private databases.
+- **jacce microSD** can transfer one block over USB while reading or writing another on the card over SPI. The computer sees the entire card if the MAX recognizes it. The microSD driver was tested in simulation for this release. Transfer speed on a physical card was not measured.
 
-**jacce Internal** is a FAT12 volume for personal files, up to 4 MiB depending on available space. It may appear empty. Settings, keys and private databases stay separate. **jacce microSD** exposes the entire card, including any app archives. To change cards, wait for the MAX to return to **Charge only** and unplug the cable.
+**Interface.** Screens now refer to “This device”. The new [illustrated guide](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.en.md) groups instructions into 13 chapters.
 
-The USB buffer holds 4 KiB. The MAX groups operations on consecutive sectors and completes writes before acknowledging them to the computer. Speed depends on the storage medium and the type of transfer.
+**Updating from 0.5b-14.** Unlock the MAX, choose **Serial** and select [App update](https://shapeless-knt.github.io/jacce/#en) to keep files, keys and USB preferences. Save and verify the private flash backup and back up the microSD separately. **Full installation** erases all 16 MiB of flash after two confirmations. Type `MAX` for the second one. Losing the original keys can make encrypted archives on the card unreadable.
 
-**Updating from 0.5b-13.** Choose **App update** to keep your data and USB preferences. When the MAX is locked, **Serial** and **Storage** require you to unlock it even after the timeout. If you set a separate USB password, you still need it for **Storage**.
+**Storage pauses apps and phone service. You may miss calls.** Wait for writes to finish and safely eject all MAX drives on the computer. Once it confirms the last ejection, the MAX restarts in **Charge only** without reopening the USB prompt. If it stays in Storage, unplug only after the computer confirms safe removal of every drive.
 
-[Install and configure jacce via USB](https://shapeless-knt.github.io/jacce/#en) using a browser with Web Serial. Verify the model and choose **App update** to keep files, keys and settings on a recognized version or **Full installation** to erase the entire flash. Save and verify the private 16 MiB backup before writing. Back up the microSD separately. Full installation requires two confirmations. Type `MAX` for the second one. Losing the keys can make encrypted files on the card unreadable.
+[Illustrated guide](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.en.md) · [Install and configure jacce via USB](https://shapeless-knt.github.io/jacce/#en)
 
 ### Español
 
-**Almacenamiento USB** reinicia el MAX al entrar y suspende las aplicaciones y la telefonía. Puedes perder llamadas durante las transferencias. La sesión termina cuando el MAX confirma al ordenador la expulsión de la última unidad.
+**Transferencias USB.** El MAX reserva más espacio para las colas de recepción y transmisión USB. Solo confirma una escritura al ordenador cuando ha terminado.
 
-1. Espera a que termine la escritura y expulsa de forma segura **todas** las unidades del MAX desde el ordenador. Si hay dos unidades, puedes expulsar una y seguir usando la otra.
-2. Puedes dejar el cable conectado. El MAX se reinicia en **Solo carga** sin volver a mostrar el selector USB durante esta conexión. Para iniciar otra sesión, ve a **Configuración USB → Elegir modo USB**.
-3. Algunos ordenadores completan la expulsión sin enviar el comando al MAX. Si la pantalla de **Almacenamiento** sigue abierta, desconecta el USB solo cuando el ordenador confirme que puedes retirar todas las unidades con seguridad.
+- **jacce Internal** evita las copias repetidas de la tabla FAT y prepara algunos bloques libres de antemano. Antes de usarlos, comprueba que se hayan borrado correctamente durante la sesión actual. El volumen de archivos personales se mantiene separado de las claves, los ajustes y las bases de datos privadas.
+- **jacce microSD** puede transferir un bloque por USB mientras lee o escribe otro en la tarjeta por SPI. El ordenador ve toda la tarjeta si el MAX la reconoce. En esta versión, el controlador de la microSD se ha probado en simulación. No se ha medido la velocidad con una tarjeta física.
 
-**jacce Internal** es un volumen FAT12 para archivos personales de hasta 4 MiB según el espacio disponible. Puede aparecer vacío. Los ajustes, las claves y las bases de datos privadas se guardan por separado. **jacce microSD** da acceso a toda la tarjeta, incluidos los archivos de las aplicaciones. Para cambiar de tarjeta, espera a que el MAX vuelva a **Solo carga** y desconecta el cable.
+**Interfaz.** Las pantallas ahora muestran «Este dispositivo». La nueva [guía ilustrada](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.es.md) reúne las instrucciones en 13 capítulos.
 
-El búfer USB es de 4 KiB. El MAX agrupa las operaciones en sectores consecutivos y completa las escrituras antes de confirmarlas al ordenador. La velocidad depende del soporte y del tipo de transferencia.
+**Actualización desde la versión 0.5b-14.** Desbloquea el MAX, elige **Serie** y selecciona [Actualización de la aplicación](https://shapeless-knt.github.io/jacce/#es) para conservar archivos, claves y preferencias USB. Guarda y verifica la copia privada de la memoria flash y haz otra copia de la microSD por separado. **Instalación completa** borra los 16 MiB de memoria flash tras dos confirmaciones. Escribe `MAX` en la segunda. Sin las claves originales podrías perder el acceso a los archivos cifrados de la tarjeta.
 
-**Actualización desde la versión 0.5b-13.** Elige **Actualización de la aplicación** para conservar los datos y las preferencias USB. Si el MAX está bloqueado, **Serie** y **Almacenamiento** requieren que lo desbloquees incluso al terminar la espera. Si configuraste una contraseña USB independiente, sigue siendo necesaria para **Almacenamiento**.
+**Almacenamiento suspende las aplicaciones y la telefonía. Puedes perder llamadas.** Espera a que termine la escritura y expulsa de forma segura todas las unidades del MAX desde el ordenador. Tras confirmar la última expulsión, el MAX se reinicia en **Solo carga** sin volver a mostrar el selector USB. Si sigue en Almacenamiento, desconecta el cable solo cuando el ordenador confirme que puedes retirar todas las unidades con seguridad.
 
-[Instala y configura jacce por USB](https://shapeless-knt.github.io/jacce/#es) desde un navegador compatible con Web Serial. Verifica el modelo y elige **Actualización de la aplicación** para conservar los archivos, las claves y los ajustes de una versión reconocida o **Instalación completa** para borrar toda la memoria flash. Antes de escribir, guarda y verifica la copia privada de 16 MiB. Guarda la microSD por separado. La instalación completa requiere dos confirmaciones. Escribe `MAX` en la segunda. Sin las claves podrías perder el acceso a los archivos cifrados de la tarjeta.
+[Guía ilustrada](https://github.com/shapeless-kNt/jacce/blob/0.5b-15/docs/guide.es.md) · [Instala y configura jacce por USB](https://shapeless-knt.github.io/jacce/#es)

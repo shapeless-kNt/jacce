@@ -1256,7 +1256,7 @@ private:
             auto request=[this](uint8_t mode){
                 w::confirm(TR("USB tethering"),mode ?
                     TR("Share mobile data with this PC? Data charges may apply. This stops USB serial.") :
-                    TR("Stop sharing and restart MAX?"),
+                    TR("Stop sharing and restart this device?"),
                     mode?TR("Start"):TR("Restart"),[this,mode]{
                         if (!shell::backend().usbShare(mode))
                             w::notice(TR("Unavailable"), TR("Connect USB and use LTE as the active data link. Finish calls and modem operations first."));
@@ -1526,8 +1526,8 @@ private:
 
     static void confirmUsbData(UsbMode mode, w::Fn save) {
         w::confirm(usbModeLabel(mode), mode == UsbMode::Storage ?
-            TR("An untrusted computer could change files. With a timeout, storage can start automatically when unlocked and pause calls. Continue?") :
-            TR("An untrusted computer could read serial data. With a timeout, serial can start automatically when unlocked. Continue?"),
+            TR("An untrusted computer could change files. When this device is unlocked, the timer can start Storage and pause calls. Continue?") :
+            TR("An untrusted computer could read serial data. When this device is unlocked, the timer can start Serial. Continue?"),
             TR("Enable"), std::move(save), TR("Cancel"));
     }
 
@@ -2202,7 +2202,8 @@ private:
         };
         auto* logo = lv_img_create(body_);
         lv_img_set_src(logo, &img_jacce_wordmark);
-        line(std::string(shell::version()) + "\nT-Deck MAX / A7682E");
+        line(TR("This device"), theme::kFontEmphasis);
+        line(std::string(shell::version()) + "\n" + TR("Modem") + " A7682E");
         line("Metro Olografix\nAbruzzo Off-Grid");
         auto* credit = line(std::string(TR("Based on")) + " Bothy", theme::kFontEmphasis);
         lv_obj_set_style_pad_top(credit, 3, 0);

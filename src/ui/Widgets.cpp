@@ -989,7 +989,7 @@ void usbPrompt(const std::string& title, const char* hint, UsbChoice preferred) 
         const auto* small = theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,1);
         lv_obj_set_style_pad_ver(box, 7, 0);
         lv_obj_set_style_pad_row(box, 5, 0);
-        auto* note = rawLabel(box, TR("Storage pauses calls. MAX restarts on entry and exit."), small);
+        auto* note = rawLabel(box, TR("Storage pauses calls. This device restarts on entry and exit."), small);
         lv_obj_set_width(note, LV_PCT(100));
         s_modal.usbTimer = rawLabel(box, "", small);
         lv_obj_set_width(s_modal.usbTimer, LV_PCT(100));

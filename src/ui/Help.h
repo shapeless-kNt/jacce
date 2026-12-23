@@ -77,7 +77,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
     if (app == "espnow") {
         if (page("Name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
-        return TR("Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving or locking clears the session.");
+        return TR("Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving the room or locking this device clears the session.");
     }
     if (app == "steps") {
         if (page("Advanced"))
@@ -179,7 +179,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("SIM") || page("Enter SIM PIN") || page("Unblock SIM (PUK)") || page("USSD services"))
             return TR("Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.");
         if (page("USB tethering"))
-            return TR("Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.");
+            return TR("Choose RNDIS or ECM to match your computer’s USB network driver. If no adapter appears, restart this device and try the other mode. Data charges may apply.");
         if (page("Mobile network") || page("LTE mode"))
             return TR("Voice includes SMS. LTE v+d adds data. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.");
         if (page("Data usage"))
@@ -195,7 +195,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
         if (page("USB Configuration") || page("Default mode") || page("USB timeout"))
-            return TR("Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX even after timeout. Select Serial, then Start for two minutes of setup.\n\nStorage pauses calls and restarts MAX on entry. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. MAX restarts automatically with the cable connected. Unplug USB only if MAX stays in Storage after ejection.");
+            return TR("Charge only disables USB data. The timer selects the default mode. Set it to 0 to choose manually. Unlock this device to use Serial or Storage, even after the timer expires. For setup, choose Serial and tap Start. You have two minutes.\n\nStorage restarts this device and pauses calls. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. This device restarts automatically. Leave the cable connected unless Storage stays open after safe ejection.");
         if (page("File access"))
             return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
         if (page("LoRa access code") || page("Hub access code"))

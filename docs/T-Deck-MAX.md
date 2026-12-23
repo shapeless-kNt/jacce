@@ -1,4 +1,4 @@
-# jacceOS 0.5b-14 su LILYGO T-Deck MAX
+# jacceOS 0.5b-15 su LILYGO T-Deck MAX
 
 Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
@@ -105,7 +105,7 @@ Se compaiono avvisi di tensione o la rete scompare durante una chiamata, **sospe
 
 ## File e modalità USB
 
-Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale. L’aggiornamento della sola app dalla 0.5b-13 conserva le preferenze USB salvate. Per passare a una modalità dati usa un computer fidato e un cavo dati.
+Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale. Se aggiorni la sola app dalla 0.5b-14, il MAX conserva le preferenze USB già salvate. Per passare a una modalità dati usa un computer fidato e un cavo dati.
 
 In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Scegli modalità USB** per riaprire la scelta. **Attesa USB** parte da 10 secondi. Puoi regolarla fra 1 e 120 secondi o impostare **0** per lasciare la scelta aperta senza conto alla rovescia né selezione automatica. Prima di impostare **Seriale** o **Archivio** come **Modalità predefinita**, leggi l’avviso di sicurezza e conferma.
 
@@ -128,7 +128,14 @@ Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco con il P
 - **jacce Internal** contiene i file personali e può apparire vuota anche se hai già messaggi sul MAX. Impostazioni, chiavi e database privati restano nella memoria riservata al sistema. Il primo accesso autorizzato prepara un volume FAT12 persistente da 0,5 a 4 MiB, calcolato sullo spazio libero. Per la capacità minima occorrono 2,125 MiB disponibili. Il MAX riserva spazio per i propri dati. La capacità effettiva per i file è inferiore alla capacità del volume.
 - **jacce microSD** corrisponde alla scheda intera, compresi i dati delle app. Inseriscila prima della sessione. Il computer la mostra con l’etichetta e le partizioni esistenti. Usa un formato compatibile con il computer e il MAX. Il firmware non formatta la scheda. Se il computer propone una formattazione, annulla e controlla la scheda. Se la scheda manca o non viene riconosciuta, puoi comunque usare l’unità interna se disponibile.
 
-Il buffer di trasferimento USB è di 4 KiB, pari a otto settori da 512 byte. Il MAX raggruppa le operazioni su settori consecutivi e completa le scritture prima di inviare la conferma al computer. Un breve reset del bus USB lascia aperta la sessione. La velocità dipende dal supporto e dalle operazioni richieste.
+### Lettura e scrittura in Archivio
+
+La 0.5b-15 riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
+
+- Su **jacce Internal**, il MAX evita di copiare più volte la tabella di allocazione dei file (FAT) e prepara in anticipo alcuni blocchi liberi. Prima di usarli, verifica che siano stati cancellati correttamente nella sessione in corso.
+- Su **jacce microSD**, il MAX può usare due buffer a turno. In lettura può preparare il blocco successivo dalla scheda via SPI mentre invia quello corrente via USB. In scrittura può ricevere il blocco successivo via USB mentre salva il precedente sulla scheda.
+
+Per entrambe le unità, il MAX attende il completamento delle scritture del comando prima di confermarne il successo al computer. Un breve reset del bus USB lascia aperta la sessione. La velocità dipende dal supporto e dalle operazioni richieste.
 
 ### Espulsione e ritorno al telefono
 
@@ -141,7 +148,7 @@ Sul MAX apri **File → Unità** per passare da **Interna** a **microSD**. Il fi
 
 ### Installazione e configurazione da computer
 
-Apri [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato con supporto Web Serial, sblocca il MAX e scegli **Seriale**. Le [istruzioni complete](../README.md#configurazione-usb) descrivono entrambe le procedure.
+Apri [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato con supporto Web Serial, sblocca il MAX e scegli **Seriale**. La guida descrive i passaggi per [aggiornare il firmware](guide.it.md#installazione-e-aggiornamento-dal-browser) e [inviare le impostazioni](guide.it.md#configurare-il-max-dal-browser).
 
 - **Installa o aggiorna** verifica il pacchetto della release, il chip e la flash. Il controllo riavvia il MAX e interrompe la telefonia. Prima della scrittura salva e verifica la copia privata della flash da 16 MiB, che può contenere chiavi e credenziali. Salva la microSD separatamente. Scegli **Aggiornamento app** per conservare i dati su una versione compatibile riconosciuta. **Installazione completa** cancella tutti i 16 MiB, inclusi file, chiavi e impostazioni. È possibile sceglierla anche con jacceOS già installato. Servono due conferme dopo il backup. Alla seconda, digita `MAX` prima di avviare la cancellazione.
 - **Configura** permette di compilare le preferenze e verificarne il formato prima del collegamento. Seleziona la porta nel browser e poi **Configurazione USB → Avvia → Sì** sul MAX sbloccato. Dopo l’invio conferma sul dispositivo entro due minuti da **Avvia**. I campi omessi mantengono il valore precedente. Per cancellare il codice IFAC scegli esplicitamente **Rimuovi** per la singola interfaccia.

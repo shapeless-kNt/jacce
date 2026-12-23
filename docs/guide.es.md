@@ -1,0 +1,1104 @@
+[Italiano](guide.it.md) · [English](guide.en.md) · [**Español**](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.es.md)
+
+# Guía ilustrada · jacceOS
+
+Las capturas del simulador muestran datos de ejemplo. Algunas usan la interfaz en italiano. Selecciona una imagen para ampliarla.
+
+[Instalación](#instalar-o-actualizar-desde-el-navegador) · [Configuración USB](#configurar-el-max-desde-el-navegador) · [Archivos](#transferir-archivos-por-usb) · [RRC](#conectarse-al-chat-rrc) · [Perfiles de energía](#perfiles-de-energía)
+
+## Índice
+
+1. [Primer desbloqueo, Inicio y teclados](#1-primer-desbloqueo-inicio-y-teclados)
+2. [Teléfono, contactos y SMS](#2-teléfono-contactos-y-sms)
+3. [Mensajes privados y nodo LXMF](#3-mensajes-privados-y-nodo-lxmf)
+4. [Salas RRC y chat de proximidad](#4-salas-rrc-y-chat-de-proximidad)
+5. [Utilidades, alarmas y agenda](#5-utilidades-alarmas-y-agenda)
+6. [Mapas, noticias, música y lectura](#6-mapas-noticias-música-y-lectura)
+7. [Archivos, movimiento, PING, TRACEROUTE y SSH](#7-archivos-movimiento-ping-traceroute-y-ssh)
+8. [Juegos y puntuaciones](#8-juegos-y-puntuaciones)
+9. [Ajustes, USB y autonomía](#9-ajustes-usb-y-autonomía)
+10. [Wi-Fi, LTE y SIM](#10-wi-fi-lte-y-sim)
+11. [Ajustes de LoRa y Reticulum](#11-ajustes-de-lora-y-reticulum)
+12. [Notificaciones, tonos y vibración](#12-notificaciones-tonos-y-vibración)
+13. [Bloqueo, privacidad y emergencias](#13-bloqueo-privacidad-y-emergencias)
+
+[Origen del proyecto](#de-pescara-a-los-apeninos) · [De un bothy a un jacce](#de-un-bothy-a-un-jacce)
+
+## 1. Primer desbloqueo, Inicio y teclados
+
+### Ayuda e idiomas
+
+Elige español, italiano o inglés en **Ajustes → Idioma**. Toca **?** en la pantalla o **Ayuda** en los menús de selección. Las opciones de uso menos frecuente están en **Avanzado**. El [configurador USB](https://shapeless-knt.github.io/jacce/#es) también ofrece los tres idiomas.
+
+### Inicio de jacceOS
+
+Enciende el T-Deck MAX y espera a que aparezca la pantalla de bloqueo. La primera vez deberás crear un código personal. Lo necesitarás para llegar a Inicio después de cada reinicio.
+
+<img src="screens/boot-es.png" width="148" alt="Inicio de jacceOS">
+
+**Crear un código**
+
+Elige un PIN de seis cifras o una contraseña de 6 a 64 caracteres ASCII imprimibles. Debe contener al menos dos caracteres distintos y no puede empezar ni terminar con un espacio. No hay PIN de fábrica.
+
+<img src="screens/enroll-es.png" width="148" alt="Crear un código">
+
+**Pantalla de bloqueo**
+
+Consulta la hora, la fecha, la batería y el estado de las radios. Pulsa `Desbloquear` para introducir el código o `Reposo` para dejar en pantalla solo el fondo y la indicación para volver a activarla.
+
+<img src="screens/lockscreen.png" width="148" alt="Pantalla de bloqueo">
+
+**De la notificación al chat**
+
+Si eliges ver solo el número de avisos, se ocultan el nombre y el mensaje. La vista previa muestra una línea del SMS o del mensaje LXMF. Toca la tarjeta e introduce el PIN para abrirlo.
+
+<img src="screens/lock-count-es.png" width="148" alt="Solo cantidades"> <img src="screens/lock-lxmf-es.png" width="148" alt="Vista previa de LXMF">
+
+**Desbloqueo**
+
+El botón inferior alterna entre el teclado numérico y el completo. También puedes usar las teclas físicas. El control de emergencia está disponible con la pantalla bloqueada.
+
+<img src="screens/unlock-keyboard-es.png" width="148" alt="Contraseña"> <img src="screens/unlock-es.png" width="148" alt="Teclado para el PIN">
+
+**Comprobación del código**
+
+El primer desbloqueo tras reiniciar puede tardar unos segundos. Cada intento fallido aumenta la espera hasta un máximo de cinco minutos. El contador de fallos se conserva al reiniciar.
+
+<img src="screens/unlock-check.png" width="148" alt="Comprobación del código">
+
+### Inicio y accesos rápidos
+
+Desbloquea el dispositivo y toca **Abrir apps** en la pantalla de inicio. En **Aplicaciones**, toca un icono o pulsa la letra del recuadro. Usa `M` para Mensajes, `U` para Utilidades y `S` para Ajustes. La flecha superior izquierda vuelve al nivel anterior.
+
+<img src="screens/home-es.png" width="148" alt="Inicio y accesos rápidos"> <img src="screens/apps-es.png" width="148" alt="Aplicaciones y atajos">
+
+**Controles rápidos**
+
+Toca la barra de estado para gestionar LTE, Wi-Fi, LoRa, GNSS, Bluetooth, sonido y luces. Cada toque en LTE cambia de modo. El icono SD indica el estado de la tarjeta. Ajusta la reproducción entre 0 y 100 % y la luz frontal entre 0 y 3. Las llamadas tienen su propio volumen.
+
+<img src="screens/quick-controls-es.png" width="148" alt="Controles rápidos">
+
+**Invertir la pantalla**
+
+Pulsa `Invertir` para intercambiar el blanco y el negro en la pantalla de tinta electrónica. El cambio también afecta al arranque, al teclado del PIN y a los juegos.
+
+<img src="screens/inverted-es.png" width="148" alt="Invertir la pantalla">
+
+### Teclado físico y táctil
+
+El teclado en pantalla mantiene visible el campo activo. En el físico, usa `Shift` para las mayúsculas y `SYM` o `Alt` para los símbolos impresos. Puedes pulsar la tecla una vez o mantenerla presionada. Con `SYM + MIC` escribes un cero.
+
+<img src="screens/keyboard.png" width="148" alt="Teclado táctil"> <img src="screens/keyboard-shift.png" width="148" alt="Mayúsculas">
+
+**Números, puntuación y símbolos**
+
+Pulsa `123` para ver cifras y signos de puntuación. Las páginas de símbolos incluyen corchetes, monedas y fracciones. Las flechas desplazan el cursor sin cerrar el teclado.
+
+<img src="screens/keyboard-numbers.png" width="148" alt="Cifras y signos"> <img src="screens/keyboard-symbols.png" width="148" alt="Símbolos"> <img src="screens/keyboard-more.png" width="148" alt="Más símbolos">
+
+**Letras acentuadas**
+
+Las páginas de acentos también incluyen mayúsculas. Cuando acabes de escribir, oculta el teclado para revisar el formulario antes de guardarlo.
+
+<img src="screens/keyboard-accents.png" width="148" alt="Acentos"> <img src="screens/keyboard-capitals.png" width="148" alt="Mayúsculas acentuadas">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#1-primo-accesso-home-e-tastiere) · [English](guide.en.md#1-first-unlock-home-and-keyboards)
+
+## 2. Teléfono, contactos y SMS
+
+### Historial de SMS
+
+Abre **Mensajes → SMS** y elige una conversación. El MAX busca los SMS recibidos y enviados en la memoria interna y en la microSD, incluso en las páginas más antiguas. Para los SMS nuevos, recuerda cuáles has leído incluso después de reiniciar. Los antiguos sin estado de lectura aparecen como leídos. Necesitas los archivos originales y sus claves para leerlos. No se pueden recuperar los SMS eliminados o que nunca se guardaron.
+
+### Llamadas con altavoz
+
+Introduce el número con el prefijo internacional y pulsa `Llamar`. Para las llamadas ordinarias, elige `LTE voz` o `LTE v+d`. Necesitas una SIM compatible y estar registrado en la red del operador.
+
+<img src="screens/phone-es.png" width="148" alt="Llamadas con altavoz">
+
+**Llamadas recientes**
+
+Abre `Recientes` para ver llamadas entrantes, salientes y perdidas. Cada entrada indica la hora o el día y la duración, cuando está disponible. Tócala para recuperar el número en el teclado de marcación.
+
+<img src="screens/recent-calls.png" width="148" alt="Llamadas recientes">
+
+**Responder y usar el buzón**
+
+Si el número está guardado, aparece el nombre del contacto. Puedes contestar, rechazar o elegir el buzón de voz. Esta última opción rechaza la llamada y depende del desvío por línea ocupada de tu operador.
+
+<img src="screens/incoming-call.png" width="148" alt="Responder y usar el buzón">
+
+**Durante una llamada**
+
+Comprueba el contacto o número y el tiempo transcurrido. Puedes silenciar el micrófono, ajustar el volumen del altavoz y colgar.
+
+<img src="screens/active-call-es.png" width="148" alt="Durante una llamada">
+
+**Tonos DTMF**
+
+Durante la llamada, pulsa `Teclas` para responder a un menú de voz. El teclado envía los tonos de los números, el asterisco y la almohadilla. Ocúltalo para volver a los controles de llamada.
+
+<img src="screens/dtmf-es.png" width="148" alt="Tonos DTMF">
+
+### Agenda compartida
+
+Pulsa `Añadir` e introduce el nombre y al menos un dato de contacto. Puedes guardar un teléfono, una dirección LXMF de 32 dígitos hexadecimales o ambos en la misma ficha.
+
+<img src="screens/contacts.png" width="148" alt="Agenda"> <img src="screens/new-contact.png" width="148" alt="Añadir un contacto">
+
+**Ficha del contacto**
+
+Los botones junto a cada dirección permiten llamar, enviar un SMS o abrir una conversación LXMF. Pulsa `Editar` para corregir el nombre, el teléfono o el destino de la red de malla.
+
+<img src="screens/contact.png" width="148" alt="Ficha del contacto">
+
+**Elegir el canal**
+
+En Mensajes, `X` abre los SMS y `R` abre el menú LoRa con LXMF y RRC. Para dispositivos cercanos tienes Chat BT y ESP-NOW. Los requisitos y la confirmación de entrega dependen del canal.
+
+<img src="screens/messaging-es.png" width="148" alt="Elegir el canal">
+
+### Escribir un SMS
+
+Elige una conversación para continuar desde el último mensaje o pulsa `Nuevo`. Escribe el teléfono o elige un contacto. Tu operador puede leer los SMS ordinarios.
+
+<img src="screens/sms.png" width="148" alt="Bandeja de SMS"> <img src="screens/sms-new.png" width="148" alt="Nuevo SMS">
+
+**Longitud y coste de los SMS**
+
+El contador tiene en cuenta la codificación GSM-7 o UCS-2. Algunos caracteres reducen la capacidad de cada segmento. jacceOS pide confirmación antes de enviar un SMS dividido y admite hasta ocho segmentos por envío.
+
+<img src="screens/sms-thread.png" width="148" alt="Longitud y coste de los SMS">
+
+**Del mensaje a la agenda**
+
+Abre la información del remitente para comprobar el número. Puedes llamar, abrir su ficha o guardarlo como contacto nuevo.
+
+<img src="screens/sms-info.png" width="148" alt="Datos del remitente"> <img src="screens/sms-add.png" width="148" alt="Guardar remitente">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#2-telefono-contatti-e-sms) · [English](guide.en.md#2-phone-contacts-and-sms)
+
+## 3. Mensajes privados y nodo LXMF
+
+**Mensajes → LoRa**
+
+Desde aquí accedes a mensajes directos, salas RRC y al panel del nodo. Reticulum funciona por LoRa sin SIM ni Internet o con una conexión IP configurada. Hace falta una ruta hasta el destino.
+
+<img src="screens/lora-messages.png" width="148" alt="Mensajes → LoRa">
+
+**Nombre LXMF**
+
+Escribe el nombre que figurará en tus anuncios LXMF o deja el campo vacío para usar el del dispositivo. Comprueba la dirección completa del contacto por un medio de confianza.
+
+<img src="screens/lxmf-name.png" width="148" alt="Nombre LXMF">
+
+### Mensajes directos LXMF
+
+Cada conversación muestra el remitente, la hora, una vista previa y los mensajes sin leer. Pulsa `Anunciar` para publicar tu destino por las interfaces activas. En `Nodo` puedes consultar la red.
+
+<img src="screens/lxmf.png" width="148" alt="Mensajes directos LXMF">
+
+**Elegir destinatario**
+
+Pulsa `Nuevo` para ver tus contactos y los nodos detectados. Las direcciones abreviadas distinguen nombres iguales. Los saltos indican cuántos enlaces recorre la ruta.
+
+<img src="screens/lxmf-new.png" width="148" alt="Nuevo mensaje LXMF"> <img src="screens/lxmf-heard.png" width="148" alt="Destinos detectados">
+
+**Conversación y entrega**
+
+Escribe y pulsa la flecha para enviar. Cada burbuja muestra la hora y los datos disponibles sobre transporte o entrega. Si se pierde la conexión, los mensajes en cola esperan a que haya una ruta.
+
+<img src="screens/lxmf-thread.png" width="148" alt="Conversación y entrega">
+
+**Notas de voz LXMF**
+
+Con el icono de audio junto al texto o la tecla `MIC` puedes grabar hasta 15 segundos. jacceOS comprime el audio con Codec2. Envía o descarta la grabación. Toca una nota recibida para escucharla. Cada nota viaja como mensaje.
+
+<img src="screens/keyboard-chat.png" width="148" alt="Botón de grabación"> <img src="screens/lxmf-voice.png" width="148" alt="Nota lista para enviar">
+
+**Dirección y privacidad**
+
+Consulta la dirección LXMF completa en la ficha y guárdala en Contactos. Reticulum cifra el contenido de extremo a extremo. Un nodo de propagación disponible puede conservar el mensaje cifrado si el destinatario está desconectado.
+
+<img src="screens/lxmf-info.png" width="148" alt="Datos del destino LXMF"> <img src="screens/lxmf-add.png" width="148" alt="Guardar contacto de la malla">
+
+### Panel del nodo
+
+Consulta el último anuncio, las interfaces y la sincronización con el nodo de propagación. Puedes anunciarte, solicitar una sincronización y consultar el número de nodos detectados y rutas conocidas.
+
+<img src="screens/lxmf-node.png" width="148" alt="Panel del nodo">
+
+**Nodos detectados**
+
+Consulta la antigüedad y los saltos de cada anuncio. Si hay datos, verás la potencia recibida en dBm y la relación señal-ruido. PN identifica un nodo de propagación. Toca un destino para inspeccionarlo o guardarlo.
+
+<img src="screens/lxmf-peers.png" width="148" alt="Nodos detectados">
+
+**Interfaces de red**
+
+Comprueba la frecuencia, el ancho de banda y el estado de la radio. Revisa Wi-Fi, LTE y el nodo TCP para saber si Reticulum dispone también de una ruta IP.
+
+<img src="screens/interfaces.png" width="148" alt="Interfaces de red">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#3-messaggi-privati-e-nodo-lxmf) · [English](guide.en.md#3-private-messages-and-the-lxmf-node)
+
+## 4. Salas RRC y chat de proximidad
+
+### Conectarse al Chat RRC
+
+1. Abre **Mensajes → LoRa → Chat RRC**. Elige un hub anunciado o introduce el destino del servicio RRC de 32 dígitos hexadecimales que te facilite el administrador. Para usar TCP, configura también el host y el puerto en **Conexiones → Reticulum → Reticulum por IP**.
+2. Entra en las salas que quieras seguir. Por defecto, el MAX busca el servicio guardado primero por Wi-Fi, después por LTE y por último por LoRa. Respeta las radios habilitadas, la prioridad IP elegida, la desactivación de datos móviles y el silencio de radio.
+3. Tras un reinicio o un corte, el MAX intenta restablecer la conexión y vuelve a entrar en las salas guardadas en cuanto es posible. El perfil energético influye en la espera entre intentos. Para entregar mensajes hacen falta una ruta y un servicio accesible.
+
+**Salir** elimina una sala de la recuperación automática. **Desconectar** la suspende para toda la sesión. Una sesión RRC por TCP puede mantener activos los datos LTE con la pantalla bloqueada incluso en modo **Bajo demanda**.
+
+### Comandos y respuestas del hub
+
+En **Mensajes → LoRa → Chat RRC**, abre una sala y elige **Más → Comandos**, o escribe `/help` y pulsa Intro. Elige `/who` para preguntar al hub quién está en la sala.
+
+<img src="screens/commands-es-menu.png" width="148" alt="Menú de comandos de la sala RRC"> <img src="screens/commands-es-who.png" width="148" alt="Respuesta del hub a la consulta /who">
+
+En **Más → Respuestas del hub** puedes recorrer todas las partes de la respuesta y leer los posibles errores. El hub puede reservar `/who` para los operadores. **Miembros conocidos** muestra a las personas que el MAX ha visto en la sala. Puede que ya hayan salido.
+
+### Retomar la lectura
+
+En **Mensajes → LoRa** verás por separado cuántos mensajes tienes sin leer en **LXMF directo** y en **Chat RRC**. Abre **Chat RRC** y elige una sala con un número junto al nombre. La marca **Sin leer** señala dónde retomar la lectura.
+
+<img src="screens/ux-es-lora.png" width="148" alt="Menú LoRa con los contadores de LXMF y RRC"> <img src="screens/ux-es-rooms.png" width="148" alt="Lista de salas con mensajes sin leer"> <img src="screens/ux-es-room.png" width="148" alt="Historial de la sala con la marca Sin leer">
+
+El MAX abre los mensajes guardados en la memoria interna incluso mientras se reconecta. El contador baja a medida que ves los mensajes en la pantalla desbloqueada. Si te saltas una página, sus mensajes siguen pendientes de lectura.
+
+Pulsa **Mensajes anteriores** arriba o **Mensajes posteriores** abajo para cambiar de página. Si aparece **Historial no disponible**, pulsa **Reintentar**. El historial muestra los mensajes que el MAX ha recibido y guardado. Pueden faltar los que se enviaron durante una interrupción.
+
+En **SMS** y **LXMF directo** puedes pasar de página con los mismos controles. Para leer un mensaje LXMF largo, pulsa **Mensaje completo** y después **Parte siguiente** o **Parte anterior**.
+
+### Buscar un hub RRC
+
+Elige un hub anunciado en la malla. La lista muestra el transporte, los saltos y los hubs guardados. Toca uno para conectarte, guardarlo u olvidarlo.
+
+<img src="screens/rrc-usb-es.png" width="148" alt="Buscar un hub RRC">
+
+**Conectar por dirección**
+
+Si el hub no aparece, pide a su responsable el destino del servicio RRC de 32 dígitos hexadecimales. El host y el puerto de transporte TCP se configuran aparte en Reticulum por IP.
+
+<img src="screens/rrc-usb-address-es.png" width="148" alt="Conectar por dirección">
+
+**Alias y conexión**
+
+Elige el nombre que verán los demás en la sala. El panel del hub permite cambiar de destino o desconectarte. Si te desconectas, sales de todas las salas hasta que vuelvas a conectar.
+
+<img src="screens/rrc-hub.png" width="148" alt="Elegir hub"> <img src="screens/rrc-nickname.png" width="148" alt="Alias RRC">
+
+**Directorio de salas**
+
+Tras conectarte, actualiza la lista de todas las salas para consultar el directorio del hub. Tus salas muestran las conversaciones y el número de mensajes sin leer. Los participantes y quien gestiona el hub pueden leer lo que publicas.
+
+<img src="screens/rrc-rooms.png" width="148" alt="Directorio"> <img src="screens/rrc-connected.png" width="148" alt="Hub RRC conectado">
+
+**Entrar, escribir y salir**
+
+Puedes entrar por nombre sin consultar el directorio. Si el nombre es nuevo, el hub podría crear una sala. Respeta el límite de bytes. Salir conserva el historial local. Si lo borras, las copias de los demás permanecen intactas.
+
+<img src="screens/rrc-join.png" width="148" alt="Entrar por nombre"> <img src="screens/rrc-chat.png" width="148" alt="Conversación en la sala #hut">
+
+### Bluetooth de bajo consumo
+
+En Conexiones encontrarás el interruptor BLE y un acceso a Chat BT. La radio permite intercambiar datos. El MAX no admite auriculares ni micrófonos Bluetooth.
+
+<img src="screens/bluetooth.png" width="148" alt="Bluetooth de bajo consumo">
+
+**Chat BT experimental**
+
+Elige un nombre, busca dispositivos cercanos y compara los códigos de seis cifras. Acepta el emparejamiento solo si coinciden. Al salir o bloquear el MAX se cierra la sesión.
+
+<img src="screens/bluetooth-chat.png" width="148" alt="Buscar dispositivos"> <img src="screens/bluetooth-name.png" width="148" alt="Nombre Bluetooth">
+
+**Emparejar y enviar archivos**
+
+El simulador muestra el emparejamiento, el chat y la selección de archivos. El protocolo conecta dos equipos y admite mensajes de hasta 120 bytes según el enlace y archivos de hasta 4 KiB. La tarjeta usa `/jacce/bt-outbox/` para envíos y `/jacce/bt-inbox/` para archivos aceptados.
+
+<img src="screens/bluetooth-pair.png" width="148" alt="Código de emparejamiento"> <img src="screens/bluetooth-conversation.png" width="148" alt="Chat simulado"> <img src="screens/bluetooth-files.png" width="148" alt="Selector de archivos">
+
+### Entrar en ESP-NOW
+
+Activa el Wi-Fi en equipos compatibles que usen el mismo canal de radio. Elige un nombre e introduce la misma clave aleatoria de 128 bits en los dos equipos con 32 dígitos hexadecimales. La sala funciona sin Internet.
+
+<img src="screens/esp-now.png" width="148" alt="Activar Wi-Fi"> <img src="screens/esp-now-name.png" width="148" alt="Nombre en ESP-NOW"> <img src="screens/esp-now-key.png" width="148" alt="Clave de la sala">
+
+**Sala ESP-NOW**
+
+Los mensajes admiten hasta 160 bytes. Cualquiera que conozca la clave puede escribir con cualquier nombre. Se guardan en memoria hasta 12 líneas y se borran al salir. No hay reenvío entre nodos ni acuse de recibo.
+
+<img src="screens/esp-now-chat.png" width="148" alt="Sala ESP-NOW">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#4-stanze-rrc-e-chat-di-prossimità) · [English](guide.en.md#4-rrc-rooms-and-nearby-chat)
+
+## 5. Utilidades, alarmas y agenda
+
+**Utilidades**
+
+Pulsa `U` en Inicio para abrir la calculadora, la agenda, las notas, los mapas, el lector de noticias y las alarmas. Aquí también funcionan las letras junto a los iconos.
+
+<img src="screens/utilities.png" width="148" alt="Utilidades">
+
+### Ocho alarmas independientes
+
+Antes de guardar una alarma, comprueba la fecha, la hora local y la zona horaria. Ajusta hora y minuto, elige una vez o a diario y selecciona una melodía. Toca una alarma guardada para modificarla, desactivarla o borrarla.
+
+<img src="screens/alarms.png" width="148" alt="Lista de alarmas"> <img src="screens/alarm.png" width="148" alt="Configurar alarma">
+
+**Sonido de alarma desde microSD**
+
+En `Tono`, usa `Archivo de audio` para elegir un MP3 o WAV PCM compatible. Si falta la tarjeta o falla la reproducción, sonará la melodía interna elegida.
+
+<img src="screens/alarm-file.png" width="148" alt="Sin tarjeta"> <img src="screens/alarm-audio.png" width="148" alt="Elegir sonido"> <img src="screens/alarm-custom.png" width="148" alt="Melodía de reserva">
+
+**Posponer o detener**
+
+Pospón la alarma nueve minutos o detenla. Incluso en reposo o con la pantalla bloqueada, puede interrumpir la reproducción, la grabación y SSH, anular el silencio y subir el volumen temporalmente al 75 % como mínimo. Durante una llamada vibra si la vibración está activa. No suena con el equipo apagado. Prueba antes la alarma en tu MAX.
+
+<img src="screens/alarm-ringing.png" width="148" alt="Posponer o detener">
+
+**Calculadora científica**
+
+Escribe expresiones con paréntesis y potencias. Pulsa `SCI` para usar raíces, logaritmos, constantes y trigonometría. Alterna entre grados y radianes con `DEG` y `RAD`. En grados, `sin(30)+2^3` da 8,5.
+
+<img src="screens/calculator.png" width="148" alt="Calculadora"> <img src="screens/calculator-expression.png" width="148" alt="Expresión científica">
+
+### Calendario
+
+La semana empieza el lunes. Las flechas simples cambian de mes y las dobles, de año. Toca la cabecera para ir a un mes y año concretos o `Hoy` para volver a la fecha actual.
+
+<img src="screens/calendar.png" width="148" alt="Vista mensual"> <img src="screens/calendar-jump.png" width="148" alt="Ir a una fecha">
+
+**Vincular un evento a una tarea**
+
+Toca una fecha para guardar un evento local de hasta 96 caracteres. Se admite uno por día. Marca `Mostrar también en Tareas` para añadirlo a la lista con su fecha. Al completarlo se actualiza el mismo evento.
+
+<img src="screens/calendar-event.png" width="148" alt="Casilla para tareas"> <img src="screens/calendar-tasks.png" width="148" alt="Tarea vinculada">
+
+**Tareas sin fecha**
+
+Pulsa `Nuevo` en Tareas para crear una entrada sin fecha límite. Puedes guardar 64 tareas de hasta 120 caracteres. Marca la casilla para completarla, toca el texto para editarla o usa la papelera para borrarla.
+
+<img src="screens/task-editor.png" width="148" alt="Crear una tarea"> <img src="screens/task-list.png" width="148" alt="Tarea independiente">
+
+### Notas de texto
+
+Guarda hasta 64 notas locales de 120 caracteres cada una. Abre una nota para editarla. La opción `Notas de voz` de la lista conduce a las grabaciones.
+
+<img src="screens/notes.png" width="148" alt="Lista de notas"> <img src="screens/note-editor.png" width="148" alt="Editor">
+
+**Grabaciones locales**
+
+Inserta una microSD, permite el uso del micrófono y pulsa `Grabar`. Cada grabación dura hasta cinco minutos y se guarda en `/Voice/` como WAV PCM mono a 8 kHz. Puedes escucharla aunque desactives la grabación. Estos archivos se guardan aparte de los mensajes LXMF.
+
+<img src="screens/voice-notes.png" width="148" alt="Grabadora"> <img src="screens/voice-notes-sd.png" width="148" alt="Tarjeta necesaria">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#5-utilità-sveglie-e-agenda) · [English](guide.en.md#5-utilities-alarms-and-planner)
+
+## 6. Mapas, noticias, música y lectura
+
+**Posición local**
+
+En Utilidades → Navegación activa `GPS local` para esta sesión. Cuando el receptor obtenga una posición válida verás la latitud y la longitud. Puedes ver mapas de la microSD sin señal de satélite.
+
+<img src="screens/navigation.png" width="148" alt="Activar GPS"> <img src="screens/gps.png" width="148" alt="Coordenadas">
+
+### Mapas sin conexión
+
+Abre un mapa monocromo PBM P4 de hasta 224 × 240 píxeles. Para marcar la posición usa una proyección equirrectangular con el norte arriba. Junto a `map.pbm` coloca `map.pbm.bounds` con los límites oeste, sur, este y norte en grados decimales separados por espacios.
+
+<img src="screens/map.png" width="148" alt="Mapa PBM"> <img src="screens/gps-map.png" width="148" alt="Posición simulada">
+
+**Lector RSS y Atom**
+
+Guarda la URL directa de la fuente como favorita. Tócala para actualizar por Wi-Fi o LTE. Selecciona un titular para leer el resumen y el enlace. El lector admite 16 favoritos y 32 entradas por fuente.
+
+<img src="screens/rss.png" width="148" alt="Lector RSS y Atom"> <img src="screens/rss-add.png" width="148" alt="Añadir fuente">
+
+### Multimedia
+
+Pulsa `E` en Inicio. En Multimedia, `P` abre el reproductor de la microSD, `S` la radio por Internet y `L` la biblioteca. Solo la radio por Internet necesita una conexión IP.
+
+<img src="screens/media.png" width="148" alt="Multimedia">
+
+**Reproductor local**
+
+Explora las carpetas, abre una pista y pulsa el botón de reproducción. Admite MP3 y WAV PCM de 16 bits, en mono o estéreo, de 8 a 48 kHz. Detén la reproducción en la misma pantalla.
+
+<img src="screens/player.png" width="148" alt="Elegir pista"> <img src="screens/playback.png" width="148" alt="Reproducción local">
+
+**Radio por Internet**
+
+Guarda una URL HTTP o HTTPS directa de una emisión MP3. Si el enlace abre la web de la emisora, busca la dirección de la emisión de audio. No se admiten redirecciones, listas de reproducción, AAC ni HLS.
+
+<img src="screens/radio.png" width="148" alt="Radio por Internet"> <img src="screens/radio-add.png" width="148" alt="Añadir emisora">
+
+**Emisoras y títulos**
+
+Guarda hasta 16 emisoras favoritas. Cuando hay metadatos ICY, verás el título, la emisora y la tasa de bits. El contador indica los bytes recibidos durante la sesión.
+
+<img src="screens/radio-favorites.png" width="148" alt="Emisoras guardadas"> <img src="screens/radio-playing.png" width="148" alt="Metadatos y tráfico">
+
+### Biblioteca
+
+Lee texto, código fuente Markdown, CSV, registros e imágenes PBM. Explora ZIP y EPUB y lee como texto los archivos TXT, HTML o XHTML de hasta 8 KiB. Prepara las páginas de los PDF en el ordenador con [`scripts/prepare-document.py`](../scripts/prepare-document.py).
+
+<img src="screens/library.png" width="148" alt="Biblioteca"> <img src="screens/reader.png" width="148" alt="Lector de texto">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#6-mappe-feed-musica-e-lettura) · [English](guide.en.md#6-maps-feeds-music-and-reading)
+
+## 7. Archivos, movimiento, PING, TRACEROUTE y SSH
+
+### Herramientas y radio por Internet
+
+- **PING** envía cinco solicitudes ICMP a un equipo. Muestra las respuestas, la pérdida de paquetes y los tiempos mínimo, medio y máximo de ida y vuelta.
+- **TRACEROUTE** sigue la ruta hasta un destino IPv4. Muestra la dirección y el tiempo de respuesta de cada router que conteste, hasta un máximo de 30 saltos.
+- **Radio por Internet** y el reproductor MP3 comparten búferes en la PSRAM. El espacio de trabajo del decodificador se reserva al arrancar.
+
+Abre **Herramientas** y pulsa **P** para PING o **T** para TRACEROUTE. Ambas aplicaciones usan la conexión Wi-Fi o LTE activa.
+
+<img src="screens/tools.png" width="148" alt="Herramientas"> <img src="screens/ping.png" width="148" alt="PING"> <img src="screens/traceroute.png" width="148" alt="TRACEROUTE"> <img src="screens/stream-icy.png" width="148" alt="Radio por Internet">
+
+### PING
+
+Introduce un host o una dirección IPv4 y pulsa `Iniciar`. Cada fila indica el tiempo de ida y vuelta en milisegundos. RX/TX compara las respuestas recibidas con las peticiones enviadas.
+
+<img src="screens/ping.png" width="148" alt="PING">
+
+**TRACEROUTE**
+
+Indica el destino e inicia el rastreo. Un asterisco marca un salto que no respondió a tiempo. Los siguientes aún pueden responder. El signo de exclamación indica un destino inalcanzable.
+
+<img src="screens/traceroute.png" width="148" alt="TRACEROUTE">
+
+### Explorar las unidades del MAX
+
+Abre Herramientas → Archivos y toca `Unidad` para cambiar entre microSD e Interna. La lista muestra hasta 24 entradas por página. Toca una carpeta para abrirla y `Carpeta superior` para subir un nivel.
+
+<img src="screens/tools.png" width="148" alt="Herramientas"> <img src="screens/files.png" width="148" alt="Explorador de archivos">
+
+**Nueva carpeta**
+
+Ve al directorio donde quieras crearla, pulsa `Nueva carpeta` y escribe un nombre. Organiza grabaciones, documentos y mapas sin extraer la tarjeta.
+
+<img src="screens/new-folder.png" width="148" alt="Nueva carpeta">
+
+**Vista previa y borrado**
+
+Abre un documento y desplázate por su contenido. En Avanzado puedes cambiar el nombre, copiar o borrar el archivo. El borrado requiere confirmación. La carpeta reservada `/jacce/` queda fuera del explorador.
+
+<img src="screens/file-actions.png" width="148" alt="Acciones del archivo"> <img src="screens/file-preview.png" width="148" alt="Vista previa">
+
+**Extraer un archivo**
+
+La Biblioteca muestra el contenido de cada archivo comprimido. Para extraer una entrada ve a Herramientas → Archivos. Selecciona una entrada sin comprimir o Deflate de hasta 8 KiB en un ZIP o EPUB e indica una ruta libre. No se admiten archivos cifrados ni ZIP64.
+
+<img src="screens/archive.png" width="148" alt="Extraer un archivo">
+
+**Renombrar, mover y copiar**
+
+Modifica la ruta de destino para cambiar el nombre o mover un archivo. Usa `Copiar` para crear una segunda copia. Elige un nombre que no exista en la carpeta de destino.
+
+<img src="screens/rename.png" width="148" alt="Ruta al renombrar"> <img src="screens/copy.png" width="148" alt="Ruta de la copia">
+
+### Podómetro
+
+Elige una meta de 1000 a 20 000 pasos. Puedes pausar y reanudar el conteo sin perder el total. En `Avanzado` puedes poner el contador a cero.
+
+<img src="screens/steps-es.png" width="148" alt="Podómetro">
+
+**Activación por movimiento**
+
+Activa el encendido de la pantalla por movimiento independientemente del podómetro. La detección de caídas abre los ajustes. Configura los destinatarios en Ajustes → Alertas y SOS → Emergencia.
+
+<img src="screens/motion.png" width="148" alt="Activación por movimiento">
+
+### Conexión SSH-2
+
+Introduce el host, el puerto, el usuario y la contraseña. Comprueba por un canal independiente y de confianza la huella SHA-256 de la clave ECDSA o RSA del servidor. El cliente la verifica antes de enviar la contraseña y no guarda la contraseña.
+
+<img src="screens/ssh.png" width="148" alt="Datos de conexión"> <img src="screens/ssh-fingerprint.png" width="148" alt="Huella del servidor">
+
+**Terminal por líneas**
+
+Envía una línea cada vez y lee el resultado. `Interrumpir` equivale a Ctrl+C. La sesión puede terminar al salir, bloquear el MAX, recibir una llamada o sonar una alarma. El cliente usa autenticación por contraseña y carece de SFTP y aplicaciones gráficas de terminal.
+
+<img src="screens/ssh-terminal.png" width="148" alt="Terminal por líneas">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#7-file-movimento-ping-traceroute-e-ssh) · [English](guide.en.md#7-files-motion-ping-traceroute-and-ssh)
+
+## 8. Juegos y puntuaciones
+
+### Menú de juegos
+
+Abre Juegos y elige un título. Durante la partida, `B` activa o desactiva la música y `M` los efectos. La barra espaciadora pausa y reanuda el juego.
+
+<img src="screens/games.png" width="148" alt="Menú de juegos">
+
+**Trail**
+
+Usa `W A S D` para recoger señales. Cada señal alarga el rastro y deja menos espacio para girar. Evita los bordes y tu propio rastro.
+
+<img src="screens/trail.png" width="148" alt="Trail">
+
+**Rebound**
+
+Lanza la pelota con `W` o Intro. Mueve la pala con `A` y `D` para dirigir la pelota hacia los objetivos. Vigila las vidas restantes y pulsa `S` para pausar.
+
+<img src="screens/rebound.png" width="148" alt="Rebound">
+
+**Stack**
+
+Desplaza la pieza con `A D` y gírala con `P L`. Pulsa `S` para bajar un paso o `W` para dejarla caer. Con `O` o `H` la reservas. Completa filas para liberar espacio.
+
+<img src="screens/stack.png" width="148" alt="Stack">
+
+### Pausa y salida
+
+La tecla táctil izquierda pausa el juego y pide confirmación para salir. Pulsa una tecla para reanudar. Si confirmas, pierdes la partida actual.
+
+<img src="screens/pause.png" width="148" alt="Pausa y salida">
+
+**Récords locales**
+
+Cada juego guarda las diez mejores puntuaciones. Si entras en la clasificación, escribe tres letras o cifras antes de empezar otra partida.
+
+<img src="screens/trail-scores.png" width="148" alt="Récords de Trail"> <img src="screens/stack-scores.png" width="148" alt="Récords de Stack">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#8-giochi-e-classifiche) · [English](guide.en.md#8-games-and-scores)
+
+## 9. Ajustes, USB y autonomía
+
+### Perfiles de energía
+
+En **Ajustes → Gestión de energía → Perfil energético**, elige **Ahorro máximo** para reducir las comprobaciones opcionales y la actividad en segundo plano conservando las radios seleccionadas. En reposo, la CPU puede bajar a 40 MHz si los periféricos lo permiten. **Equilibrado** es el perfil predeterminado. **Rendimiento** da prioridad a la rapidez de respuesta.
+
+Selecciona **LTE datos** o **LTE v+d** para acceder a **Gestión de energía → Actividad en segundo plano → Datos móviles**. Elige **Bajo demanda** para conectarte cuando lo necesites. **Siempre activo** consume más batería. Si solo necesitas llamadas y SMS, elige **LTE voz** en los controles rápidos. En **Gestión de energía → Avanzado** puedes consultar la corriente y la carga restante. El registro de la microSD permite [comparar el consumo en tu MAX](energy.md) (en italiano). La autonomía real depende de la red y las aplicaciones.
+
+En **Herramientas → Podómetro**, toca **Detener conteo** para conservar el total actual. Para apagar el sensor por completo, desactiva también la activación por movimiento y la detección de caídas en **Avanzado**. Así también se desactivan las alertas automáticas de caídas.
+
+<img src="screens/energy-es.png" width="148" alt="Gestión de energía"> <img src="screens/energy-profiles-es.png" width="148" alt="Perfil energético"> <img src="screens/steps-stopped-es.png" width="148" alt="Podómetro detenido"> <img src="screens/energy-help-es.png" width="148" alt="Ayuda">
+
+### Elegir el modo USB
+
+<img src="screens/usb-es-choice.png" width="148" alt="Solo carga, Serie y Almacenamiento"> <img src="screens/usb-es-settings.png" width="148" alt="Modo predeterminado, espera y acceso a archivos">
+
+El MAX muestra el selector cuando detecta alimentación en el puerto USB, incluso al conectar un cargador de pared. Puedes dejar el MAX bloqueado para cargarlo. Para transferir datos, usa un ordenador de confianza y un cable de datos.
+
+En **Ajustes → Dispositivo y teclas → Configuración USB** puedes ajustar el comportamiento del MAX al conectarlo. Usa **Elegir modo USB** para volver a abrir el selector.
+
+- En **Modo predeterminado**, lee el aviso de seguridad y confirma si quieres que el MAX active **Serie** o **Almacenamiento** por defecto. Con el MAX desbloqueado, el ordenador podría acceder automáticamente al puerto o a los archivos al terminar la cuenta atrás.
+- **Espera USB** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
+- En **Acceso a archivos** puedes exigir el código de desbloqueo o una contraseña USB independiente para **Almacenamiento**, o desactivar esta comprobación adicional. Si la activas, se aplica incluso al terminar la cuenta atrás. Para cambiar la protección necesitas el código de desbloqueo. Usa de 6 a 64 caracteres ASCII imprimibles para la contraseña independiente, con al menos dos caracteres distintos y sin espacios al principio ni al final. El control de acceso USB no cifra los archivos.
+
+**Si el MAX está bloqueado, tanto Serie como Almacenamiento requieren que lo desbloquees con el PIN, incluso al terminar la cuenta atrás.** Al volver a bloquear el MAX se cierran el puerto serie USB y la sesión de configuración del navegador. La [conexión LTE compartida](USB-LTE.md) y el [mantenimiento del módem](baseband-cli.md) se activan por separado en el MAX desbloqueado.
+
+El cargador de arranque de la ROM del ESP32-S3 funciona independientemente de jacceOS. Al reiniciar, el ordenador puede detectar brevemente un puerto USB. Para iniciar el cargador de arranque, mantén pulsado **BOOT**, pulsa y suelta **RESET** y suelta **BOOT**.
+
+### Instalar o actualizar desde el navegador
+
+1. En un ordenador de confianza, abre la [página USB](https://shapeless-knt.github.io/jacce/#es) con un navegador compatible con Web Serial. Pulsa **Instalar o actualizar**. Comprueba en la propia placa que sea un **T-Deck MAX con módem A7682E**. La conexión USB identifica el chip. Confirma el modelo y elige la operación.
+   - **Actualización de la aplicación** conserva los ajustes, las claves y los archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable.
+   - **Instalación completa** borra los 16 MiB de memoria flash interna, incluso si jacceOS ya está instalado. Sin las claves podrías perder el acceso a los archivos cifrados de la microSD. Si la memoria flash está vacía o contiene otro firmware, es la única opción disponible.
+2. Mantén la batería conectada. Guarda aparte los datos de la microSD, cierra los monitores serie y conecta el MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del ESP32. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.
+3. Antes de escribir, pulsa **Guardar y verificar copia**. La copia privada de los 16 MiB de memoria flash puede contener claves y contraseñas. Si el navegador descarga el archivo, vuelve a seleccionarlo cuando se te pida para verificarlo en el ordenador.
+4. Revisa la operación elegida. Para actualizar, pulsa **Actualizar solo la aplicación**. La instalación completa requiere dos confirmaciones. Pulsa **Lo entiendo, continuar**, escribe `MAX` y pulsa **Borrar toda la memoria flash e instalar** solo si quieres eliminar todos los datos internos.
+5. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Si falla la verificación, detente y lee el motivo. Tras el reinicio, comprueba la versión en **Ajustes → Acerca de** y elige **Serie** para configurar el MAX.
+
+### Configurar el MAX desde el navegador
+
+1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5b-15 para acceder a todos los campos.
+2. Puedes añadir una red Wi-Fi por envío y configurar los servicios LTE, el perfil de energía, los sensores, la pantalla, las teclas y los avisos. En **Reticulum y chat RRC** indica el host y el puerto TCP, los datos IFAC si hacen falta y el destino RRC de 32 dígitos hexadecimales. **Eliminar** borra el IFAC solo de la interfaz elegida. En **LoRa** encontrarás los ajustes de radio y su propio IFAC.
+3. Desbloquea el MAX y elige **Serie**. Pulsa **Conectar T-Deck MAX** en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
+4. Cuando el MAX esté listo, pulsa **Enviar configuración**. Revisa los cambios en el dispositivo y toca **Aplicar** antes de que transcurran dos minutos desde que pulsaste **Iniciar**. Pulsa **Cancelar** para descartarlos. Los ajustes se transfieren por cable con `JACCE-CONFIG/1`. Gestiona el PIN, el acceso a las unidades, la antena y la activación de avisos de caídas en el MAX.
+
+### Transferir archivos por USB
+
+> [!WARNING]
+> **El modo Almacenamiento reinicia el MAX y suspende la telefonía y las aplicaciones.** Puedes perder llamadas durante las transferencias.
+
+Desbloquea el MAX, elige **Almacenamiento** e introduce la contraseña si se solicita. Tras el reinicio, el ordenador detecta las unidades disponibles mediante USB Mass Storage. Puedes copiar, crear, renombrar y eliminar archivos y carpetas desde el gestor de archivos del ordenador.
+
+Sin tarjeta, el ordenador solo ve **jacce Internal**. Si el MAX reconoce la tarjeta, también aparece **jacce microSD**. El ordenador puede mostrar las etiquetas de los volúmenes en lugar de los nombres USB. El MAX conserva las etiquetas FAT existentes. Para cambiar de tarjeta, vuelve primero a **Solo carga**. Sustituye la microSD con el cable desconectado, vuelve a conectar el MAX y elige **Almacenamiento** de nuevo.
+
+| Unidad | Contenido |
+| --- | --- |
+| **jacce Internal** | Volumen FAT12 persistente para archivos personales. Puede estar vacío aunque ya tengas mensajes en el MAX. Los ajustes, las claves y las bases de datos privadas se guardan por separado. El MAX necesita al menos 2,125 MiB libres para crear el volumen la primera vez. Su capacidad varía entre 0,5 y 4 MiB según el espacio disponible. Tras el reinicio abre **Archivos → Unidad → Interna**. |
+| **jacce microSD** | La tarjeta completa, incluidos los archivos de las aplicaciones. Insértala antes de conectar el cable y usa un formato compatible con el MAX y el ordenador. El MAX conserva el formato y la etiqueta originales. Si el ordenador propone formatear la tarjeta, cancela y comprueba la tarjeta. |
+
+<img src="screens/drive-es-single.png" width="148" alt="Solo memoria interna"> <img src="screens/drive-es-double.png" width="148" alt="Memoria interna y microSD">
+
+**Para terminar la transferencia**, espera a que finalice la escritura y expulsa de forma segura **todas** las unidades del MAX desde el ordenador. Si hay dos unidades, puedes expulsar una y seguir usando la otra. Cuando el MAX confirma al ordenador la expulsión de la última unidad, se reinicia en **Solo carga**. Puedes dejar el cable conectado. El selector USB permanece cerrado durante esta conexión aunque hayas elegido **Almacenamiento** como opción predeterminada. Para volver a abrirlo, ve a **Configuración USB → Elegir modo USB**.
+
+Algunos ordenadores completan la expulsión sin enviar el comando al MAX. Si la pantalla de **Almacenamiento** sigue abierta, desconecta el USB **solo cuando** el ordenador confirme que puedes retirar todas las unidades con seguridad.
+
+[Detalles de almacenamiento](T-Deck-MAX.md#file-e-modalità-usb).
+
+### Buscar un ajuste
+
+En Inicio pulsa `S` y después `Buscar`. Escribe una palabra como «hora», «fuente» o «PIN» para ir a la página correspondiente. El botón `?` abre la ayuda de la pantalla.
+
+<img src="screens/settings-es.png" width="148" alt="Menú de ajustes"> <img src="screens/settings-search-es.png" width="148" alt="Búsqueda">
+
+**Idioma**
+
+Elige español, italiano o inglés. El cambio se aplica al instante y queda guardado. El buscador de ajustes reconoce las etiquetas del idioma seleccionado.
+
+<img src="screens/language-es.png" width="148" alt="Elegir idioma"> <img src="screens/spanish.png" width="148" alt="Interfaz en español">
+
+**Nombre y accesos rápidos**
+
+En `Dispositivo y teclas` elige un nombre de hasta 16 caracteres. LXMF, RRC, Chat BT y ESP-NOW lo usan si no defines otro en la aplicación. Puedes ocultar las letras de acceso rápido de los iconos.
+
+<img src="screens/device.png" width="148" alt="Dispositivo y teclas"> <img src="screens/device-name.png" width="148" alt="Nombre del dispositivo">
+
+### Zona horaria y GNSS
+
+Elige la zona horaria local para el calendario y las alarmas. Activa GNSS para ajustar el reloj mediante los satélites. Si el MAX se queda sin alimentación, comprueba la hora antes de programar una alarma.
+
+<img src="screens/clock.png" width="148" alt="Fecha y hora"> <img src="screens/time-zone.png" width="148" alt="Zona horaria">
+
+**Ajuste manual de la hora**
+
+Sin red ni señal de satélite, introduce año, mes, día, hora y minuto en formato local de 24 horas. Si están activos, GNSS y NTP pueden corregir el reloj.
+
+<img src="screens/clock-entry.png" width="148" alt="Ajuste manual de la hora">
+
+**Hora de red**
+
+Activa NTP automático, comprueba la sincronización y elige un servidor por nombre o IPv4. Puedes restablecer `pool.ntp.org`. Se usa la conexión IP activa sin iniciar LTE solo para ajustar el reloj. NTP funciona sin autenticación.
+
+<img src="screens/ntp.png" width="148" alt="Hora de red"> <img src="screens/ntp-server.png" width="148" alt="Servidor NTP">
+
+### Respuesta de las teclas
+
+Configura por separado la vibración y el sonido de las teclas y controles. Los perfiles de notificación son independientes. Pulsa `Restaurar valores` para recuperar las funciones originales de los botones.
+
+<img src="screens/keys.png" width="148" alt="Teclas"> <img src="screens/keys-reset.png" width="148" alt="Restaurar valores">
+
+**Botón lateral BOOT**
+
+Con el MAX desbloqueado, una pulsación puede bloquearlo, volver a Inicio o no hacer nada. Con la pantalla bloqueada muestra u oculta el teclado del PIN. Cinco pulsaciones rápidas siempre abren el panel de emergencia.
+
+<img src="screens/side-key.png" width="148" alt="Asignar botón lateral"> <img src="screens/keys-help.png" width="148" alt="Uso de BOOT">
+
+**Tres teclas táctiles**
+
+Personaliza el corazón, el círculo y la tecla Intro. Puedes volver, ir a Inicio, ejecutar la acción principal, cambiar de página, abrir LXMF, consultar el nodo, sincronizar, bloquear o grabar una nota. Elige `Ninguna` para desactivar una tecla.
+
+<img src="screens/left-key.png" width="148" alt="Tecla izquierda"> <img src="screens/center-key-lxmf.png" width="148" alt="Tecla central"> <img src="screens/right-key-voice.png" width="148" alt="Nota de voz con la tecla derecha">
+
+**Encendido y reinicio**
+
+El botón de encendido actúa sobre el circuito de alimentación. RST reinicia el equipo y tiene una función fija. Mantén BOOT pulsado al reiniciar para entrar en el modo de descarga del firmware.
+
+<img src="screens/keys-reset-help.png" width="148" alt="Encendido y reinicio">
+
+### Autorizar la configuración USB
+
+Conecta un ordenador de confianza, desbloquea el MAX y elige `Serie`. Selecciona el puerto en el navegador. En el MAX abre Dispositivo y teclas → Configuración USB. Pulsa `Iniciar` y confirma. La ventana de recepción dura dos minutos y admite una sola configuración.
+
+<img src="screens/usb-es-settings.png" width="148" alt="Configuración USB"> <img src="screens/usb-consent.png" width="148" alt="Autorización">
+
+**Revisar y aplicar**
+
+Comprueba en el MAX los valores recibidos. Las claves y contraseñas aparecen ocultas. Pulsa `Aplicar` o cancela. Bloquear el equipo o salir cierra la sesión. Después comprueba la red y los ajustes guardados.
+
+<img src="screens/usb-review-es.png" width="148" alt="Revisar y aplicar">
+
+### Iluminación y refresco
+
+Ajusta por separado la luz frontal y la del teclado. Si quedan rastros de una imagen anterior, pulsa `Limpiar pantalla` para forzar un refresco completo del panel de tinta electrónica.
+
+<img src="screens/display-es.png" width="148" alt="Pantalla y fuentes"> <img src="screens/refresh.png" width="148" alt="Refresco completo">
+
+**Fuentes y legibilidad**
+
+Previsualiza Open Sans, Atkinson, DejaVu Mono y ProgCleanCo. Elige texto compacto, estándar o grande. La barra de estado mantiene su propio tamaño y los botones adaptan las etiquetas al espacio disponible.
+
+<img src="screens/fonts.png" width="148" alt="Familias tipográficas"> <img src="screens/font-size.png" width="148" alt="Tamaño del texto">
+
+**Fondos incluidos**
+
+Elige el refugio, la antena parabólica o el Cyberdeck. Vuelve a la pantalla de bloqueo para ver cómo se distribuyen la imagen, la hora y la fecha.
+
+<img src="screens/wallpapers.png" width="148" alt="Elegir fondo"> <img src="screens/wallpaper-dish.png" width="148" alt="Parabólica"> <img src="screens/wallpaper-cyberdeck.png" width="148" alt="Cyberdeck">
+
+**Fondo personalizado**
+
+Prepara un BMP monocromo de 240 × 320 píxeles y un bit con [`scripts/lockscreen-wallpaper.py`](../scripts/lockscreen-wallpaper.py). Cópialo a `/jacce/lockscreen.bmp` en la microSD y pulsa `Importar de SD`. Cualquiera puede ver la imagen sin el código.
+
+<img src="screens/wallpaper-import.png" width="148" alt="Fondo personalizado">
+
+**Acerca de**
+
+Abre **Ajustes → Acerca de**. Bajo **Este dispositivo** verás la versión de jacceOS y el modelo del módem. Desplázate hasta el final de los créditos para comprobar el nivel de batería y si hay una microSD.
+
+<img src="screens/about-es.png" width="148" alt="Acerca de">
+
+### Reiniciar y apagar
+
+En el menú de energía puedes reiniciar o apagar. Para apagar por completo desconecta la alimentación USB. La pantalla conserva la última imagen sin corriente. Mantén pulsado el botón de encendido para volver a arrancar.
+
+<img src="screens/power.png" width="148" alt="Menú de energía"> <img src="screens/off.png" width="148" alt="Apagado">
+
+**Reposo**
+
+El reloj deja de actualizarse en pantalla y se apagan las luces. Toca la pantalla o mueve el equipo si activaste esa opción. Volverás a la pantalla de bloqueo. Las radios y los servicios activos pueden seguir consumiendo energía.
+
+<img src="screens/sleep.png" width="148" alt="Reposo">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#9-impostazioni-usb-e-autonomia) · [English](guide.en.md#9-settings-usb-and-battery-life)
+
+## 10. Wi-Fi, LTE y SIM
+
+### Señal de red
+
+**Wi-Fi en la barra de estado.** En Inicio, en la pantalla de bloqueo, en los menús y en las aplicaciones, el icono aparece tachado si el Wi-Fi está apagado y en gris si está encendido sin conexión. Parpadea como el de LTE mientras se conecta. Las barras usan los mismos umbrales que **Ajustes → Conexiones → Wi-Fi**, sin buscar redes de nuevo.
+
+| Barras | 4 | 3 | 2 | 1 | 0 |
+| --- | --- | --- | --- | --- | --- |
+| Señal (dBm) | ≥ −55 | −65…−56 | −75…−66 | −85…−76 | < −85 o desconocida |
+
+- **Red móvil.** Las barras indican la intensidad de la señal y el distintivo identifica la red actual. El MAX distingue entre búsqueda de red, ausencia de señal y módem apagado. Consulta el [perfil del A7682E](T-Deck-MAX.md).
+- **SMS y datos.** Los SMS admiten tildes y mensajes de varias partes. Elige el [perfil de Internet de la SIM](apn-directory.md), controla el consumo y [comparte la conexión LTE por USB](USB-LTE.md).
+
+### LTE en los controles rápidos
+
+Toca la barra de estado. Cada toque en el botón LTE pasa al modo siguiente. Para elegir uno directamente, abre **Ajustes → Conexiones → Red móvil → Modo LTE**.
+
+| Botón | Servicios en el MAX |
+| --- | --- |
+| **LTE off** | Módem apagado. |
+| **LTE datos** | Solo datos móviles. Puedes leer los SMS guardados. Las llamadas ordinarias salientes y el envío de SMS quedan desactivados. |
+| **LTE voz** | Llamadas y SMS sin datos móviles. |
+| **LTE v+d** | Llamadas, SMS y datos. Otro toque vuelve a **LTE off**. |
+
+**Solo datos es un ajuste del dispositivo.** La red aún puede entregar llamadas y mensajes. El MAX silencia las llamadas entrantes sin rechazarlas y guarda los SMS recibidos sin avisar. Las llamadas pueden aparecer como perdidas. Para llamar y enviar SMS, elige **LTE voz** o **LTE v+d**. Los controles de emergencia siguen disponibles. Al volver a activar los datos, el MAX recuerda tu elección entre **Bajo demanda** y **Siempre activo**.
+
+### Conectividad y autonomía
+
+**Inicio y recuperación de la red.** Si el MAX se reinicia con el módem encendido, busca un canal de comandos CMUX ya abierto antes de usar la tecla de encendido del módem. Después de una llamada o de recuperar el módem, una solicitud de datos pendiente puede reanudarse en cuanto quede libre la línea. El firmware nunca vuelve a marcar el número.
+
+**Datos LTE.** Si el módem rechaza repetidamente la negociación de IPv4 con un perfil de doble pila, el MAX puede pasar a IPv4 en el mismo APN de Internet. Antes comprueba la SIM, el registro IMS y las operaciones en curso. El cambio reinicia brevemente la radio y puede interrumpir el servicio. El perfil IMS se mantiene intacto.
+
+**El módem sigue a la escucha con la pantalla bloqueada.** Si el módem está encendido, todos los perfiles energéticos mantienen la UART interna del módem activa. En los modos **LTE voz** y **LTE v+d** puedes recibir llamadas y SMS. Cuando el módem está inactivo, el MAX programa una comprobación adicional de llamadas cada 3 segundos. Tras una sesión LTE vuelve a comprobar las llamadas y los mensajes y puede cerrar el canal de datos sin cerrar el de comandos. La disponibilidad del servicio y de VoLTE depende de la cobertura, la SIM, el operador y el módem.
+
+### Conexiones
+
+Revisa LoRa, Wi-Fi, Bluetooth, el módem y la SIM desde un solo lugar. En una instalación nueva, Wi-Fi, el módem y los datos móviles están desactivados. Activa los enlaces que necesites.
+
+<img src="screens/connections.png" width="148" alt="Conexiones">
+
+**Redes Wi-Fi guardadas**
+
+jacceOS prueba hasta ocho redes en el orden indicado, empezando por la última añadida. Toca una red para cambiar sus ajustes IP u olvidarla. El dispositivo almacena las contraseñas Wi-Fi sin cifrar.
+
+<img src="screens/wifi.png" width="148" alt="Estado del Wi-Fi"> <img src="screens/wifi-saved.png" width="148" alt="Opciones de red">
+
+**Buscar redes y añadir redes ocultas**
+
+Pulsa `Añadir red` para buscar. Si la red está oculta, abre `Otra red` e introduce el nombre exacto y la contraseña. Deja la contraseña en blanco solo en redes abiertas.
+
+<img src="screens/wifi-scan.png" width="148" alt="Buscar redes"> <img src="screens/wifi-hidden.png" width="148" alt="Red oculta">
+
+**DHCP e IPv4 fija**
+
+DHCP asigna la dirección y el DNS automáticamente. Para configurarlos a mano, indica una dirección libre, la máscara, la puerta de enlace, el DNS principal y, si quieres, un segundo DNS. Cada red conserva sus propios ajustes.
+
+<img src="screens/wifi-ip.png" width="148" alt="Opciones de dirección"> <img src="screens/wifi-static.png" width="148" alt="Formulario de IPv4 fija">
+
+### Módem y registro de red
+
+Comprueba el operador y el estado del módem. Apagar el módem interrumpe las llamadas ordinarias, los SMS y los datos móviles. Para usar llamadas y SMS sin datos, elige `LTE voz`.
+
+<img src="screens/mobile-es.png" width="148" alt="Red móvil"> <img src="screens/modem-off-es.png" width="148" alt="Apagar el módem">
+
+**Datos móviles bajo demanda**
+
+Elige `LTE datos` o `LTE v+d`. En Conexiones → Red móvil → Datos móviles elige `Bajo demanda`. Si la prioridad de red lo permite, las aplicaciones, la sincronización y los mensajes en cola durante 15 segundos pueden activar los datos LTE. La sincronización periódica viene desactivada. Puedes elegir 15 o 30 minutos, una hora o dos.
+
+<img src="screens/mobile-data-es.png" width="148" alt="Datos móviles bajo demanda">
+
+### Estado de la SIM, PIN y PUK
+
+Actualiza la información de la SIM para consultar la red, el operador y los intentos restantes si están disponibles. Introduce el PIN cuando se solicite. Para desbloquear la SIM, usa el PUK del operador y confirma un PIN nuevo. Los errores repetidos pueden bloquearla de forma permanente.
+
+<img src="screens/sim-es.png" width="148" alt="Estado de la SIM"> <img src="screens/sim-pin.png" width="148" alt="PIN de la SIM"> <img src="screens/sim-puk.png" width="148" alt="PUK de la SIM">
+
+**Diagnóstico del módem**
+
+Abre Conexiones → Red móvil → Avanzado → Diagnóstico del módem. Revisa el operador, la tecnología de radio, el registro IMS y la conexión de datos. Actualiza las lecturas con el botón de refresco y pulsa `Ir a la sección` para ver los detalles. La imagen muestra datos simulados.
+
+<img src="screens/modem-es.png" width="148" alt="Diagnóstico del módem">
+
+**Servicios USSD**
+
+Introduce el código facilitado por tu operador. Lee la respuesta o cancela la petición en la página de la SIM. La disponibilidad depende de la red y del módem. El MAX no admite aplicaciones SIM Toolkit.
+
+<img src="screens/ussd.png" width="148" alt="Consulta USSD"> <img src="screens/ussd-reply.png" width="148" alt="Respuesta USSD">
+
+**Uso de datos**
+
+Consulta los bytes PPP recibidos y enviados por LTE. Hay contadores separados para el total, el mes y el uso desde el último reinicio del contador. `Restablecer contador` solo borra este último. El mes requiere una fecha válida. Las cifras excluyen Wi-Fi, voz y SMS y pueden diferir de la factura.
+
+<img src="screens/data-totals.png" width="148" alt="Datos enviados y recibidos"> <img src="screens/data-reset.png" width="148" alt="Reinicio del contador parcial">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#10-wi-fi-lte-e-sim) · [English](guide.en.md#10-wi-fi-lte-and-sim)
+
+## 11. Ajustes de LoRa y Reticulum
+
+### Gravity y las rutas de Reticulum
+
+Abre **Ajustes → Conexiones → Reticulum → Avanzado → Gravity**. Introduce un número entero de 32 bits con signo para **LoRa**, **TCP por Wi-Fi** y **TCP por LTE**. Pulsa **Guardar**. Los tres valores empiezan en `0`. Déjalos a cero si quieres conservar las preferencias predeterminadas.
+
+En el ejemplo, LoRa tiene el valor `1`, TCP por Wi-Fi `2` y TCP por LTE `-1`. En rutas equivalentes, el MAX prefiere TCP a LoRa cuando usa Wi-Fi y LoRa a TCP cuando usa LTE.
+
+Cuando dos anuncios tienen la misma marca temporal de emisión y la ruta nueva tiene los mismos saltos o menos, un valor de Gravity estrictamente mayor puede dar preferencia a la nueva ruta. Un anuncio más reciente sigue teniendo prioridad. **Prioridad de enlace** determina por separado la conexión IP. Para TCP solo cuenta el enlace activo.
+
+<img src="screens/quick-controls-es.png" width="148" alt="Controles rápidos con voz, SMS y datos"> <img src="screens/gravity-es.png" width="148" alt="Gravity para LoRa y TCP">
+
+### Radio y perfil LoRa
+
+Puedes mantener la recepción y desactivar la transmisión por separado. Revisa región, frecuencia, ancho de banda, factor de expansión y tasa de codificación. Los nodos requieren parámetros compatibles. La pantalla muestra el perfil del firmware.
+
+<img src="screens/lora.png" width="148" alt="Radio LoRa"> <img src="screens/lora-profile.png" width="148" alt="Perfil de radio">
+
+**Antena y potencia**
+
+Si usas SMA, conecta una antena adecuada para la banda antes de seleccionarla. Comprueba qué antena, potencia radiada y tiempo de transmisión están permitidos en tu zona. Los valores de las imágenes son ejemplos del simulador.
+
+<img src="screens/lora-power.png" width="148" alt="Potencia de transmisión"> <img src="screens/lora-antenna.png" width="148" alt="Elección de antena">
+
+**Identidad y anuncios**
+
+Comprueba el nombre y la dirección LXMF. Puedes anunciar el nodo cada 30 minutos o cada una, dos o seis horas. Si desactivas los anuncios periódicos, puedes enviar uno desde el panel del nodo LXMF.
+
+<img src="screens/reticulum.png" width="148" alt="Ajustes de Reticulum"> <img src="screens/announce.png" width="148" alt="Intervalo de anuncios">
+
+### Nodo de transporte TCP
+
+En Conexiones → Reticulum → Reticulum por IP introduce el host y el puerto proporcionados por el administrador. Este enlace transporta tráfico de Reticulum. Para entrar en una sala también necesitas elegir un hub RRC. Borra el campo del host para eliminar el nodo TCP.
+
+<img src="screens/reticulum-ip.png" width="148" alt="Reticulum por IP"> <img src="screens/tcp-node.png" width="148" alt="Transporte TCP">
+
+**Prioridad de enlace**
+
+Da preferencia al Wi-Fi o a LTE y deja el otro como alternativa, o limita el tráfico IP a uno de ellos. Reticulum usa un solo enlace IP a la vez. Gravity permite ajustar la elección entre rutas anunciadas.
+
+<img src="screens/uplink.png" width="148" alt="Prioridad de enlace">
+
+**Nodo de propagación**
+
+La selección automática busca un nodo capaz de guardar mensajes LXMF cuando no estás disponible. Comprueba qué nodo ha encontrado y pulsa `Sinc. ahora` para obtener los mensajes sin esperar a la próxima sincronización.
+
+<img src="screens/propagation.png" width="148" alt="Nodo de propagación">
+
+### Claves de acceso IFAC
+
+En `Avanzado`, define por separado el nombre de red y la clave para LoRa y TCP. Deben coincidir con los de los demás nodos de cada interfaz. Deja ambos campos vacíos para desactivar IFAC en esa interfaz.
+
+<img src="screens/ifac-lora.png" width="148" alt="IFAC de LoRa"> <img src="screens/ifac-tcp.png" width="148" alt="IFAC de TCP">
+
+**Sellos y rotación de claves**
+
+Si exiges sellos, se descartan anuncios y solicitudes de ruta sin un sello válido. Por defecto se exige una clave de tipo ratchet para los mensajes dirigidos a ti, excepto en enlaces ya establecidos. Algunos equipos podrían ser incompatibles.
+
+<img src="screens/reticulum-advanced.png" width="148" alt="Opciones avanzadas"> <img src="screens/ratchet-help.png" width="148" alt="Ayuda sobre sellos y claves">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#11-lora-e-impostazioni-reticulum) · [English](guide.en.md#11-lora-and-reticulum-settings)
+
+## 12. Notificaciones, tonos y vibración
+
+### Lectura y notificaciones
+
+<img src="screens/lock-clear-es.png" width="148" alt="Pantalla de bloqueo"> <img src="screens/lock-message-es.png" width="148" alt="Notificación"> <img src="screens/lock-pin-es.png" width="148" alt="Desbloquear"> <img src="screens/lock-opened-es.png" width="148" alt="Mensaje">
+
+- **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca una tarjeta e introduce el PIN para abrir el mensaje. En **Ajustes → Alertas y SOS → Notificaciones → Inicio y bloqueo** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
+
+Con el MAX desbloqueado, elige **Toca para ver detalles** en un aviso largo del sistema para leer el texto completo. Los avisos de mensajes abren la conversación.
+
+### Alertas y SOS
+
+Abre Notificaciones para ajustar llamadas, mensajes, salas y avisos del dispositivo. También puedes silenciar el sonido y elegir si aparecen avisos de mensajes. La vibración configurada sigue activa en silencio si la habilitas en Gestión de energía → Sonido y vibración → Vibración.
+
+<img src="screens/alerts.png" width="148" alt="Alertas y SOS"> <img src="screens/notifications.png" width="148" alt="Ajustes de notificaciones">
+
+**Vistas previas**
+
+En `Inicio y bloqueo` puedes ocultar avisos, mostrar solo cantidades o incluir texto. La tinta electrónica puede conservar la última imagen durante el reposo.
+
+<img src="screens/lock-settings-es.png" width="148" alt="Notificaciones"> <img src="screens/lock-options-es.png" width="148" alt="Vistas previas">
+
+### Perfiles por evento
+
+Abre un evento y elige silencio, solo sonido, solo vibración o ambos. Pulsa `Probar` para comprobar el resultado.
+
+<img src="screens/message-alerts.png" width="148" alt="Llamadas y mensajes"> <img src="screens/alert-mode.png" width="148" alt="Modos de aviso">
+
+**SMS, LXMF y Chat BT**
+
+Asigna avisos distintos a los SMS, los mensajes privados de la malla y el chat Bluetooth. Así podrás reconocer el canal por el sonido o el ritmo incluso con la pantalla bloqueada.
+
+<img src="screens/alert-sms.png" width="148" alt="Perfil de SMS"> <img src="screens/alert-lxmf.png" width="148" alt="Perfil LXMF"> <img src="screens/alert-bluetooth.png" width="148" alt="Perfil de Chat BT">
+
+**Perfiles por sala RRC**
+
+Elige un perfil común y personaliza cada sala después de entrar. jacceOS guarda hasta 12 excepciones por dirección de hub y nombre de sala. Para quitar una excepción, restablece el perfil predeterminado del canal.
+
+<img src="screens/room-alerts.png" width="148" alt="Excepciones por sala"> <img src="screens/alert-rrc.png" width="148" alt="Perfil RRC">
+
+**Llamadas entrantes y perdidas**
+
+Elige un tono de llamada y otro aviso para llamadas perdidas. Mientras suena el teléfono, pulsa una tecla física para silenciarlo sin responder.
+
+<img src="screens/alert-call.png" width="148" alt="Llamada entrante"> <img src="screens/alert-missed.png" width="148" alt="Llamada perdida">
+
+**Batería y carga**
+
+En los avisos del dispositivo, distingue el nivel bajo de batería del inicio de la carga. Puedes silenciar un evento y asignar una melodía o vibración al otro.
+
+<img src="screens/device-alerts.png" width="148" alt="Avisos del dispositivo"> <img src="screens/alert-battery.png" width="148" alt="Batería baja">
+
+**Avisos públicos, caídas y errores de envío**
+
+Personaliza la señal de cada aviso. El perfil determina cómo se te avisa. Configura la detección de caídas y los destinatarios por separado en Emergencia.
+
+<img src="screens/alert-public.png" width="148" alt="Aviso público"> <img src="screens/alert-fall.png" width="148" alt="Posible caída"> <img src="screens/alert-failed.png" width="148" alt="Error de envío">
+
+**Avisos de difusión celular**
+
+Cuando el módem recibe un aviso público compatible, jacceOS muestra el texto y su identificador incluso con la pantalla bloqueada. Las llamadas tienen prioridad. Marca el aviso como leído para cerrarlo. La recepción no está garantizada.
+
+<img src="screens/cell-broadcast.png" width="148" alt="Avisos de difusión celular">
+
+### Tonos integrados
+
+Elige entre once melodías. Los nombres indican los eventos predeterminados, pero puedes asignar cualquier melodía a cualquier perfil.
+
+<img src="screens/ringtones.png" width="148" alt="Tonos de mensajes"> <img src="screens/ringtones-calls.png" width="148" alt="Tonos de llamada"> <img src="screens/ringtones-device.png" width="148" alt="Tonos del dispositivo">
+
+**Avisos WAV desde microSD**
+
+Coloca los archivos en `/jacce/ringtones/` y elige `WAV de microSD` en el perfil. Usa PCM de 16 bits en formato little-endian, mono o estéreo, a 8 o 16 kHz. El aviso reproduce hasta ocho segundos. Si el archivo falta o no es válido, suena la melodía integrada.
+
+<img src="screens/call-alerts.png" width="148" alt="Perfiles de llamada"> <img src="screens/alert-charging.png" width="148" alt="Selector de WAV">
+
+**Componer una melodía**
+
+Ajusta el tempo en BPM. Usa `1–7` para las notas, `0` para un silencio, `8/9` para la duración, `*` para la octava, `#` para el sostenido y `.` para el puntillo. Puedes deshacer el último paso, escuchar y guardar hasta 24 eventos en ocho segundos.
+
+<img src="screens/melody.png" width="148" alt="Editor de melodías"> <img src="screens/melody-help.png" width="148" alt="Controles del compositor">
+
+### Patrones de vibración
+
+Elige uno de los once patrones para acompañar al sonido o úsalo solo. Puedes cambiar el ritmo sin alterar el tono.
+
+<img src="screens/vibrations.png" width="148" alt="Vibración de mensajes"> <img src="screens/vibrations-calls.png" width="148" alt="Vibración de llamadas"> <img src="screens/vibrations-device.png" width="148" alt="Vibración de avisos">
+
+**Crear una vibración**
+
+Alterna pulsos y pausas de 60 a 1500 milisegundos. Por ejemplo, `250,100,250` produce dos pulsos cortos. Prueba y guarda una secuencia de hasta 24 intervalos en ocho segundos.
+
+<img src="screens/vibration.png" width="148" alt="Crear una vibración">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#12-notifiche-suonerie-e-vibrazioni) · [English](guide.en.md#12-notifications-ringtones-and-vibration)
+
+## 13. Bloqueo, privacidad y emergencias
+
+### Bloqueo automático
+
+En Seguridad y privacidad → Bloqueo de pantalla elige 30 segundos, un minuto o cinco minutos. Para bloquear de inmediato usa el botón de bloqueo o BOOT con su función predeterminada.
+
+<img src="screens/security.png" width="148" alt="Menú de seguridad"> <img src="screens/lock-timeout.png" width="148" alt="Espera de bloqueo">
+
+**Cambiar el código**
+
+Introduce el código actual, elige uno nuevo y repítelo para confirmar. El código del dispositivo es independiente del PIN de la SIM.
+
+<img src="screens/screen-lock.png" width="148" alt="Bloqueo de pantalla"> <img src="screens/change-code.png" width="148" alt="Cambiar el código">
+
+**Protección de datos**
+
+El bloqueo restringe el acceso a la interfaz. jacceOS cifra con AES-GCM las nuevas entradas del registro telefónico en la microSD. Esta protección no cubre la memoria flash, otros archivos ni el acceso físico por USB o JTAG.
+
+<img src="screens/lock-now.png" width="148" alt="Bloquear ahora"> <img src="screens/screen-lock-help.png" width="148" alt="Límites del bloqueo">
+
+### Silencio de radio
+
+Bloquea nuevas transmisiones LoRa, apaga el Wi-Fi y solicita apagar el módem. Una transmisión LoRa ya iniciada puede terminar. Una llamada de emergencia confirmada puede reactivar temporalmente el módem.
+
+<img src="screens/privacy.png" width="148" alt="Privacidad"> <img src="screens/privacy-help.png" width="148" alt="Ayuda sobre silencio de radio">
+
+**Micrófono de notas de voz**
+
+Puedes impedir nuevas grabaciones mediante este ajuste de software. El micrófono sigue conectado físicamente. El módem gestiona por separado el micrófono de las llamadas.
+
+<img src="screens/microphone-help.png" width="148" alt="Micrófono de notas de voz">
+
+### Límites de SOS
+
+**Ten a mano un teléfono que funcione. Nunca llames al 112 para hacer pruebas.** Las funciones de emergencia aún no se han validado de extremo a extremo en el dispositivo físico. La red, la alimentación, la cobertura o el estado del módem pueden impedir una llamada o la entrega de un aviso.
+
+<img src="screens/emergency.png" width="148" alt="Ajustes de emergencia"> <img src="screens/emergency-help.png" width="148" alt="Ayuda de SOS">
+
+**Contacto de emergencia**
+
+Elige un número de Contactos o introduce entre 6 y 15 cifras con un `+` inicial opcional. Se usará en el deslizador SOS y, si lo activas, para enviar SMS por caída. El número se oculta en la pantalla de bloqueo.
+
+<img src="screens/emergency-contact.png" width="148" alt="Elegir contacto"> <img src="screens/emergency-number.png" width="148" alt="Número de emergencia">
+
+**Destinatario LXMF**
+
+Elige un contacto de la malla o escribe los 32 dígitos hexadecimales del destino. Puede ser una persona distinta del contacto telefónico. Comprueba ambos destinatarios antes de activar los avisos.
+
+<img src="screens/emergency-peer.png" width="148" alt="Elegir contacto de la malla"> <img src="screens/emergency-destination.png" width="148" alt="Destino LXMF">
+
+**Panel de emergencia**
+
+Pulsa BOOT cinco veces seguidas, incluso con la pantalla bloqueada. Abrir el panel por sí solo no inicia llamadas. Hay controles separados para llamar al contacto SOS, solicitar el 112 o apagar el equipo. Desliza hasta el final para confirmar.
+
+<img src="screens/sos.png" width="148" alt="Panel de emergencia">
+
+**Llamada de emergencia**
+
+Usa el 112 solo ante una emergencia real. La llamada usa el módem móvil y ofrece controles de silencio, volumen y fin de llamada. Las imágenes son una simulación. Si el dispositivo falla, utiliza otro teléfono de inmediato.
+
+<img src="screens/sos-confirm.png" width="148" alt="Confirmación simulada"> <img src="screens/emergency-call.png" width="148" alt="Llamada de emergencia simulada">
+
+### Detección de caídas
+
+Configura al menos un destinatario y selecciona SMS, LXMF o ambos. El sensor busca una disminución de la aceleración seguida de un impacto y un periodo de inmovilidad. Puede pasar por alto una caída o activarse si se cae el MAX. No es un dispositivo médico.
+
+<img src="screens/fall-alerts.png" width="148" alt="Detección de caídas">
+
+**Cancelar una falsa alarma**
+
+Tienes diez segundos para cancelar con el deslizador. Después, jacceOS intenta avisar a los destinatarios respetando el silencio de radio. La última posición GPS y su hora UTC pueden estar desactualizadas o faltar. **La detección de caídas nunca llama automáticamente al 112.**
+
+<img src="screens/fall-countdown.png" width="148" alt="Cancelar una falsa alarma">
+
+[↑ Índice](#índice) · [Italiano](guide.it.md#13-blocco-privacy-ed-emergenze) · [English](guide.en.md#13-locking-privacy-and-emergencies)
+
+## De Pescara a los Apeninos
+
+[Metro Olografix](https://olografix.org/) es una asociación de hackers fundada en Pescara, Italia, en 1994. En aquellos años, para intercambiar mensajes a veces había que llamar por teléfono a un tablón de anuncios electrónico que gestionaba alguien de tu ciudad. Hoy en día, un nodo de radio instalado en una azotea puede poner en contacto a personas que viven en lados opuestos de un valle.
+
+Con [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/), la asociación prueba enlaces LoRa de 868 MHz entre la costa del Adriático y el interior de los Abruzos. Uno de los protocolos que utiliza es [Reticulum](https://reticulum.network/).
+
+En esta red Reticulum, Michelangelo desarrolló [Bothy](https://github.com/Metro-Olografix/bothy), el proyecto del que nace jacce. La base técnica procede de [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) y de las implementaciones de referencia de Reticulum y [LXMF](https://github.com/markqvist/LXMF) de Mark Qvist. Con LoRa puedes comunicarte con otro nodo compatible sin un operador de telefonía móvil, siempre que exista una ruta de radio. Por Wi-Fi o LTE puedes conectarte a la misma red mediante TCP. Las conversaciones en grupo requieren un servicio RRC accesible, como [rrcd](https://github.com/Metro-Olografix/rrcd).
+
+## De un bothy a un jacce
+
+En Escocia, un *bothy* es un refugio sencillo de montaña, a menudo una construcción de piedra que en su día usaron pastores o trabajadores de fincas. Hoy, muchos permanecen abiertos para que los caminantes se alojen gratis. La mayoría carece de electricidad y agua corriente. Quien pasa por allí encuentra un techo y deja el lugar preparado para la siguiente persona. Esa costumbre inspiró el nombre de Bothy.
+
+En los pastos de verano de las montañas de los Abruzos, los pastores necesitaban un lugar para reunir a los rebaños por la noche, dormir y elaborar productos lácteos. Un *stazzo* podía incluir un redil y una cabaña construida con piedra de la zona. Estos lugares volvían a cobrar vida cada temporada, al llegar los rebaños desde sus pastos de invierno.
+
+**jacce** toma su nombre de *iaccë*, palabra documentada en el dialecto de Scanno, en la provincia de L’Aquila, con el significado de *stazzo*. Se conserva en los topónimos *Iaccë dë lla Rjéië* e *Iaccë dë lla Sparvèra*. La j del nombre del proyecto representa el sonido inicial de la palabra inglesa *yes*. Un *jacce* puede designar el conjunto de las instalaciones pastoriles, incluido el redil. Lo que comparte con un *bothy* escocés es la idea de un lugar de descanso en la montaña, construido con recursos locales y mantenido gracias al trabajo de quienes pasaron antes.
+
+**Para saber más** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, entradas 78 y 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
+
+[↑ Índice](#índice)

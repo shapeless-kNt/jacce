@@ -108,7 +108,7 @@ class UpdateTest(unittest.TestCase):
     def test_same_app(self):
         self.run_update()
         self.api.write_flash.assert_not_called()
-        [saved] = self.folder.glob("jacce-backup-0.5b-14-*.bin")
+        [saved] = self.folder.glob("jacce-backup-0.5b-15-*.bin")
         self.assertEqual(saved.stat().st_size, u["FLASH"])
 
     def upgrade_fixture(self, revision):
@@ -136,8 +136,10 @@ class UpdateTest(unittest.TestCase):
             21: (3946656, "ace6120a8408259c89d704329f363bf152135d75b8620987028f4c90b4ce8080"),
             22: (3948880, "1be2706575a41f467dab1ea43bf3227443ac7f69375c238b230122e3d7585f9c"),
         }
-        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1", b"0.5b-2", b"0.5b-3", b"0.5b-4", b"0.5b-5", b"0.5b-6", b"0.5b-7", b"0.5b-8", b"0.5b-9", b"0.5b-10", b"0.5b-11", b"0.5b-12", b"0.5b-13", b"0.5b-14")
+        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1", b"0.5b-2", b"0.5b-3", b"0.5b-4", b"0.5b-5", b"0.5b-6", b"0.5b-7", b"0.5b-8", b"0.5b-9", b"0.5b-10", b"0.5b-11", b"0.5b-12", b"0.5b-13", b"0.5b-14", b"0.5b-15")
         self.assertEqual(u["VERSIONS"], versions)
+        self.assertEqual(u["ORIGINALS"][b"0.5b-14"],
+                         (4135504, "6d4f5443bc9f2842d282f9f1b06e97e63ed13ab15034ffffc873cbe8e02d80bd"))
         self.assertEqual(u["ORIGINALS"][b"0.5b-10"],
                          (4064976, "7e0d683ad4f072f48fb70c563c2b8dd3863328c71499793a97a84b96e31419bd"))
         self.assertEqual(u["ORIGINALS"][b"0.5b-9"],

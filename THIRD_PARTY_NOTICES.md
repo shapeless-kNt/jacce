@@ -1,8 +1,8 @@
-# jacce 0.5b-14 · Third-party notices
+# jacce 0.5b-15 · Third-party notices
 
-## USB Ethernet
+## USB networking and storage
 
-The device stack includes a subset of [TinyUSB 0.20.0](https://github.com/hathach/tinyusb/tree/0.20.0), copyright hathach and contributors. See the [MIT license](src/usbnet/tinyusb/LICENSE) and individual source notices. The source subset is included under `src/usbnet/tinyusb`. The SHA-256 of the [upstream archive](https://codeload.github.com/hathach/tinyusb/tar.gz/refs/tags/0.20.0) is `fa33ec5a29d75e5a033ad5cdf4a91ad0bb19005f6daed0d93fd293e9f3d052b4`.
+The device stack includes a subset of [TinyUSB 0.20.0](https://github.com/hathach/tinyusb/tree/0.20.0), copyright hathach and contributors. See the [MIT license](src/usbnet/tinyusb/LICENSE) and individual source notices. The source subset is included under `src/usbnet/tinyusb`. Local changes cover the disk endpoint FIFO allocation, command validation, aborts and error reporting. The SHA-256 of the [upstream archive](https://codeload.github.com/hathach/tinyusb/tar.gz/refs/tags/0.20.0) is `fa33ec5a29d75e5a033ad5cdf4a91ad0bb19005f6daed0d93fd293e9f3d052b4`.
 
 ## Protocol and firmware
 
@@ -34,14 +34,14 @@ The [APN directory](docs/apn-directory.md) includes adapted data under Apache 2.
 
 ## Rebuilding and relinking
 
-The [library source bundle](release/jacce-0.5b-14-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
+The [library source bundle](release/jacce-0.5b-15-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. For exclusive USB storage it includes [DiskPort.inc](src/usbnet/DiskPort.inc) in the build copy of the LittleFS port. The native file operations use the existing mount and its lock. Run `python3 tests/usbnet/run.py --deps ../jacce-deps` to test interrupted writes against the pinned filesystem. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
 
 You may modify the linked LGPL libraries for your own use and reverse engineer the combined work to debug those modifications under the LGPL. Keep all notices with redistributed copies. To relink, install the dependencies once, unpack the source bundle into the dependency directory, edit the library sources under `../jacce-deps/fw/`, then build into a fresh output directory. If you change codebook inputs, regenerate and review the corresponding checksums in the generator.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps
-tar -xJf release/jacce-0.5b-14-library-sources.tar.xz -C ../jacce-deps/fw
+tar -xJf release/jacce-0.5b-15-library-sources.tar.xz -C ../jacce-deps/fw
 ```
 
 After applying your changes, run the following command.

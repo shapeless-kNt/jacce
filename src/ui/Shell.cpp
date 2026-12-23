@@ -1620,7 +1620,7 @@ void usbTick() {
     clearSecret(password);
     if (ok) {
         done(false);
-        if (storage) w::notice(TR("Preparing drives..."), TR("Eject all drives on the computer. MAX will restart automatically."));
+        if (storage) w::notice(TR("Preparing drives..."), TR("Eject all drives on the computer. This device will restart automatically."));
     } else if (u.step == UsbPrompt::Secret) {
         secret();
         const uint32_t wait = auth==UsbAuth::Password ? st.usb_wait_ms : s.be->passcodeWaitMs();

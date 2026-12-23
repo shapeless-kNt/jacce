@@ -155,7 +155,7 @@ void FakeBackend::load(Model& m) {
         after(5000, [this] {
             if (m_->status.modem != ModemState::Registering) return;
             m_->status.modem = ModemState::Idle;
-            m_->status.operator_name = "TIM";
+            m_->status.operator_name = "Demo";
             m_->status.rat = "4G";
             m_->status.signal_bars = 3;
             std::printf("[modem] %u ms: registered (fake)\n", unsigned(now_ms_));
@@ -557,7 +557,7 @@ void FakeBackend::modemOn() {
     after(4500, [this] {
         if (!m_->settings.modemOn() || tray_out_) return;
         m_->status.modem = ModemState::Idle;
-        m_->status.operator_name = "TIM";
+        m_->status.operator_name = "Demo";
         m_->status.rat = "4G";
         m_->status.signal_bars = 3;
         emit(Change::Status);

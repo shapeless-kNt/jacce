@@ -88,9 +88,21 @@ typedef struct {
 
 static mscd_interface_t _mscd_itf;
 
+// Called by the USB task only, after tud_task_ext has drained its queue.
+// A complete command may begin and finish within that single call.
+static uint32_t jacce_cbws;
+bool jacce_msc_idle(uint32_t *seen) {
+  bool idle = *seen == jacce_cbws && _mscd_itf.stage == MSC_STAGE_CMD &&
+              _mscd_itf.ep_out && !_mscd_itf.pending_io;
+  *seen = jacce_cbws;
+  return idle;
+}
+
 // MAX: pass the validated SCSI command boundary to the block layer. Keep
 // individual USB transfers small enough for the DWC2 packet counter.
 extern bool jacce_msc_begin(uint8_t lun, bool write, uint32_t lba, uint16_t blocks, uint32_t bytes);
+// Drain the in-flight medium operation before dropping command state.
+extern uint32_t jacce_msc_abort(uint32_t transferred);
 
 CFG_TUD_MEM_SECTION static struct {
   TUD_EPBUF_DEF(buf, CFG_TUD_MSC_EP_BUFSIZE);
@@ -133,6 +145,7 @@ static void fail_scsi_op(mscd_interface_t* p_msc, uint8_t status) {
   msc_csw_t       * p_csw = &p_msc->csw;
   uint8_t rhport = p_msc->rhport;
 
+  p_msc->xferred_len  = jacce_msc_abort(p_msc->xferred_len);
   p_csw->status       = status;
   p_csw->data_residue = p_msc->cbw.total_bytes - p_msc->xferred_len;
   p_msc->stage        = MSC_STAGE_STATUS;
@@ -364,11 +377,13 @@ void mscd_init(void) {
 }
 
 bool mscd_deinit(void) {
-  return true; // nothing to do
+  jacce_msc_abort(0);
+  return true;
 }
 
 void mscd_reset(uint8_t rhport) {
   (void) rhport;
+  jacce_msc_abort(0);
   tu_memclr(&_mscd_itf, sizeof(mscd_interface_t));
 }
 
@@ -394,6 +409,7 @@ uint16_t mscd_open(uint8_t rhport, tusb_desc_interface_t const * itf_desc, uint1
 }
 
 static void proc_bot_reset(mscd_interface_t* p_msc) {
+  jacce_msc_abort(0);
   p_msc->stage       = MSC_STAGE_CMD;
   p_msc->total_len   = 0;
   p_msc->xferred_len = 0;
@@ -499,6 +515,7 @@ bool mscd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t
         return false;
       }
 
+      ++jacce_cbws;
       memcpy(p_cbw, _mscd_epbuf.buf, sizeof(msc_cbw_t));
 
       TU_LOG_DRV("  SCSI Command [Lun%u]: %s\r\n", p_cbw->lun, tu_lookup_find(&_msc_scsi_cmd_table, p_cbw->command[0]));

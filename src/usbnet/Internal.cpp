@@ -15,6 +15,11 @@ extern "C" {
 #include "diskio.h"
 #include "diskio_impl.h"
 #include "esp_vfs_fat.h"
+#ifdef JACCE_LFS_DISK_PORT
+bool jacce_disk_begin(void);
+void jacce_disk_prepare(void);
+bool jacce_disk_commit(const char*,const void*,size_t);
+#endif
 }
 
 namespace jacce::fw::drives {
@@ -26,12 +31,18 @@ constexpr char patchPath[] = "/littlefs/.internal1/head";
 uint32_t sectors;
 uint8_t *scratch;
 bool mounted;
+#ifdef JACCE_LFS_DISK_PORT
+bool nativeDisk;
+#endif
 struct Layout {
     uint32_t magic, count, inverse;
 };
 constexpr uint32_t Magic = 0x31464d4a;
 
 bool commit(const char* dest,const void* bytes,size_t size) {
+#ifdef JACCE_LFS_DISK_PORT
+    if (nativeDisk) return jacce_disk_commit(dest,bytes,size);
+#endif
     int fd = open(staging,O_WRONLY|O_CREAT|O_TRUNC,0600);
     if (fd < 0) return false;
     bool ok = ::write(fd,bytes,size)==ssize_t(size) && fsync(fd)==0;
@@ -141,7 +152,14 @@ DRESULT ioctlDrive(BYTE,BYTE cmd,void* data) {
 }
 
 bool openInternal(Volume& volume) {
-    if (mounted || !LittleFS.begin(false,"/littlefs",10,"littlefs") || !prepare(true)) return false;
+    if (mounted || !LittleFS.begin(false,"/littlefs",10,"littlefs")) return false;
+#ifdef JACCE_LFS_DISK_PORT
+    nativeDisk=jacce_disk_begin();
+#endif
+    if (!prepare(true)) return false;
+#ifdef JACCE_LFS_DISK_PORT
+    if (nativeDisk) jacce_disk_prepare();
+#endif
     auto* packed=static_cast<uint8_t*>(heap_caps_malloc(HeadPatch::Maximum,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
     if (packed) {
         // Fall back to a smaller cache or direct, synchronous I/O.
@@ -152,7 +170,9 @@ bool openInternal(Volume& volume) {
             }
         }
     }
-    volume={internalIo,[](){return cache.sync();},sectors};
+    // Every successful sector write is already durable. Consolidate the
+    // head only on safe removal, not on every host SYNCHRONIZE CACHE.
+    volume={internalIo,[](){return true;},sectors,false,false,[](){return cache.sync();}};
     return true;
 }
 

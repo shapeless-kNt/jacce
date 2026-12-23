@@ -17,6 +17,7 @@ struct Volume {
     bool (*sync)() = nullptr;
     uint32_t sectors = 0;
     bool ejected = false, prevent = false;
+    bool (*checkpoint)() = nullptr;
 
     bool ready() const { return io && sync && sectors && !ejected; }
     bool transfer(bool write, uint32_t lba, uint32_t offset, uint8_t* data, uint32_t length) const {
@@ -25,7 +26,7 @@ struct Volume {
         return io(write, lba, data, length / Sector);
     }
     bool eject() {
-        if (prevent || !ready() || !sync()) return false;
+        if (prevent || !ready() || !sync() || (checkpoint && !checkpoint())) return false;
         ejected = true;
         return true;
     }
@@ -76,9 +77,13 @@ bool transferPages(Store& store, uint8_t* scratch, uint32_t sectors, bool write,
         const uint32_t n = std::min(count, per-offset);
         const size_t bytes = n*Sector;
         if (write) {
-            if (n != per && !store.read(page, 0, scratch, Page)) return false;
-            std::memcpy(scratch+offset*Sector, data, bytes);
-            if (!store.save(page,scratch)) return false;
+            if (n == per) {
+                if (!store.save(page,data)) return false;
+            } else {
+                if (!store.read(page, 0, scratch, Page)) return false;
+                std::memcpy(scratch+offset*Sector, data, bytes);
+                if (!store.save(page,scratch)) return false;
+            }
         } else if (!store.read(page,offset*Sector,data,bytes)) return false;
         lba+=n; data+=bytes; count-=n;
     }

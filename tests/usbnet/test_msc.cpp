@@ -6,6 +6,7 @@
 #include "device/dcd.h"
 #include "device/usbd_pvt.h"
 
+extern "C" bool jacce_msc_idle(uint32_t*);
 extern "C" void jacce_storage_descriptors(const uint8_t*, bool, bool);
 
 namespace {
@@ -24,9 +25,18 @@ uint32_t tag;
 uint8_t media[2][Blocks * Sector];
 static_assert(BatchBytes == 65536);
 alignas(4) uint8_t batchStorage[BatchBytes];
-bool batched;
+bool batched, pipelined;
+struct {
+    bool active, write;
+    uint32_t lba, count;
+    uint8_t* bytes;
+    uint8_t snapshot[CardBurst];
+} card;
+unsigned overlapBytes;
 unsigned batchSectors(unsigned drive) {
-    return (batched ? (drive ? 32768 : 65536) : MaxChunk) / Sector;
+    if (!batched) return MaxChunk/Sector;
+    if (!drive) return BatchBytes/Sector;
+    return (pipelined ? CardBurst : BatchBytes/2)/Sector;
 }
 struct Request {
     unsigned drive;
@@ -38,6 +48,7 @@ struct Request {
 
 template<unsigned Drive>
 bool io(bool write, uint32_t lba, uint8_t* data, uint32_t count) {
+    assert(!card.active);
     assert(Drive == expected.drive && write == expected.write && data);
     // Verify that the disk batches actual I/O, independently of USB transfers.
     assert(!expected.failed && lba == expected.next && lba < expected.end && expected.end <= Blocks);
@@ -51,7 +62,27 @@ bool io(bool write, uint32_t lba, uint8_t* data, uint32_t count) {
     std::memcpy(write ? p : data, write ? data : p, count * Sector);
     return true;
 }
-bool flush() { ++flushes; return flushOk; }
+// Model a slow SPI worker. Never touch the medium until join(), to expose
+// stale reads, reuse of a busy write buffer and premature USB success.
+void post(bool write,uint32_t lba,uint8_t* data,uint32_t count) {
+    assert(pipelined && batched && !card.active && expected.drive == 1);
+    assert(data == batchStorage || data == batchStorage+CardBurst);
+    assert(count && count <= CardBurst/Sector && write == expected.write);
+    card.active = true;
+    card.write = write;
+    card.lba = lba;
+    card.count = count;
+    card.bytes = data;
+    if (write) std::memcpy(card.snapshot, data, count*Sector);
+    else std::memset(data, 0xee, count*Sector);
+}
+bool join() {
+    assert(card.active);
+    card.active = false;
+    if (card.write) assert(!std::memcmp(card.snapshot, card.bytes, card.count*Sector));
+    return io<1>(card.write, card.lba, card.bytes, card.count);
+}
+bool flush() { assert(!card.active); ++flushes; return flushOk; }
 }
 
 // Only one bulk transfer is outstanding at a time. Completion may synchronously
@@ -69,6 +100,10 @@ extern "C" bool usbd_edpt_xfer(uint8_t port, uint8_t ep, uint8_t* data, uint16_t
     assert(!port && halted != ep && !pending.data && data && (ep == In || ep == Out));
     // MAX full-speed bulk endpoints use a seven-bit packet count.
     assert(size && (size + 63) / 64 <= 127 && size <= MaxChunk);
+    if (card.active) {
+        assert(size % Sector == 0 && ep == (card.write ? Out : In));
+        overlapBytes += size;
+    }
     pending = {ep, data, size};
     return true;
 }
@@ -83,7 +118,10 @@ extern "C" bool tud_control_xfer(uint8_t port, const tusb_control_request_t* r, 
     maxLun = *static_cast<uint8_t*>(data);
     return true;
 }
-extern "C" bool tud_control_status(uint8_t, const tusb_control_request_t*) { assert(false); }
+extern "C" bool tud_control_status(uint8_t port, const tusb_control_request_t* r) {
+    assert(!port && r->bRequest == MSC_REQ_RESET && !card.active);
+    return true;
+}
 extern "C" void usbd_defer_func(osal_task_func_t, void*, bool) { assert(false); }
 extern "C" void dcd_event_handler(const dcd_event_t*, bool) { assert(false); }
 
@@ -99,14 +137,24 @@ void submit(msc_cbw_t cbw) {
     cbw.tag = ++tag;
     std::memcpy(pending.data, &cbw, sizeof cbw);
     complete(Out, sizeof cbw);
+    uint32_t seen = 0;
+    assert(!jacce_msc_idle(&seen)); // A new CBW overrides any earlier quiet period.
+    assert(!jacce_msc_idle(&seen)); // Data or status phase still in flight.
 }
 void status(uint32_t residue = 0, uint8_t result = MSC_CSW_STATUS_PASSED) {
+    assert(!card.active);
     msc_csw_t csw;
     assert(pending.ep == In && pending.size == sizeof csw);
     std::memcpy(&csw, pending.data, sizeof csw);
     assert(csw.signature == MSC_CSW_SIGNATURE && csw.tag == tag);
     assert(csw.data_residue == residue && csw.status == result);
+    uint32_t seen = 0;
+    assert(!jacce_msc_idle(&seen));
+    assert(!jacce_msc_idle(&seen));
     complete(In, sizeof csw);
+    assert(jacce_msc_idle(&seen));
+    uint32_t stale = seen-1;
+    assert(!jacce_msc_idle(&stale)); // A complete transfer between observations.
     assert(pending.ep == Out && pending.size == sizeof(msc_cbw_t));
 }
 void clearHalt(uint8_t ep = In) {
@@ -157,6 +205,7 @@ void roundTrip(uint8_t lun, unsigned drive, unsigned count) {
         payload[i] = uint8_t(i * 31 + i / Sector + drive * 73 + count);
     std::memset(media[drive], 0xa5, sizeof media[drive]);
     for (bool write : {true, false}) {
+        overlapBytes = 0;
         beginIo(lun, drive, write, start, count);
         const unsigned total = count * Sector;
         for (unsigned offset = 0; offset < total;) {
@@ -168,6 +217,10 @@ void roundTrip(uint8_t lun, unsigned drive, unsigned count) {
             offset += size;
         }
         assert(expected.next == expected.end);
+        if (drive && pipelined && batched) {
+            const unsigned idle = write ? std::min(total, CardBurst) : (total-1)%CardBurst+1;
+            assert(overlapBytes == total-idle);
+        } else assert(!overlapBytes);
         status();
         for (unsigned i = 0; i < sizeof media[drive]; ++i) {
             const unsigned offset = i - start * Sector;
@@ -273,6 +326,69 @@ void checkSense(uint8_t lun, uint8_t key, uint8_t code, uint8_t qualifier) {
     complete(In, 18);
     status();
 }
+void cardErrors(uint8_t lun) {
+    constexpr unsigned run=CardBurst/Sector;
+    for (bool write : {false,true}) {
+        for (unsigned fail : {0u,run,2*run}) {
+            std::memset(media[1],0x71,sizeof media[1]);
+            beginIo(lun,1,write,0,3*run,fail);
+            while (!halted) {
+                assert(pending.ep==(write ? Out : In) && pending.size==MaxChunk);
+                if (write) std::memset(pending.data,0xda,pending.size);
+                else for (unsigned i=0;i<MaxChunk;++i) assert(pending.data[i]==0x71);
+                complete(pending.ep,MaxChunk);
+            }
+            assert(!card.active && expected.failed && expected.next==fail);
+            clearHalt(write ? Out : In);
+            status((3*run-fail)*Sector,MSC_CSW_STATUS_FAILED);
+            checkSense(lun,SCSI_SENSE_MEDIUM_ERROR,write ? 0x0c : 0x11);
+            for (unsigned i=0;i<sizeof media[1];++i)
+                assert(media[1][i]==(write && i<fail*Sector ? 0xda : 0x71));
+        }
+    }
+}
+void cardAborts(uint8_t lun) {
+    enum Cause { Reset, Bot, Unplug, ShortPacket };
+    for (auto cause : {Reset,Bot,Unplug,ShortPacket}) {
+        for (bool write : {false,true}) {
+            std::memset(media[1],0x71,sizeof media[1]);
+            beginIo(lun,1,write,0,3*CardBurst/Sector);
+            // Leave a complete operation with the worker and a partial
+            // buffer with USB. Only the former may reach the medium.
+            const unsigned total=(write ? CardBurst : 0)+MaxChunk;
+            for (unsigned offset=0;offset<total;offset+=MaxChunk) {
+                assert(pending.ep==(write ? Out : In) && pending.size==MaxChunk);
+                if (write) std::memset(pending.data,offset<CardBurst ? 0xda : 0xb4,MaxChunk);
+                complete(pending.ep,MaxChunk);
+            }
+            assert(card.active);
+            pending={};
+            if (cause==Bot) {
+                tusb_control_request_t reset{};
+                reset.bmRequestType=0x21;
+                reset.bRequest=MSC_REQ_RESET;
+                assert(mscd_control_xfer_cb(0,CONTROL_STAGE_SETUP,&reset));
+            } else if (cause==Unplug) {
+                configureBatch(nullptr);
+                assert(!card.active && mscd_deinit());
+                configureBatch(batchStorage,{post,join});
+                mscd_init();
+            } else if (cause==ShortPacket) {
+                assert(mscd_xfer_cb(0,write ? Out : In,XFER_RESULT_SUCCESS,Sector));
+                clearHalt(write ? Out : In);
+                status(3*CardBurst-(write ? CardBurst : MaxChunk),MSC_CSW_STATUS_FAILED);
+                pending={};
+            } else mscd_reset(0);
+            assert(!card.active && expected.next==(write ? 1u : 2u)*CardBurst/Sector);
+            for (unsigned i=0;i<sizeof media[1];++i)
+                assert(media[1][i]==(write && i<CardBurst ? 0xda : 0x71));
+            mscd_reset(0);
+            openBus(lun==1);
+            // Reuse the same PSRAM, switching LUN if Internal is available.
+            roundTrip(0,lun==1 ? 0 : 1,17);
+        }
+    }
+}
 void ejectDrives() {
     const bool dual = maxLun == 1;
     const auto eject = command(0, SCSI_CMD_START_STOP_UNIT, 2);
@@ -348,7 +464,7 @@ void session(bool internal, bool sd) {
     const uint8_t mac[6] = {2, 1, 2, 3, 4, 5};
     configureUnits(internal ? Volume{io<0>, flush, Blocks} : Volume{},
                    sd ? Volume{io<1>, flush, Blocks} : Volume{});
-    configureBatch(batched ? batchStorage : nullptr);
+    configureBatch(batched ? batchStorage : nullptr,pipelined ? CardWorker{post,join} : CardWorker{});
     jacce_storage_descriptors(mac, internal, sd);
     mscd_init();
     openBus(internal && sd);
@@ -357,6 +473,11 @@ void session(bool internal, bool sd) {
         inquiry(lun, drive);
         if (batched) interruptedIo(lun, drive);
         failedIo(lun, drive);
+        if (drive && pipelined && batched) {
+            cardErrors(lun);
+            cardAborts(lun);
+            for (unsigned n : {1u,8u,9u,15u,16u,17u,31u,32u,33u,65u}) roundTrip(lun,drive,n);
+        }
         roundTrip(lun, drive, 128); // Exactly 64 KiB.
         roundTrip(lun, drive, 259); // More than 128 KiB with a short final transfer.
     }
@@ -367,11 +488,12 @@ void session(bool internal, bool sd) {
 }
 
 int main() {
-    for (bool enable : {true, false}) {
+    for (bool pipeline : {true, false}) for (bool enable : {true, false}) {
         batched = enable;
+        pipelined = pipeline;
         session(true, false);
         session(false, true);
         session(true, true);
     }
-    std::puts("PASS TinyUSB MSC single/dual LUN, 4 KiB endpoints, 64/32 KiB batches, fallback, eject, I/O errors and resets");
+    std::puts("PASS TinyUSB MSC single/dual LUN, 4 KiB endpoints, SD overlap, fallback, eject, I/O errors and resets");
 }

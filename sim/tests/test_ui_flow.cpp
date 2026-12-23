@@ -636,6 +636,8 @@ static void captureReleaseTour(FakeBackend::Config config) {
     snap("tour-menu");
     click("Settings"); click("About");
     CHECK(hasLabelText(lv_scr_act(),version));
+    CHECK(findLabel(lv_scr_act(),"This device"));
+    CHECK(!hasLabelText(lv_scr_act(),"T-Deck MAX"));
     snap("tour-about");
     shell::back(); tick(); click("Connections"); click("SIM"); click("Modem diagnostics");
     checkDiagnosticRow("Operator","Demo");
@@ -688,9 +690,15 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     click("Close");
     click("Connections"); click("Mobile network"); click("LTE mode");
     click("Voice, SMS and data"); CHECK(saved.lteMode() == Mode::Both);
-    click("LTE mode"); click("LTE off"); click("Cancel");
+    snap("tour-mobile");
+    click("LTE mode"); click("LTE off");
+    CHECK(w::modalOpen());
+    snap("tour-modem-off");
+    click("Cancel");
     CHECK(saved.lteMode() == Mode::Both);
-    click("Mobile data"); click("Always on");
+    click("Mobile data");
+    snap("tour-mobile-data");
+    click("Always on");
     CHECK(saved.lteData() == Data::Always);
     click("LTE mode"); click("Voice and SMS");
     CHECK(saved.voiceOn() && saved.lteData() == Data::Off);
@@ -1138,7 +1146,7 @@ static void checkUsbMode(FakeBackend::Config config) {
     attach(3);click("Storage");
     CHECK(!b.storageChoices && findLabel(lv_scr_act(),"USB storage"));
     type("835190");CHECK(shell::ownerUnlocked() && b.storageChoices==1);
-    CHECK(findLabel(lv_layer_top(),"Eject all drives on the computer. MAX will restart automatically."));
+    CHECK(findLabel(lv_layer_top(),"Eject all drives on the computer. This device will restart automatically."));
     click("OK");
     attach(4);click("Serial");CHECK(b.serialChoices==1 && m.status.usb_mode==UsbMode::SerialPort);
     attach(5);click("Charge only");CHECK(m.status.usb_mode==UsbMode::ChargeOnly);

@@ -643,13 +643,13 @@
     "es": "Una sesión Bluetooth terminó de forma inesperada.",
     "it": "Una sessione Bluetooth si è interrotta in modo anomalo."
   },
-  "An untrusted computer could change files. With a timeout, storage can start automatically when unlocked and pause calls. Continue?": {
-    "es": "Un ordenador no fiable podría modificar archivos. Con temporizador, Almacenamiento puede iniciarse al estar MAX desbloqueado y suspender las llamadas. ¿Continuar?",
-    "it": "Un computer non fidato potrebbe modificare i file. Con il timer, Archivio può avviarsi in automatico a MAX sbloccato e sospendere le chiamate. Continuare?"
+  "An untrusted computer could change files. When this device is unlocked, the timer can start Storage and pause calls. Continue?": {
+    "es": "Un equipo no fiable podría cambiar archivos. Si este dispositivo está desbloqueado, el temporizador puede activar Almacenamiento y pausar las llamadas. ¿Continuar?",
+    "it": "Un computer non fidato potrebbe modificare i file. Se questo dispositivo è sbloccato, il timer può avviare Archivio e sospendere le chiamate. Continuare?"
   },
-  "An untrusted computer could read serial data. With a timeout, serial can start automatically when unlocked. Continue?": {
-    "es": "Un ordenador no fiable podría leer datos del puerto serie. Con temporizador, el puerto puede activarse automáticamente si MAX está desbloqueado. ¿Continuar?",
-    "it": "Un computer non fidato potrebbe leggere i dati della porta seriale. Con il timer, Seriale può attivarsi in automatico a MAX sbloccato. Continuare?"
+  "An untrusted computer could read serial data. When this device is unlocked, the timer can start Serial. Continue?": {
+    "es": "Un equipo no fiable podría leer datos del puerto serie. Si este dispositivo está desbloqueado, el temporizador puede activar Serie. ¿Continuar?",
+    "it": "Un computer non fidato potrebbe leggere i dati seriali. Se questo dispositivo è sbloccato, il timer può attivare Seriale. Continuare?"
   },
   "Announce": {
     "es": "Anunciar",
@@ -1131,9 +1131,9 @@
     "es": "Solo carga",
     "it": "Solo ricarica"
   },
-  "Charge only keeps USB data off. The timer selects the default. Set it to 0 to choose manually. Serial and Storage require an unlocked MAX even after timeout. Select Serial, then Start for two minutes of setup.\n\nStorage pauses calls and restarts MAX on entry. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. MAX restarts automatically with the cable connected. Unplug USB only if MAX stays in Storage after ejection.": {
-    "es": "Solo carga desactiva los datos USB. El temporizador selecciona el modo predeterminado. Usa 0 para elegir a mano. Serie y Almacenamiento requieren desbloquear MAX incluso al terminar la espera. Elige Serie e Iniciar para configurar MAX en dos minutos.\n\nAl entrar en Almacenamiento, MAX se reinicia y suspende las llamadas. La unidad Internal guarda archivos personales y puede estar vacía. Los ajustes y las bases de datos privados permanecen ocultos.\n\nExpulsa todas las unidades de forma segura desde el ordenador. MAX se reinicia automáticamente con el cable conectado. Desconecta el USB solo si MAX sigue en Almacenamiento tras la expulsión.",
-    "it": "Solo ricarica disattiva i dati USB. Il timer seleziona la modalità predefinita. Imposta 0 per scegliere a mano. Seriale e Archivio richiedono lo sblocco di MAX anche a tempo scaduto. Scegli Seriale, poi Avvia per configurare MAX entro due minuti.\n\nQuando entri in Archivio, MAX si riavvia e sospende le chiamate. L’unità Internal contiene i file personali e può essere vuota. Le impostazioni e i database privati restano nascosti.\n\nEspelli in sicurezza tutte le unità dal computer. MAX si riavvia da solo con il cavo collegato. Scollega il cavo USB solo se MAX resta in Archivio dopo l’espulsione."
+  "Charge only disables USB data. The timer selects the default mode. Set it to 0 to choose manually. Unlock this device to use Serial or Storage, even after the timer expires. For setup, choose Serial and tap Start. You have two minutes.\n\nStorage restarts this device and pauses calls. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. This device restarts automatically. Leave the cable connected unless Storage stays open after safe ejection.": {
+    "es": "Solo carga desactiva los datos USB. El temporizador selecciona el modo predeterminado. Usa 0 para elegir a mano. Desbloquea este dispositivo para usar Serie o Almacenamiento, incluso al terminar la espera. Para configurarlo, elige Serie y pulsa Iniciar. Tienes dos minutos.\n\nAlmacenamiento reinicia este dispositivo y suspende las llamadas. Internal contiene archivos personales y puede estar vacía. Los ajustes y las bases de datos privados permanecen ocultos.\n\nExpulsa todas las unidades con seguridad desde el ordenador. Este dispositivo se reinicia automáticamente. Deja el cable conectado salvo que Almacenamiento siga abierto tras la expulsión.",
+    "it": "Solo ricarica disattiva i dati USB. Il timer seleziona la modalità predefinita. Imposta 0 per scegliere a mano. Per usare Seriale o Archivio, sblocca questo dispositivo anche a tempo scaduto. Per configurarlo, scegli Seriale e tocca Avvia. Hai due minuti.\n\nArchivio riavvia questo dispositivo e sospende le chiamate. Internal contiene i file personali e può essere vuota. Impostazioni e database privati restano nascosti.\n\nEspelli in sicurezza tutte le unità dal computer. Questo dispositivo si riavvia da solo. Lascia il cavo collegato, a meno che Archivio resti aperto dopo l’espulsione."
   },
   "Charge soon": {
     "es": "Carga pronto",
@@ -1291,9 +1291,9 @@
     "es": "Elige Bajo demanda para la sincronización periódica. Siempre activo consume más batería.",
     "it": "Scegli Su richiesta per il sync periodico. Sempre attivo consuma più batteria."
   },
-  "Choose RNDIS or ECM to match the USB network driver on your computer. If no network adapter appears, restart the MAX and try the other mode. Data charges may apply.": {
-    "es": "Elige RNDIS o ECM según el controlador de red USB del ordenador. Si no aparece un adaptador de red, reinicia el MAX y prueba el otro modo. El tráfico de datos puede tener un coste.",
-    "it": "Scegli RNDIS o ECM in base al driver di rete USB del computer. Se non compare una scheda di rete, riavvia il MAX e prova l’altra modalità. Il traffico dati può avere un costo."
+  "Choose RNDIS or ECM to match your computer’s USB network driver. If no adapter appears, restart this device and try the other mode. Data charges may apply.": {
+    "es": "Elige RNDIS o ECM según el controlador de red USB del ordenador. Si no aparece un adaptador de red, reinicia este dispositivo y prueba el otro modo. El tráfico de datos puede tener un coste.",
+    "it": "Scegli RNDIS o ECM in base al driver di rete USB del computer. Se non compare una scheda di rete, riavvia questo dispositivo e prova l’altra modalità. Il traffico dati può avere un costo."
   },
   "Choose USB mode": {
     "es": "Elegir modo USB",
@@ -1899,13 +1899,13 @@
     "es": "Máximo ocho alarmas.",
     "it": "Massimo otto sveglie."
   },
-  "Eject all drives on the computer. MAX will restart automatically.": {
-    "es": "Expulsa todas las unidades desde el ordenador. MAX se reiniciará automáticamente.",
-    "it": "Espelli tutte le unità dal computer. MAX si riavvierà da solo."
+  "Eject all drives on the computer. This device will restart automatically.": {
+    "es": "Expulsa todas las unidades desde el ordenador. Este dispositivo se reiniciará automáticamente.",
+    "it": "Espelli tutte le unità dal computer. Questo dispositivo si riavvierà da solo."
   },
-  "Eject the drive on the computer. MAX will restart automatically.": {
-    "es": "Expulsa la unidad desde el ordenador. MAX se reiniciará automáticamente.",
-    "it": "Espelli l’unità dal computer. MAX si riavvierà da solo."
+  "Eject the drive on the computer. This device will restart automatically.": {
+    "es": "Expulsa la unidad desde el ordenador. Este dispositivo se reiniciará automáticamente.",
+    "it": "Espelli l’unità dal computer. Questo dispositivo si riavvierà da solo."
   },
   "Emergency": {
     "es": "Emergencia",
@@ -2587,7 +2587,7 @@
     "es": "IPv4 para PPP",
     "it": "IPv4 per PPP"
   },
-  "If MAX stays here after ejection, unplug USB.": {
+  "If this screen stays open after ejection, unplug USB.": {
     "es": "Si tras la expulsión sigues viendo esta pantalla, desconecta el USB.",
     "it": "Se dopo l’espulsione vedi ancora questa schermata, scollega il cavo USB."
   },
@@ -5291,9 +5291,9 @@
     "es": "Detener búsqueda",
     "it": "Ferma ricerca"
   },
-  "Stop sharing and restart MAX?": {
-    "es": "¿Dejar de compartir y reiniciar MAX?",
-    "it": "Interrompere la condivisione e riavviare MAX?"
+  "Stop sharing and restart this device?": {
+    "es": "¿Dejar de compartir y reiniciar este dispositivo?",
+    "it": "Interrompere la condivisione e riavviare questo dispositivo?"
   },
   "Stopped": {
     "es": "Detenido",
@@ -5327,9 +5327,9 @@
     "es": "Memoria ocupada. Finaliza las llamadas y transferencias.",
     "it": "Memoria occupata. Termina le chiamate e i trasferimenti."
   },
-  "Storage pauses calls. MAX restarts on entry and exit.": {
-    "es": "Almacenamiento suspende las llamadas. MAX se reinicia al entrar y al salir.",
-    "it": "Archivio sospende le chiamate. MAX si riavvia quando entri e quando esci."
+  "Storage pauses calls. This device restarts on entry and exit.": {
+    "es": "Almacenamiento pausa las llamadas. Este dispositivo se reinicia al entrar y al salir.",
+    "it": "Archivio sospende le chiamate. Questo dispositivo si riavvia all’ingresso e all’uscita."
   },
   "Storage stopped. Restarting...": {
     "es": "Memoria desconectada. Reiniciando...",
@@ -5554,6 +5554,10 @@
   "These options apply to the section you just opened. Check the current values before changing them.": {
     "es": "Estas opciones corresponden a la sección que acabas de abrir. Revisa los valores actuales antes de cambiarlos.",
     "it": "Queste opzioni riguardano la sezione che hai appena aperto. Controlla i valori attuali prima di modificarli."
+  },
+  "This device": {
+    "es": "Este dispositivo",
+    "it": "Questo dispositivo"
   },
   "This hub takes ": {
     "es": "Este hub admite ",
@@ -5915,9 +5919,9 @@
     "es": "Usa SMS para números de teléfono. Abre LoRa para LXMF y RRC. BT Chat y ESP-NOW se comunican con dispositivos cercanos.",
     "it": "Usa SMS per i numeri di telefono. Apri LoRa per LXMF e RRC. BT Chat ed ESP-NOW comunicano con dispositivi vicini."
   },
-  "Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving or locking clears the session.": {
-    "es": "Activa el Wi-Fi y usa la misma clave en ambos dispositivos. Toca el número de mensajes sin leer para verlos. Al salir o bloquear el MAX se borra la sesión.",
-    "it": "Attiva il Wi-Fi e usa la stessa chiave su entrambi i dispositivi. Tocca il numero dei non letti per vedere i nuovi messaggi. Se esci o blocchi il MAX, la sessione viene cancellata."
+  "Use Wi-Fi and the same room key on both devices. Tap the unread count to see new messages. Leaving the room or locking this device clears the session.": {
+    "es": "Activa el Wi-Fi y usa la misma clave en ambos dispositivos. Toca el número de mensajes sin leer para ver los nuevos. Al salir de la sala o bloquear este dispositivo se borra la sesión.",
+    "it": "Attiva il Wi-Fi e usa la stessa chiave su entrambi i dispositivi. Tocca il numero dei non letti per vedere i nuovi messaggi. Se esci dalla stanza o blocchi questo dispositivo, la sessione viene cancellata."
   },
   "Use a 240 × 320, 1-bit BMP at /jacce/lockscreen.bmp.": {
     "es": "Usa un BMP de 240 × 320, 1 bit, en /jacce/lockscreen.bmp.",

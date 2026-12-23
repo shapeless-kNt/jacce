@@ -1,9 +1,9 @@
-name: jacceOS 0.5b-14 T-Deck MAX
+name: jacceOS 0.5b-15 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5b-14']
+    tags: ['0.5b-15']
 
 permissions:
   contents: read
@@ -80,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Publish 0.5b-14 if missing
+      - name: Publish 0.5b-15 if missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -92,30 +92,30 @@ jobs:
           fi
           (cd release && sha256sum --check SHA256SUMS)
           assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt)
-          if gh release view 0.5b-14 --json tagName > /dev/null; then
-            ref=refs/tags/0.5b-14
-            git diff --exit-code refs/tags/0.5b-14 HEAD -- release/SHA256SUMS
+          if gh release view 0.5b-15 --json tagName > /dev/null; then
+            ref=refs/tags/0.5b-15
+            git diff --exit-code refs/tags/0.5b-15 HEAD -- release/SHA256SUMS
           else
             ref=HEAD
-            if git rev-parse --verify --quiet refs/tags/0.5b-14 >/dev/null; then
-              test "$(git rev-list -n1 refs/tags/0.5b-14)" = "$GITHUB_SHA"
+            if git rev-parse --verify --quiet refs/tags/0.5b-15 >/dev/null; then
+              test "$(git rev-list -n1 refs/tags/0.5b-15)" = "$GITHUB_SHA"
             fi
-            git archive --format=zip --prefix=jacce-0.5b-14/ --output=jacce-0.5b-14.zip HEAD
-            gh release create 0.5b-14 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-14 · T-Deck MAX' --latest \
-              --notes-file release/NOTES.md jacce-0.5b-14.zip "${assets[@]}"
+            git archive --format=zip --prefix=jacce-0.5b-15/ --output=jacce-0.5b-15.zip HEAD
+            gh release create 0.5b-15 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5b-15 · T-Deck MAX' --latest \
+              --notes-file release/NOTES.md jacce-0.5b-15.zip "${assets[@]}"
           fi
           # An existing tag can predate later documentation changes on main.
           # Check its files against the tagged revision, never overwrite them.
           verify_assets() {
             local json file digest
-            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5b-14") || return 1
+            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5b-15") || return 1
             jq -e '.draft == false and .prerelease == false and
-              any(.assets[]; .name == "jacce-0.5b-14.zip" and .state == "uploaded" and .size > 0)' \
+              any(.assets[]; .name == "jacce-0.5b-15.zip" and .state == "uploaded" and .size > 0)' \
               <<<"$json" >/dev/null || return 1
             if [[ "$ref" == HEAD ]]; then
-              digest=$(sha256sum jacce-0.5b-14.zip | cut -d' ' -f1) || return 1
+              digest=$(sha256sum jacce-0.5b-15.zip | cut -d' ' -f1) || return 1
               jq -e --arg sha "sha256:$digest" \
-                'any(.assets[]; .name == "jacce-0.5b-14.zip" and .digest == $sha)' \
+                'any(.assets[]; .name == "jacce-0.5b-15.zip" and .digest == $sha)' \
                 <<<"$json" >/dev/null || return 1
             fi
             for file in "${assets[@]}"; do
@@ -129,5 +129,5 @@ jobs:
             sleep "$delay"
             if verify_assets; then exit 0; fi
           done
-          echo "::error::Release 0.5b-14 is incomplete or its checksums differ from the tag"
+          echo "::error::Release 0.5b-15 is incomplete or its checksums differ from the tag"
           exit 1

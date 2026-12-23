@@ -18,6 +18,10 @@ extern "C" {
 #include "ff.h"
 #include "diskio.h"
 void jacce_storage_descriptors(const uint8_t*, bool, bool);
+#ifdef JACCE_LFS_DISK_PORT
+void jacce_disk_idle(void);
+bool jacce_msc_idle(uint32_t*);
+#endif
 }
 extern void usbBusAttach(bool);
 extern int jacceUsbStatus(bool);
@@ -42,6 +46,59 @@ bool sdIo(bool write,uint32_t sector,uint8_t* bytes,uint32_t count) {
     if (!bus.locked() || card==0xff) return false;
     DRESULT result=write?disk_write(card,bytes,sector,count):disk_read(card,bytes,sector,count);
     return result==RES_OK;
+}
+
+// Exclusive to the disk boot. The USB task owns this slot until it signals
+// the worker, then must wait for done before reusing the slot or its buffer.
+struct {
+    TaskHandle_t task;
+    StaticSemaphore_t storage;
+    SemaphoreHandle_t done;
+    bool write, ok;
+    uint32_t sector, count;
+    uint8_t* bytes;
+} sdJob{};
+void cardTask(void*) {
+    auto pause=millis();
+    for (;;) {
+        if (!ulTaskNotifyTake(pdTRUE,portMAX_DELAY)) continue;
+        if (!sdJob.count) break;
+        sdJob.ok=sdIo(sdJob.write,sdJob.sector,sdJob.bytes,sdJob.count);
+        xSemaphoreGive(sdJob.done);
+        // Slow cards can hold the CPU polling for busy. Let idle run even
+        // when there is already another full buffer waiting.
+        if (millis()-pause>=500) { delay(1); pause=millis(); }
+    }
+    xSemaphoreGive(sdJob.done);
+    vTaskDelete(nullptr);
+}
+void postCard(bool write,uint32_t sector,uint8_t* bytes,uint32_t count) {
+    sdJob.write=write;
+    sdJob.sector=sector;
+    sdJob.bytes=bytes;
+    sdJob.count=count;
+    xTaskNotifyGive(sdJob.task);
+}
+bool waitCard() {
+    while (xSemaphoreTake(sdJob.done,portMAX_DELAY)!=pdTRUE) {}
+    return sdJob.ok;
+}
+CardWorker startCardTask() {
+    sdJob.done=xSemaphoreCreateBinaryStatic(&sdJob.storage);
+    if (!sdJob.done || xTaskCreatePinnedToCore(cardTask,"usb-sd",4096,nullptr,2,
+            &sdJob.task,xPortGetCoreID()^1)!=pdPASS) {
+        sdJob.task=nullptr;
+        return {};
+    }
+    return {postCard,waitCard};
+}
+void stopCardTask() {
+    configureBatch(nullptr); // Drain the last run, including on cable loss.
+    if (sdJob.task) {
+        postCard(false,0,nullptr,0);
+        waitCard();
+        sdJob.task=nullptr;
+    }
 }
 bool sdSync() {
     SharedSPILock bus;
@@ -151,7 +208,6 @@ void run(bool (*pump)()) {
     if (esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX,0,"usb-io",&cpu)==ESP_OK)
         esp_pm_lock_acquire(cpu);
     auto* buffer=static_cast<uint8_t*>(heap_caps_malloc(BatchBytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
-    configureBatch(buffer);
     Volume flash{},removable{};
     const bool internal=openInternal(flash);
     trace(Probing);
@@ -162,10 +218,10 @@ void run(bool (*pump)()) {
     if (sd) msg+="\njacce microSD";
     if (unitCount) {
         msg+="\n\n";
-        msg+=unitCount==2 ? TR("Eject all drives on the computer. MAX will restart automatically.")
-                          : TR("Eject the drive on the computer. MAX will restart automatically.");
+        msg+=unitCount==2 ? TR("Eject all drives on the computer. This device will restart automatically.")
+                          : TR("Eject the drive on the computer. This device will restart automatically.");
         msg+="\n\n";
-        msg+=TR("If MAX stays here after ejection, unplug USB.");
+        msg+=TR("If this screen stays open after ejection, unplug USB.");
     }
     display(msg);
     if (!unitCount) { trace(NoMedia); delay(4000); return; }
@@ -196,8 +252,14 @@ void run(bool (*pump)()) {
         delay(3000);
         return;
     }
+    configureBatch(buffer,sd && buffer ? startCardTask() : CardWorker{});
     StorageSession session;
     uint32_t sample=millis();
+#ifdef JACCE_LFS_DISK_PORT
+    uint32_t active=sample;
+    uint32_t seen=0;
+    bool vbus=false;
+#endif
     for (;;) {
         tud_task_ext(2,false);
         if (diagnostic[1]==Connecting && tud_mounted()) trace(Connected);
@@ -205,12 +267,27 @@ void run(bool (*pump)()) {
         if (session.finished(now,allEjected())) break;
         if (now-sample>=100) {
             sample=now;
-            if (session.unplugged(now,jacceUsbStatus(false))) break;
+            const int power=jacceUsbStatus(false);
+            if (session.unplugged(now,power)) break;
+#ifdef JACCE_LFS_DISK_PORT
+            vbus=power==1;
+#endif
         }
+#ifdef JACCE_LFS_DISK_PORT
+        // At most one erase command while the bus is quiet. Do
+        // not overlap transfers, suspend, ejection or card operations.
+        if (!jacce_msc_idle(&seen) || tud_task_event_ready() || command.pending ||
+                pendingEject!=NoEject || !vbus || !tud_ready()) {
+            active=now;
+        } else if (internal && units[0].ready() && now-active>=120) {
+            jacce_disk_idle();
+        }
+#endif
     }
     const bool ejected=allEjected();
     trace(ejected ? Ejected : Unplugged);
     tud_disconnect();
+    stopCardTask();
     for (auto& unit:units) if (unit.ready()) unit.sync();
     tud_deinit(0);
     usb_del_phy(phy);

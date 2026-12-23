@@ -13,26 +13,55 @@ constexpr uint8_t NoEject = 0xff;
 uint8_t pendingEject = NoEject;
 
 constexpr uint32_t BatchBytes = 64 * 1024;
+constexpr uint32_t CardBurst = 8 * 1024;
 static_assert(BatchBytes % CFG_TUD_MSC_EP_BUFSIZE == 0);
+static_assert(CardBurst % CFG_TUD_MSC_EP_BUFSIZE == 0 && 2*CardBurst<=BatchBytes);
 uint8_t* batch = nullptr;
+
+// At most one outstanding SD operation. start() hands one complete buffer
+// to the worker. join() returns ownership even when the medium failed.
+struct CardWorker {
+    void (*start)(bool,uint32_t,uint8_t*,uint32_t)=nullptr;
+    bool (*join)()=nullptr;
+} worker;
+
 // A batch never spans commands, media or resets. The USB core can have
 // only one active CBW. A subsequent CBW always starts from an empty batch.
 struct Command {
     uint32_t start=0, next=0, remaining=0, limit=0;
     uint8_t lun=0;
-    bool write=false;
+    bool write=false, pipeline=false, pending=false;
+    uint32_t slot=0, committed=0;
+
+    bool finish() {
+        if (!pending) return true;
+        pending=false;
+        if (!worker.join()) return false;
+        if (write) committed+=limit;
+        return true;
+    }
 } command;
 
-void configureBatch(uint8_t* buffer) {
-    batch=buffer;
+uint32_t abortCommand(uint32_t transferred=0) {
+    // Let any complete run finish before reusing its buffer. Discard partial
+    // writes. A failed CSW must not count staged bytes as committed.
+    command.finish();
+    if (command.remaining && command.write)
+        transferred=std::min(transferred,command.committed*Sector);
     command={};
+    pendingEject=NoEject;
+    return transferred;
+}
+void configureBatch(uint8_t* buffer,CardWorker sdWorker={}) {
+    abortCommand();
+    batch=buffer;
+    worker=sdWorker;
 }
 
 // Freeze the mapping before connecting. Ejecting a drive must never
 // renumber the other drive or change GET_MAX_LUN during this session.
 void configureUnits(const Volume& flash, const Volume& sd) {
-    pendingEject = NoEject;
-    command={};
+    abortCommand();
     internalFirst = flash.ready();
     unitCount = uint8_t(internalFirst) + uint8_t(sd.ready());
     units[0] = internalFirst ? flash : sd;
@@ -64,24 +93,44 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
             tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x24,0);
             return -1;
         }
-        const uint32_t run=std::min(c.limit,used+c.remaining);
+        const uint32_t left=used+c.remaining;
+        const uint32_t run=std::min(c.limit,left);
+        auto* current=batch+c.slot;
         bool ok=true;
         if (write) {
-            std::memcpy(batch+used*Sector,data,bytes);
-            // Complete the medium operation synchronously BEFORE the last
-            // chunk returns and TinyUSB can send its success status.
-            if (used+n==run) ok=vol.transfer(true,c.start,0,batch,run*Sector);
+            std::memcpy(current+used*Sector,data,bytes);
+            if (used+n==run) {
+                // Only complete runs can overlap USB. The final one always
+                // finishes synchronously before TinyUSB can send success.
+                ok=c.finish();
+                if (ok && c.pipeline && left>run) {
+                    worker.start(true,c.start,current,run);
+                    c.pending=true;
+                } else if (ok) {
+                    ok=vol.transfer(true,c.start,0,current,run*Sector);
+                    if (ok) c.committed+=run;
+                }
+            }
         } else {
-            if (!used) ok=vol.transfer(false,c.start,0,batch,run*Sector);
-            if (ok) std::memcpy(data,batch+used*Sector,bytes);
+            if (!used) {
+                ok=c.pending ? c.finish() : vol.transfer(false,c.start,0,current,run*Sector);
+                if (ok && c.pipeline && left>run) {
+                    // Fetch only sectors explicitly requested in this READ10.
+                    worker.start(false,c.start+run,batch+(c.slot^CardBurst),std::min(c.limit,left-run));
+                    c.pending=true;
+                }
+            }
+            if (ok) std::memcpy(data,current+used*Sector,bytes);
         }
         if (ok) {
             c.next+=n;
             c.remaining-=n;
-            if (used+n==run) c.start=c.next;
+            if (used+n==run) {
+                c.start=c.next;
+                if (c.pipeline) c.slot^=CardBurst;
+            }
             return int32_t(bytes);
         }
-        c={};
     } else if (vol.transfer(write,lba,offset,data,bytes)) return int32_t(bytes);
     tud_msc_set_sense(lun,SCSI_SENSE_MEDIUM_ERROR,write?0x0c:0x11,0);
     return -1;
@@ -90,16 +139,21 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
 }
 
 using namespace jacce::fw::drives;
+extern "C" uint32_t jacce_msc_abort(uint32_t transferred) {
+    return abortCommand(transferred);
+}
 extern "C" bool jacce_msc_begin(uint8_t lun,bool write,uint32_t lba,uint16_t blocks,uint32_t bytes) {
-    command={};
+    abortCommand();
     if (!present(lun)) return false;
     const auto size=units[lun].sectors;
     if (!blocks || bytes!=uint32_t(blocks)*Sector || lba>=size || blocks>size-lba) {
         tud_msc_set_sense(lun,SCSI_SENSE_ILLEGAL_REQUEST,0x21,0);
         return false;
     }
-    const auto limit=(internalFirst && lun==0 ? BatchBytes : BatchBytes/2)/Sector;
-    if (batch) command={lba,lba,blocks,limit,lun,write};
+    const bool internal=internalFirst && lun==0;
+    const bool pipeline=!internal && worker.start && worker.join;
+    const auto limit=(internal ? BatchBytes : (pipeline ? CardBurst : BatchBytes/2))/Sector;
+    if (batch) command={lba,lba,blocks,limit,lun,write,pipeline};
     return true;
 }
 extern "C" uint8_t tud_msc_get_maxlun_cb() { return unitCount; } // TinyUSB subtracts one

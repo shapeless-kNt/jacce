@@ -136,6 +136,9 @@ int main(int argc,char** argv) {
     assert(internal.transfer(false,31,0,out.data(),out.size()) && data==out);
     assert(!internal.eject());
     synced=true;
+    internal.checkpoint=[](){return false;};
+    assert(!internal.eject() && internal.ready());
+    internal.checkpoint=[](){return true;};
     internal.prevent=true;
     assert(!internal.eject());
     internal.prevent=false;
