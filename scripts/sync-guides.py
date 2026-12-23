@@ -36,6 +36,8 @@ def chapters(lang, guide):
         body = content.split("\n[↑ ", 1)[0].strip()
         body = re.sub(r"\]\(([^)]+)\)", link_from_root, body)
         body = body.replace('src="screens/', 'src="docs/screens/')
+        # GitHub only renders alert markers at the top level, outside details.
+        body = re.sub(r"^> \[!(?:WARNING|CAUTION)\]\n", "", body, flags=re.M)
         body = re.sub(r"^### ", "#### ", body, flags=re.M)
         body = re.sub(r"\]\(#", f"](docs/guide.{lang}.md#", body)
         output.extend([

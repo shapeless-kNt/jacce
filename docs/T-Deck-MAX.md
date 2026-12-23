@@ -39,7 +39,7 @@ Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica
 2. Scegli una conversazione per raggiungere il primo SMS da leggere. Scorri fino a **Messaggi precedenti** o **Messaggi successivi** per sfogliare il resto. Puoi consultare la cronologia anche senza servizio mobile.
 3. Se compare **Impossibile caricare alcuni SMS.**, verifica che la microSD originale sia disponibile e tocca **Riprova**. Se compare **Stato di lettura non salvato**, controlla lo spazio disponibile. Dopo un riavvio il messaggio potrebbe risultare ancora da leggere.
 
-Il MAX registra la lettura dei nuovi SMS quando il testo è visibile sullo schermo sbloccato. Gli SMS delle versioni precedenti senza stato di lettura risultano già letti. Per consultare gli archivi cifrati servono i file e le chiavi originali. L’immagine completa sovrascrive le impostazioni NVS e può rendere illeggibili gli archivi. Prima di aggiornare salva i dati della microSD e segui le istruzioni per l’[aggiornamento della sola applicazione](../README.md#aggiornamento-da-usb).
+Il MAX registra la lettura dei nuovi SMS quando il testo è visibile sullo schermo sbloccato. Gli SMS delle versioni precedenti senza stato di lettura risultano già letti. Per consultare gli archivi cifrati servono i file e le chiavi originali. L’immagine completa sovrascrive le impostazioni NVS e può rendere illeggibili gli archivi. Prima di aggiornare salva i dati della microSD e segui le istruzioni per l’[aggiornamento della sola applicazione](guide.it.md#installazione-e-aggiornamento-dal-browser).
 
 La cronologia SMS può crescere finché c’è spazio disponibile. Il MAX non può ricostruire gli SMS già eliminati dalle versioni precedenti o mai salvati.
 
@@ -49,7 +49,7 @@ In **Messaggi → LoRa** il numero accanto a **LXMF diretto** riguarda le conver
 
 Apri **Chat RRC** e scegli una stanza. Il MAX cerca il primo messaggio da leggere nella memoria interna, anche se sta ancora cercando il collegamento al server. Puoi usare **Messaggi precedenti** e **Messaggi successivi** per sfogliare le pagine. Se il caricamento fallisce, tocca **Riprova**. Gli avvisi di riconnessione indicano una possibile interruzione nella cronologia.
 
-La memoria riservata a RRC conserva fino a 100 voci per stanza, inclusi gli avvisi di riconnessione. Quando lo spazio si esaurisce, le voci più vecchie possono essere eliminate. L’[aggiornamento della sola applicazione](../README.md#aggiornamento-da-usb) lascia intatto il volume dati.
+La memoria riservata a RRC conserva fino a 100 voci per stanza, inclusi gli avvisi di riconnessione. Quando lo spazio si esaurisce, le voci più vecchie possono essere eliminate. L’[aggiornamento della sola applicazione](guide.it.md#installazione-e-aggiornamento-dal-browser) lascia intatto il volume dati.
 
 ### Comandi e risposte della Chat RRC
 

@@ -1,4 +1,4 @@
-[**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Guida illustrata](#guida-illustrata) · [Installazione e configurazione USB](#installazione-e-configurazione-usb) · [Scarica jacceOS](#scarica-jacceos) · [Compilazione](#compilazione)
+[**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Guida illustrata](#guida-illustrata) · [Installazione e configurazione USB](#aggiornamento-da-usb) · [Scarica jacceOS](#scarica-jacceos) · [Compilazione](#compilazione)
 
 ![jacceOS 0.5b-15 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
@@ -699,7 +699,6 @@ Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. A
 
 #### Trasferire file via USB
 
-> [!WARNING]
 > **Archivio riavvia il MAX e sospende la telefonia e le app.** Puoi perdere chiamate durante il trasferimento.
 
 Sblocca il MAX, scegli **Archivio** e inserisci la password se richiesta. Dopo il riavvio il computer vede le unità disponibili tramite USB Mass Storage. Puoi copiare, creare, rinominare e cancellare file e cartelle direttamente dal gestore file del computer.
@@ -1143,7 +1142,6 @@ Disabilita la registrazione di nuove note. Il microfono resta fisicamente colleg
 
 #### Limiti delle funzioni SOS
 
-> [!CAUTION]
 > **Tieni a disposizione un telefono funzionante. Non fare chiamate di prova al 112.** Le funzioni di emergenza non sono state validate da un capo all’altro su hardware reale. Rete, alimentazione, copertura e stato del modem possono impedire una chiamata o la consegna di un avviso.
 >
 > Il rilevamento cadute può inviare avvisi ai contatti configurati. **Non chiama automaticamente il 112.**
@@ -1190,7 +1188,7 @@ Hai dieci secondi per annullare con il cursore. Poi jacceOS tenta di avvisare i 
 
 <!-- guide:end -->
 
-## Installazione e configurazione USB
+## Aggiornamento da USB
 
 Se jacceOS è già installato, sblocca il dispositivo e scegli **Seriale**. Apri la [pagina USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato. Puoi aggiornare il firmware o cambiare solo le impostazioni.
 
@@ -1202,7 +1200,6 @@ Se jacceOS è già installato, sblocca il dispositivo e scegli **Seriale**. Apri
 
 Usa questo firmware solo su **LILYGO T-Deck MAX con modem SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello della scheda](src/boards/tdeckmax/config/BoardConfig.h). La porta USB identifica solo il chip.
 
-> [!WARNING]
 > Per conservare file, chiavi e impostazioni scegli **Aggiornamento app** su un MAX compatibile. **Installazione completa** cancella tutti i 16 MiB della flash. Senza le chiavi originali potresti perdere l’accesso agli archivi cifrati sulla microSD.
 
 1. Fai una copia separata dei dati della microSD, lascia collegata la batteria e chiudi i monitor seriali. Collega un solo MAX con un cavo dati. Se appare la scelta USB, sbloccalo e scegli **Seriale**.
@@ -1213,6 +1210,8 @@ Usa questo firmware solo su **LILYGO T-Deck MAX con modem SIMCom A7682E**, ESP32
 [Installazione passo per passo](docs/guide.it.md#installazione-e-aggiornamento-dal-browser) · [Aggiornamento da terminale](#scarica-jacceos)
 
 </details>
+
+### Configurazione USB
 
 <details>
 <summary><strong>Configurare il dispositivo e scegliere la modalità USB</strong></summary>

@@ -1,4 +1,4 @@
-[Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Illustrated guide](#illustrated-guide) · [USB installation and setup](#usb-installation-and-setup) · [Download jacceOS](#download-jacceos) · [Build](#build)
+[Italiano](README.md) · [**English**](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Illustrated guide](#illustrated-guide) · [USB installation and setup](#update-over-usb) · [Download jacceOS](#download-jacceos) · [Build](#build)
 
 ![jacceOS 0.5b-15 for T-Deck MAX · shapeless-kNt/jacce](docs/jacceos.svg)
 
@@ -699,7 +699,6 @@ The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may 
 
 #### Transfer files over USB
 
-> [!WARNING]
 > **Storage mode restarts the MAX and pauses phone service and apps.** You may miss calls during transfers.
 
 Unlock the MAX, choose **Storage** and enter the password if prompted. After the restart, the computer detects the available drives via USB Mass Storage. Use the computer’s file manager to copy, create, rename and delete files and folders.
@@ -1143,7 +1142,6 @@ Disable new voice-note recordings. This software setting leaves the microphone p
 
 #### SOS limitations
 
-> [!CAUTION]
 > **Keep a working phone available. Never place a test call to 112.** The emergency functions have no end-to-end hardware validation. Network availability, power, coverage and modem state can prevent calls or alert delivery.
 >
 > Fall detection can send alerts to the contacts you choose. **It never calls 112 automatically.**
@@ -1190,7 +1188,7 @@ You have ten seconds to cancel using the slider. jacceOS then attempts to notify
 
 <!-- guide:end -->
 
-## USB installation and setup
+## Update over USB
 
 If jacceOS is already installed, unlock the device and choose **Serial**. Open the [USB page](https://shapeless-knt.github.io/jacce/#en) on a trusted computer. You can update the firmware or just change settings.
 
@@ -1202,7 +1200,6 @@ If jacceOS is already installed, unlock the device and choose **Serial**. Open t
 
 Use this firmware only on a **LILYGO T-Deck MAX with a SIMCom A7682E modem**, ESP32-S3, 16 MiB of flash and 8 MiB of PSRAM. Check the [board model](src/boards/tdeckmax/config/BoardConfig.h). USB identifies only the chip.
 
-> [!WARNING]
 > Choose **App update** on a compatible MAX to keep files, keys and settings. **Full installation** erases all 16 MiB of flash. Losing the original keys can make encrypted archives on the microSD unreadable.
 
 1. Back up the microSD separately, keep the battery attached and close serial monitors. Connect a single MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**.
@@ -1213,6 +1210,8 @@ Use this firmware only on a **LILYGO T-Deck MAX with a SIMCom A7682E modem**, ES
 [Step-by-step installation](docs/guide.en.md#install-or-update-from-your-browser) · [Command-line update](#download-jacceos)
 
 </details>
+
+### USB setup
 
 <details>
 <summary><strong>Configure the device and choose a USB mode</strong></summary>

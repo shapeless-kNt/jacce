@@ -4,7 +4,7 @@ Con **jacceOS 0.5b-15** il T-Deck MAX con A7682E può condividere la connessione
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
-Se stai usando **Archivio**, attendi la fine delle scritture ed espelli in sicurezza tutte le unità del MAX dal computer. Dopo aver confermato l’espulsione dell’ultima unità, il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB. Puoi lasciare il cavo collegato. Se il computer non invia il comando al dispositivo e il MAX resta in **Archivio**, scollega il cavo solo dopo la conferma di rimozione sicura di tutte le unità. [Trasferire file via USB](../README.md#trasferire-file-via-usb).
+Se stai usando **Archivio**, attendi la fine delle scritture ed espelli in sicurezza tutte le unità del MAX dal computer. Dopo aver confermato l’espulsione dell’ultima unità, il MAX si riavvia in **Solo ricarica** senza riproporre la scelta USB. Puoi lasciare il cavo collegato. Se il computer non invia il comando al dispositivo e il MAX resta in **Archivio**, scollega il cavo solo dopo la conferma di rimozione sicura di tutte le unità. [Trasferire file via USB](guide.it.md#trasferire-file-via-usb).
 
 ## Avviare e interrompere la condivisione
 
@@ -12,7 +12,7 @@ Se stai usando **Archivio**, attendi la fine delle scritture ed espelli in sicur
 2. Torna in **Connessioni** e apri **Reticulum → Reticulum su IP**. Se è collegato anche il Wi-Fi, scegli **Priorità uplink → LTE, poi Wi-Fi**. Attendi che **Connessione** indichi **via LTE**. Le tacche di segnale indicano solo la ricezione radio.
 3. Se il cavo dati USB-C è già collegato dopo l’espulsione, puoi proseguire. Altrimenti collegalo e scegli **Solo ricarica**. Sblocca il MAX per attivare la condivisione separatamente. In **Connessioni → Rete mobile → Avanzate → Tethering USB** scegli **RNDIS** oppure **ECM** in base al driver di rete USB del computer e conferma con **Avvia**. Se il computer non rileva una scheda di rete, riavvia il MAX e prova l’altra modalità.
 4. Sul computer lascia automatici indirizzo IPv4 e DNS. Il gateway è `192.168.244.1` con prefisso `/24`. Evita sovrapposizioni con reti locali e VPN.
-5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Al riavvio il MAX propone di nuovo la [scelta USB](../README.md#scegliere-la-modalità-usb). Se vuoi usare la porta seriale USB, sblocca il MAX e scegli **Seriale**. Ripristina la modalità dati e la priorità di rete precedenti.
+5. Per terminare, riapri **Rete mobile → Avanzate → Tethering USB** e scegli **Riavvia**. Al riavvio il MAX propone di nuovo la [scelta USB](guide.it.md#scegliere-la-modalità-usb). Se vuoi usare la porta seriale USB, sblocca il MAX e scegli **Seriale**. Ripristina la modalità dati e la priorità di rete precedenti.
 
 La condivisione richiede una connessione LTE attiva e può aumentare i consumi. Dopo il riavvio scegli **Rete mobile → Dati mobili → Su richiesta** se usi Internet solo ogni tanto, oppure **Modalità LTE → Voce e SMS** se ti servono solo chiamate e SMS. Con il modem acceso la UART interna del modem resta in ascolto con tutti i [profili energetici](energy.md).
 

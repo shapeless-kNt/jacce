@@ -99,7 +99,9 @@ class CheckMax(unittest.TestCase):
             for page in (home, guide):
                 self.assertIn("> [!CAUTION]", page.split("## ", 1)[0])
                 self.assertIn("112", page.split("## ", 1)[0])
-                self.assertGreaterEqual(page.count("> [!CAUTION]"), 2)
+            self.assertGreaterEqual(guide.count("> [!CAUTION]"), 2)
+            for section in re.findall(r"<details>(.*?)</details>", home, re.S):
+                self.assertNotRegex(section, r"(?m)^> \[![A-Z]+\]")
                 self.assertEqual(page.count("<details>"), page.count("</details>"))
             self.assertEqual(len(re.findall(r"<summary><strong>\d{2} · ", home)), 13)
             base = f"screens/{lang}/"
@@ -136,7 +138,11 @@ class CheckMax(unittest.TestCase):
             self.assertIn(f"]({guide})", text(home))
             self.assertIn(f"](../{home})", text(guide))
             chapters.add(tuple(re.findall(r"^## (\d+)\. ", text(guide), re.M)))
-            for name in (home, guide):
+            pages = [home, guide]
+            if lang == "it":
+                pages.extend(str(p.relative_to(ROOT)) for p in (ROOT / "docs").glob("*.md")
+                             if not p.name.startswith("guide."))
+            for name in pages:
                 doc = ROOT / name
                 for url in re.findall(r'\]\(([^)]+)\)|(?:src|href)="([^"]+)"', text(doc)):
                     path, _, anchor = (url[0] or url[1]).partition("#")

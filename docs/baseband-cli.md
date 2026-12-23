@@ -31,7 +31,7 @@ $porta = Read-Host "Porta seriale del MAX"
 py ./scripts/jacce-baseband.py --port $porta --offline
 ```
 
-Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine richiede il riavvio normale. La modalità USB predefinita è [Solo ricarica](../README.md#scegliere-la-modalità-usb). Ripeti l’ingresso in manutenzione per ogni nuovo comando con `--port` e aggiorna `$porta` se è cambiata.
+Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine richiede il riavvio normale. La modalità USB predefinita è [Solo ricarica](guide.it.md#scegliere-la-modalità-usb). Ripeti l’ingresso in manutenzione per ogni nuovo comando con `--port` e aggiorna `$porta` se è cambiata.
 
 Senza `--offline`, la sola lettura con `--port` può anche scaricare nella directory corrente il [pacchetto completo MADL](#archivio-completo-madl) quando trova una revisione candidata. La richiesta al servizio esterno indicato in [`MADL_URL`](../scripts/jacce-baseband.py) riguarda il file pubblico e omette gli identificativi del dispositivo e della SIM.
 
