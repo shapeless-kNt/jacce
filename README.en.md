@@ -12,9 +12,13 @@ The name connects two mountain traditions. A *bothy* is a simple shelter in the 
 
 [What’s new in 0.5c-2](release/NOTES.md#english) · [Read the guide on one page](docs/guide.en.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
 
-| Home | RRC chat | Files | Voice notes |
+| Home | Applications | Files | Voice notes |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screens/en/home.png" width="172" alt="Home"> | <img src="docs/screens/en/ux-room.png" width="172" alt="RRC chat"> | <img src="docs/screens/en/files.png" width="172" alt="Files"> | <img src="docs/screens/en/voice-controls.png" width="172" alt="Voice notes"> |
+| <img src="docs/screens/en/home.png" width="172" alt="Home"> | <img src="docs/screens/en/apps.png" width="172" alt="Applications"> | <img src="docs/screens/en/files.png" width="172" alt="Files"> | <img src="docs/screens/en/voice-controls.png" width="172" alt="Voice notes"> |
+
+| RRC chat | Tools | GPS map | Quick controls |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/en/ux-room.png" width="172" alt="RRC chat"> | <img src="docs/screens/en/tools.png" width="172" alt="Tools"> | <img src="docs/screens/en/gps-map.png" width="172" alt="GPS map"> | <img src="docs/screens/en/quick-controls.png" width="172" alt="Quick controls"> |
 
 > [!CAUTION]
 > **Do not rely on jacceOS as your only way to get help in an emergency.** Keep a working phone within reach. Emergency calls and SOS alerts have not been tested end to end on physical hardware. Storage mode suspends phone service. **Never place a test call to [112](https://digital-strategy.ec.europa.eu/en/policies/112).**

@@ -12,9 +12,13 @@ Il nome unisce due tradizioni di montagna. Nelle Highlands scozzesi, un *bothy* 
 
 [Novità della 0.5c-2](release/NOTES.md#italiano) · [Apri la guida in un’unica pagina](docs/guide.it.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
 
-| Home | Chat RRC | File | Note vocali |
+| Home | Applicazioni | File | Note vocali |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screens/it/home.png" width="172" alt="Home"> | <img src="docs/screens/it/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/it/files.png" width="172" alt="File"> | <img src="docs/screens/it/voice-controls.png" width="172" alt="Note vocali"> |
+| <img src="docs/screens/it/home.png" width="172" alt="Home"> | <img src="docs/screens/it/apps.png" width="172" alt="Applicazioni"> | <img src="docs/screens/it/files.png" width="172" alt="File"> | <img src="docs/screens/it/voice-controls.png" width="172" alt="Note vocali"> |
+
+| Chat RRC | Strumenti | Mappa GPS | Controlli rapidi |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/it/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/it/tools.png" width="172" alt="Strumenti"> | <img src="docs/screens/it/gps-map.png" width="172" alt="Mappa GPS"> | <img src="docs/screens/it/quick-controls.png" width="172" alt="Controlli rapidi"> |
 
 > [!CAUTION]
 > **In emergenza non affidarti soltanto a jacceOS.** Tieni a portata di mano un telefono funzionante. Le chiamate di emergenza e gli avvisi SOS non sono stati verificati dall’inizio alla fine su hardware reale. In modalità Archivio la telefonia è sospesa. **Non fare chiamate di prova al [112](https://digital-strategy.ec.europa.eu/it/policies/112).**

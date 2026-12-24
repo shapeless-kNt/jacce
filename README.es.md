@@ -12,9 +12,13 @@ El nombre une dos tradiciones de montaña. Un *bothy* es un refugio sencillo de 
 
 [Novedades de la versión 0.5c-2](release/NOTES.md#español) · [Leer la guía en una sola página](docs/guide.es.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
 
-| Inicio | Chat RRC | Archivos | Notas de voz |
+| Inicio | Aplicaciones | Archivos | Notas de voz |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screens/es/home.png" width="172" alt="Inicio"> | <img src="docs/screens/es/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/es/files.png" width="172" alt="Archivos"> | <img src="docs/screens/es/voice-controls.png" width="172" alt="Notas de voz"> |
+| <img src="docs/screens/es/home.png" width="172" alt="Inicio"> | <img src="docs/screens/es/apps.png" width="172" alt="Aplicaciones"> | <img src="docs/screens/es/files.png" width="172" alt="Archivos"> | <img src="docs/screens/es/voice-controls.png" width="172" alt="Notas de voz"> |
+
+| Chat RRC | Herramientas | Mapa GPS | Controles rápidos |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/es/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/es/tools.png" width="172" alt="Herramientas"> | <img src="docs/screens/es/gps-map.png" width="172" alt="Mapa GPS"> | <img src="docs/screens/es/quick-controls.png" width="172" alt="Controles rápidos"> |
 
 > [!CAUTION]
 > **En una emergencia, no dependas únicamente de jacceOS para pedir ayuda.** Ten a mano un teléfono que funcione. Las llamadas de emergencia y los avisos SOS aún no se han probado de principio a fin en un dispositivo físico. El modo Almacenamiento suspende la telefonía. **Nunca llames al [112](https://digital-strategy.ec.europa.eu/es/policies/112) para hacer pruebas.**
