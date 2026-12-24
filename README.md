@@ -2,9 +2,11 @@
 
 ![jacceOS 0.5c-2 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos-0.5c.svg)
 
-# jacceOS 0.5c-2 · LILYGO T-Deck MAX
+**jacceOS** è un sistema operativo per **LILYGO T-Deck MAX** che permette di comunicare anche dove non arriva il segnale cellulare. Con LoRa e [Reticulum](https://reticulum.network/) puoi scambiare messaggi privati via LXMF e partecipare alle stanze RRC quando la rete radio raggiunge l’hub. Con una SIM puoi anche telefonare, inviare SMS e usare i dati LTE.
 
-Scrivi in una stanza RRC via LoRa, scambia messaggi privati con LXMF o usa la SIM per chiamate, SMS e dati LTE. jacceOS è un fork indipendente di [Bothy](https://github.com/Metro-Olografix/bothy), pensato per la tastiera fisica e lo schermo e-paper del MAX.
+Le radici del progetto sono in Abruzzo. A Pescara, l’associazione di cultura hacker [Metro Olografix](https://olografix.org/), fondata nel 1994, ha avviato [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) per tenere in contatto le comunità anche quando le reti tradizionali si interrompono. Su questa rete Michelangelo ha sviluppato [Bothy](https://github.com/Metro-Olografix/bothy). **jacce** ne è un fork indipendente.
+
+Il nome unisce due tradizioni di montagna. Nelle Highlands scozzesi, un *bothy* è un rifugio spartano. A Scanno, sull’Appennino abruzzese, *iaccë* significa «stazzo», il luogo dove i pastori si fermavano per la notte con il gregge. [La storia di jacce](docs/guide.it.md#da-pescara-allappennino)
 
 [![Installa e configura jacce via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
@@ -216,29 +218,6 @@ Call recording is disabled by default. Recordings are stored locally on the user
 jacceOS is not intended for unauthorized interception, covert surveillance or unlawful monitoring of third parties.
 
 Users are responsible for the lawful use, storage, protection and disclosure of their recordings.
-
-</details>
-
-<details>
-<summary>Le origini di jacce · Abruzzo e Metro Olografix</summary>
-
-## Da Pescara all’Appennino
-
-[Metro Olografix](https://olografix.org/) è un’associazione di cultura hacker fondata a Pescara nel 1994. All’epoca, per scambiarsi messaggi si poteva chiamare con un modem una BBS gestita da persone della propria città. Oggi, per contribuire a una rete locale, si può mettere un nodo radio sul tetto e collegare due versanti di una valle.
-
-Da questa esperienza nasce [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/), un progetto per mantenere le comunità in contatto anche dove manca la copertura o si interrompono i collegamenti ordinari. Le sperimentazioni con LoRa a 868 MHz interessano Pescara, Chieti, la costa adriatica e l’entroterra aquilano. Accanto alla rete Meshtastic, l’associazione sperimenta [Reticulum](https://reticulum.network/). Sono reti distinte, con protocolli diversi anche quando condividono la stessa tecnologia radio.
-
-È su questa rete Reticulum che Michelangelo ha sviluppato [Bothy](https://github.com/Metro-Olografix/bothy), da cui deriva jacce. La base tecnica viene da [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) e dalle implementazioni di Reticulum e [LXMF](https://github.com/markqvist/LXMF) di Mark Qvist. Con LoRa si può raggiungere un altro nodo compatibile senza un operatore telefonico, se esiste un percorso radio. Con Wi-Fi o LTE si può entrare nella stessa rete tramite un’interfaccia TCP. Le stanze di gruppo richiedono un servizio RRC raggiungibile, come [rrcd](https://github.com/Metro-Olografix/rrcd).
-
-## Dal bothy allo jacce
-
-Nelle Highlands scozzesi, un *bothy* è un riparo spartano, spesso un vecchio edificio rurale in pietra. Molti di questi rifugi, un tempo usati da pastori e lavoratori delle tenute, rimangono aperti gratuitamente a chi attraversa la montagna. Di solito mancano elettricità e acqua corrente. Chi passa trova un tetto e lascia il posto in ordine per il prossimo viandante. È l’immagine che ha dato il nome a Bothy.
-
-Sui pascoli alti dell’Abruzzo aquilano, durante l’estate i pastori avevano bisogno di un posto dove raccogliere il gregge la notte, dormire e lavorare il latte. Lo **stazzo** poteva comprendere un recinto e una capanna, costruiti con la pietra disponibile sul posto. Lungo i percorsi della transumanza questi luoghi tornavano a vivere a ogni stagione di pascolo.
-
-Il nome **jacce** riprende la voce locale *iaccë*, attestata a Scanno, in provincia dell’Aquila, con il significato di «stazzo». La parola è rimasta sulla carta geografica nei nomi *Iaccë dë lla Rjéië* e *Iaccë dë lla Sparvèra*. La grafia del progetto rende con la j il suono della i iniziale. Il nome può indicare l’intero luogo della sosta pastorale, recinto compreso. Il legame con il rifugio scozzese è l’idea di una sosta in montagna, dove si può contare sulle risorse del posto e sul lavoro di chi è passato prima.
-
-**Per approfondire** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, voci 78 e 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
 
 </details>
 

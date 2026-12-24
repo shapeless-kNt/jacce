@@ -2,9 +2,11 @@
 
 ![jacceOS 0.5c-2 para T-Deck MAX · shapeless-kNt/jacce](docs/jacceos-0.5c.svg)
 
-# jacceOS 0.5c-2 · LILYGO T-Deck MAX
+**jacceOS** es un sistema operativo para **LILYGO T-Deck MAX** que te permite comunicarte incluso donde no hay cobertura móvil. Con LoRa y [Reticulum](https://reticulum.network/) puedes intercambiar mensajes privados por LXMF y participar en salas RRC cuando la red de radio alcanza el servidor. Con una SIM también puedes llamar, enviar SMS y usar datos LTE.
 
-Entra en una sala RRC por LoRa, envía mensajes privados con LXMF o usa la SIM para llamadas, SMS y datos LTE. jacceOS es una bifurcación independiente de [Bothy](https://github.com/Metro-Olografix/bothy) diseñada para el teclado físico y la pantalla de tinta electrónica del MAX.
+El proyecto tiene sus raíces en los Abruzos, en Italia. [Metro Olografix](https://olografix.org/), una asociación de cultura hacker fundada en Pescara en 1994, puso en marcha [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) para que las comunidades sigan en contacto cuando fallan las redes convencionales. En esta red Michelangelo desarrolló [Bothy](https://github.com/Metro-Olografix/bothy), del que nació **jacce** como proyecto independiente.
+
+El nombre une dos tradiciones de montaña. Un *bothy* es un refugio sencillo de las Tierras Altas de Escocia. En Scanno, en los Apeninos, *iaccë* significa *stazzo*, el lugar donde los pastores pasaban la noche con sus rebaños. [La historia de jacce](docs/guide.es.md#de-pescara-a-los-apeninos)
 
 [![Instala y configura jacce por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
@@ -201,29 +203,6 @@ jacceOS no está diseñado para la interceptación no autorizada, la vigilancia 
 Eres responsable del uso, la conservación, la protección y la divulgación de las grabaciones.
 
 > Un reinicio puede dejar audio temporal sin cifrar en el módem. Quien tenga acceso a la microSD puede leer los archivos exportados.
-
-<details>
-<summary>El origen de jacce · Abruzos y Metro Olografix</summary>
-
-## De Pescara a los Apeninos
-
-[Metro Olografix](https://olografix.org/) es una asociación de hackers fundada en Pescara, Italia, en 1994. En aquellos años, para intercambiar mensajes a veces había que llamar por teléfono a un tablón de anuncios electrónico que gestionaba alguien de tu ciudad. Hoy en día, un nodo de radio instalado en una azotea puede poner en contacto a personas que viven en lados opuestos de un valle.
-
-[Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) continúa esa tradición. Su objetivo es que las comunidades puedan mantenerse en contacto donde la cobertura escasea o fallan las redes habituales. La asociación ha probado enlaces LoRa de 868 MHz en los alrededores de Pescara y Chieti, en la costa del Adriático y hacia el interior, en dirección a L’Aquila. Sus redes Meshtastic y [Reticulum](https://reticulum.network/) utilizan protocolos distintos, aunque compartan la misma tecnología de radio.
-
-En esta red Reticulum, Michelangelo desarrolló [Bothy](https://github.com/Metro-Olografix/bothy), el proyecto del que nace jacce. La base técnica procede de [ratspeak-handheld](https://github.com/ratspeak/ratspeak-handheld) y de las implementaciones de referencia de Reticulum y [LXMF](https://github.com/markqvist/LXMF) de Mark Qvist. Con LoRa puedes comunicarte con otro nodo compatible sin un operador de telefonía móvil, siempre que exista una ruta de radio. Por Wi-Fi o LTE puedes conectarte a la misma red mediante TCP. Las conversaciones en grupo requieren un servicio RRC accesible, como [rrcd](https://github.com/Metro-Olografix/rrcd).
-
-## De un bothy a un jacce
-
-En Escocia, un *bothy* es un refugio sencillo de montaña, a menudo una construcción de piedra que en su día usaron pastores o trabajadores de fincas. Hoy, muchos permanecen abiertos para que los caminantes se alojen gratis. La mayoría carece de electricidad y agua corriente. Quien pasa por allí encuentra un techo y deja el lugar preparado para la siguiente persona. Esa costumbre inspiró el nombre de Bothy.
-
-En los pastos de verano de las montañas de los Abruzos, los pastores necesitaban un lugar para reunir a los rebaños por la noche, dormir y elaborar productos lácteos. Un *stazzo* podía incluir un redil y una cabaña construida con piedra de la zona. Estos lugares volvían a cobrar vida cada temporada, al llegar los rebaños desde sus pastos de invierno.
-
-**jacce** toma su nombre de *iaccë*, palabra documentada en el dialecto de Scanno, en la provincia de L’Aquila, con el significado de *stazzo*. Se conserva en los topónimos *Iaccë dë lla Rjéië* e *Iaccë dë lla Sparvèra*. La j del nombre del proyecto representa el sonido inicial de la palabra inglesa *yes*. Un *jacce* puede designar el conjunto de las instalaciones pastoriles, incluido el redil. Lo que comparte con un *bothy* escocés es la idea de un lugar de descanso en la montaña, construido con recursos locales y mantenido gracias al trabajo de quienes pasaron antes.
-
-**Para saber más** · [Mountain Bothies Association](https://www.mountainbothies.org.uk/bothies/faq/) · [Davide Boccia, *Dialetto e toponomastica di Scanno*, entradas 78 y 79](https://www.academia.edu/54703532/Dialetto_e_toponomastica_di_Scanno) · [Edoardo Micati, *Le dimore temporanee*, CAI](https://csc.cai.it/wp-content/uploads/2025/07/le-dimore-temporanee.pdf#page=51)
-
-</details>
 
 ## Licencia y créditos
 
