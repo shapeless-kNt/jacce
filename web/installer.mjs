@@ -70,10 +70,16 @@ export async function inspect(data, firmware) {
   const active = Math.max(1, otaSequence(data.subarray(0xe000,0xf000)), otaSequence(data.subarray(0xf000,APP)));
   check(active % 2 === 1, 'ota');
   const current = ascii(app.subarray(48,80));
-  const record = firmware.apps.find(([version]) => version === current);
-  check(project === 'jacce' && record && record[1] > 112 && record[1] <= SLOT &&
-    await sha(app.subarray(0,record[1])) === record[2], 'layout');
-  return {mode: current === firmware.version ? 'same' : 'update', current};
+  check(project === 'jacce', 'layout');
+  // Check recent images first. Earlier builds can share the target version.
+  for (let i = firmware.apps.length - 1; i >= 0; --i) {
+    const [version, size, digest] = firmware.apps[i];
+    if (version !== current || !Number.isInteger(size) || size <= 112 || size > SLOT) continue;
+    const installed = app.subarray(0, size);
+    if (await sha(installed) === digest)
+      return {mode: equal(installed, firmware.app) ? 'same' : 'update', current};
+  }
+  throw new InstallError('layout');
 }
 
 // Use the native USB-Serial/JTAG port without closing and re-opening it for

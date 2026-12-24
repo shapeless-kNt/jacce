@@ -38,7 +38,11 @@ def stage(destination):
         "apps": [
             [v.decode("ascii"), size, digest]
             for v, (size, digest) in updater["ORIGINALS"].items()
-        ] + [[version, len(app), updater["digest"](app)]],
+        ] + [
+            # The original and the artwork revision share the ESP app version.
+            ["0.5c-2", 4187920, "36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f"],
+            [version, len(app), updater["digest"](app)],
+        ],
     }
     shutil.copytree(WEB, target)
     (target / f"max-{version}.bin").write_bytes(full)

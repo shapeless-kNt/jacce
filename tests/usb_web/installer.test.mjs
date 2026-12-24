@@ -54,6 +54,18 @@ test('release requires exact target, partition layout and both SHA-256 hashes', 
   serve();
 });
 
+test('distinguish verified builds with the same version by digest', async () => {
+  const data = installed();
+  const apps = structuredClone(firmware.apps);
+  const size = apps.at(-1)[1];
+  data[appStart+512] ^= 1;
+  const hash = createHash('sha256').update(data.subarray(appStart,appStart+size)).digest('hex');
+  apps.splice(-1, 0, [version, size, hash]);
+  assert.equal((await inspect(data, {...firmware, apps})).mode, 'update');
+  data[appStart+513] ^= 1;
+  await assert.rejects(inspect(data, {...firmware, apps}), /layout/);
+});
+
 test('reject partial reads, modified layouts, modified app and non-stable OTA slot',async () => {
   const data = installed();
   assert.equal((await inspect(data,firmware)).mode,'same');
