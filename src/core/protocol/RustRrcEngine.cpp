@@ -89,6 +89,7 @@ void RustRrcEngine::end() {
 }
 void RustRrcEngine::wipeControl() { wipe(&_control, sizeof _control); _control = {}; }
 void RustRrcEngine::disconnect() {
+    _retryUntil=0;
     dropCandidate();
     const auto old = _link; _link = {};
     if (_d.links && old.valid()) _d.links->closeRrc(old);
@@ -127,10 +128,8 @@ void RustRrcEngine::recover(const char* reason) {
     _retryAt = now();
     if (reason) {
         if (_failures < 9) ++_failures;
-        const uint32_t backoff = std::min(uint32_t(300000), uint32_t(2000) << (_failures - 1));
-        uint8_t random[2]; RustEntropy::fill(random, sizeof random);
-        const uint32_t jitter = (uint32_t(random[0]) << 8 | random[1]) % (backoff / 5 + 1);
-        _retryAt += std::max(_retryFloor, std::min(uint32_t(300000), backoff - backoff / 10 + jitter));
+        if(!_retryUntil)_retryUntil=_retryAt+900000;
+        _retryAt+=std::max(uint32_t(3000),uint32_t(_retryFloor));
     }
     _routes.resetSearch();
     _checkAt = 0;
@@ -787,7 +786,7 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
         if (welcome.limits_present & 8) _status.roomsLimit = uint8_t(std::min(uint32_t(RoomCapacity), welcome.limits[3]));
         _rate.configure(welcome.limits_present & 16 ? welcome.limits[4] : 0);
         resumeRooms();
-        _status.phase = Phase::Online; _onlineAt = now(); _directoryWanted = true;
+        _retryUntil=0; _status.phase = Phase::Online; _onlineAt = now(); _directoryWanted = true;
         _checkAt = _onlineAt + 2000;
         _retryAt = _onlineAt + 120000;
         notice("Connected");
@@ -1019,6 +1018,7 @@ bool RustRrcEngine::canMigrate() const {
 }
 
 void RustRrcEngine::pollRoutes(uint64_t time) {
+    if(_retryUntil&&time>=_retryUntil){disconnect();return;}
     static_assert(RustInterfacePump::LORA_IFACE_ID == 0 &&
                   RustInterfacePump::WIFI_AP_IFACE_ID + 1 == SessionRoutes::Count);
     uint32_t generations[SessionRoutes::Count];
@@ -1033,7 +1033,8 @@ void RustRrcEngine::pollRoutes(uint64_t time) {
     if (!_routes.any()) {
         if (_status.phase == Phase::Finding) {
             _status.phase = Phase::Recovering;
-            _retryAt = time;
+            if(!_retryUntil)_retryUntil=time+900000;
+            _retryAt = time+3000;
             changed();
         }
         return;
@@ -1042,7 +1043,7 @@ void RustRrcEngine::pollRoutes(uint64_t time) {
         _checkAt = 0;
         // Replacing a working socket can have no intervening offline tick.
         // Repeated failed connections keep their increasing backoff.
-        if (_status.phase == Phase::Recovering && _failures <= 1) _retryAt = time;
+        if (!_retryUntil && _status.phase == Phase::Recovering && _failures <= 1) _retryAt = time;
     }
     if (_status.phase == Phase::Recovering && time >= _retryAt) {
         _status.phase = Phase::Finding;

@@ -10,6 +10,7 @@
 #include "app/Mesh.h"
 #include "protocol/RrcReadCursor.h"
 #include "protocol/RrcTypes.h"
+#include "protocol/RrcHubText.h"
 #include "runtime/ServiceClient.h"
 #include "storage/Hex.h"
 #include "storage/RrcRecord.h"
@@ -186,6 +187,30 @@ void RrcBridge::commandFailed(const char* reason) {
 void RrcBridge::queueReply(model::RrcLine line) {
     line.id = ++reply_id_;
     replies_.push_back(std::move(line));
+}
+
+// Read the source from the original record. Nicknames and their short
+// identity suffixes are display strings, never destination addresses.
+bool RrcBridge::author(uint32_t id, std::function<void(std::string,std::string)> done) {
+    auto& c = client();
+    if (!id || room_.empty() || c.historyWindow().loading() ||
+        c.status().generation != identity_ || c.status().rrc.generation != generation_) return false;
+    core::Conversation binding{};
+    std::memcpy(binding.hub, c.status().rrc.hub, 16);
+    std::strncpy(binding.room, room_.c_str(), sizeof binding.room - 1);
+    return c.requestRrcDetail(binding, c.historyWindow().peer(), id,
+        [this,id,view=view_,owner=identity_,gen=generation_,done=std::move(done)](
+            const Result& result,const core::MessageDetail* rows,size_t count) {
+            const auto& status=client().status();
+            if(view!=view_ || owner!=status.generation || gen!=status.rrc.generation ||
+               result.outcome!=Outcome::Ok || count!=1 || rows[0].counter!=id) return done({},{});
+            const auto* source=rows[0].source;
+            if(std::all_of(source,source+16,[](uint8_t b){return b==0;})) return done({},{});
+            uint8_t address[16]{};
+            const bool valid=!core::hubText::source(source,status.rrc.hub) &&
+                rs_handheld_lxmf_destination_for_identity(source,address)==RS_HANDHELD_OK;
+            done(hex16(source),valid?hex16(address):std::string{});
+        }) != 0;
 }
 
 bool RrcBridge::resolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {

@@ -1,3 +1,4 @@
+#include "Archive.h"
 #pragma once
 
 #include "ui/EspNowChat.h"
@@ -53,6 +54,7 @@ inline bool start(const std::string& hex,const std::string& name){
 }
 inline void add(std::string name,std::string text,bool own){
  if(state.lines.size()==12)state.lines.erase(state.lines.begin());
+ jacce::fw::phonejournal::logLine(3,name+": "+text);
  ++state.revision;state.lines.push_back({std::move(name),std::move(text),own,own?0:state.revision});
 }
 inline bool send(const std::string& text){

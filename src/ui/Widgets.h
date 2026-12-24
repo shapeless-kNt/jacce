@@ -82,6 +82,8 @@ void choose(std::string_view title, const std::vector<std::pair<std::string, Fn>
 // Braced menus borrow stable labels until row creation. The widget owns
 // its callback afterwards. Dynamically assembled menus keep the vector API.
 struct Choice { std::string_view text; Fn action; };
+lv_obj_t* compact(lv_obj_t*,std::string_view,Fn,int width);
+void fileActions(std::string_view info,std::initializer_list<Choice>);
 void choose(std::string_view title, std::initializer_list<Choice> options);
 enum class UsbChoice : uint8_t { Closed, Waiting, ChargeOnly, SerialPort, Storage };
 void usbPrompt(const std::string& title, const char* hint, UsbChoice preferred);

@@ -3,8 +3,34 @@
 #include <cstdlib>
 using namespace jacce::fw::phonejournal;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x); std::exit(1); } } while (0)
+#include "CallBlocks.h"
 int main() {
     uint8_t key[kKey]{}, nonce[kNonce]{};
+    {
+        using namespace jacce::calls;
+        const std::string id(32,'a');
+        Blocks enc,dec,bad,trunc;
+        CHECK(enc.init(key,id)&&dec.init(key,id)&&bad.init(key,id)&&trunc.init(key,std::string(32,'b')));
+        uint8_t in[1024]={1},out[1024]{},cipher[1040]{};
+        CHECK(enc.crypt(true,in,cipher,1024));
+        CHECK(dec.crypt(false,out,cipher,1024)&&!memcmp(in,out,1024));
+        CHECK(!trunc.crypt(false,out,cipher,1024));
+        cipher[5]^=1;CHECK(!bad.crypt(false,out,cipher,1024));
+        cipher[5]^=1;CHECK(!dec.crypt(false,out,cipher,1024));
+        CHECK(Blocks::size(1025)==sizeof(Metadata)+1025+48);
+        Blocks writer,reader;
+        CHECK(writer.init(key,std::string(32,'c'))&&reader.init(key,std::string(32,'c')));
+        for(unsigned j=0;j<=4096;j++){
+            in[2]=uint8_t(j);CHECK(writer.crypt(true,in,cipher,1024));
+            CHECK(reader.crypt(false,out,cipher,1024)&&memcmp(in,out,1024)==0);
+        }
+        CHECK(!writer.crypt(true,in,cipher,1024));
+        Metadata m;m.amr=1;m.bytes=4096;CHECK(m.valid());
+        {auto recovered=m;recovered.incoming=2;CHECK(recovered.valid());
+         recovered.time=1;CHECK(!recovered.valid());recovered.time=0;
+         recovered.number[0]='1';CHECK(!recovered.valid());}
+        m.bytes=0;CHECK(!m.valid());m.bytes=4194305;CHECK(!m.valid());
+    }
     std::string line, plain;
 
     const std::string zero(16,'\0');

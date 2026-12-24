@@ -3,6 +3,7 @@
 #include "ui/MasterVolume.h"
 #include "EspNowChat.h"
 #include "UtilityWorker.h"
+#include "CallRecorder.h"
 #include "SshWorker.h"
 #include "IrcWorker.h"
 #include "ui/BtFileCodec.h"
@@ -11,6 +12,7 @@
 #include "ui/Cellular.h"
 #include "app/FirmwareBackend.h"
 #include "app/PhoneJournal.h"
+#include "app/Archive.h"
 #include "app/BasebandOta.h"
 #include "usbnet/UsbNetwork.h"
 #include "usbnet/UsbStorage.h"
@@ -1123,6 +1125,10 @@ void FirmwareBackend::pollPhone(model::Model& m, std::vector<ui::Change>& out) {
                     for (const auto& k : m.contacts)
                         if (!k.phone.empty() && k.phone == e.number) call.name = k.name;
                 }
+                call_held_=e.call_phase==modem::CallPhase::Held;
+                if(call_note_&&e.call_phase!=modem::CallPhase::Active){
+                    utilityStop(2);call_note_=false;
+                }
                 switch (e.call_phase) {
                     case modem::CallPhase::Incoming:
                         if (!call_incoming_) ++m.status.incoming_calls;
@@ -1537,7 +1543,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
     in.registered = !quiet_incoming_ && m.status.onNetwork() && m.call.state == model::CallState::Idle &&
                     pending_sms_.empty() && !m.status.sim_busy && !m.status.ussd_busy &&
                     m.status.pdp1 != "CHECKING" && m.status.radio_ims != "RESTART";
-    in.utility_active = link.active!=net::Uplink::Wifi && (!utility_pending_.empty()||utilityworker::networkActive()||ssh_waiting_||sshworker::active()||irc_waiting_||ircworker::active());
+    in.utility_active = link.active!=net::Uplink::Wifi && (networkPending()||utilityworker::networkActive()||ssh_waiting_||sshworker::active()||irc_waiting_||ircworker::active());
     // Keep an existing PPP download alive without requesting a new data session.
     if (link.active == net::Uplink::Lte && baseband::ota::state() == baseband::ota::State::Downloading)
         in.utility_active = true;
@@ -1745,6 +1751,7 @@ void FirmwareBackend::rrcPage(bool older) { rrc_.page(older); }
 void FirmwareBackend::rrcRead(const std::string& room, uint32_t line_id) { rrc_.read(room, line_id); }
 void FirmwareBackend::rrcClearHistory(const std::string& room) { rrc_.clearHistory(room); }
 uint32_t FirmwareBackend::rrcCostMs(unsigned size) {return mesh::rrcCostMs(size);}
+bool FirmwareBackend::rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) {return rrc_.author(id,std::move(done));}
 bool FirmwareBackend::rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {return rrc_.resolve(hub,nick,std::move(done));}
 bool FirmwareBackend::rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) { return rrc_.queuedText(hub,room,text); }
 void FirmwareBackend::rrcSend(const std::string& text) { rrc_.send(text); }
@@ -1763,6 +1770,23 @@ void FirmwareBackend::consoleData(bool up) {
 
 void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
     updateUsage(now_ms);
+    if(!recording_loaded_&&ui::shell::ownerUnlocked()){
+        recording_loaded_=true;
+        rec::settings(recording_policy_,false);
+    }
+    if(rec::privatePlay&&!ui::shell::ownerUnlocked())utilityStop(0);
+    if(rec::phase==calls::Phase::Residual&&ui::shell::ownerUnlocked()){
+        static bool warned=false;
+        if(!warned){ui::shell::toast(TR("Check modem storage"),TR("A temporary copy may remain."));warned=true;}
+    }
+    static uint32_t nextRetention=0;
+    if(recording_loaded_&&recording_policy_.days()&&m.status.storage_ok&&
+      m.call.state==model::CallState::Idle&&!usbnet::mode()&&!m.status.usb_storage&&
+      ui::shell::ownerUnlocked()&&!utilityworker::audioActive()&&int32_t(now_ms-nextRetention)>=0){
+        nextRetention=now_ms+3600000;
+        rec::manage(calls::Action::Maintain,{},recording_policy_,now());
+    }
+    if(!usbnet::mode()&&!m.status.usb_storage&&!utilityworker::audioActive())phonejournal::flushLogs(now_ms);
     const bool available = !usbnet::mode() && !m.status.usb_storage;
     // The device is electrically detached in charge-only mode, so SOF
     // cannot be used to discover the cable. Read the charger instead.
@@ -1786,7 +1810,7 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     m.status.usb_storage_available=available && m.call.state==model::CallState::Idle &&
         !m.call.preparing && !emergency_pending_ && !emergency_queued_ && !emergency_window_ &&
         pending_sms_.empty() && !m.status.sim_busy && !m.status.ussd_busy &&
-        !utilityworker::networkActive() && utilityStatus()!=1 && !m.rrc.sending &&
+        !utilityworker::active() && !networkPending() && !m.rrc.sending &&
         baseband::ota::state()!=baseband::ota::State::Downloading;
     if(espnowchat::state.active){if(!m.settings.wifiOn())espNowStop();else espnowchat::poll();}
     // A key handler may have sampled millis() after this frame's now_ms.
@@ -1810,11 +1834,24 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
       if(btchat::currentPhase()!=bt::Phase::Off)btSession(false);
     }
     btchat::poll();
-    if(m.call.state!=model::CallState::Idle)utilityStop();
-    if(m.settings.radio_silence){sshStop();if(!utility_pending_.empty())utilityStop();utilityworker::stopNetwork();}
+    if(call_note_){
+        if(m.call.state!=model::CallState::Active||m.call.muted||!m.settings.mic||!utilityworker::recording()||!m.status.storage_ok||m.status.usb_storage||(m.status.battery_pct>=0&&m.status.battery_pct<=3)){
+            utilityStop(2);call_note_=false;
+        }
+    }
+    if(m.call.state!=model::CallState::Idle){
+        utilityStop(0);utilityStop(1);
+        if(!call_note_)utilityStop(2);
+    }
+    if(m.settings.radio_silence){sshStop();for(unsigned i:{1,3,6,7})utilityStop(i);}
     if(!m.settings.mic)utilityworker::stopRecording();
 
-    if(!utility_pending_.empty()&&now_ms-utility_requested_>=90000){utility_pending_.clear();utility_error_=utility::Error::NetworkTimeout;}
+    for(unsigned i:{1,3,6,7}){
+        auto& job=requests_[i];
+        if(!job.pending.empty()&&now_ms-job.requested>=(i==1?3000u:90000u)){
+            job.pending.clear();job.error=utility::Error::NetworkTimeout;
+        }
+    }
 
     auto phase=btchat::currentPhase();
     pm::hold(pm::Hold::Bluetooth,btchat::initializing()||(phase!=bt::Phase::Off&&phase!=bt::Phase::Error&&phase!=bt::Phase::Connected));
@@ -2121,13 +2158,11 @@ ui::PasscodeResult FirmwareBackend::takePasscodeResult() {
     return result;
 }
 void FirmwareBackend::locked() {
-    ircStop();
-    sshStop();
     // Lock ends interactive setup and consumes any fresh PIN grant.
     // The chosen USB transport belongs to the physical cable session.
     usb_unlock_.begin(0);
     usbConfigStop();
-    espNowStop();btBackground();
+    btBackground();
     if (model_ && model_->memo.phase != model::MemoState::Phase::Idle) stopMemo(false);
 }
 
@@ -2419,8 +2454,8 @@ bool FirmwareBackend::simService(modem::SimAction a,const std::string& code,cons
     else{sim_req_at_=millis();st.sim_busy=true;st.sim_result=0;}
     return true;
 }
-void FirmwareBackend::gameMusic(uint8_t code){jacceGameMusic(code&&!alarmBook.ring()&&model_&&!model_->settings.mute_audio&&!jacceMemoForeground()&&model_->call.state==model::CallState::Idle?code:0);}
-void FirmwareBackend::gameSound(uint8_t code){if(code==0||(!alarmBook.ring()&&utilityworker::status()!=1&&model_&&!model_->settings.mute_audio&&!jacceMemoForeground()&&model_->call.state==model::CallState::Idle)) ::jacceGameTone(code);}
+void FirmwareBackend::gameMusic(uint8_t code){jacceGameMusic(code&&!utilityworker::audioActive()&&!alarmBook.ring()&&model_&&!model_->settings.mute_audio&&!jacceMemoForeground()&&model_->call.state==model::CallState::Idle?code:0);}
+void FirmwareBackend::gameSound(uint8_t code){if(code==0||(!alarmBook.ring()&&!utilityworker::audioActive()&&model_&&!model_->settings.mute_audio&&!jacceMemoForeground()&&model_->call.state==model::CallState::Idle)) ::jacceGameTone(code);}
 void FirmwareBackend::resetSteps(){hal::motion::resetSteps();}
 void FirmwareBackend::sendFallAlert(){
     if(!model_)return;auto& m=*model_;auto& cfg=m.settings;
@@ -2690,6 +2725,8 @@ void FirmwareBackend::loadSettings(model::Model& m) {
         if(st.side_action>2)st.side_action=0;
         st.frontlight = p.getUChar("front", st.frontlight);
         st.kbd_backlight = p.getBool("kbdlight", st.kbd_backlight);
+        st.voice_destination=p.getUChar("voice_dest",0);
+        if(st.voice_destination>2)st.voice_destination=0;
         st.mic = p.getBool("mic", st.mic);
         st.radio_silence = p.getBool("silence", st.radio_silence);
         st.lte_data = model::LteData(p.getUChar("ltedata", uint8_t(st.lte_data)) % 3);
@@ -2824,7 +2861,7 @@ void FirmwareBackend::saveSettings(const model::Settings& s) {
         p.putUChar("side_action",s.side_action<=2?s.side_action:0);
         p.putUChar("front", s.frontlight);
         p.putBool("kbdlight", s.kbd_backlight);
-        p.putBool("mic", s.mic);
+        p.putBool("mic", s.mic);p.putUChar("voice_dest",s.voice_destination);
         p.putBool("silence", s.radio_silence);
         p.putUChar("ltedata", uint8_t(s.lte_data));
         p.putUChar("ltelast", uint8_t(s.lte_data_preference));
@@ -3030,6 +3067,9 @@ void FirmwareBackend::restart() {
         });
 }
 void FirmwareBackend::powerOff() {
+    if(utilityworker::recording()&&(rec::phase==calls::Phase::Recording||rec::phase==calls::Phase::Preparing||rec::phase==calls::Phase::Saving)){
+        utilityStop(2);ui::shell::powerOffFailed(TR("Saving..."));return;
+    }
     ircStop();
     sshStop();
     updateUsage(millis(),true);
@@ -3103,13 +3143,13 @@ void FirmwareBackend::alarmAudio(bool ring){
  if(!ring){
   if(!alarm_owns_)return;
   alarm_owns_=false;
-  if(utilityworker::alarmPlaying())utilityworker::stop();
+  if(utilityworker::alarmPlaying())utilityworker::stop(5);
   jacceStopAlertAudio();jacceAlertVibration(false);pm::hold(pm::Hold::Alert,false);
   audio::setMasterVolume(model_->settings.mute_audio?0:model_->settings.audio_volume);
   return;
  }
  if(!alarm_owns_){
-  stopAlert(true);ringing_=false;utilityStop();sshStop();jacceGameMusic(0);jacceGameTone(0);
+  stopAlert(true);ringing_=false;stopMedia();jacceGameMusic(0);jacceGameTone(0);
   if(model_->memo.phase!=model::MemoState::Phase::Idle)stopMemo(false);
   alarm_owns_=true;alarm_file_=false;alarm_fallback_=false;alarm_retry_=now;alarm_vib_at_=now;alarm_haptic_=false;
   audio::setMasterVolume(std::max<uint8_t>(75,model_->settings.audio_volume));
@@ -3121,10 +3161,10 @@ void FirmwareBackend::alarmAudio(bool ring){
  const bool call=model_->call.state!=model::CallState::Idle&&model_->call.state!=model::CallState::Incoming;
  const bool vib=model_->settings.vibration_on && (now-alarm_vib_at_)%1800<300;
  if(vib!=alarm_haptic_){alarm_haptic_=vib;jacceAlertVibration(vib);}
- if(call){if(utilityworker::alarmPlaying())utilityworker::stop();if(jacceAlertAudioPlaying())jacceStopAlertAudio();alarm_file_=false;return;}
- if(utilityworker::alarmPlaying()&&now-utilityworker::lastAudioProgress()>5000){alarm_fallback_=true;utilityworker::stop();}
- if(utilityworker::status()==1||jacceAlertAudioPlaying())return;
- if(alarm_file_){if(utilityworker::status()!=2||utilityworker::lastAudioProgress()==alarm_file_started_)alarm_fallback_=true;alarm_file_=false;}
+ if(call){if(utilityworker::alarmPlaying())utilityworker::stop(5);if(jacceAlertAudioPlaying())jacceStopAlertAudio();alarm_file_=false;return;}
+ if(utilityworker::alarmPlaying()&&now-utilityworker::lastAudioProgress()>5000){alarm_fallback_=true;utilityworker::stop(5);}
+ if(utilityworker::audioActive()||jacceAlertAudioPlaying())return;
+ if(alarm_file_){if(utilityworker::status(5)!=2||utilityworker::lastAudioProgress()==alarm_file_started_)alarm_fallback_=true;alarm_file_=false;}
  if(int32_t(now-alarm_retry_)<0)return;
  alarm_retry_=now+250;
  if(a.path[0]&&!alarm_fallback_){
@@ -3150,7 +3190,7 @@ bool FirmwareBackend::silenceAlert(){
 }
 void FirmwareBackend::startAlert(const notify::Profile& p,ui::Alert kind,bool repeat){
  if(alarmBook.ring())return;
- if(kind==ui::Alert::IncomingCall)utilityworker::stop();else if(p.mode&1)utilityworker::stopAudio();
+ if(kind==ui::Alert::IncomingCall||kind==ui::Alert::Fall||kind==ui::Alert::PublicWarning)utilityworker::stopAudio();
  if(!model_||!p.valid())return;
  stopAlert(false);active_profile_=p;active_alert_=kind;
  alert_since_=vib_at_=millis();vib_index_=0;
@@ -3158,7 +3198,7 @@ void FirmwareBackend::startAlert(const notify::Profile& p,ui::Alert kind,bool re
  const char* tune=p.source==notify::Source::Composer?p.tune:notify::builtin(p.preset);
  notify::melody(tune,m);
  alert_duration_=p.source==notify::Source::Wav?8000:m.total;
- alert_audio_=(p.mode&1)&&!model_->settings.mute_audio&&model_->settings.audio_volume&&
+ alert_audio_=!utilityworker::audioActive()&&(p.mode&1)&&!model_->settings.mute_audio&&model_->settings.audio_volume&&
   (model_->memo.phase==model::MemoState::Phase::Idle||model_->memo.phase==model::MemoState::Phase::Recorded)&&
   (model_->call.state==model::CallState::Idle||model_->call.state==model::CallState::Incoming);
  if(alert_audio_)alert_audio_=jacceAlertAudio(p);else alert_duration_=0;
@@ -3265,6 +3305,13 @@ struct FavoriteCopies {
 uint64_t favoriteKnownRevision(){Preferences p;return p.begin("jacce_apps",true)?p.getULong64("stream_rev",0):0;}
 void rememberFavoriteRevision(uint64_t revision){Preferences p;if(!p.begin("jacce_apps",false)||p.putULong64("stream_rev",revision)!=sizeof(uint64_t))Serial.println("[apps] favorite revision hint not saved");}
 }
+bool FirmwareBackend::pageCache(const char* app,std::string& data,bool save){
+ return !usbnet::mode()&&(!save||!utilityworker::audioActive())&&phonejournal::pageCache(app,data,save);
+}
+void FirmwareBackend::logLine(unsigned n,const std::string& text){phonejournal::logLine(n,text);}
+std::string FirmwareBackend::logPage(unsigned n,unsigned page){
+ return ui::shell::ownerUnlocked()&&!usbnet::mode()?phonejournal::logPage(n,page):std::string();
+}
 std::string FirmwareBackend::utilityLoad(const std::string& k){
  if(k=="stream"){
   FavoriteCopies copies;
@@ -3280,7 +3327,7 @@ bool FirmwareBackend::utilitySave(const std::string& k,const std::string& v){
  if(k=="stream"){
   using utility::SaveLocation;
   if(!utility::validFavorites(v)){utility_location_=SaveLocation::Invalid;return false;}
-  if(jacceMemoForeground()||utilityworker::status()==1){utility_location_=SaveLocation::Busy;return false;}
+  if(jacceMemoForeground()||utilityworker::audioActive()){utility_location_=SaveLocation::Busy;return false;}
   struct QuietLease{
    bool held=handheld::storage::CaptureQuiet::enter();
    ~QuietLease(){if(held)handheld::storage::CaptureQuiet::leave();}
@@ -3326,7 +3373,7 @@ bool FirmwareBackend::userList(const std::string& path,unsigned offset,std::vect
         if (auto i=name.rfind('/'); i!=std::string::npos) name=name.substr(i+1);
         auto full=path+(utility::volumeRoot(path)?"":"/")+name;
         if (utility::storagePath(full) && seen++>=offset) {
-            out.push_back({name,uint32_t(entry.size()),entry.isDirectory()});
+            out.push_back({name,uint32_t(entry.size()),entry.isDirectory(),int64_t(entry.getLastWrite())});
             if (out.size()==24) break;
         }
     }
@@ -3364,6 +3411,10 @@ bool FirmwareBackend::userMkdir(const std::string& path){
     auto* volume=lock.locked()?drives::filesystem(path):nullptr;
     return volume && volume->mkdir(drives::localPath(path));
 }
+bool FirmwareBackend::userPaste(const std::vector<std::string>& paths,const std::string& dir,bool cut){
+ if(paths.empty()||!utility::storagePath(dir)||!ui::shell::ownerUnlocked()||!model_||model_->status.usb_storage)return false;
+ return utilityworker::start(utilityworker::Mode::Copy,paths.front(),utility::joinPath(dir,utility::leaf(paths.front())),&paths,cut);
+}
 bool FirmwareBackend::userCopy(const std::string& a,const std::string& b){return utilityworker::start(utilityworker::Mode::Copy,a,b);}
 bool FirmwareBackend::userMove(const std::string& a,const std::string& b){
     if (!utility::storagePath(a) || !utility::storagePath(b) || utility::volumeRoot(a) ||
@@ -3387,13 +3438,86 @@ bool FirmwareBackend::userDelete(const std::string& path){
 
 void FirmwareBackend::navigation(bool on){mesh::navigationLocation(on&&model_&&model_->settings.gnss_on);}
 jacce::motion::Fix FirmwareBackend::navigationFix(){return mesh::navigationFix();}
+note::State FirmwareBackend::noteState(){return utilityworker::noteState();}
+void FirmwareBackend::noteControl(int seconds){utilityworker::noteControl(seconds);}
+utility::VoiceSpace FirmwareBackend::voiceSpace(){
+ const auto available=drives::recordingBytes(true);
+ SharedSPILock lock(pdMS_TO_TICKS(350));
+ return {available,lock.locked()?drives::recordingBytes(false):0};
+}
+calls::Status FirmwareBackend::callStatus(){
+ auto s=rec::status();s.incoming=call_incoming_;
+ if(call_held_)s.leg=0;
+ return s;
+}
+bool FirmwareBackend::callPolicy(calls::Policy& p,bool write){
+ if(!write){p=recording_policy_;return recording_loaded_;}
+ if(!model_||!ui::shell::ownerUnlocked()||model_->call.state!=model::CallState::Idle||
+   passcodeState()!=ui::PasscodeState::Enrolled||!p.accepted||p.mode>2||
+   !rec::settings(p,true))return false;
+ recording_policy_=p;recording_loaded_=true;return true;
+}
+bool FirmwareBackend::recordCall(uint32_t token,bool consent){
+ if(!model_||model_->call.state!=model::CallState::Active||model_->call.muted||
+   call_held_||!model_->settings.mic||jacceMemoForeground()||alarmBook.ring()||
+   !model_->status.storage_ok||model_->status.usb_storage||usbnet::mode()||
+   (model_->status.battery_pct>=0&&model_->status.battery_pct<=3)||
+   !ui::shell::ownerUnlocked()||passcodeState()!=ui::PasscodeState::Enrolled||
+   !recording_loaded_||utilityworker::recording())return false;
+ const auto& number=model_->call.number;
+ const auto d=calls::decide(recording_policy_,false,call_incoming_,model_->contacts,number);
+ if(d==calls::Decision::Block||(d==calls::Decision::Ask&&!consent))return false;
+ utilityStop(0);utilityStop(1);requests_[2].error=utility::Error::None;
+ call_note_=rec::begin(recording_policy_,token,call_incoming_,calls::exact(number),now());
+ return call_note_;
+}
+calls::ModemDrive FirmwareBackend::modemDrive(){
+ if(!ui::shell::ownerUnlocked()||passcodeState()!=ui::PasscodeState::Enrolled)return {};
+ return rec::drive();
+}
+bool FirmwareBackend::modemFiles(const std::string& name,bool erase){
+ const bool listing=name.empty()||name.back()=='/';
+ if(erase&&listing)return false;
+ if(!model_||model_->call.state!=model::CallState::Idle||!ui::shell::ownerUnlocked()||
+    passcodeState()!=ui::PasscodeState::Enrolled||usbnet::mode()||model_->status.usb_storage||
+    !phone::nativeAudio.supported||(!erase&&!listing&&!model_->status.storage_ok))return false;
+ using A=calls::Action;
+ return rec::manage(listing?A::ModemList:erase?A::ModemDelete:A::ModemCopy,{name},{},0);
+}
+bool FirmwareBackend::callArchive(calls::Action action,const std::vector<std::string>& ids){
+ if(action==calls::Action::ModemList||action==calls::Action::ModemCopy||action==calls::Action::ModemDelete)return false;
+ if(!model_||model_->call.state!=model::CallState::Idle||!ui::shell::ownerUnlocked()||
+    passcodeState()!=ui::PasscodeState::Enrolled||usbnet::mode()||model_->status.usb_storage||
+    !model_->status.storage_ok||alarmBook.ring()||jacceMemoForeground())return false;
+ if(action==calls::Action::Play){
+  if(model_->settings.mute_audio||utilityworker::audioActive())return false;
+ }
+ return rec::manage(action,ids,recording_policy_,now());
+}
+std::vector<calls::Item> FirmwareBackend::callItems(){
+ if(!model_||!model_->status.storage_ok||!ui::shell::ownerUnlocked()||passcodeState()!=ui::PasscodeState::Enrolled)return {};
+ return rec::items();
+}
+bool FirmwareBackend::modemNote(const std::string& path,unsigned dest){
+ if(!model_||!ui::shell::ownerUnlocked()||!model_->settings.mic||dest>2||
+   model_->call.state!=model::CallState::Idle||jacceMemoForeground()||alarmBook.ring()||
+   !phone::nativeAudio.supported||path.rfind("/Voice/voice-",0)!=0||rec::managing)return false;
+ utilityStop(0);utilityStop(1);requests_[2].error=utility::Error::None;
+ return utilityworker::start(utilityworker::Mode::Record,path,"M"+std::to_string(dest));
+}
+bool FirmwareBackend::recordTo(const std::string& path,unsigned dest){
+ if(dest>2)return false;
+ voice_dest_=dest;bool ok=utilityJob(2,path);voice_dest_=0;return ok;
+}
 utility::Error FirmwareBackend::voiceAvailability(){
  using utility::Error;
  if(!model_||!model_->settings.mic)return Error::MicrophoneOff;
+ if(voice_dest_!=2&&drives::recordingBytes(true))return Error::None;
+ if(voice_dest_==1)return Error::SdFull;
  SharedSPILock lock(pdMS_TO_TICKS(350));if(!lock.locked())return Error::Busy;
  if(SD.cardType()==CARD_NONE)return Error::NoSd;
 
- if(SD.totalBytes()<=SD.usedBytes()+16384)return Error::SdFull;
+ if(!drives::recordingBytes(false))return Error::SdFull;
  return Error::None;
 }
 namespace {
@@ -3402,24 +3526,39 @@ bool utilityNetworkAllowed(const model::Settings& set){
   (set.modemOn()&&set.lteData()!=model::LteData::Off&&set.uplink_priority!=model::UplinkPriority::WifiOnly));
 }
 }
+bool FirmwareBackend::networkPending()const{
+ for(auto& job:requests_)if(!job.pending.empty())return true;
+ return false;
+}
+void FirmwareBackend::stopMedia(){for(unsigned i:{0,1,2})utilityStop(i);}
 bool FirmwareBackend::utilityJob(unsigned mode,const std::string& target){
  using utility::Error;
- utility_error_=Error::None;
- const bool probe=mode==6||mode==7;
- if(!model_||(!probe&&mode>3)){utility_error_=Error::Invalid;return false;}
- if(model_->call.state!=model::CallState::Idle||jacceMemoForeground()||alertActive()||utilityworker::status()==1||!utility_pending_.empty()){utility_error_=Error::AudioBusy;return false;}
- if(mode==2&&(utility_error_=voiceAvailability())!=Error::None)return false;
- if((mode==0||mode==1)&&model_->settings.mute_audio){utility_error_=Error::AudioUnavailable;return false;}
- jacceGameMusic(0);jacceGameTone(0);
- if(mode==1||mode==3||probe){
-  if(probe?!utility::validHost(target):!utility::validFavoriteUrl(target)){utility_error_=Error::Invalid;return false;}
-  if(!utilityNetworkAllowed(model_->settings)){utility_error_=Error::NetworkDisabled;return false;}
-  if(mode==1)utilityworker::resetStream();utility_pending_=target;utility_mode_=mode;utility_requested_=millis();utility_route_=model::Uplink::None;
-
+ if(mode>=utility::jobCount||mode==4||mode==5)return false;
+ auto& slot=requests_[mode];
+ if(!slot.pending.empty()||utilityworker::status(mode)==1)return false;
+ slot.error=Error::None;
+ if(!model_){slot.error=Error::Invalid;return false;}
+ if(utility::audioJob(mode)){
+  if(model_->call.state!=model::CallState::Idle||jacceMemoForeground()||alertActive()||alarmBook.ring()){
+   slot.error=Error::AudioBusy;return false;
+  }
+  if(mode!=2&&utilityworker::recording()){slot.error=Error::AudioBusy;return false;}
+  // Free space and destination are checked by the writer. Never rescan
+  // LittleFS synchronously in the touch callback.
+  if(mode==2&&!model_->settings.mic){slot.error=Error::MicrophoneOff;return false;}
+  if(mode!=2&&model_->settings.mute_audio){slot.error=Error::AudioUnavailable;return false;}
+  jacceGameMusic(0);jacceGameTone(0);
+ }
+ if(utility::networkJob(mode)){
+  if(mode>=6?!utility::validHost(target):!utility::validFavoriteUrl(target)){slot.error=Error::Invalid;return false;}
+  if(!utilityNetworkAllowed(model_->settings)){slot.error=Error::NetworkDisabled;return false;}
+  if(mode==1)utilityworker::resetStream();
+  slot.pending=target;slot.requested=millis();slot.route=model::Uplink::None;
   return true;
  }
- const bool ok=utilityworker::start(static_cast<utilityworker::Mode>(mode),target);
- if(!ok){utility_error_=utilityworker::error();if(utility_error_==Error::None)utility_error_=Error::Busy;}
+ bool ok=utilityworker::start(static_cast<utilityworker::Mode>(mode),target,mode==2?std::to_string(voice_dest_):"");
+ if(ok&&mode==2)requests_[1].pending.clear();
+ if(!ok){slot.error=utilityworker::error(mode);if(slot.error==Error::None)slot.error=Error::Busy;}
  return ok;
 }
 std::string FirmwareBackend::radioLogo() {
@@ -3512,7 +3651,7 @@ ssh::Snapshot FirmwareBackend::sshSnapshot(){if(ssh_waiting_)return {ssh::Phase:
 void FirmwareBackend::pollUtilityNetwork(model::Uplink route,uint32_t now){
  if(irc_waiting_ || ircworker::active()) {
     if(!model_ || !utilityNetworkAllowed(model_->settings) || alarmBook.ring() ||
-       model_->call.state!=model::CallState::Idle || (irc_waiting_ && now-irc_requested_>=90000) || (ircworker::active() && route!=irc_route_)) {
+       model_->call.state!=model::CallState::Idle || (irc_waiting_ && now-irc_requested_>=3000) || (ircworker::active() && route!=irc_route_)) {
         if(irc_open_) {
             auto failed=irc_open_|irc_failed_;
             ircStop();irc_failed_=failed;
@@ -3531,7 +3670,7 @@ void FirmwareBackend::pollUtilityNetwork(model::Uplink route,uint32_t now){
         }
     }
  }
- if(sshworker::active()&&(ssh_route_!=route||!model_||!utilityNetworkAllowed(model_->settings)||model_->call.state!=model::CallState::Idle||alarmBook.ring()))sshStop();
+ if(sshworker::active()&&(ssh_route_!=route||!model_||!utilityNetworkAllowed(model_->settings)))sshStop();
  if(ssh_waiting_){
   if(!model_||!utilityNetworkAllowed(model_->settings)||model_->call.state!=model::CallState::Idle||alarmBook.ring()||now-ssh_requested_>=90000){sshStop();ssh_pending_result_=ssh::Phase::Network;}
   else if(route!=model::Uplink::None){
@@ -3543,28 +3682,51 @@ void FirmwareBackend::pollUtilityNetwork(model::Uplink route,uint32_t now){
   }
  }
  using utility::Error;
- if(!model_||!utilityNetworkAllowed(model_->settings)||model_->call.state!=model::CallState::Idle){
-  if(!utility_pending_.empty()){utility_pending_.clear();utility_error_=Error::NetworkDisabled;}
-  utilityworker::stopNetwork();return;
+ const bool enabled=model_&&utilityNetworkAllowed(model_->settings);
+ // Dispatch the stream first. Other requests may progress in the same tick.
+ for(unsigned mode:{1,3,6,7}){
+  auto& slot=requests_[mode];
+  if(utilityworker::status(mode)==1){
+   if(!enabled||slot.route!=route){
+    utilityworker::stop(mode);
+    slot.error=enabled?Error::NetworkTimeout:Error::NetworkDisabled;
+   }
+   continue;
+  }
+  if(slot.pending.empty())continue;
+  if(!enabled||now-slot.requested>=(mode==1?3000u:90000u)){
+   slot.pending.clear();slot.error=enabled?Error::NetworkTimeout:Error::NetworkDisabled;
+   continue;
+  }
+  if(route==model::Uplink::None)continue;
+  auto* nif=route==model::Uplink::Wifi?reinterpret_cast<esp_netif_t*>(wifi::netif()):reinterpret_cast<esp_netif_t*>(datalink::pppNetif());
+  char ifname[8]{};
+  if(!nif||esp_netif_get_default_netif()!=nif||esp_netif_get_netif_impl_name(nif,ifname)!=ESP_OK)continue;
+  bool ok=utilityworker::start(static_cast<utilityworker::Mode>(mode),slot.pending,ifname);
+  slot.pending.clear();
+  if(ok)slot.route=route;
+  else{slot.error=utilityworker::error(mode);if(slot.error==Error::None)slot.error=Error::Busy;}
  }
- if(utilityworker::networkActive()&&utility_route_!=route){
-
-  utilityworker::stopNetwork();utility_error_=Error::NetworkTimeout;
- }
- if(utility_pending_.empty())return;
- if(now-utility_requested_>=90000){utility_pending_.clear();utility_error_=Error::NetworkTimeout;return;}
- if(route==model::Uplink::None)return;
- auto* nif=route==model::Uplink::Wifi?reinterpret_cast<esp_netif_t*>(wifi::netif()):reinterpret_cast<esp_netif_t*>(datalink::pppNetif());
- char ifname[8]{};
- if(!nif||esp_netif_get_default_netif()!=nif||esp_netif_get_netif_impl_name(nif,ifname)!=ESP_OK)return;
- bool ok=utilityworker::start(static_cast<utilityworker::Mode>(utility_mode_),utility_pending_,ifname);
- utility_pending_.clear();
- if(ok)utility_route_=route;else {utility_error_=utilityworker::error();if(utility_error_==Error::None)utility_error_=Error::Busy;}
 }
-void FirmwareBackend::utilityStop(){utility_pending_.clear();utility_error_=utility::Error::None;utilityworker::stopNormal();}
-int FirmwareBackend::utilityStatus(){if(alarmBook.ring())return 0;if(!utility_pending_.empty())return 1;if(utilityworker::status()==1)return 1;if(utility_error_!=utility::Error::None)return -1;return utilityworker::status();}
-utility::Error FirmwareBackend::utilityError(){return utility_error_==utility::Error::None?utilityworker::error():utility_error_;}
-bool FirmwareBackend::utilityWaitingNetwork(){return !utility_pending_.empty();}
+bool FirmwareBackend::recording(){return utilityworker::recording()&&(!call_note_||rec::phase==calls::Phase::Recording||rec::phase==calls::Phase::Preparing);}
+void FirmwareBackend::utilityStop(unsigned mode){
+ if(mode>=utility::jobCount)return;
+ requests_[mode].pending.clear();requests_[mode].error=utility::Error::None;
+ utilityworker::stop(mode);
+}
+int FirmwareBackend::utilityStatus(unsigned mode){
+ if(mode>=utility::jobCount)return 0;
+ if(utilityWaitingNetwork(mode)||utilityworker::status(mode)==1)return 1;
+ return requests_[mode].error!=utility::Error::None?-1:utilityworker::status(mode);
+}
+utility::Error FirmwareBackend::utilityError(unsigned mode){
+ if(mode>=utility::jobCount)return utility::Error::Invalid;
+ auto err=requests_[mode].error;
+ return err==utility::Error::None?utilityworker::error(mode):err;
+}
+bool FirmwareBackend::utilityWaitingNetwork(unsigned mode){
+ return mode<utility::jobCount&&!requests_[mode].pending.empty();
+}
 utility::StreamInfo FirmwareBackend::streamInfo(){return utilityworker::streamInfo();}
 bool FirmwareBackend::saveUsage(){
  Preferences p;if(!p.begin("jacce_traffic",false)||p.putBytes("usage",&usage_,sizeof usage_)!=sizeof usage_){Serial.println("[lte] usage checkpoint failed");return false;}usageDirty_=false;return true;
@@ -3580,7 +3742,7 @@ bool FirmwareBackend::resetMobileTrafficTrip(){
  updateUsage(millis());auto prior=usage_.trip;usage_.trip={};usageDirty_=true;
  if(!saveUsage()){usage_.trip=prior;return false;}usageSavedAt_=millis();return true;
 }
-std::string FirmwareBackend::utilityResult(){return utilityworker::result();}
+std::string FirmwareBackend::utilityResult(unsigned mode){return utilityworker::result(mode);}
 bool FirmwareBackend::userArchive(const std::string& path,std::vector<utility::ZipEntry>& out){
  if(!utility::storagePath(path))return false;
  SharedSPILock lock(pdMS_TO_TICKS(100));

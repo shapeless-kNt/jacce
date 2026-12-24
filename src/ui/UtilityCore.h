@@ -28,7 +28,14 @@ inline bool validHost(const std::string& host){
 }
 enum class SaveLocation : uint8_t { Flash, Sd, NoStorage, Invalid, Busy, Missing, NoSd, SdFull };
 
-struct Entry{std::string name;uint32_t size=0;bool directory=false;};
+struct Entry{std::string name;uint32_t size=0;bool directory=false;int64_t modified=0;};
+inline std::string leaf(const std::string& path){return path.substr(path.find_last_of('/')+1);}
+inline std::string joinPath(const std::string& dir,const std::string& name){
+ return dir+(dir.empty()||dir.back()=='/'?"":"/")+name;
+}
+inline bool validLeaf(const std::string& name){
+ return !name.empty()&&name!="."&&name!=".."&&name.find_first_of("/\\:")==name.npos;
+}
 
 inline bool userPath(const std::string& p){
  if(p.empty()||p.size()>240||p[0]!='/')return false;if(p=="/")return true;

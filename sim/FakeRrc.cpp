@@ -318,6 +318,13 @@ void FakeBackend::rrcClearHistory(const std::string& room) {
 void FakeBackend::rrcSend(const std::string& text) {
     rrcSendTo(text,m_->rrc.open_room);
 }
+bool FakeBackend::rrcAuthor(uint32_t id,std::function<void(std::string,std::string)> done) {
+    for(const auto& line:m_->rrc.lines) if(line.id==id && !line.outgoing){
+        done("abcdef12345600000000000000000001","abcdef12345600000000000000000002");
+        return true;
+    }
+    return false;
+}
 bool FakeBackend::rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {
     if(hub!=m_->rrc.hub) return false;
     auto name=nick;

@@ -1,15 +1,28 @@
 #pragma once
 #include <string>
 #include "ui/UtilityCore.h"
+#include "ui/UtilityJobs.h"
+#include "ui/VoiceNote.h"
 #include "ui/DataUsage.h"
 namespace jacce::fw::utilityworker {
-enum class Mode{Play,Stream,Record,Fetch,Copy,AlarmPlay,Ping,Trace};
-bool start(Mode,const std::string&,const std::string& dest={});
-void stop();void stopNormal();bool alarmPlaying();uint32_t lastAudioProgress();void stopNetwork();void stopAudio();void stopRecording();
-int status();
-std::string result();
+using utility::Mode;
+bool start(Mode,const std::string&,const std::string& dest={},const std::vector<std::string>* files=nullptr,bool cut=false);
+void stop();
+void stop(unsigned mode);
+void stopAudio();
+void stopRecording();
+void stopNetwork();
+note::State noteState();
+void noteControl(int seconds);
+bool recording();
+bool alarmPlaying();
+bool audioActive();
+bool active();
+bool networkActive();
+uint32_t lastAudioProgress();
+int status(unsigned mode);
+utility::Error error(unsigned mode);
+std::string result(unsigned mode);
 utility::StreamInfo streamInfo();
 void resetStream();
-utility::Error error();
-bool networkActive();
 }

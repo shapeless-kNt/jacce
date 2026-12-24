@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Keep the expandable chapters in each README in sync with its full guide."""
+"""Keep the chapter links in each README in sync with its full guide."""
 import argparse
-from html import escape
 from pathlib import Path
 import re
 
@@ -15,38 +14,20 @@ TITLES = {
 }
 
 
-def link_from_root(match):
-    url = match.group(1)
-    if "://" in url or url.startswith(("mailto:", "#")):
-        return match.group(0)
-    return "](" + (url[3:] if url.startswith("../") else "docs/" + url) + ")"
-
-
 def chapters(lang, guide):
-    _, link, communication, tools, device = TITLES[lang]
+    """Build a compact, single-click index instead of copying the entire guide."""
+    _, _, communication, tools, device = TITLES[lang]
     groups = {1: communication, 5: tools, 9: device}
-    sections = re.findall(r"^## (\d+)\. (.+?)\n\n([\s\S]*?)(?=^## |\Z)", guide, re.M)
-    if [int(s[0]) for s in sections] != list(range(1, 14)):
+    sections = re.findall(r"^## (\d+)\. (.+)$", guide, re.M)
+    if [int(n) for n, _ in sections] != list(range(1, 14)):
         raise ValueError(f"{lang}: expected 13 consecutive chapters")
     output = [START]
-    for number, name, content in sections:
+    for number, name in sections:
         if int(number) in groups:
-            output.append("### " + groups[int(number)])
+            output.append(f"\n**{groups[int(number)]}**\n")
         slug = re.sub(r"[^\w -]", "", f"{number} {name.lower()}").replace(" ", "-")
-        body = content.split("\n[↑ ", 1)[0].strip()
-        body = re.sub(r"\]\(([^)]+)\)", link_from_root, body)
-        body = body.replace('src="screens/', 'src="docs/screens/')
-        # GitHub only renders alert markers at the top level, outside details.
-        body = re.sub(r"^> \[!(?:WARNING|CAUTION)\]\n", "", body, flags=re.M)
-        body = re.sub(r"^### ", "#### ", body, flags=re.M)
-        body = re.sub(r"\]\(#", f"](docs/guide.{lang}.md#", body)
-        output.extend([
-            f"<details>\n<summary><strong>{int(number):02} · {escape(name)}</strong></summary>",
-            f"[{link}](docs/guide.{lang}.md#{slug})",
-            body,
-            "</details>",
-        ])
-    return "\n\n".join(output + [END])
+        output.append(f"- [{int(number):02} · {name}](docs/guide.{lang}.md#{slug})")
+    return "\n".join(output + ["", END])
 
 
 def update(lang, home, guide):

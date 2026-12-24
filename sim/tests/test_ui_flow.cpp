@@ -9,9 +9,14 @@
 #include "Shell.h"
 #include "DisplayPolarity.h"
 #include "Theme.h"
+#include <fstream>
+#include "FeedDownload.h"
+#include "Text.h"
+#include <ctime>
 #include "Widgets.h"
 #include "ClockSettings.h"
 #include "PasscodePolicy.h"
+#include "ui/apps/VoiceChoice.h"
 #include "assets/assets.h"
 #include <algorithm>
 #include <array>
@@ -226,6 +231,23 @@ static void checkCellularStatus() {
         CHECK(st.pdp1.empty() && st.radio_ims.empty() && st.apn_request==model::Status::ApnRequest::Idle);
     }
 }
+// Independent scenarios start at the settings root, even after a prior
+// scenario left an editor or details page open.
+static void settingsRoot(){
+    shell::openApp("settings");tick();
+    for(unsigned depth=0;depth<12&&!(findLabel(lv_scr_act(),"Device & controls")&&findLabel(lv_scr_act(),"Alerts & SOS"));++depth){
+        shell::back();tick();
+        CHECK(std::string(shell::currentAppId())=="settings");
+    }
+    CHECK(findLabel(lv_scr_act(),"Device & controls"));
+}
+static void treePress(const std::string& text,bool held=false) {
+    auto* obj=findLabel(lv_scr_act(),text);
+    while(obj&&!lv_obj_check_type(obj,&lv_btn_class))obj=lv_obj_get_parent(obj);
+    if(!obj)std::fprintf(stderr,"Missing node %s\n",text.c_str());
+    CHECK(obj);lv_event_send(obj,held?LV_EVENT_LONG_PRESSED:LV_EVENT_SHORT_CLICKED,nullptr);
+    lv_event_send(obj,LV_EVENT_CLICKED,nullptr);tick();
+}
 static void click(const std::string& text) {
     auto* label=w::modalOpen()?findLabel(lv_layer_top(),text):findLabel(lv_scr_act(),text);
     if (!label) label=findLabel(lv_layer_top(),text);
@@ -233,6 +255,7 @@ static void click(const std::string& text) {
     CHECK(label);
     auto* obj=label;
     while(obj && !lv_obj_check_type(obj,&lv_btn_class)) obj=lv_obj_get_parent(obj);
+    if(!obj)std::fprintf(stderr,"Not a button %s\n",text.c_str());
     CHECK(obj); lv_event_send(obj,LV_EVENT_CLICKED,nullptr); tick();
 }
 static void touchButton(const std::string& text) {
@@ -681,7 +704,7 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     };
     s.setLteMode(Mode::Off);
     shell::settingsChanged();
-    shell::openApp("settings"); tick();
+    settingsRoot();
     tapPoint(120,11); mode(Mode::Off, "LTE off");
     tapPoint(42,65); mode(Mode::Data, "LTE data");
     CHECK(saved.lteData() == Data::OnDemand);
@@ -1099,6 +1122,31 @@ static void checkMessagePath(FakeBackend::Config config) {
     snap("ux-combined");
     click("RRC Chat"); click("#ridge");
     CHECK(findLabel(lv_scr_act(), "10:00"));
+    {
+        std::tm day{};
+        day.tm_year=126; day.tm_mon=11; day.tm_mday=31;
+        day.tm_hour=14; day.tm_min=37; day.tm_sec=8; day.tm_isdst=-1;
+        auto stamp=std::mktime(&day);
+        CHECK(text::roomTime(stamp, stamp+60)=="14:37");
+        CHECK(text::roomTime(stamp, stamp+86400)=="14:37 31/12/26");
+        CHECK(text::roomTime(0,stamp)=="--");
+        auto* body=findLabel(lv_scr_act(),"10:00");
+        auto* bubble=lv_obj_get_parent(body);
+        auto* meta=lv_obj_get_child(bubble,-1);
+        CHECK(std::string(lv_label_get_text(meta))==text::roomTime(m.rrc.lines.back().time,shell::now()));
+        auto height=[](lv_obj_t* label){return lv_obj_get_style_text_font(label,0)->line_height;};
+        CHECK(height(meta)<height(body) && height(meta)<height(lv_obj_get_child(bubble,0)));
+        auto tapNick=[&]{
+            auto* nick=lv_obj_get_child(bubble,0);
+            CHECK(lv_obj_has_flag(nick,LV_OBJ_FLAG_CLICKABLE));
+            lv_event_send(nick,LV_EVENT_CLICKED,nullptr);tick();tick();
+        };
+        tapNick();CHECK(w::modalOpen() && !findLabel(lv_layer_top(),"+ Add"));
+        CHECK(hasLabelText(lv_layer_top(),"abcdef12345600000000000000000001"));click("OK");
+        m.mesh.announces.push_back({"Leo","abcdef12345600000000000000000002"});
+        tapNick();CHECK(w::modalOpen() && findLabel(lv_layer_top(),"+ Add"));click("Cancel");
+        m.mesh.announces.pop_back();
+    }
     tick(); tick(); snap("ux-offline");
     CHECK(!m.rrc.unreadTotal());
     for (int i = 0; i < 10; ++i) backend.receiveRoomLine("ridge", "11:" + std::to_string(i + 10));
@@ -1117,6 +1165,17 @@ static void checkMessagePath(FakeBackend::Config config) {
     tick();
     CHECK(findLabel(lv_scr_act(),"later-31"));
     CHECK(m.rrc.unreadTotal() >= 32);
+    {
+        const std::string destination="abcdef12345600000000000000000002";
+        m.mesh.announces.push_back({"Leo",destination});
+        auto* nick=lv_obj_get_child(lv_obj_get_parent(findLabel(lv_scr_act(),"later-31")),0);
+        lv_event_send(nick,LV_EVENT_CLICKED,nullptr);tick();tick();click("+ Add");
+        auto* name=findField(lv_scr_act(),"Name");
+        auto* addr=findField(lv_scr_act(),"32 hex digits");
+        CHECK(name && addr && std::string(lv_textarea_get_text(name))=="Leo");
+        CHECK(std::string(lv_textarea_get_text(addr))==destination);
+        m.mesh.announces.pop_back();
+    }
     shell::openApp("bitchr"); tick();
     click("#ridge"); tick();
     auto command=[](const char* line) {
@@ -1277,7 +1336,11 @@ static void checkUsbMode(FakeBackend::Config config) {
     click("OK");
     attach(4);click("Serial");CHECK(b.serialChoices==1 && m.status.usb_mode==UsbMode::SerialPort);
     attach(5);click("Charge only");CHECK(m.status.usb_mode==UsbMode::ChargeOnly);
-    shell::openApp("settings");tick();click("Device & controls");click("USB Configuration");
+    settingsRoot();click("Device & controls");click("USB Configuration");
+    shell::openApp("calc");tick();
+    CHECK(std::string(shell::currentAppId())=="calc");
+    shell::openApp("settings");tick();
+    CHECK(findLabel(lv_scr_act(),"Choose USB mode"));
     snap("usb-settings");
     click("Start");CHECK(findLabel(lv_layer_top(),"Set the USB mode to Serial, then tap Start."));click("OK");
     CHECK(b.fakeUsb.phase==usbconfig::Phase::Idle);
@@ -1353,7 +1416,7 @@ static void checkUsbMode(FakeBackend::Config config) {
     CHECK(!w::modalOpen() && !shell::ownerUnlocked() && findLabel(lv_scr_act(),"Unlock"));
     click("Unlock");type("835190");wait(11);
     CHECK(!w::modalOpen() && m.status.usb_mode==UsbMode::ChargeOnly && b.storageChoices==4);
-    shell::openApp("settings");tick();click("Device & controls");click("USB Configuration");
+    settingsRoot();click("Device & controls");click("USB Configuration");
     click("Choose USB mode");click("Serial");CHECK(b.serialChoices==6);
     m.status.usb_after_eject=false;attach(0);attach(20);
     CHECK(findLabel(lv_layer_top(),"USB connection"));click("Charge only");
@@ -1667,13 +1730,13 @@ int main() {
     snap("31-launcher-pressed");
     touchDown=false;tick();
     CHECK(findLabel(lv_scr_act(),"SMS"));CHECK(findLabel(lv_scr_act(),"LoRa"));CHECK(findLabel(lv_scr_act(),"BT Chat"));CHECK(findLabel(lv_scr_act(),"ESP-NOW"));snap("70-messaging");
-    const bool priorWifi=shell::model().settings.wifi_on;click("ESP-NOW");if(findLabel(lv_scr_act(),"Enable Wi-Fi"))click("Enable Wi-Fi");fill("0123456789abcdef0123456789abcdef");click("Join");CHECK(findLabel(lv_scr_act(),"Encrypted room"));fill("hello ESP");click("Send");CHECK(findLabel(lv_scr_act(),"hello ESP"));snap("77-espnow");shell::back();tick();CHECK(!backend.fakeEsp.active);shell::model().settings.wifi_on=priorWifi;shell::settingsChanged();tick();
+    const bool priorWifi=shell::model().settings.wifi_on;click("ESP-NOW");if(findLabel(lv_scr_act(),"Enable Wi-Fi"))click("Enable Wi-Fi");fill("0123456789abcdef0123456789abcdef");click("Join");CHECK(findLabel(lv_scr_act(),"Encrypted room"));fill("hello ESP");click("Send");CHECK(findLabel(lv_scr_act(),"hello ESP"));snap("77-espnow");shell::back();tick();CHECK(backend.fakeEsp.active);click("ESP-NOW");click("Encrypted room");CHECK(!backend.fakeEsp.active);shell::back();tick();shell::model().settings.wifi_on=priorWifi;shell::settingsChanged();tick();
 
-    shell::openApp("settings");tick();click("Device & controls");click("USB Configuration");
+    settingsRoot();click("Device & controls");click("USB Configuration");
     shell::model().status.usb_session=1;tick();click("Serial");click("Start");click("Yes");
     backend.feedUsb("JACCE-CONFIG/1\ndevice_name=USB-test\n.\n");tick();CHECK(findLabel(lv_scr_act(),"Review received configuration"));CHECK(shell::model().settings.display_name=="jacceOS");snap("78-usb-review");click("Cancel");CHECK(shell::model().settings.display_name=="jacceOS");
     click("Start");click("Yes");backend.feedUsb("JACCE-CONFIG/1\ndevice_name=jacceOS\n.\n");tick();click("Apply");CHECK(findLabel(lv_scr_act(),"Configuration apply requested."));
-    shell::back();tick();shell::back();tick();shell::back();tick();click("Utilities");CHECK(!findLabel(lv_scr_act(),"Library"));CHECK(findLabel(lv_scr_act(),"Alarm"));CHECK(findLabel(lv_scr_act(),"Calculator"));CHECK(findLabel(lv_scr_act(),"Calendar"));CHECK(findLabel(lv_scr_act(),"Tasks"));snap("71-office");
+    shell::back();tick();shell::back();tick();shell::back();tick();click("Utilities");CHECK(findLabel(lv_scr_act(),"Steps"));CHECK(findLabel(lv_scr_act(),"Files"));CHECK(!findLabel(lv_scr_act(),"RSS"));CHECK(!findLabel(lv_scr_act(),"Library"));CHECK(findLabel(lv_scr_act(),"Alarm"));CHECK(findLabel(lv_scr_act(),"Calculator"));CHECK(findLabel(lv_scr_act(),"Calendar"));CHECK(findLabel(lv_scr_act(),"Tasks"));snap("71-office");
     click("Calculator");fill("sin(30)+2^3");click("=");CHECK(findLabel(lv_scr_act(),"8.5"));snap("72-calculator");
     shell::back();tick();click("Tasks");click("New");fill("Test task");click("Save");CHECK(findLabel(lv_scr_act(),"Test task"));shell::back();tick();click("Tasks");CHECK(findLabel(lv_scr_act(),"Test task"));snap("73-tasks");
     shell::back();tick();click("Calendar");snap("74-calendar");click("1");fill("Linked event");auto* flag=findType(lv_scr_act(),&lv_checkbox_class);CHECK(flag);lv_obj_add_state(flag,LV_STATE_CHECKED);lv_event_send(flag,LV_EVENT_VALUE_CHANGED,nullptr);tick();click("Save");
@@ -1682,8 +1745,8 @@ int main() {
     for(uint32_t i=0;i<lv_obj_get_child_cnt(linkedParent);++i){auto* child=lv_obj_get_child(linkedParent,i);if(lv_obj_check_type(child,&lv_checkbox_class)&&std::string(lv_checkbox_get_text(child)).find("-01")!=std::string::npos)linkedCheck=child;}
     CHECK(linkedCheck);lv_obj_add_state(linkedCheck,LV_STATE_CHECKED);lv_event_send(linkedCheck,LV_EVENT_VALUE_CHANGED,nullptr);tick();CHECK(jacce::utility::calendarEvent(jacce::utility::lines(backend.utilityLoad("calendar")).front()).task==2);
     shell::back();tick();click("Calendar");click("1");auto* storedFlag=findType(lv_scr_act(),&lv_checkbox_class);CHECK(storedFlag&&lv_obj_has_state(storedFlag,LV_STATE_CHECKED));lv_obj_clear_state(storedFlag,LV_STATE_CHECKED);lv_event_send(storedFlag,LV_EVENT_VALUE_CHANGED,nullptr);tick();click("Save");shell::back();tick();click("Tasks");CHECK(!findLabel(lv_scr_act(),"Linked event"));CHECK(jacce::utility::calendarEvent(jacce::utility::lines(backend.utilityLoad("calendar")).front()).title=="Linked event");shell::back();tick();shell::back();tick();
-    click("Media");CHECK(findLabel(lv_scr_act(),"Player"));CHECK(findLabel(lv_scr_act(),"Stream"));CHECK(findLabel(lv_scr_act(),"Library"));CHECK(!findLabel(lv_scr_act(),"Notes"));snap("75-media");shell::back();tick();
-    click("Tools");CHECK(findLabel(lv_scr_act(),"Files"));CHECK(findLabel(lv_scr_act(),"Steps"));CHECK(!findLabel(lv_scr_act(),"Navigation"));CHECK(findLabel(lv_scr_act(),"SSH"));CHECK(!findLabel(lv_scr_act(),"RSS"));snap("76-tools");
+    click("Media");CHECK(findLabel(lv_scr_act(),"RSS"));CHECK(findLabel(lv_scr_act(),"Player"));CHECK(findLabel(lv_scr_act(),"Stream"));CHECK(findLabel(lv_scr_act(),"Library"));CHECK(!findLabel(lv_scr_act(),"Notes"));snap("75-media");shell::back();tick();
+    click("Tools");CHECK(!findLabel(lv_scr_act(),"Files"));CHECK(!findLabel(lv_scr_act(),"Steps"));CHECK(!findLabel(lv_scr_act(),"Navigation"));CHECK(findLabel(lv_scr_act(),"SSH"));CHECK(!findLabel(lv_scr_act(),"RSS"));snap("76-tools");
     for(auto app:{"BitchR","BitchX"}) {
         click(app);
         CHECK(hasLabelText(lv_scr_act(),app)); snap(app);
@@ -1851,7 +1914,9 @@ int main() {
             CHECK(!w::noticeOpen() && hasLabelText(lv_scr_act(),"/query Ada"));
             fill("/window"); shell::key(LV_KEY_ENTER); tick();
             CHECK(!w::modalOpen() && hasLabelText(lv_scr_act(),"[2] #example"));
-            shell::back();tick(); CHECK(!backend.ircSimulated);
+            shell::back();tick(); CHECK(backend.ircSimulated);
+            shell::openApp("bitchx");tick();CHECK(backend.ircSimulated);
+            fill("/quit");shell::key(LV_KEY_ENTER);tick();tick();CHECK(!backend.ircSimulated);
             continue;
         }
         shell::back();tick();
@@ -1859,9 +1924,10 @@ int main() {
     for(auto app:{"PING","TRACEROUTE"}){
         click(app);fill("example.test");click("Start");
         for(int i=0;i<35;++i)tick();
-        CHECK(findLabel(lv_scr_act(),"Start"));
-        CHECK(backend.utilityResult().find(app[0]=='P'?"RX/TX":"203.0.113.4")!=std::string::npos);
-        snap(app[0]=='P'?"ping":"traceroute");
+        CHECK(findLabel(lv_scr_act(),"Stop"));
+        shell::back();tick();click(app);CHECK(findLabel(lv_scr_act(),"Stop"));
+        CHECK(backend.utilityResult(app[0]=='P'?6:7).find(app[0]=='P'?"RX/TX":"203.0.113.4")!=std::string::npos);
+        snap(app[0]=='P'?"ping":"traceroute");click("Stop");CHECK(findLabel(lv_scr_act(),"Start"));
         shell::back();tick();
     }
     click("SSH");CHECK(findLabel(lv_scr_act(),"SHA256 host key"));CHECK(findLabel(lv_scr_act(),"Password"));snap("ssh");shell::back();tick();shell::back();tick();
@@ -1873,6 +1939,55 @@ int main() {
     for(unsigned repeat=0;repeat<8;++repeat){shell::openApp("btchat");tick();CHECK(findLabel(lv_scr_act(),"BT Chat"));shell::back();tick();}
 
     shell::model().settings.mic=false;shell::settingsChanged();
+    shell::openApp("files");tick();snap("files-drives");touchButton("Modem");tick();
+    CHECK(!findLabel(lv_scr_act(),"fixture.wav")&&findLabel(lv_scr_act(),"Unlock"));
+    fill("528491");click("Unlock");tick();
+    treePress("Audio");tick();CHECK(findLabel(lv_scr_act(),"clip.amr"));treePress("Audio");
+    {
+        auto& sd=shell::model().status.storage_ok;
+        const bool previous=sd;sd=true;
+        treePress("fixture.wav");CHECK(w::modalOpen()&&findLabel(lv_layer_top(),"Copy"));
+        click("Cancel");CHECK(std::string(shell::currentAppId())=="files");sd=previous;
+    }
+    treePress("fixture.wav",true);CHECK(findLabel(lv_layer_top(),"Copy to microSD"));
+    click("Delete from modem");click("Cancel");CHECK(backend.removedModemFile.empty());
+    treePress("fixture.wav",true);click("Delete from modem");click("Delete");tick();
+    CHECK(backend.removedModemFile=="fixture.wav");treePress("Modem");treePress("microSD");
+    for(int i=0;i<26;i++)tick();
+    snap("files-tree");
+    auto* pasteOff=findLabel(lv_scr_act(),"Paste");
+    CHECK(pasteOff&&lv_obj_has_state(lv_obj_get_parent(pasteOff),LV_STATE_DISABLED));
+    click("New folder");snap("files-new");fill("Photos");click("Create");CHECK(backend.created=="/Photos");
+    treePress("Voice",true);click("Rename");snap("files-rename");fill("Audio");tick();
+    auto* entry=findType(lv_scr_act(),&lv_textarea_class);CHECK(entry);
+    auto* renameButton=findLabel(lv_obj_get_parent(entry),"Rename");
+    CHECK(renameButton);lv_event_send(lv_obj_get_parent(renameButton),LV_EVENT_CLICKED,nullptr);tick();
+    CHECK(backend.movedFrom=="/Voice"&&backend.movedTo=="/Audio");
+    treePress("Voice",true);CHECK(w::modalOpen());click("Cancel");
+    treePress("unknown.bin");
+    auto* disabledOpen=findLabel(lv_layer_top(),"Open");
+    while(disabledOpen&&!lv_obj_check_type(disabledOpen,&lv_btn_class))disabledOpen=lv_obj_get_parent(disabledOpen);
+    CHECK(disabledOpen&&lv_obj_has_state(disabledOpen,LV_STATE_DISABLED));
+    click("Cancel");{
+        lv_area_t box{};lv_obj_get_coords(findLabel(lv_scr_act(),"speech.amr"),&box);
+        CHECK(box.y1>0&&box.y2<320);
+        touchPt={lv_coord_t(box.x1+5),lv_coord_t((box.y1+box.y2)/2)};
+        touchDown=true;for(int n=0;n<5;++n)tick();touchDown=false;tick();
+        CHECK(w::modalOpen()&&std::string(shell::currentAppId())=="files");
+    }
+    snap("files-details");click("Copy as");snap("files-copy");CHECK(findLabel(lv_scr_act(),"Destination path"));
+    shell::back();tick();treePress("speech.amr",true);click("Delete");click("Cancel");CHECK(backend.deletedPath.empty());
+    click("Select");treePress("speech.amr");treePress("test.txt");snap("files-multi");click("Copy");
+    treePress("Voice");snap("files-folder");click("Paste");snap("files-paste");click("Cancel");
+    CHECK(backend.pasted.empty());click("Paste");click("Paste");tick();
+    CHECK(backend.pasted.size()==2&&backend.pasteDir=="/Voice"&&!backend.pasteMove);
+    shell::back();tick();treePress("unknown.bin");click("Cut");treePress("Voice");click("Paste");click("Paste");tick();
+    CHECK(backend.pasted.size()==1&&backend.pasted[0]=="/unknown.bin"&&backend.pasteMove);
+    shell::back();tick();
+    treePress("speech.amr");tick();CHECK(std::string(shell::currentAppId())=="player");
+    click("Play");CHECK(backend.playingPath=="/speech.amr");click("Stop");shell::back();tick();
+    shell::openApp("files");tick();treePress("test.txt");tick();
+    CHECK(std::string(shell::currentAppId())=="library");shell::back();tick();
     backend.fixtureSd=false;shell::openApp("notes");tick();click("Voice notes");
     CHECK(findLabel(lv_scr_act(),"Microphone disabled in Privacy."));
     CHECK(!findLabel(lv_scr_act(),"Record"));click("Enable microphone");
@@ -1880,16 +1995,88 @@ int main() {
     CHECK(findLabel(lv_scr_act(),"Insert a microSD card to record voice notes."));
     CHECK(!findLabel(lv_scr_act(),"Record"));snap("voice-no-sd");
     backend.fixtureSd=true;click("Retry");tick();CHECK(findLabel(lv_scr_act(),"Record"));
+    CHECK(hasLabelText(lv_scr_act(),"24 min 0 s"));
+    click(jacce::ui::apps::voicechoice::label(3));click("microSD · 20 min 0 s");
+    CHECK(hasLabelText(lv_scr_act(),"20 min 0 s"));click("Record");tick();
+    CHECK(backend.lastDestination==2&&backend.utilityStatus(2)==1);
+    CHECK(findLabel(lv_scr_act(),"G.711u HW"));
+    auto* stopNote=findLabel(lv_scr_act(),"Stop");
+    CHECK(stopNote&&lv_obj_is_visible(stopNote));
+    backend.jobData[2]="G.711u HW   00:00:02";
+    for(unsigned t=0;t<15;++t)tick();
+    CHECK(findLabel(lv_scr_act(),"G.711u HW   00:00:02"));
+    CHECK(lv_obj_is_visible(stopNote));
+    CHECK(backend.recordedPath.substr(backend.recordedPath.size()-3)==".au");
+    shell::back();tick();CHECK(backend.utilityStatus(2)==1);
+    shell::openApp("notes");tick();click("Stop");tick();CHECK(backend.utilityStatus(2)==0);
+    click("demo.au");CHECK(backend.utilityStatus(0)==0);
+    click("Play");CHECK(backend.playingPath=="/Voice/demo.au");snap("voice-controls");
+    click("+60s");click("+10s");CHECK(backend.position.frame==3500);
+    click("Pause");CHECK(backend.position.paused);
+    click("-10s");click("-60s");CHECK(backend.position.frame==0&&backend.position.paused);
+    click("Play");CHECK(!backend.position.paused);click(std::string(LV_SYMBOL_STOP " ")+TR("Stop"));tick();
+    CHECK(backend.utilityStatus(0)==0);
+    click("Delete");snap("voice-delete");
+    CHECK(findLabel(lv_scr_act(),"Deleting this recording is irreversible."));
+    auto* confirm=lv_obj_get_parent(findLabel(lv_scr_act(),"OK"));
+    CHECK(lv_obj_has_state(confirm,LV_STATE_DISABLED));
+    lv_event_send(confirm,LV_EVENT_CLICKED,nullptr);tick();CHECK(backend.deletedPath.empty());
+    click("Cancel");CHECK(backend.deletedPath.empty());click("Delete");
+    auto* consent=findType(lv_scr_act(),&lv_checkbox_class);
+    CHECK(consent);lv_obj_add_state(consent,LV_STATE_CHECKED);lv_event_send(consent,LV_EVENT_VALUE_CHANGED,nullptr);tick();
+    click("OK");tick();CHECK(backend.deletedPath=="/Voice/demo.au");
+    CHECK(!findLabel(lv_scr_act(),"demo.au"));click("old.wav");click("Play");
+    CHECK(backend.playingPath=="/Voice/old.wav");shell::back();tick();CHECK(!backend.utilityStatus(0));
     shell::back();tick();shell::back();tick();
     shell::openApp("stream");tick();CHECK(findLabel(lv_scr_act(),"MP3 radio over Wi-Fi or LTE"));click("Add favorite");
     fill("https://example.net/live.mp3");click("Save favorite");tick();
-    CHECK(backend.utilityLoad("stream")=="https://example.net/live.mp3\n");snap("stream");click("https://example.net/live.mp3");CHECK(findLabel(lv_scr_act(),"Playing stream…"));CHECK(backend.streamInfo().title=="Bench track");for(int i=0;i<35;++i)tick();snap("stream-icy");click("Stop");tick();
+    CHECK(backend.utilityLoad("stream")=="https://example.net/live.mp3\n");snap("stream");click("https://example.net/live.mp3");CHECK(findLabel(lv_scr_act(),"Playing stream…"));CHECK(backend.streamInfo().title=="Bench track");for(int i=0;i<35;++i)tick();snap("stream-icy");
+    shell::openApp("rss");tick();click("Add favorite");
+    fill("https://example.net/news.xml");click("Save favorite");tick();
+    click("https://example.net/news.xml");tick();
+    CHECK(backend.utilityStatus(1)==1&&backend.utilityStatus(3)==1);
+    backend.jobState[3]=-1;tick();tick();
+    CHECK(findLabel(lv_scr_act(),"Retry")&&!findLabel(lv_scr_act(),"No feed entries"));
+    click("Retry");tick();CHECK(backend.utilityStatus(1)==1&&backend.utilityStatus(3)==1);
+    backend.jobState[3]=2;tick();tick();CHECK(hasLabelText(lv_scr_act(),"News item"));
+    if(auto* path=std::getenv("JACCE_TEST_RSS")){
+        std::ifstream input(path,std::ios::binary);
+        CHECK(input.good());
+        std::string xml((std::istreambuf_iterator<char>(input)),{});
+        jacce::utility::FeedDownload feed;
+        while(!feed.complete(xml.size())){
+            const auto offset=feed.data.size();
+            feed.data.append(xml,offset,feed.next(xml.size()));
+        }
+        auto articles=jacce::utility::feedItems(feed.data);
+        CHECK(articles.size()==10);
+        click("Refresh");tick();
+        backend.jobData[3]=feed.data;backend.jobState[3]=2;tick();tick();
+        CHECK(backend.utilityStatus(1)==1);
+        CHECK(hasLabelText(lv_scr_act(),jacce::text::foldForFont(articles.front().title).substr(0,8)));
+    }
+    CHECK(backend.utilityStatus(1)==1&&backend.streamInfo().title=="Bench track");
+    backend.fixtureIntOnly=true;backend.fixtureSd=false;
+    shell::openApp("notes");tick();click("Voice notes");click("Record");tick();
+    CHECK(backend.lastDestination==0);
+    CHECK(findLabel(lv_scr_act(),"Recording") && findLabel(lv_scr_act(),"Stop"));
+    backend.jobData[2]="G.711u HW   00:00:03";
+    for(unsigned t=0;t<20;++t)tick();
+    CHECK(findLabel(lv_scr_act(),"G.711u HW   00:00:03"));
+    snap("voice-internal");
+    CHECK(backend.utilityStatus(2)==1&&backend.utilityStatus(1)==0);
+    shell::openApp("stream");tick();CHECK(!findLabel(lv_scr_act(),"Stop"));
+    for(int wait=0;wait<45;wait++)tick();
+    CHECK(backend.utilityStatus(1)==0&&backend.utilityStatus(2)==1);
+    shell::openApp("notes");tick();click("Stop");tick();CHECK(backend.utilityStatus(2)==0);
+    backend.fixtureIntOnly=false;backend.fixtureSd=true;
+    shell::openApp("stream");tick();
     shell::back();tick();
     shell::openApp("lxmf");tick();CHECK(findLabel(lv_scr_act(),"LXMF node"));
     click("LXMF node");snap("node");CHECK(findLabel(lv_scr_act(),"LXMF node") && findLabel(lv_scr_act(),"Announce"));shell::back();tick();tick();
     CHECK(findLabel(lv_scr_act(),"LoRa"));shell::openApp("sms");tick();
     CHECK(findLabel(lv_scr_act(),"SMS")&&!findLabel(lv_scr_act(),"Announce"));
-    shell::openApp("settings"); tick();
+    settingsRoot();
     snap("02-settings");
     click("Find");tick();
     auto* searchBox=findType(lv_scr_act(),&lv_textarea_class);
@@ -2292,7 +2479,7 @@ int main() {
         CHECK(lv_obj_get_width(img)==240 && lv_obj_get_height(img)==161);
         snap(i==0?"28-night-relay":"29-eclipse-station");
         singleSide();tick();fill("528491");shell::key(LV_KEY_ENTER);tick();
-        shell::openApp("settings");tick();click("Display & fonts");click("Wallpaper");
+        settingsRoot();click("Display & fonts");click("Wallpaper");
     }
     click("jacceOS");
     CHECK(backend.savedSettings().builtin_wallpaper==0);
@@ -2320,7 +2507,7 @@ int main() {
     CHECK(findLabel(lv_scr_act(),"Unlock"));
     snap("24-custom-wallpaper");
     singleSide(); tick(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
-    shell::openApp("settings"); tick();  click("Display & fonts");
+    settingsRoot();  click("Display & fonts");
     click("Wallpaper"); click("jacceOS");
     CHECK(!shell::model().settings.custom_wallpaper && !backend.lockWallpaper());
     singleSide(); tick(); CHECK(!backend.lightingAwake());
@@ -2329,7 +2516,7 @@ int main() {
     CHECK(lv_obj_get_width(restored)==192 && lv_obj_get_height(restored)==161);
     snap("25-restored-wallpaper");
     singleSide(); tick(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
-    shell::openApp("settings"); tick();  click("Display & fonts");
+    settingsRoot();  click("Display & fonts");
 
     shell::back(); tick();
     click("Security & privacy");click("Privacy");
@@ -2410,6 +2597,14 @@ int main() {
     CHECK(!findType(lv_scr_act(),&lv_textarea_class));
     singleSide(); tick(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
     CHECK(backend.lightingAwake());
+    shell::openApp("settings");tick();click("Phone");click("Call recording");
+    click("Mode");click("Manual");tick();snap("call-legal");click("Cancel");tick();
+    CHECK(backend.testPolicy.mode==0);
+    click("Mode");click("Manual");tick();click("I understand and accept");tick();
+    CHECK(backend.testPolicy.mode==1&&backend.testPolicy.accepted);
+    click("Audio quality");click("WAV · PCM");tick();CHECK(!backend.testPolicy.amr);
+    click("Audio quality");click("AMR · Compact");tick();CHECK(backend.testPolicy.amr);
+    snap("call-options");click("Mode");click("Disabled");tick();CHECK(!backend.testPolicy.mode);
     shell::openApp("phone"); tick();
     for (int i=0;i<30;++i) tick();
     snap("07-phone");
@@ -2424,13 +2619,30 @@ int main() {
         for(int i=0;i<24;++i)tick();
         CHECK(m.call.state==model::CallState::Active);snap("call-active");
         CHECK(findLabel(lv_scr_act(),std::string(TR("VoLTE")) + " · " + TR("Unknown")));
+        m.settings.mic=true;
         m.status.call_volte=1;
         click("Mute");CHECK(m.call.muted);click("Unmute");CHECK(!m.call.muted);
         CHECK(findLabel(lv_scr_act(),std::string(TR("VoLTE")) + " · " + TR("Yes")));
         m.status.call_volte=-1;
         click("Vol +");CHECK(m.call.volume==4);
+        CHECK(!findLabel(lv_scr_act(),"Record"));
+        shell::key('r');tick();CHECK(backend.utilityStatus(2)==0);
+        backend.testRecorder.supported=true;backend.testRecorder.leg=41;
+        m.status.storage_ok=true;tick();CHECK(!findLabel(lv_scr_act(),"Record"));
+        backend.testPolicy.mode=1;backend.testPolicy.accepted=true;
+        shell::key('r');tick();CHECK(backend.utilityStatus(2)==0);
+        click("Confirm");tick();CHECK(backend.utilityStatus(2)==1);
+        snap("call-recording");shell::key('p');tick();CHECK(backend.utilityStatus(2)==0);
+        touchButton("Resume");tick();click("Confirm");tick();CHECK(backend.utilityStatus(2)==1);
+        touchButton("Stop");tick();CHECK(backend.utilityStatus(2)==0);
+        backend.testPolicy.mode=2;backend.testRecorder.leg=42;tick();
+        CHECK(backend.utilityStatus(2)==0&&!findLabel(lv_layer_top(),"Confirm"));
+        m.call.state=model::CallState::Idle;tick();
+        m.call.state=model::CallState::Active;backend.testRecorder.leg=43;tick();
+        CHECK(backend.utilityStatus(2)==0);click("Confirm");tick();CHECK(backend.utilityStatus(2)==1);
         shell::key('9');tick();snap("call-dtmf");
         touchButton(LV_SYMBOL_CLOSE " Hang up");CHECK(m.call.state==model::CallState::Idle);
+        CHECK(backend.utilityStatus(2)==0);backend.testPolicy={};backend.testRecorder={};
         shell::openApp("sms");tick();click("+ New");
         fill("++39");shell::key(LV_KEY_ENTER);tick();CHECK(findLabel(lv_layer_top(),"Invalid number"));
         fill("+39 000 000 1234");shell::key(LV_KEY_ENTER);tick();
@@ -2462,8 +2674,43 @@ int main() {
         CHECK(findLabel(lv_layer_top(),"CMGS: CMS 330"));
         m.status.sms_error="CMS 500";
         CHECK(hasLabelText(lv_scr_act(),"CMGS: CMS 330"));snap("sms-rejected");
-        shell::openApp("contacts"); tick(); click("+ Add");
-        fillField("Name", "Bench mobile"); fillField("+39 ...", "+39 000 000 1234"); click("Save");
+        shell::openApp("contacts"); tick(); if(!findLabel(lv_scr_act(),"+ Add")){shell::back();tick();} click("+ Add");
+        shell::openApp("phone");tick();
+        fill("");tick();
+        auto* directory=findLabel(lv_scr_act(),"Contacts");
+        auto* callText=findLabel(lv_scr_act(),LV_SYMBOL_CALL " Call");
+        CHECK(directory && callText);
+        CHECK(lv_obj_get_style_text_font(directory,0)->line_height<lv_obj_get_style_text_font(callText,0)->line_height);
+        CHECK(lv_obj_get_width(directory)<=lv_obj_get_width(lv_obj_get_parent(directory)));
+        click("Contacts");CHECK(findLabel(lv_scr_act(),"+ Add"));
+        shell::openApp("phone");tick();
+        m.call_log.push_back({"00390000001234","",model::CallDir::Incoming,shell::now(),10,true});
+        const auto addAction=std::string(TR("+ Add")).substr(2);
+        fill("+39 000 000 1234");tick();snap("phone-add");click(addAction);
+        auto* phoneField=findField(lv_scr_act(),"+39 ...");
+        CHECK(phoneField && std::string(lv_textarea_get_text(phoneField))=="+39 000 000 1234");
+        fillField("Name", "Bench mobile");click("Save");
+        shell::openApp("phone");tick();
+        fill("");tick();click(m.missedCalls()?std::string(TR("Recent"))+" "+std::to_string(m.missedCalls()):"Recent");CHECK(findLabel(lv_scr_act(),"Bench mobile"));
+        shell::back();tick();m.call_log.pop_back();
+        m.contacts.push_back({987654, "Local test", "+39 02 12345678", ""});
+        fill("0212345678");tick();CHECK(findLabel(lv_scr_act(),"Local test"));
+        fill("212345678");tick();CHECK(findLabel(lv_scr_act(),addAction));
+        m.contacts.back().phone="0212345678";
+        fill("+390212345678");tick();CHECK(findLabel(lv_scr_act(),"Local test"));
+        fill("00390212345678");tick();CHECK(findLabel(lv_scr_act(),"Local test"));
+        m.contacts.pop_back();
+        fill("000000123");tick();CHECK(findLabel(lv_scr_act(),addAction));
+        fill("00390000001234");tick();CHECK(findLabel(lv_scr_act(),"Bench mobile"));
+        fill("003900000012345");tick();CHECK(findLabel(lv_scr_act(),addAction));
+        CHECK(!findLabel(lv_scr_act(),"Bench mobile"));
+        lv_textarea_del_char(findField(lv_scr_act(),"Number"));tick();
+        CHECK(findLabel(lv_scr_act(),"Bench mobile"));
+        auto* callButton=lv_obj_get_parent(findLabel(lv_scr_act(),LV_SYMBOL_CALL " Call"));
+        auto* editButton=lv_obj_get_parent(findLabel(lv_scr_act(),"Edit"));
+        CHECK(lv_obj_get_width(callButton)==150 && lv_obj_get_width(editButton)>50);
+        CHECK(lv_obj_get_y(callButton)==lv_obj_get_y(editButton));
+        click("Edit");
         CHECK(findLabel(lv_scr_act(),"+390000001234"));
         click(LV_SYMBOL_CALL " Call");
         CHECK(m.call.state==model::CallState::Dialing && m.call.number=="+390000001234");
@@ -2477,7 +2724,7 @@ int main() {
         shell::openConversation(sender);tick();CHECK(!findField(lv_scr_act(),"SMS"));
         CHECK(findLabel(lv_scr_act(),"Sender ID only. Replies are unavailable."));
     }
-    shell::openApp("settings"); tick();
+    settingsRoot();
      click("Security & privacy");click("Screen lock"); click("Change passcode");
     fillField("Current code","528491");
     fillField("New code (6+)","392581");
@@ -2570,7 +2817,7 @@ int main() {
     click("Stack");tick();CHECK(findLabel(lv_scr_act(),"High scores"));click("New");tick();shell::key('p');shell::key('w');tick();snap("52-stack");shell::back();tick();click("Exit");
     {auto scores=backend.highScores(2);CHECK(scores.insert(5000,"---"));CHECK(backend.saveHighScores(2,scores));}
     click("Stack");CHECK(findLabel(lv_scr_act(),"5000"));click("New");CHECK(findLabel(lv_scr_act(),"New high score"));fill("ABC");click("Save");CHECK(findLabel(lv_scr_act(),"ABC"));CHECK(backend.highScores(2).pending()<0);snap("63-high-score-saved");
-    shell::back();tick();shell::back();tick();click("Tools");click("Steps");snap("53-steps");CHECK(findLabel(lv_scr_act(),"1243"));
+    shell::back();tick();shell::back();tick();click("Utilities");click("Steps");snap("53-steps");CHECK(findLabel(lv_scr_act(),"1243"));
     click("Step goal"); click("Help"); CHECK(w::helpOpen());
     shell::key(LV_KEY_ENTER); tick();
     CHECK(!w::helpOpen() && w::modalOpen()); click("Cancel");

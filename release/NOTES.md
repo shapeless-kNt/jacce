@@ -1,40 +1,42 @@
-# jacceOS 0.5c · T-Deck MAX
+# jacceOS 0.5c-2 · LILYGO T-Deck MAX
 
 ## Italiano
 
-La 0.5c consolida l’avvio del MAX e la gestione della cronologia RRC.
+- **File** · Tocca per aprire, tieni premuto per le proprietà. Puoi copiare o spostare più file in background. Il modem richiede il PIN.
+- **Audio e RSS** · Ascolta la radio mentre leggi le notizie. Scegli un intervallo per ogni feed e il microfono per le note vocali.
+- **Telefono** · Salva un numero dal tastierino. La registrazione facoltativa richiede PIN e microSD. Prima dell’uso leggi l’avvertenza e verifica entrambe le voci con una prova autorizzata.
+- **RRC** · Tocca un nickname per vedere i dati disponibili. Se il mittente ha un indirizzo LXMF puoi aggiungerlo ai contatti.
 
-- **USB** · Il blocco chiude la configurazione dal browser. La modalità USB scelta resta attiva fino a quando scolleghi il cavo o viene a mancare l’alimentazione USB.
-- **RRC** · Con la freccia in giù vai all’ultimo messaggio e segni come letta tutta la cronologia della stanza fino a quel punto. Le risposte di registrazione restano in **Altro → Risposte hub**. La riconnessione non aggiunge avvisi sulla cronologia locale alla chat.
-- Per IRC apri **BitchX**. Con `/server +irc.example.org 6697 fox` scegli TLS. Sostituisci il server e il nickname con i tuoi, poi entra con `/join #radio`. Usa `/help` per esplorare i comandi.
-- Per RRC apri **BitchR**, scegli un hub e una stanza. Con `/window 1` torni all’hub, con `/queue` controlli gli invii in attesa.
+Per aggiornare un MAX compatibile scegli **App** a `0x10000`. **Full** a `0x0` è per la prima installazione. Fai prima un backup. La registrazione è disattivata all’installazione. Ottieni tutti i consensi richiesti. Il modem può conservare audio temporaneo in chiaro dopo un reset. Le esportazioni sulla scheda sono leggibili da chi ha accesso alla microSD.
 
-Per aggiornare un MAX compatibile scegli **App** a `0x10000`. Verifica prima le partizioni e salva il backup. Per la prima installazione usa **Full** a `0x0`. Sovrascrive le impostazioni NVS e l’app. Salva un backup completo prima di scrivere.
-
-[Primi passi con la 0.5c](https://github.com/shapeless-kNt/jacce/blob/0.5c/README.md) · [SHA256SUMS](https://github.com/shapeless-kNt/jacce/releases/download/0.5c/SHA256SUMS)
+[Guida](https://github.com/shapeless-kNt/jacce/blob/0.5c-2/docs/guide.it.md) · [USB](https://shapeless-knt.github.io/jacce/#it)
 
 ## English
 
-Version 0.5c brings together MAX startup fixes and RRC history improvements.
+- **Files** · Tap to open or hold for properties. Copy or move multiple files in the background. Modem access requires your PIN.
+- **Audio and RSS** · Listen to the radio while reading the news. Choose a refresh interval for each feed and a microphone for voice notes.
+- **Phone** · Save a number from the dialer. Optional call recording requires a PIN and microSD. Read the notice and verify both voices on an authorized test call first.
+- **RRC** · Tap a nickname for sender details. Add the sender to Contacts when an LXMF address is available.
 
-- **USB** · Locking ends browser setup. Your chosen USB mode stays active until you unplug the cable or the port loses power.
-- **RRC** · Use the down arrow to jump to the latest message and mark everything up to it as read in that room. Registration replies stay in **More → Hub replies**. Reconnecting adds no local history notices to the chat.
-- Open **BitchX** for IRC. Use `/server +irc.example.org 6697 fox` for TLS. Substitute your server and nickname, then enter a channel with `/join #radio`. Type `/help` to explore commands.
-- For RRC, open **BitchR** and pick a hub and room. Use `/window 1` to return to the hub and `/queue` to check pending messages.
+Update a compatible MAX with **App** at `0x10000`. Use **Full** at `0x0` for a fresh install. Back up first. Recording is off on first install. Obtain all required consents. A reset can leave unencrypted temporary audio on the modem. Anyone with the microSD can read exported files.
 
-To update a compatible MAX choose **App** at `0x10000`. Check the partition layout and back up first. For first installation use **Full** at `0x0`. It overwrites NVS settings and the app. Make a full backup before writing.
-
-[First steps with 0.5c](https://github.com/shapeless-kNt/jacce/blob/0.5c/README.en.md) · [SHA256SUMS](https://github.com/shapeless-kNt/jacce/releases/download/0.5c/SHA256SUMS)
+[Guide](https://github.com/shapeless-kNt/jacce/blob/0.5c-2/docs/guide.en.md) · [USB](https://shapeless-knt.github.io/jacce/#en)
 
 ## Español
 
-La versión 0.5c reúne las correcciones de arranque del MAX y las mejoras del historial RRC.
+- **Archivos** · Toca para abrir o mantén pulsado para ver las propiedades. Copia o mueve varios archivos en segundo plano. El módem requiere PIN.
+- **Audio y RSS** · Escucha la radio mientras lees las noticias. Elige un intervalo por fuente y un micrófono para las notas de voz.
+- **Teléfono** · Guarda un número desde el teclado. La grabación opcional requiere PIN y microSD. Lee el aviso y verifica ambas voces en una prueba autorizada.
+- **RRC** · Toca un apodo para ver los datos del remitente. Si tiene dirección LXMF, puedes añadirlo a tus contactos.
 
-- **USB** · El bloqueo cierra la configuración del navegador. El modo USB elegido sigue activo hasta que desconectes el cable o el puerto deje de suministrar energía.
-- **RRC** · La flecha hacia abajo te lleva al último mensaje y marca como leídos todos los anteriores de esa sala. Las respuestas de registro quedan en **Más → Respuestas del hub**. Al reconectar no aparecen avisos de historial local en el chat.
-- Abre **BitchX** para IRC. Usa `/server +irc.example.org 6697 fox` para activar TLS. Sustituye el servidor y el apodo por los tuyos y entra con `/join #radio`. Consulta los comandos con `/help`.
-- Para RRC abre **BitchR** y elige un hub y una sala. Vuelve al hub con `/window 1` y revisa los mensajes pendientes con `/queue`.
+Para actualizar un MAX compatible usa **App** en `0x10000`. **Full** en `0x0` sirve para una instalación limpia. Haz antes una copia de seguridad. La grabación está desactivada al instalar. Obtén todos los consentimientos necesarios. Un reinicio puede dejar audio temporal sin cifrar en el módem. Quien tenga acceso a la microSD puede leer los archivos exportados.
 
-Para actualizar un MAX compatible elige **App** en `0x10000`. Comprueba las particiones y guarda una copia antes de empezar. En la primera instalación usa **Full** en `0x0`. Sobrescribe los ajustes NVS y la aplicación. Guarda una copia completa antes de escribir.
+[Guía](https://github.com/shapeless-kNt/jacce/blob/0.5c-2/docs/guide.es.md) · [USB](https://shapeless-knt.github.io/jacce/#es)
 
-[Primeros pasos con 0.5c](https://github.com/shapeless-kNt/jacce/blob/0.5c/README.es.md) · [SHA256SUMS](https://github.com/shapeless-kNt/jacce/releases/download/0.5c/SHA256SUMS)
+## SHA-256
+
+```text
+bd4de57aaf0ef9f4d195321adc59f27bc1fac2de4cd384dc15373f1b43a2ce3e  jacce-0.5c-2-library-sources.tar.xz
+36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f  jacce-0.5c-2-T-Deck-MAX-app.bin
+3abf6922b2294775a11f1d0c5010f306c1a03f1f81456a1ba8ef9d6df72eda8d  jacce-0.5c-2-T-Deck-MAX-full.bin
+```

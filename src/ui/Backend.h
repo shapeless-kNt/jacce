@@ -1,4 +1,6 @@
 #pragma once
+#include "CallRecording.h"
+#include "VoiceSpace.h"
 #include "UtilityCore.h"
 #include "DataUsage.h"
 #include "FavoriteRecord.h"
@@ -242,11 +244,15 @@ public:
     virtual void rrcClearHistory(const std::string& room) = 0;
     virtual void rrcSend(const std::string& text) = 0;
     virtual uint32_t rrcCostMs(unsigned) {return 0;}
+    virtual bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) = 0;
     virtual bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) = 0;
     virtual bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) = 0;
 
     virtual void wifiScan() = 0;
 
+    virtual bool pageCache(const char*,std::string&,bool){return false;}
+    virtual void logLine(unsigned,const std::string&){}
+    virtual std::string logPage(unsigned,unsigned){return {};}
     virtual std::string utilityLoad(const std::string& key){return utility_data_[key];}
     virtual bool utilitySave(const std::string& key,const std::string& data){if(key=="stream"?!utility::validFavorites(data):data.size()>3900)return false;utility_data_[key]=data;return true;}
     virtual bool userList(const std::string&,unsigned,std::vector<utility::Entry>&){return false;}
@@ -255,22 +261,36 @@ public:
     virtual bool userArchive(const std::string&,std::vector<utility::ZipEntry>&){return false;}
     virtual bool userArchiveRead(const std::string&,const std::string&,std::string&){return false;}
     virtual bool userMkdir(const std::string&){return false;}
+    virtual bool userPaste(const std::vector<std::string>&,const std::string&,bool){return false;}
     virtual bool userCopy(const std::string&,const std::string&){return false;}
     virtual bool userMove(const std::string&,const std::string&){return false;}
     virtual bool userDelete(const std::string&){return false;}
     virtual void navigation(bool){}
     virtual jacce::motion::Fix navigationFix(){return {};}
     virtual bool utilityJob(unsigned,const std::string&){return false;}
-    virtual utility::Error utilityError(){return utility::Error::None;}
+    virtual utility::Error utilityError(unsigned){return utility::Error::None;}
+    virtual note::State noteState(){return {};}
+    virtual void noteControl(int){}
+    virtual utility::VoiceSpace voiceSpace(){return {};}
+    virtual calls::Status callStatus(){return {};}
+    virtual bool callPolicy(calls::Policy&,bool){return false;}
+    virtual bool recordCall(uint32_t,bool){return false;}
+    virtual bool callArchive(calls::Action,const std::vector<std::string>&){return false;}
+    virtual calls::ModemDrive modemDrive(){return {};}
+    virtual bool modemFiles(const std::string&,bool=false){return false;}
+    virtual std::vector<calls::Item> callItems(){return {};}
+    virtual bool modemNote(const std::string&,unsigned){return false;}
+    virtual bool recordTo(const std::string& path,unsigned){return utilityJob(2,path);}
     virtual utility::Error voiceAvailability(){return utility::Error::None;}
     virtual utility::SaveLocation utilitySaveLocation(){return utility::SaveLocation::Flash;}
-    virtual bool utilityWaitingNetwork(){return false;}
-    virtual void utilityStop(){}
-    virtual int utilityStatus(){return 0;}
+    virtual bool utilityWaitingNetwork(unsigned){return false;}
+    virtual bool recording(){return false;}
+    virtual void utilityStop(unsigned){}
+    virtual int utilityStatus(unsigned){return 0;}
     virtual utility::StreamInfo streamInfo(){return {};}
     virtual utility::DataUsage mobileTraffic(){return {};}
     virtual bool resetMobileTrafficTrip(){return false;}
-    virtual std::string utilityResult(){return {};}
+    virtual std::string utilityResult(unsigned){return {};}
 
     virtual void saveSettings(const model::Settings& s) = 0;
     virtual void saveContact(const model::Contact& c) = 0;

@@ -1,6 +1,6 @@
 [Italiano](guide.it.md) · [**English**](guide.en.md) · [Español](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.en.md)
 
-# Illustrated guide · jacceOS
+# Illustrated guide · jacceOS 0.5c-2
 
 > [!CAUTION]
 > **Do not rely on jacceOS as your only way to get help in an emergency.** Keep a working phone within reach. Emergency calls and SOS alerts have not been tested end to end on physical hardware. Storage mode suspends phone service. **Never place a test call to [112](https://digital-strategy.ec.europa.eu/en/policies/112).**
@@ -121,7 +121,9 @@ Open **Messaging → SMS** and choose a conversation. The MAX searches internal 
 
 Enter a number with its country code and tap `Call`. For ordinary calls, select `LTE voice` or `LTE v+d`. You need a compatible SIM and registration on your carrier’s network.
 
-<img src="screens/en/phone.png" width="202" alt="Phone dial pad">
+<img src="screens/en/phone.png" width="202" alt="Phone dial pad"> <img src="screens/en/phone-add.png" width="184" alt="Add number">
+
+With an empty dial field, **Contacts** opens the address book. As you type, **Add** saves a new number and **Edit** opens a matching contact. The dialer recognizes +39 and 0039 for Italian numbers. **Recent** uses the current contact names.
 
 **Recent calls**
 
@@ -140,6 +142,17 @@ Saved numbers appear with their contact names. Answer, decline or choose `Voicem
 Check the contact or number and elapsed call time. Use `Mute` to silence the microphone, the volume buttons to adjust the speakerphone and `Hang up` to end the call.
 
 <img src="screens/en/active-call.png" width="202" alt="In-call controls">
+
+### Call recording
+
+Recording is off on first install. Set a PIN, insert a microSD card and open **Settings → Phone → Call recording**. Read the notice. Check that you have all necessary permissions for each call, even if you saved prior permission. A local tone does not establish consent.
+
+Choose **Manual** or **Automatic** with filters for direction, unknown numbers or contacts. Review per-call confirmation and emergency number exclusion. Choose AMR to save space or WAV for PCM. During a connected call, press **R** to start or stop and **P** to pause. Resuming starts a new segment. Look for **REC** and use **Phone → Recent → Recordings** for playback.
+
+<img src="screens/en/call-legal.png" width="184" alt="Notice"> <img src="screens/en/call-recording.png" width="184" alt="Active recording">
+
+> [!WARNING]
+> The MAX requests both voices in modem mode 3. Verify both on an authorized test call. The microSD archive uses AES-256-GCM. A reset can leave unencrypted temporary audio on the modem. Exports are also unencrypted.
 
 **DTMF tones**
 
@@ -275,6 +288,8 @@ In **Messaging → LoRa**, separate counts show how many unread messages you hav
 
 <img src="screens/en/lora-messages.png" width="182" alt="LoRa menu with separate LXMF and RRC counts"> <img src="screens/en/ux-rooms.png" width="182" alt="Room list with unread counts"> <img src="screens/en/ux-room.png" width="182" alt="Room history with the Unread marker">
 
+Tap the underlined nickname for sender details. You can add the sender to Contacts only with a usable LXMF address. Times use HH:MM. Messages from other days also show DD/MM/YY.
+
 The MAX opens saved messages from internal storage even while reconnecting. The count drops as messages come into view on the unlocked screen. If you skip a page, the messages you skipped stay unread. Use the down arrow to jump to the latest message and mark everything up to it as read in that room. Registration replies stay in **More → Hub replies**. Reconnecting adds no local history notices to the chat.
 
 Tap **Older messages** at the top or **Newer messages** at the bottom to change pages. If you see **History unavailable**, tap **Try again**. Room history shows what the MAX received and saved. Messages sent during an outage may be missing.
@@ -352,6 +367,8 @@ For RRC, open **BitchR** and pick a hub and room. Use `/window 1` to return to t
 | <img src="screens/en/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="screens/en/bitchx-input.png" width="174" alt="IRC command"> | <img src="screens/en/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="screens/en/bitchr-chat.png" width="174" alt="RRC room"> |
 
 
+**Switching apps** · Connected BitchX and BitchR sessions can keep receiving messages. Disconnect from the server when you are done. Leave an ESP-NOW room to stop receiving its messages.
+
 [↑ Contents](#contents) · [Italiano](guide.it.md#4-stanze-rrc-e-chat-di-prossimità) · [Español](guide.es.md#4-salas-rrc-y-chat-de-proximidad)
 
 ## 5. Utilities, alarms and planner
@@ -360,7 +377,7 @@ For RRC, open **BitchR** and pick a hub and room. Use `/window 1` to return to t
 
 **Utilities**
 
-Press `U` on Home. The grid contains the calculator, planner, notes, maps, feed reader and alarm. The letters beside the icons work inside this menu too.
+Press **U** on Home for Utilities, including Files and the step counter. RSS is in Media.
 
 <img src="screens/en/utilities.png" width="202" alt="Utilities menu">
 
@@ -414,9 +431,15 @@ Save up to 64 local notes of 120 characters each. Tap a note to edit it. Open `V
 
 **Local recordings**
 
-Insert a microSD card, allow microphone access and tap `Record`. Each clip lasts up to five minutes and is saved as 8 kHz mono PCM WAV in `/Voice/`. Play existing clips even with recording disabled. The recorder keeps local clips separate from LXMF messages.
+In Notes → Voice notes choose internal storage, microSD or automatic rollover. Allow microphone access and tap Record. Radio and player stop. Recording continues in the background. Tap Stop to save in `/Voice/`. U25 notes use AU with 8 kHz mono G.711 µ-law at about 480 kB per minute. HW indicates I²S compression and SW indicates software fallback.
+
+In Notes and Settings choose **U25 · ES8311** for compressed notes or **U22 · A7682E** for short WAV notes with the modem on. U22 uses temporary unencrypted modem storage. Check the estimated time for each destination before you start.
+
+Open an AU clip or a previous WAV recording to play, pause, stop or skip 10 or 60 seconds in either direction. To delete a recording, tap Delete, check the confirmation box and press OK. Deletion is irreversible. Local recordings are separate from LXMF messages.
 
 <img src="screens/en/voice-notes.png" width="196" alt="Voice recorder"> <img src="screens/en/voice-notes-sd.png" width="196" alt="Recording requires microSD">
+
+<img src="screens/en/voice-controls.png" width="184" alt="Playback controls"> <img src="screens/en/voice-delete.png" width="184" alt="Confirm deletion">
 
 [↑ Contents](#contents) · [Italiano](guide.it.md#5-utilità-sveglie-e-agenda) · [Español](guide.es.md#5-utilidades-alarmas-y-agenda)
 
@@ -436,27 +459,27 @@ Open a monochrome P4 PBM map up to 224 × 240 pixels. To plot a fix, use a north
 
 <img src="screens/en/map.png" width="196" alt="Offline PBM map"> <img src="screens/en/gps-map.png" width="196" alt="Simulated position marker">
 
-**RSS and Atom reader**
+**RSS and Atom reader (Media → RSS)**
 
-Save a direct feed URL as a favorite. Tap the feed to fetch updates over Wi-Fi or LTE. Choose a headline to read its summary and link. The reader handles up to 16 favorites and 32 entries per feed.
+Save a direct feed URL as a favorite. Tap the feed to fetch updates over Wi-Fi or LTE. Choose a headline to read its summary and link. The reader handles up to 16 favorites and 32 entries per feed. Tap the RSS row of each favorite to choose its interval. Maximum savings suspends background updates. You can read feeds while listening to the radio.
 
 <img src="screens/en/rss.png" width="196" alt="RSS and Atom reader"> <img src="screens/en/rss-add.png" width="196" alt="Add a feed">
 
 ### Media
 
-Press `E` on Home. In the Media menu use `P` for the microSD player, `S` for streaming or `L` for the library. Only streaming needs an IP connection.
+Press **E** on Home, then **P** for Player, **S** for web radio, **L** for Library or **R** for RSS. Radio and feed updates need an IP connection.
 
 <img src="screens/en/media.png" width="202" alt="Media menu">
 
 **Local player**
 
-Browse folders, open a track and tap `Play`. The player supports MP3 and 16-bit PCM WAV, mono or stereo, from 8 to 48 kHz. Stop playback on the same screen.
+Browse folders, open a track and tap `Play`. The player supports MP3 and 16-bit PCM WAV, mono or stereo, from 8 to 48 kHz. Stop playback on the same screen. You can also open µ-law AU and AMR-NB files. Playback continues when you switch apps.
 
 <img src="screens/en/player.png" width="196" alt="Music browser"> <img src="screens/en/playback.png" width="196" alt="Local playback">
 
 **Internet radio**
 
-Save a direct HTTP or HTTPS URL for an MP3 stream. If a link opens the station website, look for its audio stream address. Redirects, playlists, AAC and HLS are unsupported.
+Save a direct HTTP or HTTPS URL for an MP3 stream. If a link opens the station website, look for its audio stream address. Redirects, playlists, AAC and HLS are unsupported. Radio keeps playing in the background. After a disconnect it retries every 3 seconds for up to 15 minutes. Stop cancels retries too.
 
 <img src="screens/en/radio.png" width="196" alt="Internet radio"> <img src="screens/en/radio-add.png" width="196" alt="Add station">
 
@@ -490,6 +513,8 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 
 ### PING
 
+PING and TRACEROUTE repeat until stopped. They continue in the background on Balanced and Performance. Maximum savings stops them when you leave. SSH sessions can stay open when switching apps. Close the session when you are done.
+
 Enter a hostname or IPv4 address and tap `Start`. Each row shows the round-trip time in milliseconds. RX/TX compares replies received with requests sent.
 
 <img src="screens/en/ping.png" width="202" alt="PING">
@@ -502,9 +527,9 @@ Enter a destination and start the trace. An asterisk marks a hop that did not re
 
 ### Browse MAX drives
 
-Open Tools → Files and tap `Drive` to switch between microSD and Internal. The list shows up to 24 entries per page. Tap a folder to open it and `Up one folder` to go up a level.
+Open **Utilities → Files**. Tap Internal, Modem or microSD to expand the tree. Tap again to collapse. Folders appear before files on each page. Internal paths start with `int:/` and card paths with `/`.
 
-<img src="screens/en/tools.png" width="196" alt="Tools menu"> <img src="screens/en/files.png" width="196" alt="Storage browser">
+<img src="screens/en/files-drives.png" width="184" alt="Drives"> <img src="screens/en/files.png" width="184" alt="Folder tree">
 
 **New folder**
 
@@ -512,23 +537,28 @@ Open the desired location, choose `New folder` and enter a name. Organize record
 
 <img src="screens/en/new-folder.png" width="202" alt="New folder">
 
-**Preview and delete**
+**Tap or hold**
 
-Open a document to preview it. Tap `Advanced` to rename, copy or delete the file. Deletion requires confirmation. The reserved `/jacce/` folder stays outside the file manager.
+Tap a file to open its viewer. Hold a file or folder for properties and actions. Unknown formats show the panel with **Open** disabled. A dash means a date is unavailable. Only empty folders can be deleted. The system folder `/jacce/` stays hidden.
 
 <img src="screens/en/file-actions.png" width="196" alt="File actions"> <img src="screens/en/file-preview.png" width="196" alt="Text preview">
 
 **Extract an archive entry**
 
-Library lists the files in an archive. To extract one, use Tools → Files. Choose a stored or Deflate entry up to 8 KiB in a ZIP or EPUB. Specify an unused destination path for the extracted file. Encrypted archives and ZIP64 are unsupported.
+Tap a ZIP and choose an entry to extract. Enter an unused path. Stored and Deflate entries up to 8 KiB are supported. Encrypted archives and ZIP64 are unsupported. EPUB files open in Library.
 
 <img src="screens/en/archive.png" width="202" alt="ZIP entries">
 
 **Rename, move and copy**
 
-Choose `Rename` to change the name or move the file within the same drive. To transfer it to another drive, choose `Copy`. Start the destination path with `/` for microSD or `int:/` for Internal. Use an unused name and verify the copy before deleting the original.
+**Rename** changes only the name. **Copy as** accepts a full path. For multiple files, tap **Select**, mark the files and choose **Copy** or **Cut**. Open the destination and tap **Paste**. Review the list and confirm. Copying continues after you leave. Existing names block the transfer. Across drives, the MAX verifies each copy before removing the original.
 
 <img src="screens/en/rename.png" width="196" alt="Rename destination"> <img src="screens/en/copy.png" width="196" alt="Copy destination">
+
+<img src="screens/en/files-multi.png" width="184" alt="Selection"> <img src="screens/en/files-folder.png" width="184" alt="Destination"> <img src="screens/en/files-paste.png" width="184" alt="Confirmation">
+
+> [!WARNING]
+> **Modem** requires your PIN. Opening a supported file requires approval to copy it unencrypted to `/Modem/` on microSD. Anyone with the card can read it. Deleting modem system files may disable functions.
 
 ### Step counter
 
@@ -606,7 +636,7 @@ Choose **Maximum savings** in **Settings → Energy management → Power profile
 
 Select **LTE data** or **LTE v+d** to access **Energy management → Background activity → Mobile data**. Choose **On demand** to connect when needed. **Always on** uses more battery. For calls and SMS only, choose **LTE voice** in Quick controls. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](energy.md) (in Italian). Actual battery life depends on your network and apps.
 
-In **Tools → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
+In **Utilities → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
 
 <img src="screens/en/energy.png" width="158" alt="Energy management"> <img src="screens/en/energy-profiles.png" width="158" alt="Power profile"> <img src="screens/en/steps-stopped.png" width="158" alt="Steps paused"> <img src="screens/en/energy-help.png" width="158" alt="Help">
 
@@ -638,7 +668,7 @@ The ESP32-S3 ROM bootloader operates independently of jacceOS. The computer may 
 
 ### Configure your MAX in the browser
 
-1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5c for the full set of fields.
+1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5c-2 for the full set of fields.
 2. You can add one Wi-Fi network per transfer and configure LTE services, power profiles, sensors, display, keys and alerts. Under **Reticulum and RRC chat**, enter the TCP host and port, IFAC credentials if needed, and the 32-digit hexadecimal RRC destination. **Remove** clears IFAC on the selected interface only. **LoRa** has separate radio and IFAC settings.
 3. Unlock the MAX and choose **Serial**. Click **Connect T-Deck MAX** in the browser and select the port. On the MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
 4. Once the MAX is ready, click **Send settings**. Review the changes on the device and tap **Apply** within two minutes of tapping **Start**. Tap **Cancel** to discard them. Settings travel over the cable using `JACCE-CONFIG/1`. Manage your PIN, storage access, antenna selection and fall alert activation directly on the MAX.

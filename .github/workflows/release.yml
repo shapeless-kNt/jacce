@@ -1,9 +1,9 @@
-name: jacceOS 0.5c T-Deck MAX
+name: jacceOS 0.5c-2 T-Deck MAX
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['0.5c']
+    tags: ['0.5c-2']
 
 permissions:
   contents: read
@@ -24,9 +24,12 @@ jobs:
       - name: Check calls, SMS, CMUX, data channels and RRC commands
         run: |
           python3 tests/usbnet/run.py
+          cmake -S tests/amr -B build/amr
+          cmake --build build/amr --parallel 4
+          ctest --test-dir build/amr --no-tests=error --output-on-failure
           cmake -S tests/host -B build/phone -DJACCE_SANITIZE=OFF -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build/phone --parallel 4 --target test_core test_apn test_calls_a7682 test_sim_network test_sms_a7682 test_sms_stress test_cmux test_phone_transport test_flash_volume test_sms_index test_rrc_slash test_usb_storage test_motion_arcade test_rrc_history test_history_wake
-          ctest --test-dir build/phone --no-tests=error --output-on-failure -R '^(core|apn|calls_a7682|sim_network|sms_a7682|sms_stress|cmux|phone_transport|flash_volume|sms_index|rrc_slash|usb_storage|motion_arcade|rrc_history|history_wake)$'
+          cmake --build build/phone --parallel 4 --target test_core test_apn test_calls_a7682 test_sim_network test_sms_a7682 test_sms_stress test_cmux test_phone_transport test_flash_volume test_sms_index test_rrc_slash test_usb_storage test_motion_arcade test_rrc_history test_history_wake test_background test_file_transfer
+          ctest --test-dir build/phone --no-tests=error --output-on-failure -R '^(core|apn|calls_a7682|sim_network|sms_a7682|sms_stress|cmux|phone_transport|flash_volume|sms_index|rrc_slash|usb_storage|motion_arcade|rrc_history|history_wake|background|file_transfer)$'
   release:
     needs: telephony
     runs-on: ubuntu-latest
@@ -38,6 +41,7 @@ jobs:
       - name: Check USB setup, translations and display assets
         run: |
           node --test tests/usb_web/serial.test.cjs
+          python3 scripts/sync-guides.py --check
           python3 scripts/check-localizations.py
           python3 scripts/check-pixel-icons.py
           python3 scripts/check-packed-ink.py
@@ -80,7 +84,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Publish 0.5c if missing
+      - name: Publish 0.5c-2 if missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -91,31 +95,31 @@ jobs:
             exit 0
           fi
           (cd release && sha256sum --check SHA256SUMS)
-          assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt licenses/BitchX.txt)
-          if gh release view 0.5c --json tagName > /dev/null; then
-            ref=refs/tags/0.5c
-            git diff --exit-code refs/tags/0.5c HEAD -- release/SHA256SUMS
+          assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt licenses/BitchX.txt licenses/OpenCORE-AMR.txt)
+          if gh release view 0.5c-2 --json tagName > /dev/null; then
+            ref=refs/tags/0.5c-2
+            git diff --exit-code refs/tags/0.5c-2 HEAD -- release/SHA256SUMS
           else
             ref=HEAD
-            if git rev-parse --verify --quiet refs/tags/0.5c >/dev/null; then
-              test "$(git rev-list -n1 refs/tags/0.5c)" = "$GITHUB_SHA"
+            if git rev-parse --verify --quiet refs/tags/0.5c-2 >/dev/null; then
+              test "$(git rev-list -n1 refs/tags/0.5c-2)" = "$GITHUB_SHA"
             fi
-            git archive --format=zip --prefix=jacce-0.5c/ --output=jacce-0.5c.zip HEAD
-            gh release create 0.5c --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5c · T-Deck MAX' --latest \
-              --notes-file release/NOTES.md jacce-0.5c.zip "${assets[@]}"
+            git archive --format=zip --prefix=jacce-0.5c-2/ --output=jacce-0.5c-2.zip HEAD
+            gh release create 0.5c-2 --target "$(git rev-parse HEAD)" --title 'jacceOS 0.5c-2 · T-Deck MAX' --latest \
+              --notes-file release/NOTES.md jacce-0.5c-2.zip "${assets[@]}"
           fi
           # An existing tag can predate later documentation changes on main.
           # Check its files against the tagged revision, never overwrite them.
           verify_assets() {
             local json file digest
-            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5c") || return 1
+            json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/0.5c-2") || return 1
             jq -e '.draft == false and .prerelease == false and
-              any(.assets[]; .name == "jacce-0.5c.zip" and .state == "uploaded" and .size > 0)' \
+              any(.assets[]; .name == "jacce-0.5c-2.zip" and .state == "uploaded" and .size > 0)' \
               <<<"$json" >/dev/null || return 1
             if [[ "$ref" == HEAD ]]; then
-              digest=$(sha256sum jacce-0.5c.zip | cut -d' ' -f1) || return 1
+              digest=$(sha256sum jacce-0.5c-2.zip | cut -d' ' -f1) || return 1
               jq -e --arg sha "sha256:$digest" \
-                'any(.assets[]; .name == "jacce-0.5c.zip" and .digest == $sha)' \
+                'any(.assets[]; .name == "jacce-0.5c-2.zip" and .digest == $sha)' \
                 <<<"$json" >/dev/null || return 1
             fi
             for file in "${assets[@]}"; do
@@ -129,5 +133,5 @@ jobs:
             sleep "$delay"
             if verify_assets; then exit 0; fi
           done
-          echo "::error::Release 0.5c is incomplete or its checksums differ from the tag"
+          echo "::error::Release 0.5c-2 is incomplete or its checksums differ from the tag"
           exit 1

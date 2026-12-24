@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16.0)
-set(PROJECT_VER "0.5c")
+set(PROJECT_VER "0.5c-2")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # Use the IDF linker and stock Newlib on the device. Aggressive relaxation,

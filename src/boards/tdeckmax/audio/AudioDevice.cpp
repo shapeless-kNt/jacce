@@ -7,6 +7,8 @@
 
 #include "hal/I2cBus.h"
 #include <driver/i2s_std.h>
+#include <hal/i2s_ll.h>
+#include "ui/VoiceNote.h"
 
 #include <algorithm>
 #include <atomic>
@@ -32,6 +34,7 @@ constexpr size_t TxDrainBytes = (TxDescriptors + 1) * TxSamples * 2 * sizeof(int
 constexpr uint32_t TxPendingSamples = TxDrainBytes / (4 * sizeof(int16_t));
 
 i2s_chan_handle_t chan = nullptr;
+bool softwareLaw=false;
 bool chanRx = false;
 std::atomic<bool> overflow{false};
 uint32_t captureStartMs = 0, readsOk = 0;
@@ -78,19 +81,19 @@ void closeChannel() {
     chan = nullptr;
 }
 
-bool openChannel(bool rx) {
+bool openChannel(bool rx,bool note=false) {
     closeChannel();
     i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
 
     cc.dma_desc_num = rx ? 16 : TxDescriptors;
-    cc.dma_frame_num = rx ? 240 : TxSamples;
+    cc.dma_frame_num = note ? 160 : rx ? 240 : TxSamples;
     cc.auto_clear = true;
     if (i2s_new_channel(&cc, rx ? nullptr : &chan, rx ? &chan : nullptr) != ESP_OK) {
         chan = nullptr;
         return false;
     }
     i2s_std_config_t sc = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(kRate),
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(note ? jacce::note::rate : kRate),
 
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,
                                                         I2S_SLOT_MODE_STEREO),
@@ -110,6 +113,11 @@ bool openChannel(bool rx) {
         i2s_event_callbacks_t cb = {};
         cb.on_recv_q_ovf = onOverflow;
         i2s_channel_register_event_callback(chan, &cb, nullptr);
+        // S3 TRM 28.10.2.5: raw LTOU selector is 3. IDF 5.5's public
+        // I2S_PCM_U_COMPRESS enum is 4 and must not be truncated to two bits.
+        auto* hw=I2S_LL_GET_HW(0);
+        hw->rx_conf.rx_pcm_conf = note && !softwareLaw ? 3 : 0;
+        hw->rx_conf.rx_pcm_bypass = !note || softwareLaw;
     }
     overflow = false;
     chanRx = rx;
@@ -145,6 +153,45 @@ bool AudioDevice::prepare(uint8_t value, bool record) {
     if (_ready) _error = Code::Ok;
     else end();
     return _ready;
+}
+
+// Voice notes use RX exclusively. Keep the 256x master clock ratio
+// and receive a stereo 16-bit slot pair for each 8 kHz mono sample.
+bool AudioDevice::beginNote() {
+    AudioDevice* expected=nullptr;
+    if(!audioOwner.compare_exchange_strong(expected,this))return false;
+    softwareLaw=false;
+    _ready=_capture=_rx=openChannel(true,true) && codec(true);
+    _tx=false;
+    if(!_ready){end();return false;}
+    _error=Code::Ok;
+    overflow=false;readsOk=0;captureStartMs=millis();
+    return true;
+}
+bool AudioDevice::readNote(uint8_t* output,bool& hardware) {
+    if(!_ready || !_capture || !chan || !inputHealthy())return false;
+    constexpr size_t n=jacce::note::block;
+    for(unsigned attempt=0;attempt<2;attempt++){
+        size_t bytes=0;
+        if(i2s_channel_read(chan,_io,n*4,&bytes,100)!=ESP_OK || bytes!=n*4 || !inputHealthy())return false;
+        bool nonzero=false;
+        unsigned unexpected=0;
+        for(size_t i=0;i<n;i++){
+            const int16_t sample=_io[2*i+kMicSlot];
+            output[i]=softwareLaw ? jacce::note::encode(sample) : uint8_t(sample);
+            nonzero|=output[i]!=0;
+            unexpected+=uint16_t(sample)>255;
+        }
+        if(!readsOk && !softwareLaw && (!nonzero || unexpected)){
+            closeChannel();softwareLaw=true;
+            if(!openChannel(true,true))return false;
+            Serial.println("[note] I2S layout fallback to G.711 software");
+            continue;
+        }
+        hardware=!softwareLaw;
+        ++readsOk;return true;
+    }
+    return false;
 }
 
 bool AudioDevice::capture(bool enabled) {
@@ -188,7 +235,8 @@ bool AudioDevice::inputHealthy() {
 }
 
 size_t AudioDevice::read(int16_t* pcm, size_t samples) {
-    if (!_ready || !_capture || !chan || !chanRx || samples != 160) return 0;
+    if (!_ready || !chan || samples!=160)return 0;
+    if(!_capture||!chanRx)return 0;
     if (!inputHealthy()) return 0;
 
     size_t bytes = 0;

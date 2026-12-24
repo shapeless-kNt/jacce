@@ -7,6 +7,7 @@
 licenses/*.txt -text -whitespace
 src/ui/assets/font_ink.c linguist-generated
 *.xz binary
+*.gz binary
 *.pbm binary
 protocol/prebuilt/** linguist-generated
 tests/host/fuzz/corpus/** binary

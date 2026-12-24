@@ -45,3 +45,19 @@ TEST(zip_malformed){
  for(unsigned i=0;i<2000;++i){std::vector<uint8_t> b(gen()%512);for(auto& x:b)x=gen();auto read=[&](uint32_t off,uint8_t* d,size_t n){if(off>b.size()||n>b.size()-off)return false;std::memcpy(d,b.data()+off,n);return true;};CHECK(!zipList(b.size(),read,entries));}
 }
 int main(){return jacce_test::runAll();}
+
+#include "../../src/ui/FeedDownload.h"
+TEST(feed_download){
+ const std::string url="https://example.net/sito/news.xml";
+ CHECK_EQ(feedRedirect(url,"/rss.xml"),"https://example.net/rss.xml");
+ CHECK(feedRedirect(url,"http://example.net/unsafe").empty());
+ CHECK(feedRedirect(url,"https://a@b").empty());
+ FeedDownload f;
+ CHECK_EQ(f.next(7042),2048u);
+ f.data="<rss><item><title>A</title></item>";
+ CHECK(f.usable());CHECK(!f.complete(7042));
+ f.data.resize(7041,' ');CHECK_EQ(f.next(7042),1u);
+ f.data+=" ";CHECK(f.complete(7042));CHECK_EQ(f.next(7042),0u);
+ CHECK(!f.complete(0));f.data.resize(65536,' ');CHECK(f.complete(0));CHECK(f.usable());
+ f.data="<html>bad gateway</html>";CHECK(!f.usable());
+}

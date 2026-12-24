@@ -24,9 +24,18 @@ public:
     const char* icon() const override { return LV_SYMBOL_LIST; }
     char shortcut() const override { return 'c'; }
 
-    void openItem(uint32_t id) override {
+    void newContact(const Contact& draft) override {
         reset(kList);
-        push(kDetail, id);
+        draft_ = draft;
+        draft_.id = 0;
+        resume_edit_ = true;
+        push(kEdit, 0);
+    }
+    void openItem(uint32_t id) override {
+        draft_ = {};
+        resume_edit_ = false;
+        reset(kList);
+        if (id) push(kDetail, id);
     }
     void onPause() override {
         if (!isOpen() || top().kind != kEdit || !name_ || !phone_ || !lxmf_) return;
@@ -34,8 +43,8 @@ public:
         resume_edit_ = true;
     }
     void onStop() override {
-        draft_ = {};
-        resume_edit_ = false;
+        onPause();
+        name_=phone_=lxmf_=nullptr;
         PagedApp::onStop();
     }
 

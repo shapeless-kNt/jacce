@@ -82,9 +82,13 @@ static void checkNearbyPath(FakeBackend::Config config) {
     auto* draft = findField(lv_scr_act(), "Message");
     CHECK(draft && std::string(lv_textarea_get_text(draft)) == "draft to keep");
     snap("ux-esp-chat");
-    back();
+    back();CHECK(esp.active && !esp.lines.empty());
+    shell::openApp("espnow");tick();
+    CHECK(findLabel(lv_scr_act(),espText));
+    CHECK(std::string(lv_textarea_get_text(findField(lv_scr_act(),"Message")))=="draft to keep");
+    click("Encrypted room");
     CHECK(!esp.active && esp.lines.empty());
-    back();
+    back();back();
 
     // A data-only configuration suppresses alerts, not local history.
     m.settings.setLteMode(model::LteMode::Data);

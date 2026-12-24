@@ -32,6 +32,7 @@ target_link_libraries(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../protocol/prebuilt/jacce-xtensa-esp32s3/small/libratspeak_protocol.a")
 
 if(JACCE_TARGET STREQUAL "tdeckmax")
+  include(${CMAKE_CURRENT_LIST_DIR}/audio/amr.cmake)
   include(${CMAKE_CURRENT_LIST_DIR}/audio/codec2.cmake)
   jacce_codec2_library(jacce_codec2)
   target_compile_definitions(jacce_codec2 PRIVATE JACCE_CODEC2_VOICE_PROFILE)
@@ -75,7 +76,9 @@ target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}
 # The top-level UI, display and modem have no recovery handlers. Keep the
 # normal IDF exception ABI in the core, storage and radio services.
 if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  set_property(SOURCE ${jacce_ui_sources} APPEND PROPERTY COMPILE_OPTIONS
+  # The utility worker uses explicit errors. Keep exceptions in FirmwareBackend.
+  set_property(SOURCE ${jacce_ui_sources}
+    "${src}/boards/tdeckmax/app/UtilityWorker.cpp" APPEND PROPERTY COMPILE_OPTIONS
     "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-unwind-tables;-fno-asynchronous-unwind-tables>")
 endif()
 

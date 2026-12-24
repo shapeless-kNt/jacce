@@ -113,12 +113,14 @@ internal.update({"device_name","lxmf_name","rrc_name","hub_host","hub_port","rrc
 internal.update({"/who","/topic","/list","/ping","/help","nick","connect","clear","disconnect","quit","help"})
 internal.update({"A7682E","CMS 332","GPS","WiFi DHCP DNS IPv4",".htm"})
 internal.update({"int:/", "int:/extracted-file", "microSD"})
+internal.update({"%u %c","BKMG","FileTree.inc","mod:/","/Modem","/Modem/","%d/%m/%Y %H:%M","C:/", " KiB ", " /Modem/", "microSD /Modem/"})
+internal.update({".mp3", ".amr"})
 internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 
 internal.update({"alarm","library","calc","calendar","tasks","player","stream","notes","files","navigation","ping","traceroute","PING","TRACEROUTE","DNS...","USB · ","ssh","rss","stepgoal","game_audio","BLE ","%.12g","DEG","RAD","AC","SCI","pi","ans","sin(","cos(","tan(","sqrt(","log(","ln(","exp(","abs(","%04d-%02d-%02d","/Voice","/Voice/voice-","/Voice/",".wav","SSH","RSS","https://","http://","/extracted-file",".copy",".pbm",".zip",".epub",".html",".xhtml",".txt",".md",".csv",".log",".bounds","%lf %lf %lf %lf","%.5f, %.5f"})
 internal.update({" A7682E", "Metro Olografix\nAbruzzo Off-Grid", "Reticulum License"})
 internal.update(re.findall(r'"([^"\n]*)"', '\n'.join(l for l in (root/'src/ui/apps/Settings.cpp').read_text(encoding='utf-8').splitlines() if 'auto* credit = line(' in l or 'std::string upstream = ' in l)))
-files=list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
+files=[root/'src/ui/apps/FileTree.inc']+list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
 # Product identifiers, wire commands and terminal prompts stay literal.
 internal.update({"*** BitchX  /help  /quit\n/server irc.ircnet.com 6667 nick #room\n","/server host [port] [nick] [#room]","/nick <nick>","/join #room"," TLS"," TCP","/server +host 6697","/tls","/ircv3","on"," on"," off","/sasl","/pass","/sasl <user>","/nick","/nick ","/join ","/quit","/exit","/bye"})
 internal.update({"/if","/unless","/repeat","/fe","/fec","dcc","script","DCC TCP IPv4 | TLS OFF\n/dcc chat nick | /query =nick\n/dcc send nick file | /dcc get nick\n/dcc accept nick | /dcc reject\n/dcc list | /dcc close\nSD /jacce/dcc-outbox/ /jacce/dcc-inbox/","/alias hi {local x $0; if ($x) {msg $x Hi} {echo /hi nick}}\n/unless ($C == #room) {echo $C}\n/fe (a b) x {echo $x}\n/fec (abc) x {echo $x}\n/repeat 2 {echo $N}"})
@@ -175,7 +177,9 @@ internal.update({"Colten Edwards (panasync)\nKevin Easton (caf)","BitchX","Bitch
                  "/clear","/window","/window N","/close","/query","/join","/j","/msg","/q","/m",
                  "*** BitchX  /help\n","IRC / TLS","SASL PLAIN","Server PASS","logo",
                  "[ /msg "," ]  /close","BitchR  /window N  /close  /query nick  /history  /whois  /mode  /op  /voice  /kick  /ban  /invite  /clear  /logo  /coda  /quit"})
-extra=[root/'src/usbnet/UsbStorage.cpp',root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
+# Persistent identifiers, paths, format strings, protocol and brand labels.
+internal.update({"PG01","REC","REC  %02u:%02u","%H:%M %d/%m/%y","public","BitchX · ","\nHub ","\nHub · ","\nRRC ","\nLXMF ","\nLXMF · ","CallOptions.inc","%02u:%02u:%02u",".au","INT","int:/Voice","int:/Voice/","rss_period"})
+extra=[root/'src/ui/apps/CallOptions.inc',root/'src/ui/apps/CallArchive.h',root/'src/ui/apps/VoiceChoice.h',root/'src/usbnet/UsbStorage.cpp',root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
 unclassified=[];missing=[];count=0
 for p in files+extra:
  s=p.read_text(encoding='utf-8');ms=list(token.finditer(s));i=0

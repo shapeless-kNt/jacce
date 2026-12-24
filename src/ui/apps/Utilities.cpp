@@ -1,4 +1,7 @@
 #include "Apps.h"
+#include "VoiceChoice.h"
+#include "../RetryWindow.h"
+#include <map>
 #include "../I18n.h"
 #include "../Shell.h"
 #include "../Theme.h"
@@ -12,6 +15,28 @@
 #include <ctime>
 namespace jacce::ui::apps { namespace {
 using namespace utility;
+bool saving(){return shell::model().settings.energy_profile==model::EnergyProfile::Maximum;}
+// Keep ownership on each app instance. A completed file or network request
+// cannot expose a different app's Stop button or consume its result.
+// A manual recording supersedes a playing or reconnecting station.
+static unsigned captureGeneration=0;
+struct AppJob {
+ inline static uint32_t playbackGeneration=0;
+ uint32_t generation=0;
+ unsigned mode=8;
+ bool owned=false;
+ bool start(unsigned n,const std::string& path){
+  if(!shell::backend().utilityJob(n,path))return false;
+  claim(n);return true;
+ }
+ void claim(unsigned n){mode=n;owned=true;if(!n)generation=++playbackGeneration;}
+ bool current()const{return owned&&(mode!=0||generation==playbackGeneration);}
+ int status()const{return current()?shell::backend().utilityStatus(mode):0;}
+ bool waiting()const{return current()&&shell::backend().utilityWaitingNetwork(mode);}
+ Error error()const{return shell::backend().utilityError(mode);}
+ std::string result()const{return shell::backend().utilityResult(mode);}
+ void stop(){if(current())shell::backend().utilityStop(mode);owned=false;}
+};
 void failed(){shell::toast(TR("Unavailable"),TR("Check storage and try again."));}
 const char* utilityErrorText(Error e){
  switch(e){
@@ -31,7 +56,7 @@ const char* utilityErrorText(Error e){
   default:return TR("Connection or format error");
  }
 }
-void utilityFailure(){w::notice(TR("Unavailable"),utilityErrorText(shell::backend().utilityError()));}
+void utilityFailure(unsigned n){w::notice(TR("Unavailable"),utilityErrorText(shell::backend().utilityError(n)));}
 void favoriteFeedback(bool ok){
  switch(shell::backend().utilitySaveLocation()){
   case SaveLocation::Flash:if(ok)shell::toast(TR("Saved"),TR("Internal flash"));else failed();break;
@@ -225,7 +250,8 @@ class Calendar final:public PagedApp{
 
 public:
  const char* id()const override{return "calendar";}const char* name()const override{return TR("Calendar");}const char* icon()const override{return LV_SYMBOL_LIST;}char shortcut()const override{return 'a';}
- void onStart(lv_obj_t* r)override{auto t=std::time_t(shell::now());std::tm tm{};if(t>0&&localtime_r(&t,&tm)){year=tm.tm_year+1900;month=tm.tm_mon+1;selected=tm.tm_mday;}events=lines(shell::backend().utilityLoad("calendar"));PagedApp::onStart(r);}
+ bool initialized=false;
+ void onStart(lv_obj_t* r)override{auto t=std::time_t(shell::now());std::tm tm{};if(!initialized&&t>0&&localtime_r(&t,&tm)){year=tm.tm_year+1900;month=tm.tm_mon+1;selected=tm.tm_mday;}initialized=true;events=lines(shell::backend().utilityLoad("calendar"));PagedApp::onStart(r);}
 protected:
  void build(lv_obj_t* root,const Page& p)override{
   auto* pg=w::page(root);w::header(pg,p.kind==2?TR("Go to month"):p.kind==1?TR("Event"):name(),p.kind==2?TR("Go"):p.kind==1?TR("Save"):TR("Today"),[this,p]{if(p.kind==1)saveEvent();else if(p.kind==2){int y=std::atoi(jumpYear.c_str()),m=std::atoi(jumpMonth.c_str());if(y<1||y>9999||m<1||m>12){shell::toast(TR("Invalid date"),TR("Enter a valid year and month."));return;}year=y;month=m;selected=std::min(selected,days(year,month));PagedApp::onBack();}else{auto t=std::time_t(shell::now());std::tm tm{};if(t>0&&localtime_r(&t,&tm)){year=tm.tm_year+1900;month=tm.tm_mon+1;selected=tm.tm_mday;invalidate();}}});body_=w::scrollBody(pg);
@@ -266,30 +292,159 @@ protected:
  }
 };
 class ListApp final:public PagedApp{
- unsigned voiceOffset=0;
+ AppJob job;
+ unsigned voiceOffset=0,voiceDest=3;bool internalVoice=true;
  bool tasks;bool voiceJob=false;std::vector<std::string> data;std::string draft;int edit=-1;int lastStatus=0;
  bool persist(std::vector<std::string> next){if(!shell::backend().utilitySave(id(),join(next))){failed();return false;}data=std::move(next);invalidate();return true;}
  void commit(){if(draft.empty()){w::notice(name(),TR("Enter some text before saving."));return;}auto n=data;std::replace(draft.begin(),draft.end(),'\n',' ');std::string line=(tasks?(edit>=0?data[edit].substr(0,1):"0"):"")+draft;if(edit>=0)n[edit]=line;else if(n.size()<64)n.push_back(line);else{failed();return;}if(persist(std::move(n)))PagedApp::onBack();}
 public:
  explicit ListApp(bool t):tasks(t){}
+private:
+ bool stopping=false;
+ std::string selectedNote,noteName,noteEncoder;
+ uint32_t seconds=0,lastTime=0;
+ lv_obj_t* timer=nullptr;
+ static std::string clockText(uint32_t value){
+  char b[24];
+  std::snprintf(b,sizeof b,"%02u:%02u:%02u",unsigned(value/3600),unsigned(value/60%60),unsigned(value%60));
+  return b;
+ }
+ // Draw the transport symbols directly so every monochrome font pack works.
+ static void drawTransport(lv_event_t* e){
+  auto* b=lv_event_get_target(e);
+  auto* ctx=lv_event_get_draw_ctx(e);
+  if(!ctx)return;
+  const int code=int(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  lv_area_t a;lv_obj_get_coords(b,&a);
+  const int x=(a.x1+a.x2)/2,y=a.y1+15;
+  lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=lv_obj_get_style_text_color(b,0);d.bg_opa=LV_OPA_COVER;
+  auto rect=[&](int left,int top,int right,int bottom){
+   lv_area_t r{lv_coord_t(x+left),lv_coord_t(y+top),lv_coord_t(x+right),lv_coord_t(y+bottom)};
+   lv_draw_rect(ctx,&d,&r);
+  };
+  if(code==1){rect(-6,-7,-3,7);rect(2,-7,5,7);return;}
+  const int direction=code<0?-1:1;
+  auto arrow=[&](int center){
+   for(int i=0;i<9;i++){
+    const int column=center+direction*(i-4),height=(8-i)*7/8;
+    rect(column,-height,column,height);
+   }
+  };
+  if(!code){arrow(0);return;}
+  arrow(-5);arrow(5);
+  if(std::abs(code)==60)rect(direction*12-1,-7,direction*12+1,7);
+ }
+ void buildPlayer(){
+  auto& backend=shell::backend();
+  const bool active=job.status()==1;
+  const auto state=active?backend.noteState():note::State{};
+  const bool playing=active&&!state.paused;
+  w::label(body_,noteName,theme::kFontSmall);
+  timer=w::label(body_,clockText(state.frame/50)+" / "+clockText(seconds),theme::kFontSmall,false);
+  lv_obj_set_style_text_align(timer,LV_TEXT_ALIGN_CENTER,0);
+  auto* row=w::buttonRow(body_);
+  lv_obj_set_flex_flow(row,LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(row,2,0);
+  for(int step:{-60,-10,0,10,60}){
+   const auto caption=step?std::string(step>0?"+":"")+std::to_string(step)+"s":std::string(playing?TR("Pause"):TR("Play"));
+   auto* b=w::button(row,caption,[this,step]{
+    if(job.status()==1)shell::backend().noteControl(step);
+    else if(!step&&!job.start(0,selectedNote))utilityFailure(0);
+    invalidate();
+   });
+   lv_obj_set_size(b,0,48);lv_obj_set_flex_grow(b,step?4:6);
+   lv_obj_set_style_pad_all(b,1,0);
+   auto* l=lv_obj_get_child(b,0);
+   lv_obj_set_style_text_font(l,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0),0);
+   lv_obj_align(l,LV_ALIGN_BOTTOM_MID,0,-2);
+   if(step&&!active)lv_obj_add_state(b,LV_STATE_DISABLED);
+   lv_obj_add_event_cb(b,drawTransport,LV_EVENT_DRAW_MAIN_END,reinterpret_cast<void*>(intptr_t(step?step:playing)));
+  }
+  if(active)w::button(w::buttonRow(body_),std::string(LV_SYMBOL_STOP " ")+TR("Stop"),[this]{job.stop();invalidate();});
+  if(job.status()<0)w::label(body_,utilityErrorText(job.error()),theme::kFontSmall);
+  w::button(w::buttonRow(body_),TR("Delete"),[this]{job.stop();push(4);});
+ }
+ void buildDelete(){
+  w::label(body_,noteName,theme::kFontSmall);
+  w::label(body_,TR("Deleting this recording is irreversible."));
+  auto* cb=lv_checkbox_create(body_);
+  lv_checkbox_set_text(cb,TR("Confirm deletion"));
+  lv_obj_set_style_text_font(cb,theme::kFontSmall,0);
+  auto* row=w::buttonRow(body_);
+  w::button(row,TR("Cancel"),[this]{onBack();});
+  auto* ok=w::button(row,TR("OK"),[this,cb]{
+   if(!lv_obj_has_state(cb,LV_STATE_CHECKED)||top().kind!=4)return;
+   if(!shell::backend().userDelete(selectedNote)){failed();return;}
+   selectedNote.clear();noteName.clear();voiceOffset=0;
+   PagedApp::onBack();PagedApp::onBack();
+  });
+  lv_obj_add_state(ok,LV_STATE_DISABLED);
+  w::on(cb,LV_EVENT_VALUE_CHANGED,[cb,ok]{
+   if(lv_obj_has_state(cb,LV_STATE_CHECKED))lv_obj_clear_state(ok,LV_STATE_DISABLED);
+   else lv_obj_add_state(ok,LV_STATE_DISABLED);
+  });
+ }
+public:
  const char* id()const override{return tasks?"tasks":"notes";}const char* name()const override{return tasks?TR("Tasks"):TR("Notes");}const char* icon()const override{return LV_SYMBOL_EDIT;}char shortcut()const override{return tasks?'t':'n';}
- void onStart(lv_obj_t* root)override{lastStatus=0;voiceJob=false;data=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
- void onPause()override{if(!tasks)shell::backend().utilityStop();}
- void onStop()override{if(!tasks)shell::backend().utilityStop();PagedApp::onStop();}
- void tick(uint32_t n)override{if(!tasks&&lastStatus!=shell::backend().utilityStatus()){lastStatus=shell::backend().utilityStatus();if(top().kind==2)invalidate();}PagedApp::tick(n);}
- bool onBack()override{if(!tasks&&top().kind==2){shell::backend().utilityStop();voiceJob=false;}return PagedApp::onBack();}
-
+ void onStart(lv_obj_t* root)override{lastStatus=0;data=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
+ bool onBack()override{
+  if(!tasks&&top().kind==2&&job.status()==1)return false;
+  if(!tasks&&top().kind==3){job.stop();voiceJob=false;}
+  return PagedApp::onBack();
+ }
+ void tick(uint32_t n)override{
+  if(!tasks&&top().kind==2&&job.mode==2&&job.status()==1&&
+     (noteEncoder.empty()||n-lastTime>=1000)){
+   lastTime=n;
+   auto value=job.result();
+   if(value!=noteEncoder){
+    noteEncoder=std::move(value);
+    if(timer)lv_label_set_text(timer,noteEncoder.c_str());
+    else invalidate();
+   }
+  }
+  if(!tasks&&lastStatus!=job.status()){lastStatus=job.status();if(top().kind==2||top().kind==3)invalidate();}
+  PagedApp::tick(n);
+  if(!tasks&&top().kind==3&&timer&&job.status()==1&&n-lastTime>=500){
+   lastTime=n;
+   auto state=shell::backend().noteState();
+   if(state.count)seconds=(state.count+49)/50;
+   auto s=clockText(state.frame/50)+" / "+clockText(seconds);
+   if(s!=lv_label_get_text(timer))lv_label_set_text(timer,s.c_str());
+  }
+ }
 protected:
  void build(lv_obj_t* root,const Page& p)override{
-  auto* pg=w::page(root);w::header(pg,p.kind==2?TR("Voice notes"):p.kind==1?(tasks?TR("Task"):TR("Note")):name(),
+  timer=nullptr;
+  auto* pg=w::page(root);w::header(pg,p.kind>=2?TR("Voice notes"):p.kind==1?(tasks?TR("Task"):TR("Note")):name(),
                            p.kind==1?TR("Save"):p.kind==0?TR("New"):nullptr,[this,p]{if(p.kind==1)commit();else{draft.clear();edit=-1;push(1);}});body_=w::scrollBody(pg);
+  if(p.kind==3){buildPlayer();return;}
+  if(p.kind==4){buildDelete();return;}
   if(p.kind==2){
-    auto status=voiceJob?shell::backend().utilityStatus():0;
-    if(status<0)w::label(body_,utilityErrorText(shell::backend().utilityError()));
-    else if(status==1||status==2)w::label(body_,status==1?TR("Recording or playing"):TR("Completed"));
-    if(status==1)w::button(w::buttonRow(body_),TR("Stop"),[]{shell::backend().utilityStop();});
+    auto status=voiceJob?job.status():0;
+    if(status<0)w::label(body_,utilityErrorText(job.error()));
+    else if(status==2)w::label(body_,TR("Completed"));
+    if(status==1){
+     w::label(body_,stopping?TR("Saving..."):TR("Recording"),theme::kFontTitle);
+     timer=w::label(body_,noteEncoder.empty()?TR("Starting..."):noteEncoder,theme::kFontSmall,false);
+     if(!stopping){
+      auto* stop=w::button(w::buttonRow(body_),TR("Stop"),[this]{
+       stopping=true;shell::backend().utilityStop(2);invalidate();
+      });
+      lv_obj_set_size(stop,180,52);
+     }
+    }
     else{
-      auto availability=shell::backend().voiceAvailability();
+      auto& backend=shell::backend();
+      auto space=backend.voiceSpace();
+      const bool useModem=voicechoice::modem();
+      unsigned dest=voiceDest==3?shell::model().settings.voice_destination:voiceDest;
+      w::valueRow(body_,voicechoice::label(3),voicechoice::label(dest),[this](void){
+       voicechoice::select(false,[this](unsigned i){voiceDest=i;internalVoice=i!=2;voiceOffset=0;invalidate();});
+      });
+      w::label(body_,std::string(voicechoice::label(5))+" · "+(useModem?TR("Limited by modem storage"):VoiceSpace::minutes(space.bytes(dest))),theme::kFontSmall);
+      auto availability=!shell::model().settings.mic?Error::MicrophoneOff:
+                        space.bytes(dest)?Error::None:backend.voiceAvailability();
       if(availability==Error::MicrophoneOff){
        w::label(body_,utilityErrorText(availability),theme::kFontSmall);
        w::button(w::buttonRow(body_),TR("Enable microphone"),[this]{
@@ -300,25 +455,33 @@ protected:
       }else if(availability!=Error::None){
        w::label(body_,utilityErrorText(availability),theme::kFontSmall);
        w::button(w::buttonRow(body_),TR("Retry"),[this]{invalidate();});
-      }else w::button(w::buttonRow(body_),TR("Record"),[this]{
-       std::string path="/Voice/voice-"+std::to_string(shell::now())+"-"+std::to_string(shell::uptimeMs())+".wav";
-       voiceJob=shell::backend().utilityJob(2,path);if(!voiceJob)utilityFailure();invalidate();
+      }else if(!space.bytes(dest)){
+       w::label(body_,dest==1?TR("Internal storage is unavailable. Use USB storage once to set it up."):TR("Not enough free space on the microSD card."),theme::kFontSmall);
+       w::button(w::buttonRow(body_),TR("Retry"),[this]{invalidate();});
+      }else w::button(w::buttonRow(body_),TR("Record"),[this,dest,useModem,hasInternal=space.internal>0]{
+       std::string path="/Voice/voice-"+std::to_string(shell::now())+"-"+std::to_string(shell::uptimeMs())+".au";
+       if(useModem)path=path.substr(0,path.size()-3)+".wav";
+       voiceJob=useModem?shell::backend().modemNote(path,dest):shell::backend().recordTo(path,dest);
+       if(voiceJob){stopping=false;noteEncoder.clear();++captureGeneration;job.claim(2);voiceDest=3;internalVoice=dest==1||(dest==0&&hasInternal);}else utilityFailure(2);invalidate();
       });
 
+      voicechoice::input(body_,[this]{invalidate();});
       std::vector<Entry> entries;
-      if(shell::backend().userList("/Voice",voiceOffset,entries)){
+      w::valueRow(body_,TR("Voice notes"),internalVoice?"INT":"SD",[this]{internalVoice=!internalVoice;voiceOffset=0;invalidate();});
+      if(shell::backend().userList(internalVoice?"int:/Voice":"/Voice",voiceOffset,entries)){
        bool matched=false;
-       for(const auto& e:entries)if(!e.directory&&extension(e.name)==".wav"){
+       for(const auto& e:entries)if(!e.directory&&(extension(e.name)==".wav"||extension(e.name)==".au")){
         matched=true;
         w::row(body_,e.name,std::to_string(e.size)+" B",LV_SYMBOL_PLAY,[this,e]{
-         voiceJob=shell::backend().utilityJob(0,"/Voice/"+e.name);
-         if(!voiceJob)utilityFailure();
-         invalidate();
+         selectedNote=(internalVoice?"int:/Voice/":"/Voice/")+e.name;
+         noteName=e.name;
+         seconds=extension(e.name)==".au"?(e.size>24?(e.size-24)/8000:0):(e.size>44?(e.size-44)/16000:0);
+         voiceJob=false;job.owned=false;push(3);
         });
        }
-       if(!matched)w::label(body_,TR("No WAV files"),theme::kFontSmall);
+       if(!matched)w::label(body_,TR("No recordings"),theme::kFontSmall);
        directoryPages(body_,voiceOffset,entries.size(),[this](unsigned start){voiceOffset=start;replace(2);});
-      }else if(availability==Error::None)w::label(body_,TR("No WAV files"),theme::kFontSmall);
+      }else if(availability==Error::None)w::label(body_,TR("No recordings"),theme::kFontSmall);
     }return;
   }
   if(p.kind==1){
@@ -369,18 +532,19 @@ protected:
  }
 };
 class ProbeApp final:public PagedApp{
+ AppJob job;
  const bool trace;
  std::string host,report;
  bool active=false;
  uint32_t last=0;
  lv_obj_t* results=nullptr;
  void stop(){
-  if(active)shell::backend().utilityStop();
+  if(active)job.stop();
   active=false;
  }
  void start(){
   if(!validHost(host)){w::notice(name(),TR("Enter a hostname or IPv4 address."));return;}
-  if(!shell::backend().utilityJob(trace?7:6,host)){utilityFailure();return;}
+  if(!job.start(trace?7:6,host)){utilityFailure(trace?7:6);return;}
   active=true;report=TR("Waiting for network");invalidate();
  }
 public:
@@ -389,17 +553,28 @@ public:
  const char* name()const override{return trace?"TRACEROUTE":"PING";}
  const char* icon()const override{return LV_SYMBOL_WIFI;}
  char shortcut()const override{return trace?'t':'p';}
- void onStop()override{stop();results=nullptr;report.clear();PagedApp::onStop();}
- void onPause()override{stop();report.clear();}
+ void onStop()override{onPause();results=nullptr;PagedApp::onStop();}
+ void onPause()override{if(saving())stop();}
+ uint32_t again=0;
+ void background(uint32_t now,bool visible)override{
+  if(!active)return;
+  if(!visible&&saving()){stop();return;}
+  if(job.status()==1)return;
+  if(job.owned){
+   report=job.result();
+   if(report.empty())report=utilityErrorText(job.error());
+   job.owned=false;again=now;invalidate();
+  }
+  if(now-again>=3000&&job.status()!=1){again=now;job.start(trace?7:6,host);}
+ }
  void tick(uint32_t now)override{
-  if(active&&now-last>=250){
+  if(active&&job.owned&&now-last>=250){
    last=now;
-   auto& b=shell::backend();
-   auto status=b.utilityStatus();
-   auto text=b.utilityWaitingNetwork()?std::string(TR("Waiting for network")):b.utilityResult();
+   auto status=job.status();
+   auto text=job.waiting()?std::string(TR("Waiting for network")):job.result();
    if(status!=1){
-    if(status<0)text=utilityErrorText(b.utilityError());
-    active=false;invalidate();
+    if(status<0)text=utilityErrorText(job.error());
+    invalidate();
    }else if(text.empty())text="DNS...";
    if(text!=report){
     report=text;
@@ -458,9 +633,9 @@ class SshApp final:public PagedApp{
  }
  public:
  const char* id()const override{return "ssh";}const char* name()const override{return "SSH";}const char* icon()const override{return LV_SYMBOL_RIGHT;}char shortcut()const override{return 'h';}
- void onStop()override{disconnect();PagedApp::onStop();}
- void onPause()override{disconnect();}
- bool onBack()override{if(top().kind==1)disconnect();return PagedApp::onBack();}
+ void onStop()override{clearPassword();passwordField=terminal=nullptr;PagedApp::onStop();}
+ void onPause()override{clearPassword();}
+ bool onBack()override{return top().kind==1?false:PagedApp::onBack();}
  void tick(uint32_t n)override{
   if(top().kind==1&&n-pollAt>=500){pollAt=n;auto s=shell::backend().sshSnapshot();if(last!=s.phase){last=s.phase;invalidate();}
    else if(terminal&&lv_obj_is_valid(terminal)&&lastOutput!=s.output){lastOutput=s.output;auto txt=tail(s.output);lv_label_set_text(terminal,txt.c_str());}}
@@ -485,7 +660,7 @@ class SshApp final:public PagedApp{
    return;
   }
   w::header(pg,name(),p.kind==1?TR("Close"):TR("Connect"),[this,p]{
-   if(p.kind==1)onBack();else connect();
+   if(p.kind==1){disconnect();PagedApp::onBack();}else connect();
   });
   body_=w::scrollBody(pg);
   if(p.kind){auto s=shell::backend().sshSnapshot();last=s.phase;w::label(body_,status(s.phase),theme::kFontEmphasis);
@@ -506,11 +681,92 @@ class SshApp final:public PagedApp{
  }
 };
 enum class Kind{Library,Files,Player,Navigation,Stream,Rss};
+// One local handoff, consumed only by the selected viewer.
+static std::string requestedFile;
+static Kind requestedKind=Kind::Files;
+static Kind viewer(const std::string& path){
+ const auto ext=extension(path);
+ if(ext==".wav"||ext==".mp3"||ext==".amr"||ext==".au")return Kind::Player;
+ if(ext==".pbm")return Kind::Navigation;
+ if(ext==".epub"||ext==".txt"||ext==".md"||ext==".csv"||ext==".log")return Kind::Library;
+ return Kind::Files;
+}
 class FilesApp final:public PagedApp{
+ AppJob job;
+ #include "FileTree.inc"
  Kind kind;std::string path="/",file,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
+ struct Feed {unsigned minutes=0;uint32_t last=0;std::string cache,error;};
+ std::map<std::string,Feed> feeds;
+ bool loaded=false,radio=false;
+ unsigned stationGeneration=0;
+ std::string station,fetching,selectedFeed,queuedFeed;
+ void requestFeed(const std::string& url){
+  if(!fetching.empty()){
+   if(fetching!=url)queuedFeed=url;
+   invalidate();return;
+  }
+  auto& feed=feeds[url];feed.last=shell::uptimeMs();feed.error.clear();
+  if(job.start(3,url)){fetching=url;jobStarted=true;}
+  else feed.error=utilityErrorText(shell::backend().utilityError(3));
+  invalidate();
+ }
+ RetryWindow retry;
+ void loadFeeds(){
+  if(loaded)return;
+  loaded=true;favorites=lines(shell::backend().utilityLoad("rss"));
+  auto periods=lines(shell::backend().utilityLoad("rss_period"));
+  for(size_t i=0;i<favorites.size()&&i<periods.size();++i)
+   feeds[favorites[i]].minutes=std::min(1440u,unsigned(std::atoi(periods[i].c_str())));
+ }
+ void savePeriods(){
+  std::vector<std::string> values;
+  for(auto& url:favorites)values.push_back(std::to_string(feeds[url].minutes));
+  if(!shell::backend().utilitySave("rss_period",join(values)))failed();
+ }
+ void stopMedia(){radio=false;retry.reset();fetching.clear();queuedFeed.clear();job.stop();jobStarted=false;invalidate();}
+ void background(uint32_t now,bool visible)override{
+  if(kind==Kind::Stream&&radio){
+   if(stationGeneration!=captureGeneration){stopMedia();return;}
+   if(job.status()==1){
+    if(retry.pending&&!job.waiting()&&shell::backend().streamInfo().bytes>=8192)retry.reset();
+    if(retry.expired(now))stopMedia();
+    return;
+   }
+   retry.lost(now);
+   if(retry.expired(now)){stopMedia();return;}
+   if(retry.due(now)&&job.status()!=1)job.start(1,station);
+  }
+  if(kind!=Kind::Rss)return;
+  if(!visible&&saving()){if(!fetching.empty())stopMedia();return;}
+  loadFeeds();
+  if(!fetching.empty()){
+   if(job.status()==1)return;
+   auto it=feeds.find(fetching);
+   if(it!=feeds.end()){
+    auto& feed=it->second;
+    if(job.status()==2){
+     feed.cache=job.result();feed.error.clear();
+    }else if(job.status()<0){
+     feed.error=job.error()==Error::Invalid?job.result():std::string{};
+     if(feed.error.empty())feed.error=utilityErrorText(job.error());
+    }
+   }
+   fetching.clear();invalidate();
+  }
+  if(!queuedFeed.empty()){
+   auto next=std::move(queuedFeed);queuedFeed.clear();
+   if(feeds.count(next)){requestFeed(next);return;}
+  }
+  if(saving()||job.status()==1)return;
+  for(auto& url:favorites){
+   auto& f=feeds[url];if(!f.minutes||(f.last&&now-f.last<f.minutes*60000u))continue;
+   requestFeed(url);
+   break;
+  }
+ }
  [[gnu::noinline]] void saveFavorites(std::vector<std::string>&& next, bool returnToList) {
   if(shell::backend().utilitySave(id(),join(next))){
-   favorites=std::move(next);
+   favorites=std::move(next);if(kind==Kind::Rss){for(auto i=feeds.begin();i!=feeds.end();)if(std::find(favorites.begin(),favorites.end(),i->first)==favorites.end())i=feeds.erase(i);else ++i;savePeriods();}
    if(returnToList)PagedApp::onBack();else invalidate();
    if(kind==Kind::Stream)favoriteFeedback(true);
   }else if(kind==Kind::Stream)favoriteFeedback(false);
@@ -523,7 +779,9 @@ class FilesApp final:public PagedApp{
  bool internal()const{return path.compare(0,5,"int:/")==0;}
  bool atRoot()const{return path=="/"||path=="int:/";}
  std::string itemPath(const std::string& n)const{return atRoot()?path+n:path+"/"+n;}
- void open(const Entry& e){if(e.directory){path=itemPath(e.name);offset=0;replace(0);return;}file=itemPath(e.name);pos=0;pages.clear();jobStarted=false;push(1);}
+ void open(const Entry& e){if(e.directory){path=itemPath(e.name);offset=0;replace(0);return;}file=itemPath(e.name);pos=0;pages.clear();jobStarted=false;
+  push(1);
+ }
  void browseUp(){
   if(atRoot())return;
   const auto slash=path.rfind('/');
@@ -532,7 +790,7 @@ class FilesApp final:public PagedApp{
  }
  bool accepts(const Entry& e) const {
   if(e.directory || kind==Kind::Files) return true;
-  if(kind==Kind::Player) return alarm::audioPath(itemPath(e.name));
+  if(kind==Kind::Player) return viewer(itemPath(e.name))==Kind::Player;
   const auto ext=extension(e.name);
   if(kind==Kind::Navigation) return ext==".pbm";
   return ext==".txt"||ext==".md"||ext==".csv"||ext==".log"||ext==".epub"||ext==".zip";
@@ -569,8 +827,16 @@ public:
  const char* id()const override{switch(kind){case Kind::Library:return "library";case Kind::Files:return "files";case Kind::Player:return "player";case Kind::Navigation:return "navigation";case Kind::Stream:return "stream";default:return "rss";}}
  const char* name()const override{switch(kind){case Kind::Library:return TR("Library");case Kind::Files:return TR("Files");case Kind::Player:return TR("Player");case Kind::Navigation:return TR("Navigation");case Kind::Stream:return TR("Stream");default:return "RSS";}}
  const char* icon()const override{return LV_SYMBOL_FILE;}char shortcut()const override{return 0;}
- void onStart(lv_obj_t* root)override{jobStarted=false;streamLabel=nullptr;location=false;fix={};favorites=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
- void onPause()override{if(kind==Kind::Navigation){shell::backend().navigation(false);fix={};}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss)shell::backend().utilityStop();}
+ void onStart(lv_obj_t* root)override{
+  if(kind==requestedKind&&!requestedFile.empty()){
+   file=std::move(requestedFile);requestedFile.clear();
+   auto slash=file.rfind('/');
+   path=file.substr(0,slash==0|| (slash==4&&internalPath(file))?slash+1:slash);
+   pos=offset=0;pages.clear();jobStarted=false;archiveText.clear();
+   reset(0);push(1);
+  }
+  streamLabel=nullptr;location=false;fix={};if(kind==Kind::Rss)loadFeeds();else if(kind==Kind::Stream)favorites=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
+ void onPause()override{lockDrive();if(kind==Kind::Navigation){shell::backend().navigation(false);fix={};}if(kind==Kind::Rss&&saving())job.stop();}
  void onStop()override{onPause();streamLabel=nullptr;location=false;PagedApp::onStop();}
  void onResume()override{if(kind==Kind::Navigation&&location)shell::backend().navigation(true);PagedApp::onResume();}
  void onChange(const Change& c) override {
@@ -582,8 +848,14 @@ public:
   }
   invalidate();
  }
- void tick(uint32_t n)override{if(kind==Kind::Stream&&isOpen()&&streamLabel&&lv_obj_is_valid(streamLabel)&&n-streamTick>=3000){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=shell::backend().utilityStatus();bool waiting=shell::backend().utilityWaitingNetwork();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
- bool onBack()override{if(kind!=Kind::Navigation)onPause();if(top().kind==0&&!atRoot()){browseUp();return true;}return PagedApp::onBack();}
+ void tick(uint32_t n)override{
+  if(kind==Kind::Files&&isOpen()){
+   if(modemUnlocked&&!shell::ownerUnlocked()){lockDrive();invalidate();}
+   if(modemWaiting&&!shell::backend().callStatus().busy)modemDone();
+   if(batch&&job.status()!=1)finishBatch();
+  }
+  if(kind==Kind::Stream&&isOpen()&&streamLabel&&lv_obj_is_valid(streamLabel)&&n-streamTick>=3000){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=job.status();bool waiting=job.waiting();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
+ bool onBack()override{if(kind==Kind::Files){if(job.status()==1)return false;if(!top().kind&&selecting){marks.clear();selecting=false;invalidate();return true;}return PagedApp::onBack();}if(kind==Kind::Player&&job.status()==1)return false;if(kind!=Kind::Navigation)onPause();if(top().kind==0&&!atRoot()){browseUp();return true;}return PagedApp::onBack();}
 protected:
  void build(lv_obj_t* root,const Page& p)override{
   streamLabel=nullptr;
@@ -596,19 +868,22 @@ protected:
    case 6:case 9:title=TR("Copy");break;
    case 8:title=TR("Extract");break;
    case 11:title=TR("Advanced");break;
+   case 12:title=TR("Modem");break;
   }
+  if(kind==Kind::Files&&!p.kind){tree(pg);return;}
   if(kind==Kind::Files&&p.kind==1)w::header(pg,title,TR("Advanced"),[this]{push(11);});
   else w::header(pg,title);
   body_=w::scrollBody(pg);
 
+  if(kind==Kind::Files&&p.kind==12){modemPage();return;}
   if(kind==Kind::Files&&p.kind==11){
    w::label(body_,file,theme::kFontSmall);
-   w::row(body_,TR("Rename"),"",LV_SYMBOL_RIGHT,[this]{draft=file;push(5);});
+   w::row(body_,TR("Rename"),"",LV_SYMBOL_RIGHT,[this]{draft=leaf(file);push(5);});
    w::row(body_,TR("Copy"),"",LV_SYMBOL_RIGHT,[this]{draft=file+".copy";push(6);});
    w::row(body_,TR("Delete"),"",LV_SYMBOL_TRASH,[this]{
     w::confirm(TR("Delete"),file,TR("Delete"),[this]{
      if(!shell::backend().userDelete(file)){failed();return;}
-     PagedApp::onBack(); // File actions
+     reload();PagedApp::onBack(); // File actions
      PagedApp::onBack(); // Deleted file preview
     });
    });
@@ -616,29 +891,50 @@ protected:
   }
 
   if(kind==Kind::Stream||kind==Kind::Rss){
-   bool rss=kind==Kind::Rss;auto status=jobStarted?shell::backend().utilityStatus():0;
+   bool rss=kind==Kind::Rss;auto status=jobStarted?job.status():0;
    if(p.kind==3){
     draftField(body_,TR("URL"),draft,512);
     w::button(w::buttonRow(body_),TR("Save favorite"),[this]{if(!validFavoriteUrl(draft)||(favorites.size()>=16&&std::find(favorites.begin(),favorites.end(),draft)==favorites.end())){shell::toast(TR("Unavailable"),TR("Invalid URL or favorites limit reached."));return;}auto next=favorites;if(std::find(next.begin(),next.end(),draft)==next.end())next.push_back(draft);saveFavorites(std::move(next),true);});return;
    }
-   if(status==1){w::label(body_,shell::backend().utilityWaitingNetwork()?TR("Connecting via Wi-Fi or LTE…"):rss?TR("Fetching feed…"):TR("Playing stream…"));w::button(w::buttonRow(body_),TR("Stop"),[]{shell::backend().utilityStop();});if(!rss)streamLabel=w::label(body_,streamText(),theme::kFontSmall);return;}
+   if(radio&&retry.pending)status=1;
+   if((!rss&&status==1)||(rss&&p.kind==4&&((!fetching.empty()&&fetching==selectedFeed)||(!queuedFeed.empty()&&queuedFeed==selectedFeed)))){w::label(body_,retry.pending?TR("Retry…"):job.waiting()?TR("Connecting via Wi-Fi or LTE…"):rss?TR("Fetching feed…"):TR("Playing stream…"));w::button(w::buttonRow(body_),TR("Stop"),[this]{stopMedia();});if(!rss)streamLabel=w::label(body_,streamText(),theme::kFontSmall);return;}
    if(!rss&&jobStarted)w::label(body_,std::string(TR("Session received"))+": "+byteCount(shell::backend().streamInfo().bytes),theme::kFontSmall);
-   if(status<0)w::label(body_,utilityErrorText(shell::backend().utilityError()),theme::kFontSmall);
+   if(!rss&&status<0)w::label(body_,utilityErrorText(job.error()),theme::kFontSmall);
    if(p.kind==10&&rss){w::label(body_,jacce::text::sanitizeUntrusted(article.title,240),theme::kFontTitle);w::label(body_,jacce::text::sanitizeUntrusted(article.summary,2048));if(!article.link.empty())w::label(body_,jacce::text::sanitizeUntrusted(article.link,512),theme::kFontSmall);return;}
-   if(p.kind==4&&rss&&status==2){
-    auto items=utility::feedItems(shell::backend().utilityResult());if(items.empty())w::label(body_,TR("No feed entries"));
+   if(p.kind==4&&rss){
+    auto& feed=feeds[selectedFeed];
+    if(!feed.error.empty())w::label(body_,feed.error,theme::kFontSmall);
+    w::button(w::buttonRow(body_),feed.cache.empty()?TR("Retry"):TR("Refresh"),[this]{requestFeed(selectedFeed);});
+    auto items=utility::feedItems(feed.cache);
+    if(items.empty()&&feed.error.empty()&&!feed.cache.empty())w::label(body_,TR("No feed entries"));
     for(auto& item:items)w::row(body_,jacce::text::sanitizeUntrusted(item.title,240),"",LV_SYMBOL_RIGHT,[this,item]{article=item;push(10);});return;
    }
    if(favorites.empty())
     w::label(body_,rss?TR("RSS and Atom over Wi-Fi or LTE"):TR("MP3 radio over Wi-Fi or LTE"),theme::kFontSmall);
    w::row(body_,TR("Add favorite"),"",LV_SYMBOL_PLUS,[this]{draft.clear();push(3);});
-   for(unsigned i=0;i<favorites.size();i++){auto url=favorites[i];w::row(body_,url,"",rss?LV_SYMBOL_RIGHT:LV_SYMBOL_PLAY,[this,url,rss]{if(shell::backend().utilityJob(rss?3:1,url)){jobStarted=true;if(rss)push(4);else invalidate();}else utilityFailure();});}
+   for(auto url:favorites){
+    w::row(body_,url,"",rss?LV_SYMBOL_RIGHT:LV_SYMBOL_PLAY,[this,url,rss]{
+     if(rss){
+      selectedFeed=url;
+      auto& f=feeds[url];
+      if(f.cache.empty())requestFeed(url);
+      push(4);
+     }else if(job.start(1,url)){station=url;stationGeneration=captureGeneration;radio=jobStarted=true;retry.reset();invalidate();}
+     else utilityFailure(1);
+    });
+    if(rss)w::valueRow(body_,"RSS",feeds[url].minutes?std::to_string(feeds[url].minutes)+" min":TR("Off"),[this,url]{
+     std::vector<std::pair<std::string,w::Fn>> choices;
+     for(unsigned m:{0,1,5,10,15,30,60,120,360,720,1440})
+      choices.push_back({m?std::to_string(m)+" min":TR("Off"),[this,url,m]{feeds[url].minutes=m;feeds[url].last=0;savePeriods();invalidate();}});
+     w::choose("RSS",choices);
+    });
+   }
    if(!favorites.empty())w::row(body_,TR("Remove favorite"),"",LV_SYMBOL_TRASH,[this]{std::vector<std::pair<std::string,w::Fn>> choices;for(unsigned i=0;i<favorites.size();i++)choices.push_back({favorites[i],[this,i]{auto next=favorites;if(i>=next.size())return;next.erase(next.begin()+i);saveFavorites(std::move(next),false);}});w::choose(TR("Remove favorite"),choices);});
    if(!rss&&shell::backend().utilitySaveLocation()==SaveLocation::Missing)w::label(body_,TR("Insert the microSD containing the latest favorites."),theme::kFontSmall);
    else if(!rss&&shell::backend().utilitySaveLocation()==SaveLocation::Sd)w::label(body_,TR("Favorites on microSD"),theme::kFontSmall);
    return;
   }
-  if(p.kind==9){auto st=shell::backend().utilityStatus();w::label(body_,st==1?TR("Copying…"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Cancelled"));if(st==1)w::button(w::buttonRow(body_),TR("Cancel"),[]{shell::backend().utilityStop();});return;}
+  if(p.kind==9){auto st=job.status();if(!batch&&st==2&&jobStarted){jobStarted=false;expanded.clear();focus.clear();}w::label(body_,st==1?TR("Copying…"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Cancelled"));if(st==1)w::button(w::buttonRow(body_),TR("Cancel"),[this]{shell::backend().utilityStop(4);});return;}
   if(p.kind==7){w::label(body_,member,theme::kFontSmall);
    if(kind==Kind::Files){w::button(w::buttonRow(body_),TR("Extract"),[this]{draft=internal()?"int:/extracted-file":"/extracted-file";push(8);});}
    if(kind==Kind::Library)pageText(true);
@@ -646,15 +942,17 @@ protected:
   }
   if(p.kind==8){draftField(body_,TR("Destination path"),draft,240);w::button(w::buttonRow(body_),TR("Extract"),[this]{if(!shell::backend().userWrite(draft,archiveText))failed();else PagedApp::onBack();});return;}
   if(p.kind==5||p.kind==6){
-   w::section(body_,TR("Destination path"));
-   auto* f=draftField(body_,TR("Destination path"),draft,240);
+   auto* field=p.kind==5?TR("Name"):TR("Destination path");
+   w::section(body_,field);
+   auto* f=draftField(body_,field,draft,240);
    w::button(w::buttonRow(body_),p.kind==5?TR("Rename"):TR("Copy"),[this,p]{
     if(p.kind==5){
-     if(!shell::backend().userMove(file,draft)){failed();return;}
-     file=draft;
+     parentFolder();auto to=joinPath(focus,draft);
+     if(!validLeaf(draft)||!shell::backend().userMove(file,to)){failed();return;}
+     collapse(file);file=to;reload();
      PagedApp::onBack();
     }else{
-     if(!shell::backend().userCopy(file,draft)){failed();return;}
+     if(!shell::backend().userCopy(file,draft)){failed();return;}job.claim(4);
      jobStarted=true;
      replace(9);
     }
@@ -662,10 +960,14 @@ protected:
    lv_group_focus_obj(f);
    return;
   }
-  if(p.kind==2){draftField(body_,TR("Name"),draft,48);w::button(w::buttonRow(body_),TR("Create"),[this]{if(draft.empty()||draft.find('/')!=std::string::npos||!shell::backend().userMkdir(itemPath(draft)))failed();else PagedApp::onBack();});return;}
+  if(p.kind==2){draftField(body_,TR("Name"),draft,48);w::button(w::buttonRow(body_),TR("Create"),[this]{if(draft.empty()||draft.find('/')!=std::string::npos||!shell::backend().userMkdir(itemPath(draft)))failed();else {reload();PagedApp::onBack();}});return;}
   if(p.kind==1){
+   if(kind==Kind::Navigation)w::valueRow(body_,TR("Local GPS"),location?TR("On"):TR("Off"),[this]{
+    if(!shell::model().settings.gnss_on){shell::model().settings.gnss_on=true;shell::settingsChanged();}
+    location=!location;shell::backend().navigation(location);fix={};invalidate();
+   });
    w::label(body_,file,theme::kFontSmall);
-   if(kind==Kind::Player){int st=jobStarted?shell::backend().utilityStatus():0;w::label(body_,st==1?TR("Playing"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Ready"));w::button(w::buttonRow(body_),st==1?TR("Stop"):TR("Play"),[this,st]{if(st==1)shell::backend().utilityStop();else if(!shell::backend().utilityJob(0,file))failed();else {jobStarted=true;invalidate();}});return;}
+   if(kind==Kind::Player){int st=jobStarted?job.status():0;w::label(body_,st==1?TR("Playing"):st==2?TR("Completed"):st<0?TR("Failed"):TR("Ready"));w::button(w::buttonRow(body_),st==1?TR("Stop"):TR("Play"),[this,st]{if(st==1)job.stop();else if(!job.start(0,file))failed();else {jobStarted=true;invalidate();}});return;}
    if(kind==Kind::Navigation||extension(file)==".pbm"){
     std::string raw;if(!shell::backend().userRead(file,0,8192,raw)||!utility::pbm(raw,mapWidth,mapHeight,map)){w::label(body_,TR("Use a monochrome P4 PBM map up to 224 × 240 pixels."));return;}
 
@@ -714,8 +1016,8 @@ protected:
     settings.gnss_on=!settings.gnss_on;
     shell::settingsChanged();
    });
-   if(enabled)w::valueRow(body_,TR("Local GPS"),location?TR("On"):TR("Off"),[this]{
-    location=!location;shell::backend().navigation(location);fix={};invalidate();
+   w::valueRow(body_,TR("Local GPS"),location?TR("On"):TR("Off"),[this]{
+    if(!shell::model().settings.gnss_on){shell::model().settings.gnss_on=true;shell::settingsChanged();}location=!location;shell::backend().navigation(location);fix={};invalidate();
    });
    if(enabled&&location){
     if(fix.valid){
@@ -724,17 +1026,12 @@ protected:
     }else w::label(body_,TR("Waiting for GPS fix"),theme::kFontSmall);
    }
   }
-  if(kind==Kind::Files){
-   w::valueRow(body_,TR("Drive"),internal()?TR("Internal"):"microSD",[this]{
-    path=internal()?"/":"int:/";offset=0;replace(0);
-   });
-  }
   w::label(body_,path,theme::kFontSmall);
   const bool available=shell::backend().userList(path,offset,list);
-  if(!atRoot()||(kind==Kind::Files&&available)){
+  if(!atRoot()){
    auto* r=w::buttonRow(body_);
    if(!atRoot())w::button(r,TR("Up one folder"),[this]{browseUp();});
-   if(kind==Kind::Files&&available)w::button(r,TR("New folder"),[this]{draft.clear();push(2);});
+
   }
   if(!available){
    w::label(body_,internal()?TR("Internal storage is unavailable. Use USB storage once to set it up."):TR("SD card unavailable"));

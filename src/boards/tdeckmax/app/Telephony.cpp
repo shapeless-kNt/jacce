@@ -41,6 +41,7 @@
 #include "hal/Xl9555.h"
 
 namespace jacce::fw::phone {
+modem::NativeAudio nativeAudio;
 namespace {
 
 std::atomic<bool> standbyRequested{false};
@@ -1295,6 +1296,7 @@ void taskMain(void* arg) {
             pm::rearm(MODEM_RI);
         }
         modem.tick();
+        modem.serviceAudio(nativeAudio);
         if (!powerDownPending) board.watchPower();
         board.retryAudio();
         if (powerDownPending && modem.state() == ModemState::Off) {
@@ -1388,6 +1390,7 @@ bool begin(hal::Xl9555& io, bool enable) {
     return true;
 }
 
+void wakeAudio(){if(task)xTaskNotifyGive(task);}
 bool running() { return task != nullptr; }
 bool off() { return modemOff.load(); }
 

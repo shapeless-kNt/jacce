@@ -1,4 +1,5 @@
 #pragma once
+#include "ui/UtilityJobs.h"
 
 #include <map>
 #include <memory>
@@ -125,6 +126,7 @@ public:
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
     uint32_t rrcCostMs(unsigned) override;
+    bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) override;
     bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
     bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
 
@@ -160,6 +162,9 @@ public:
     bool persistAlarms(const alarm::Book&) override;
     void alarmAudio(bool) override;
     void previewAlert(const notify::Profile&,ui::Alert) override;
+    bool pageCache(const char*,std::string&,bool) override;
+    void logLine(unsigned,const std::string&) override;
+    std::string logPage(unsigned,unsigned) override;
     std::string utilityLoad(const std::string&) override;
     bool utilitySave(const std::string&,const std::string&) override;
     bool userList(const std::string&,unsigned,std::vector<utility::Entry>&) override;
@@ -168,22 +173,40 @@ public:
     bool userArchive(const std::string&,std::vector<utility::ZipEntry>&) override;
     bool userArchiveRead(const std::string&,const std::string&,std::string&) override;
     bool userMkdir(const std::string&) override;
+    bool userPaste(const std::vector<std::string>&,const std::string&,bool) override;
     bool userCopy(const std::string&,const std::string&) override;
     bool userMove(const std::string&,const std::string&) override;
     bool userDelete(const std::string&) override;
     void navigation(bool) override;
     jacce::motion::Fix navigationFix() override;
     bool utilityJob(unsigned,const std::string&) override;
-    utility::Error utilityError() override;
+    utility::Error utilityError(unsigned) override;
+    note::State noteState() override;
+    void noteControl(int seconds) override;
+    utility::VoiceSpace voiceSpace() override;
+    bool recordTo(const std::string&,unsigned) override;
+    calls::Status callStatus() override;
+    bool callPolicy(calls::Policy&,bool) override;
+    bool recordCall(uint32_t,bool) override;
+    bool callArchive(calls::Action,const std::vector<std::string>&) override;
+    calls::ModemDrive modemDrive() override;
+    bool modemFiles(const std::string&,bool=false) override;
+    std::vector<calls::Item> callItems() override;
+    bool modemNote(const std::string&,unsigned) override;
+    calls::Policy recording_policy_;
+    bool recording_loaded_=false;
+    bool call_note_=false,call_held_=false;
+    unsigned voice_dest_=0;
     utility::Error voiceAvailability() override;
     utility::SaveLocation utilitySaveLocation() override;
-    bool utilityWaitingNetwork() override;
-    void utilityStop() override;
-    int utilityStatus() override;
+    bool utilityWaitingNetwork(unsigned) override;
+    bool recording() override;
+    void utilityStop(unsigned) override;
+    int utilityStatus(unsigned) override;
     utility::StreamInfo streamInfo() override;
     utility::DataUsage mobileTraffic() override;
     bool resetMobileTrafficTrip() override;
-    std::string utilityResult() override;
+    std::string utilityResult(unsigned) override;
     bool saveNotifications(const notify::Profiles&) override;
     std::vector<std::string> ringtoneFiles() override;
     bool firstUnlockSlow() const override {return !warm_unlock_.load();}
@@ -259,12 +282,15 @@ private:
     ssh::Phase ssh_pending_result_=ssh::Phase::Idle;
     uint32_t ssh_requested_=0;
     model::Uplink ssh_route_=model::Uplink::None;
-    std::string utility_pending_;
-    unsigned utility_mode_=0;
-    uint32_t utility_requested_=0;
-    utility::Error utility_error_=utility::Error::None;
+    struct RequestState {
+        std::string pending;
+        uint32_t requested=0;
+        utility::Error error=utility::Error::None;
+        model::Uplink route=model::Uplink::None;
+    } requests_[utility::jobCount];
+    bool networkPending()const;
+    void stopMedia();
     utility::SaveLocation utility_location_=utility::SaveLocation::Flash;
-    model::Uplink utility_route_=model::Uplink::None;
     void pollUtilityNetwork(model::Uplink,uint32_t);
     void pollData(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void loadSettings(model::Model& m);

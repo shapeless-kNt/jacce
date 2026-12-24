@@ -1122,6 +1122,14 @@ static lv_obj_t* beginChoices(std::string_view title) {
 }
 
 static void addChoice(lv_obj_t* list, std::string_view text, const Fn& fn) {
+    if(!fn){
+        auto* item=row(list,text,"","",{});
+        lv_obj_add_state(item,LV_STATE_DISABLED);
+        lv_obj_clear_flag(item,LV_OBJ_FLAG_CLICKABLE);
+        lv_group_remove_obj(item);
+        lv_obj_set_style_opa(item,LV_OPA_40,0);
+        return;
+    }
     row(list, text, "", "", [f = fn] {
         later([f] {
             closeModal();
@@ -1147,6 +1155,50 @@ void choose(std::string_view title, const std::vector<std::pair<std::string, Fn>
     auto* list = beginChoices(title);
     for (const auto& [text, fn] : options) addChoice(list, text, fn);
     endChoices(list, title);
+}
+
+lv_obj_t* compact(lv_obj_t* bar,std::string_view text,Fn fn,int width){
+    auto* b=button(bar,text,fn);
+    lv_obj_set_size(b,width,32);
+    lv_obj_set_style_pad_all(b,0,0);
+    auto* l=lv_obj_get_child(b,0);
+    auto* font=theme::kFontSmall;
+    if(lv_txt_get_width(text.data(),text.size(),font,0,LV_TEXT_FLAG_NONE)>width-4)
+        font=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
+    lv_obj_set_style_text_font(l,font,0);
+    if(lv_txt_get_width(text.data(),text.size(),font,0,LV_TEXT_FLAG_NONE)>width-4)
+        lv_obj_set_style_text_letter_space(l,-1,0);
+    if(!fn){
+        lv_obj_add_state(b,LV_STATE_DISABLED);
+        lv_group_remove_obj(b);
+        lv_obj_clear_flag(b,LV_OBJ_FLAG_CLICKABLE);
+        // Dither disabled text explicitly on the one-bit e-paper panel.
+        lv_obj_add_event_cb(l,[](lv_event_t* ev){
+            auto* ctx=lv_event_get_draw_ctx(ev);lv_area_t a;lv_obj_get_coords(lv_event_get_target(ev),&a);
+            lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=theme::paper();d.bg_opa=LV_OPA_COVER;
+            for(int y=a.y1;y<=a.y2;++y)for(int x=a.x1+(y%3);x<=a.x2;x+=3){
+                lv_area_t dot;lv_area_set(&dot,x,y,x,y);lv_draw_rect(ctx,&d,&dot);
+            }
+        },LV_EVENT_DRAW_POST_END,nullptr);
+    }
+    return b;
+}
+
+void fileActions(std::string_view info,std::initializer_list<Choice> actions){
+    auto* box=modalBox(TR("Details"),info);
+    auto* scroll=lv_obj_get_child(box,1);
+    lv_obj_set_style_pad_row(box,4,0);
+    lv_obj_set_style_max_height(scroll,actions.size()>4?91:actions.size()==3?90:126,0);
+    lv_obj_set_style_text_font(lv_obj_get_child(scroll,0),theme::kFontSmall,0);
+    auto* bar=buttonRow(box);
+    lv_obj_set_style_pad_all(bar,0,0);
+    for(auto& c:actions){
+        Fn action;
+        if(c.action)action=[f=c.action]{later([f]{closeModal();f();});};
+        compact(bar,c.text,action,actions.size()>3?97:198);
+    }
+    compact(bar,TR("Cancel"),[]{later(closeModal);},actions.size()%2&&actions.size()>3?97:198);
+    finishModal();
 }
 
 void choose(std::string_view title, std::initializer_list<Choice> options) {

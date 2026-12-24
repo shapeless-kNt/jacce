@@ -1,4 +1,5 @@
 #pragma once
+#include "NativeAudio.h"
 #include "SimServices.h"
 
 #include <cstdint>
@@ -115,6 +116,7 @@ public:
     bool standbySleepReady() const;
     uint32_t idleCallInterval() const;
     void tick();
+    void serviceAudio(NativeAudio&);
 
     bool dial(std::string_view number);
     static bool isEmergencyNumber(std::string_view validated_number);
@@ -161,7 +163,7 @@ private:
         RevisionDetail, AtiRevision, ImsProfile, ImsReport, ImsEnable, ImsVerify, NumericFormat, NumericQuery,
         SmsPathRead, SmsPathTest, SmsPathSet, SmsPathVerify,
         HealthProbe, AutoNetwork, RadioMode, AccessTech, FdnRead, SmsServices, SmsBearer, Supply,
-        ImsNetwork, ImsAvailable, EpsMode, Pdp, DialIms, Cpsi, ApnInfo, AccessReport,
+        ImsNetwork, ImsAvailable, EpsMode, Pdp, DialIms, Cpsi, ApnInfo, AccessReport, Audio,
     };
     struct Command {
         Cmd kind = Cmd::Probe;
@@ -201,6 +203,10 @@ private:
     };
     enum class BootPhase : uint8_t { None, RailSettle, FirstProbe, KeyRelease, KeyPulse, Poll, Init, RestartWait };
 
+    NativeAudio* audio_=nullptr;
+    uint32_t audioToken_=0,serialLeg_=0,checkedToken_=0,checkedAt_=0,audioLeft_=0;
+    bool audioLF_=false,audioBad_=false,audioRevision_=false,audioChecked_=false,audioStarted_=false;
+    void audioResult(bool ok,const Pending& p);
     void onLine(std::string_view line) override;
     void onPrompt() override;
 
@@ -388,6 +394,8 @@ private:
     int32_t clvl_lo_ = 0, clvl_hi_ = 0;
 
     struct Call {
+        uint32_t session=0;
+        bool ambiguous=false;
         std::string number;
         CallPhase phase = CallPhase::Ended;
         uint32_t since = 0;

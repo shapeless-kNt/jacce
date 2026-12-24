@@ -2,7 +2,7 @@ namespace {
 constexpr size_t RrcPath = 192;
 constexpr size_t RrcQuota = WriteQueue::CompactProfile ? 256 * 1024 : 1024 * 1024;
 
-constexpr size_t RrcHistoryLimit = 100;
+constexpr size_t RrcHistoryLimit = 1024;
 static_assert(rrc::SizeLimit <= 512, "MessageTransactions::SmallFile holds one RRC record");
 
 void rrcPause() {
@@ -61,6 +61,11 @@ Error rrcInspect(Medium& medium, const char* path, rrc::Record& record, bool& pr
     present = state != 0;
     if (!present) return Error::None;
     if (state < 0) return Error::Read;
+    if(length<=rrc::SizeLimit&&jacce::cold::packed(record.bytes,length)){
+        std::string raw;
+        if(!jacce::cold::unpack(std::string((char*)record.bytes,length),raw,rrc::SizeLimit))return Error::InvalidRecord;
+        length=raw.size();memcpy(record.bytes,raw.data(),length);
+    }
     if (length < rrc::Header || length > rrc::SizeLimit) return Error::InvalidRecord;
     return record.valid(length) ? Error::None : Error::InvalidRecord;
 }
@@ -219,6 +224,9 @@ void rrcIndexErase(std::vector<rrc::Selector>& rows, const uint8_t file[16]) {
 template<class Medium>
 bool rrcRemoveIndexed(Medium& medium, const rrc::Context& context, const char* canonical) {
     const uint32_t before = medium.flash ? medium.flash->generation() : 0;
+    rrc::Record saved;bool exists=false;
+    if(rrcInspect(medium,canonical,saved,exists)!=Error::None||!exists||
+       !jacce::fw::phonejournal::archiveRoom(saved))return false;
     if (!rrcRemove(medium, canonical)) return false;
     static char parent[RrcPath]; rrcDirectory(context, parent);
     const size_t length = strlen(parent);
@@ -386,7 +394,17 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         const std::vector<rrc::Selector>* all = nullptr;
         result.error = rrcIndexRoom(flash, context, all);
         if (result.error != Error::None) return;
-        for (const auto& entry : *all) {
+        std::vector<rrc::Selector> archived;
+        // The SD tier only contains older counters. Do not mount/read its
+        // backlog while the requested page fits in the local window.
+        size_t localEligible=0;
+        for(const auto& live:*all)if(!live.flags&&live.counter>deleted&&
+           (!request.key.counter||live.counter<request.key.counter))++localEligible;
+        if(!before||localEligible<=Count)
+            jacce::fw::phonejournal::archivedRows(context,archived,deleted);
+        for(const auto* source:{all,static_cast<const std::vector<rrc::Selector>*>(&archived)})
+        for (const auto& entry : *source) {
+            if(source!=all&&std::any_of(all->begin(),all->end(),[&](const auto& live){return live.counter==entry.counter;}))continue;
             if (!entry.counter || entry.counter <= deleted || entry.flags) continue;
             ++result.total;
             if (entry.status == rrc::Status::Received && !entry.flags && entry.counter > readThrough) {
@@ -427,6 +445,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
                     if (match) { result.error = Error::InvalidRecord; return; }
                     match = &entry;
                 }
+                if(!match)present=jacce::fw::phonejournal::archivedMessage(context,request.key.counter,record);
                 if (match) {
                     static char name[RrcPath]; rrcPath(context, kind, match->file, name);
                     result.error = rrcLoad(flash, name, context, kind, record, present);
@@ -500,7 +519,8 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
 
         if (!clearing) rrcIndexFollow(flash, context, generation, [](std::vector<rrc::Selector>&) {});
         if (clearing) {
-
+            std::vector<rrc::Selector> empty;
+            jacce::fw::phonejournal::archivedRows(context,empty,through,true);
             char parent[RrcPath]; rrcDirectory(context, parent); File directory = flash.open(parent);
             unsigned visited = 0;
             while (File file = directory.openNextFile()) {
@@ -575,6 +595,8 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         createPrivate=!exists;
     }
 
+    const auto epoch=std::time(nullptr);
+    bool compressed=false;
     uint32_t highest = 0;
     auto usage = [&](size_t& total, size_t& roomCount, char (&oldest)[RrcPath], bool roomOnly) {
         total = roomCount = 0; uint32_t oldestCounter = UINT32_MAX; oldest[0] = 0;
@@ -615,6 +637,19 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
             const auto error = rrcLoad(flash, canonical, c, rrc::Kind::Message, record, exists);
             if (error != Error::None) return error;
             if (!exists) return Error::None;
+            // Old images used uptime in this field. Do not infer a date for them.
+            uint64_t stamp=0;memcpy(&stamp,record.bytes+64,sizeof stamp);
+            if(!compressed&&epoch>0&&size==record.length()&&
+               jacce::cold::old(stamp/1000,uint64_t(epoch))&&
+               record.status()!=rrc::Status::Pending&&record.status()!=rrc::Status::Unconfirmed&&
+               !strcmp(canonical,name)&&strcmp(path,name)){
+                auto data=jacce::cold::pack(std::string((char*)record.bytes,size));
+                if(data.size()<size){
+                    compressed=true;
+                    const MemorySource block(reinterpret_cast<const uint8_t*>(data.data()),data.size());
+                    if(flash.write(name,block)==Error::None)total-=size-data.size();
+                }
+            }
             highest = std::max(highest, record.counter());
             const bool sameRoom = !memcmp(&c, &context, sizeof c);
             if (sameRoom) ++roomCount;
@@ -664,6 +699,10 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
         uint32_t counter;if(!reserve(counter)) return;
         if(append) input.counter(counter);
         if(createPrivate) privateCounter=counter;
+    }
+    if(append&&epoch>=1577836800){
+        const uint64_t stamp=uint64_t(epoch)*1000;
+        memcpy(input.bytes+64,&stamp,sizeof stamp);
     }
     input.revision(previousRevision+1);input.seal();
     if (!rrcEnsure(flash, context)) { result.error = Error::Write; return; }

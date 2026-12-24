@@ -183,7 +183,7 @@ Modem::Command Modem::make(Cmd k) const {
         case Cmd::Answer: c.text = "ATA"; c.timeout_ms = cfg_.answer_timeout_ms; break;
         case Cmd::Hangup: c.text = "AT+CHUP"; break;
         case Cmd::Vts: break;
-        case Cmd::Cmut: break;
+        case Cmd::Audio: case Cmd::Cmut: break;
         case Cmd::Clvl: break;
         case Cmd::Clcc: c.text = "AT+CLCC"; c.prefix = "+CLCC:"; break;
         case Cmd::AutoAnswerOff: c.text = "ATS0=000"; break;
@@ -465,6 +465,7 @@ void Modem::start() {
     access_report_due_ = cell_refresh_ = false;
     operator_refresh_ = false;
     revision_.clear();
+    audioRevision_=false;
     extended_revision_ = a7682e_ = false;
     ims_caps_ = -1;
     digest_valid_ = false;
@@ -569,6 +570,7 @@ void Modem::unexpectedBoot(bool at_ready) {
     access_report_due_ = cell_refresh_ = false;
     ims_reads_left_ = 0;
     revision_.clear();
+    audioRevision_=false;
     extended_revision_ = a7682e_ = false;
     ims_caps_ = -1;
     sms_path_tried_ = false;
@@ -700,7 +702,17 @@ void Modem::onBytes(const uint8_t* data, size_t len) {
         if (state_ == ModemState::Booting) boot_rx_seen_ = true;
     }
     reading_uart_ = true;
-    reader_.push(data, len, *this);
+    if(audio_&&pending_.active&&pending_.cmd.kind==Cmd::Audio&&(audio_->op==NativeAudio::Read||audio_->op==NativeAudio::FileRead)){
+        // Binary payloads may contain CR, LF, NUL, OK and arbitrary URC text.
+        for(size_t i=0;i<len;i++){
+            if(audioLF_){audioLF_=false;if(data[i]=='\n')continue;audioBad_=true;}
+            if(audioLeft_){
+                if(audio_->used<audio_->want)audio_->bytes[audio_->used++]=data[i];
+                else audioBad_=true;
+                --audioLeft_;
+            }else reader_.push(data+i,1,*this);
+        }
+    }else reader_.push(data, len, *this);
     reading_uart_ = false;
     // The warm AT result can share a single UART read with RING. Do not
     // enter SIM initialization until any following MT indication has won.
@@ -911,7 +923,7 @@ void Modem::tick() {
             const bool regPoll = state_ == ModemState::Registering && !pdp_.busy &&
                 (k == Cmd::CregQuery || k == Cmd::CeregQuery ||
                  (k == Cmd::HealthProbe && pending_.cmd.arg != 0));
-            if (k != Cmd::Probe) {
+            if (k != Cmd::Probe && k != Cmd::Audio) {
                 ++consecutive_timeouts_;
                 warn(Warning::CommandTimeout, static_cast<int32_t>(k));
             }
@@ -1171,6 +1183,24 @@ void Modem::onLine(std::string_view line) {
     if (cfg_.at_trace && d_.log)
         d_.log->log("[modem-at] < result", line == "OK" ? "OK" : line == "ERROR" ? "ERROR" : "[private]");
 
+    if(audio_){
+        if(pending_.active&&pending_.cmd.kind==Cmd::Audio&&(audio_->op==NativeAudio::Read||audio_->op==NativeAudio::FileRead)&&startsWith(line,"+CFTRANTX: DATA,")){
+            uint32_t count=0;
+            if(!NativeAudio::number(line.substr(sizeof("+CFTRANTX: DATA,")-1),count)||!count||count>4096)audioBad_=true;
+            else {audioLeft_=count;audioLF_=true;if(count>unsigned(audio_->want-audio_->used))audioBad_=true;}
+            return;
+        }
+        if(startsWith(line,"+CLCC:")&&call_.session){
+            at::Clcc x;
+            if(!at::parseClcc(line,x)||x.stat!=0||x.mpty||x.mode||x.dir!=int(call_.incoming)||
+               (call_.id&&call_.id!=x.id)||(x.number[0]&&!call_.number.empty()&&callerNumber(x.number,x.type)!=call_.number)){
+                call_.ambiguous=true;audio_->interrupted=true;
+            }
+        }
+        if((line=="RING"||startsWith(line,"+CCWA:"))&&call_.session)call_.ambiguous=true;
+        if(audioStarted_&&(line=="RING"||startsWith(line,"+CCWA:")||line=="NO CARRIER"||
+           line=="+CREC: file full"||line=="+CREC: crec stop"))audio_->interrupted=true;
+    }
     const bool ready = line == "*ATREADY: 1" || line == "*ATREADY:1";
     const bool banner = line == "RDY" || line == "SYSSTART" || line == "^SYSSTART";
     // A boot banner, or a late reply in the release interval, proves that
@@ -1251,6 +1281,12 @@ void Modem::onLine(std::string_view line) {
         const at::Final f = at::classifyFinal(line, call_cmd, code);
         if (f != at::Final::None) {
             finish(Result{f, code});
+            return;
+        }
+        if(p.cmd.kind==Cmd::Audio&&audio_&&(audio_->op==NativeAudio::Files||audio_->op==NativeAudio::Dirs)&&
+           !p.lines.empty()&&!looksLikeUrc(line)&&NativeAudio::safeName(line)){
+            if(p.lines.size()<=128)p.lines.emplace_back(line);
+            else p.cancelled=true;
             return;
         }
         if (p.expect_pdu) {
@@ -1540,7 +1576,12 @@ void Modem::handleUrc(std::string_view line) {
 
 }
 
+#include "NativeAudio.inc"
 void Modem::handle(const Command& c, const Result& r, Pending& p) {
+    if(c.kind==Cmd::Audio){
+        if(audio_&&!r.ok()&&r.final!=at::Final::None)audio_->refused=true;
+        audioResult(r.ok()&&!p.cancelled,p);return;
+    }
     if (p.sms_invalidated || p.sim_invalidated) return;
     if (powering_off_ && c.kind != Cmd::Cpof && c.kind != Cmd::CmuxEnable &&
         c.kind != Cmd::Cmgs) return;
@@ -1694,6 +1735,7 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
                 std::string_view rev = p.lines.front(), body;
                 if (at::afterPrefix(rev, "+CGMR:", body)) rev = body;
                 if (at::afterPrefix(rev, "Revision:", body)) rev = body;
+                audioRevision_=rev=="A011B15A7682M7";
                 if (!extended_revision_ && at::isBareInfo(rev) && rev.find("IMEI") == rev.npos &&
                     rev.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != rev.npos)
                     revision_ = sanitizeForDisplay(rev, 64);
@@ -1941,6 +1983,7 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
         case Cmd::CopsFormat:
             if (!r.ok()) log("init command refused (non-fatal)");
             return;
+        case Cmd::Audio: return;
         case Cmd::Csdvc:
             if (!r.ok()) diagnostic(3, "CSDVC=3 unconfirmed");
             return;
@@ -3173,6 +3216,11 @@ void Modem::activateCall() {
 }
 
 void Modem::setCallPhase(CallPhase ph) {
+    if(ph==CallPhase::Active&&call_.phase!=ph){
+        call_.session=++serialLeg_;
+        if(!call_.session)call_.session=++serialLeg_;
+        call_.ambiguous=false;
+    }
     call_.phase = ph;
     ModemEvent e;
     e.type = ModemEvent::Type::Call;

@@ -74,6 +74,10 @@ struct State {
     unsigned fall_remaining=0;
     EmergencyPresses side_sequence;
     Screen shown = Screen::None;
+    bool callNote=false,callSaving=false,callPaused=false,callError=false;
+    uint32_t callToken=0,callSeen=0,callElapsed=0,callRefresh=0;
+    calls::Phase callPhase=calls::Phase::Idle;
+    lv_obj_t* recTime=nullptr;
     bool face_dirty = false, menu_dirty = false, pin_dirty = false, call_dirty = false, warn_dirty = false;
     int8_t displayed_call_volte = -1;
 
@@ -143,12 +147,12 @@ static constexpr Tile tiles[]={
  {nullptr,"Media",8,'e',3},{"games",nullptr,14,'g'},{nullptr,"Tools",9,'t',4},{"settings",nullptr,5,'s'},
  {"sms",nullptr,0,'x'},{"lora",nullptr,4,'r'},{"btchat",nullptr,1,'b'},{"espnow",nullptr,23,'e'},
  {"calc",nullptr,11,'c'},{"calendar",nullptr,12,'a'},{"tasks",nullptr,13,'t'},{"notes",nullptr,18,'n'},
- {"navigation",nullptr,20,'v'},{"rss",nullptr,22,'r'},{"alarm",nullptr,30,'w'},
- {"player",nullptr,16,'p'},{"stream",nullptr,17,'s'},{"library",nullptr,10,'l'},
- {"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},{"ssh",nullptr,21,'h'},{"ping",nullptr,31,'p'},{"traceroute",nullptr,32,'t'},
+ {"navigation",nullptr,20,'v'},{"alarm",nullptr,30,'w'},{"files",nullptr,19,'f'},{"steps",nullptr,15,'z'},
+ {"player",nullptr,16,'p'},{"stream",nullptr,17,'s'},{"library",nullptr,10,'l'},{"rss",nullptr,22,'r'},
+ {"ssh",nullptr,21,'h'},{"ping",nullptr,31,'p'},{"traceroute",nullptr,32,'t'},
  {"bitchr",nullptr,34,'r'},{"bitchx",nullptr,33,'x'}
 };
-static constexpr unsigned starts[]={0,8,12,19,22,29};
+static constexpr unsigned starts[]={0,8,12,20,24,29};
 static const char* groupNames[]={"","Messaging","Utilities","Media","Tools"};
 void selectGroup(unsigned group){
     s.menu_group=group;s.menu_open=true;s.menu_dirty=true;
@@ -291,7 +295,7 @@ void updateBar() {
     const bool visible=s.shown==Screen::Menu||s.shown==Screen::App||s.shown==Screen::Call;
     if(!visible){lv_obj_add_flag(s.bar,LV_OBJ_FLAG_HIDDEN);return;}
     lv_obj_clear_flag(s.bar,LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s.bar_time,clockText().c_str());lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
+    lv_label_set_text(s.bar_time,s.be->recording()?"REC":clockText().c_str());lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
     lv_label_set_text(s.bar_right,radioGlyphs().c_str());lv_obj_align(s.bar_right,LV_ALIGN_CENTER,-3,0);
     lv_label_set_text(s.bar_batt,batteryText().c_str());lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-1,0);
 
@@ -1064,7 +1068,62 @@ void buildMenu() {
     w::focusIndex(focus);s.menu_dirty=false;
 }
 
+void stopCallNote(bool pause){
+ if(s.callNote&&!s.callSaving){
+  s.be->utilityStop(2);s.callSaving=true;s.call_dirty=true;
+ }
+ s.callPaused=pause;
+ if(!pause)s.callElapsed=0;
+}
+void requestCallNote(bool automatic){
+ auto st=s.be->callStatus();auto& c=s.m.call;
+ if(s.locked||s.callNote||c.state!=CallState::Active||c.muted||!s.m.settings.mic||!st.leg||!st.supported)return;
+ calls::Policy p;if(!s.be->callPolicy(p,false))return;
+ auto decision=calls::decide(p,automatic,st.incoming,s.m.contacts,c.number);
+ if(decision==calls::Decision::Block)return;
+ if(!s.m.status.storage_ok){s.callError=true;s.call_dirty=true;return;}
+ const auto start=[token=st.leg,number=c.number,automatic,decision]{
+  auto now=s.be->callStatus();calls::Policy cfg;
+  if(s.callNote||s.locked||s.m.call.state!=CallState::Active||s.m.call.muted||now.leg!=token||
+     s.m.call.number!=number||!s.be->callPolicy(cfg,false)||
+     calls::decide(cfg,automatic,now.incoming,s.m.contacts,number)==calls::Decision::Block)return;
+  s.callNote=s.be->recordCall(token,decision==calls::Decision::Ask);s.callToken=token;s.callError=!s.callNote;
+  s.callPaused=false;s.callSaving=false;s.call_dirty=true;
+ };
+ if(decision==calls::Decision::Ask){
+  if(!w::modalOpen())w::confirm(TR("Call recording"),TR("I confirm I have obtained all necessary permissions for this call."),TR("Confirm"),start);
+ }else start();
+}
+void updateCallNote(){
+ if(!s.callNote&&s.m.call.state!=CallState::Active){
+  s.callToken=s.callSeen=s.callElapsed=0;s.callPaused=s.callError=false;return;
+ }
+ auto st=s.be->callStatus();auto& c=s.m.call;
+ if(s.callNote){
+  if(!s.callSaving&&(c.state!=CallState::Active||c.muted||!s.m.settings.mic||s.callToken!=st.leg))stopCallNote(false);
+  if(st.phase!=s.callPhase){s.callPhase=st.phase;s.call_dirty=true;}
+  if(s.be->utilityStatus(2)!=1){
+   if(s.callPaused)s.callElapsed+=st.seconds;
+   s.callNote=s.callSaving=false;s.call_dirty=true;
+   s.callError=st.phase!=calls::Phase::Saved;
+   if(s.callError){s.callPaused=false;toast(TR("Call recording"),st.phase==calls::Phase::Residual?TR("Check modem storage"):st.phase==calls::Phase::MixedUnavailable?TR("Modem did not confirm mode 3"):TR("Recording failed"));}
+  }
+ }
+ if(c.state!=CallState::Active){if(!s.callNote)s.callToken=0;s.callSeen=0;s.callElapsed=0;s.callPaused=s.callError=false;return;}
+ if(!st.leg||c.muted){s.callPaused=false;return;}
+ if(st.leg!=s.callSeen){
+  s.callSeen=st.leg;s.call_dirty=true;
+  if(!s.callNote&&!s.callToken)requestCallNote(true);
+ }
+ if(s.shown==Screen::Call&&s.recTime&&s.callNote&&!s.callSaving&&st.phase==calls::Phase::Recording&&
+    s.now_ms-s.callRefresh>=1000&&lv_obj_is_valid(s.recTime)){
+  s.callRefresh=s.now_ms;
+  unsigned t=s.callElapsed+st.seconds;char b[32];std::snprintf(b,sizeof b,"REC  %02u:%02u",t/60,t%60);
+  if(std::string(lv_label_get_text(s.recTime))!=b)lv_label_set_text(s.recTime,b);
+ }
+}
 void buildCall() {
+    s.recTime=nullptr;
     lv_obj_clean(s.call_scr);
     w::newPageGroup();
     const Call& call = s.m.call;
@@ -1105,7 +1164,12 @@ void buildCall() {
         }
         case CallState::Idle: break;
     }
-    center(c, state, theme::kFontBody);
+    if(s.callNote){
+      const unsigned elapsed=s.callElapsed+s.be->callStatus().seconds;
+      char b[32];std::snprintf(b,sizeof b,"REC  %02u:%02u",elapsed/60,elapsed%60);
+      state=s.callPhase==calls::Phase::Saving?TR("Saving..."):s.callPhase==calls::Phase::Preparing?TR("Starting..."):b;
+      s.recTime=center(c,state,theme::kFontBody);
+    }else center(c,s.callPaused?TR("Paused"):s.callError?(!s.m.status.storage_ok?TR("No microSD card"):s.callPhase==calls::Phase::MixedUnavailable?TR("Modem did not confirm mode 3"):TR("Recording failed")):state,theme::kFontBody);
     if (call.state == CallState::Active && !showTones && call.number != "112")
         center(c, std::string(TR("VoLTE")) + " · " + cellular::observed(s.displayed_call_volte), theme::kFontSmall);
     const bool privateCaller = s.locked && call.state!=CallState::Incoming && call.number != "112";
@@ -1153,6 +1217,7 @@ void buildCall() {
             });
         }
         if (call.state == CallState::Active) {
+            if(s.callNote&&!s.callSaving&&!s.locked)w::button(r,TR("Pause"),[]{stopCallNote(true);});
             w::button(r, s.dtmf_pad ? TR("Hide keys") : TR("Keys"), [] {
                 s.dtmf_pad = !s.dtmf_pad;
                 s.call_dirty = true;
@@ -1177,8 +1242,30 @@ void buildCall() {
                 s.call_dirty = true;
             });
         }
-        lv_obj_t* end = w::button(c, TR(LV_SYMBOL_CLOSE " Hang up"), [] { s.be->hangUp(); }, true);
-        lv_obj_set_width(end, 160);
+        calls::Policy options;
+        auto native=s.be->callStatus();
+        const bool canRecord=call.state==CallState::Active&&
+            (s.callNote||(!s.locked&&s.m.settings.mic&&!call.muted&&native.leg&&native.supported&&
+             s.be->callPolicy(options,false)&&calls::decide(options,false,native.incoming,s.m.contacts,call.number)!=calls::Decision::Block));
+        auto* actions=canRecord?w::buttonRow(c):c;
+        if(canRecord){
+            auto* rec=w::button(actions,s.callNote?TR("Stop"):s.callPaused?TR("Resume"):TR("Record"),[]{
+                if(s.callNote)stopCallNote(false);else requestCallNote(false);
+            });
+            lv_obj_set_width(rec,88);
+            if(s.callSaving)lv_obj_add_state(rec,LV_STATE_DISABLED);
+            auto* l=lv_obj_get_child(rec,0);
+            lv_obj_set_style_text_font(l,fit(lv_label_get_text(l),theme::kFontSmall,78),0);
+        }
+        lv_obj_t* end = w::button(actions, TR(LV_SYMBOL_CLOSE " Hang up"), [] {
+            if(s.callNote){s.be->utilityStop(2);s.callSaving=true;s.call_dirty=true;}
+            s.be->hangUp();
+        }, true);
+        lv_obj_set_width(end, canRecord?124:160);
+        if(canRecord){
+            auto* l=lv_obj_get_child(end,0);
+            lv_obj_set_style_text_font(l,fit(lv_label_get_text(l),theme::kFontBody,110),0);
+        }
     }
     s.call_dirty = false;
 }
@@ -1315,6 +1402,7 @@ void present() {
     if (s.shown == Screen::Face && s.face_dirty) buildFace();
     if (s.shown == Screen::Pin && s.pin_dirty) buildPin();
     if (s.shown == Screen::Menu && s.menu_dirty) buildMenu();
+    updateCallNote();
     if (s.shown == Screen::Call && s.call_dirty) buildCall();
     if (s.shown == Screen::Warning && s.warn_dirty) buildWarning();
     if(want==Screen::Call)s.sos_open=false;
@@ -1712,6 +1800,12 @@ void tick(uint32_t now_ms) {
 
     present();
     updateRadioIndicators();
+    if(s.bar_time&&(s.shown==Screen::App||s.shown==Screen::Menu)&&
+       (std::string(lv_label_get_text(s.bar_time))=="REC")!=s.be->recording())updateBar();
+    for (auto& app : s.apps) {
+        if(app.get()!=s.app)app->ageState(now_ms);
+        app->background(now_ms, app.get()==s.app && s.shown==Screen::App);
+    }
     if (s.app && s.shown == Screen::App) s.app->tick(now_ms);
     // A scheduled lock takes precedence over an expiring USB countdown.
     if (!locking) usbTick();
@@ -1772,7 +1866,10 @@ bool key(uint32_t k) {
             return true;
         case Screen::Call: {
             const CallState st = s.m.call.state;
-            if (st == CallState::Incoming && k == LV_KEY_ENTER) s.be->answer();
+            if(st==CallState::Active&&(k=='r'||k=='R')){
+                if(s.callNote)stopCallNote(false);else requestCallNote(false);
+            }else if(st==CallState::Active&&(k=='p'||k=='P')&&s.callNote)stopCallNote(true);
+            else if (st == CallState::Incoming && k == LV_KEY_ENTER) s.be->answer();
             else if (st == CallState::Active && ((k >= '0' && k <= '9') || k == '*' || k == '#')) {
                 s.be->dtmf(char(k));
                 s.dtmf += char(k);
@@ -2057,6 +2154,13 @@ void scrollPage(int dir) {
     const lv_coord_t room = dir > 0 ? lv_obj_get_scroll_bottom(sc) : lv_obj_get_scroll_top(sc);
     const lv_coord_t d = std::min<lv_coord_t>(step, room);
     if (d > 0) lv_obj_scroll_by(sc, 0, dir > 0 ? -d : d, LV_ANIM_OFF);
+}
+
+void newContact(const model::Contact& draft) {
+    if (App* a = findApp("contacts")) {
+        a->newContact(draft);
+        openApp("contacts");
+    }
 }
 
 void openContact(uint32_t contact) {

@@ -1,4 +1,5 @@
 #include "app/PowerLog.h"
+#include "app/Archive.h"
 
 #include "app/PowerManager.h"
 
@@ -106,6 +107,7 @@ bool write() {
     f.flush();
     f.close();
     if (!ok) return false;
+    phonejournal::logLine(4,pending);
     for (char c : pending) rowsWritten += c == '\n';
     pending.clear();
     return true;

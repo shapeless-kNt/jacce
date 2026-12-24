@@ -248,3 +248,13 @@ target_include_directories(test_usb_storage PRIVATE ${JACCE_ROOT}/src/usbnet)
 target_compile_options(test_usb_storage PRIVATE -UNDEBUG ${WARN} $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 target_link_options(test_usb_storage PRIVATE $<$<BOOL:${JACCE_SANITIZE}>:${SAN}>)
 add_test(NAME usb_storage COMMAND test_usb_storage)
+
+add_executable(test_background test_background.cpp)
+target_include_directories(test_background PRIVATE ${JACCE_ROOT}/src)
+target_compile_options(test_background PRIVATE -UNDEBUG)
+add_test(NAME background COMMAND test_background)
+
+add_executable(test_file_transfer test_file_transfer.cpp)
+target_include_directories(test_file_transfer PRIVATE ${JACCE_ROOT}/src)
+target_compile_options(test_file_transfer PRIVATE -UNDEBUG)
+add_test(NAME file_transfer COMMAND test_file_transfer)

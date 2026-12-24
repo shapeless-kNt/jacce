@@ -1,4 +1,7 @@
+#include "Archive.h"
+#include <ctime>
 #include "app/PhoneJournal.h"
+#include "core/storage/ColdBlock.h"
 #include "app/PhoneRecordCodec.h"
 #include <Arduino.h>
 #include <SD.h>
@@ -148,6 +151,11 @@ void indexRecord(Entry& e, Locator& loc, bool hasPayload) {
 bool decode(const Key& k, const Paths& p, const std::string& line, JsonDocument& out) {
     std::string plain;
     if (!open(k.value,p.aad,line,plain)) return false;
+    if(cold::packed(plain.data(),plain.size())){
+        std::string raw;
+        if(!cold::unpack(plain,raw,kLimitPlain)){wipe(plain);return false;}
+        wipe(plain);plain.swap(raw);
+    }
     const bool ok = !deserializeJson(out,plain) && out.is<JsonObject>();
     wipe(plain);
     return ok;
@@ -188,6 +196,10 @@ bool writeRecord(const Paths& p, const Key& k, bool local, bool calls, const Jso
     std::string plain,line;
     plain.reserve(n);
     if (serializeJson(doc,plain)!=n) { wipe(plain); return false; }
+    // A locator is a physical offset. Encode each line independently before
+    // sealing it, so no later rewrite can move an indexed or unread SMS.
+    auto compact=cold::pack(plain);
+    wipe(plain);plain.swap(compact);
     uint8_t nonce[kNonce];
     auto* rng=entropy::global();
     const bool encoded=rng && rng->fill(nonce,sizeof nonce)==entropy::Entropy::Status::Ok &&
@@ -319,7 +331,8 @@ bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* interna
         }
     }
     Locator stored;
-    if (!store(kind,doc,false,false,stored)) return false;
+    const bool local=flash::mountedLabel()&&LittleFS.totalBytes()>LittleFS.usedBytes()+262144;
+    if (!store(kind,doc,false,local,stored) && (!local||!store(kind,doc,false,false,stored))) return false;
     if (internal) *internal=stored.source==kFlashFile;
     if (loc) *loc=stored;
     if (indexed) {
@@ -464,4 +477,6 @@ void scan(Kind kind, const Visitor& visit) {
 void read(Kind kind, const std::function<void(const JsonDocument&)>& visit) {
     scan(kind,[&](const JsonDocument& doc,Locator){visit(doc);});
 }
+
+#include "Archive.inc"
 }

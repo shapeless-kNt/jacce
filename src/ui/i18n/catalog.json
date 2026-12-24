@@ -475,6 +475,10 @@
     "es": "Una llamada perdida se marca como vista al aparecer en pantalla. Toca el número para copiarlo al teclado.",
     "it": "Una chiamata persa risulta vista quando compare sullo schermo. Tocca il numero per copiarlo sul tastierino."
   },
+  "A temporary copy may remain.": {
+    "es": "Puede quedar una copia temporal.",
+    "it": "Può restare una copia temporanea."
+  },
   "ABC": {
     "es": "ABC",
     "it": "ABC"
@@ -482,6 +486,10 @@
   "AES-GCM": {
     "es": "AES-GCM",
     "it": "AES-GCM"
+  },
+  "AMR · Compact": {
+    "es": "AMR · Comprimido",
+    "it": "AMR · Compresso"
   },
   "APN REQUIRED": {
     "es": "FALTA APN",
@@ -510,6 +518,10 @@
   "Access codes (IFAC)": {
     "es": "Códigos de acceso (IFAC)",
     "it": "Codici di accesso (IFAC)"
+  },
+  "Access denied": {
+    "es": "Acceso denegado",
+    "it": "Accesso negato"
   },
   "Active IMS profile": {
     "es": "Perfil IMS activo",
@@ -590,6 +602,10 @@
   "Alerts & SOS": {
     "es": "Alertas y SOS",
     "it": "Avvisi e SOS"
+  },
+  "All authorized calls": {
+    "es": "Todas las llamadas autorizadas",
+    "it": "Tutte le chiamate autorizzate"
   },
   "All rooms": {
     "es": "Todas las salas",
@@ -759,6 +775,10 @@
     "es": "Procesamiento de audio demasiado lento",
     "it": "Elaborazione audio troppo lenta"
   },
+  "Audio quality": {
+    "es": "Calidad de audio",
+    "it": "Qualità audio"
+  },
   "Audio removed": {
     "es": "Audio eliminado",
     "it": "Audio rimosso"
@@ -810,6 +830,14 @@
   "Automatic network": {
     "es": "Red automática",
     "it": "Rete automatica"
+  },
+  "Automatic recording can start on eligible calls. Verify permissions for each situation.": {
+    "es": "La grabación automática puede iniciarse en las llamadas seleccionadas. Comprueba los permisos en cada situación.",
+    "it": "La registrazione automatica può avviarsi nelle chiamate selezionate. Verifica le autorizzazioni per ogni situazione."
+  },
+  "Available": {
+    "es": "Disponible",
+    "it": "Disponibile"
   },
   "Available hubs": {
     "es": "Hub disponibles",
@@ -970,6 +998,14 @@
   "Call not dialled": {
     "es": "No se marcó la llamada",
     "it": "Chiamata non avviata"
+  },
+  "Call recording": {
+    "es": "Grabación de llamadas",
+    "it": "Registrazione chiamate"
+  },
+  "Call recording\n\nRecording telephone conversations is subject to applicable laws and may require the prior consent of all participants.\n\nUse this feature only for lawful purposes and make sure you have obtained all necessary permissions.\n\nYou are responsible for the use, storage and any sharing of recordings.\n\nRecordings are stored exclusively on the device.": {
+    "es": "Grabación de llamadas\n\nLa grabación de conversaciones telefónicas está sujeta a las leyes aplicables y puede requerir el consentimiento previo de todos los participantes.\n\nUsa esta función exclusivamente con fines lícitos y asegúrate de contar con todas las autorizaciones necesarias.\n\nEres responsable del uso, la conservación y la posible difusión de las grabaciones.\n\nLas grabaciones se guardan exclusivamente en el dispositivo.",
+    "it": "Registrazione delle chiamate\n\nLa registrazione delle conversazioni telefoniche è soggetta alle leggi applicabili e può richiedere il consenso preventivo di tutti i partecipanti.\n\nUtilizza questa funzione esclusivamente per finalità lecite e assicurati di avere ottenuto tutte le autorizzazioni necessarie.\n\nSei responsabile dell'utilizzo, della conservazione e dell'eventuale condivisione delle registrazioni.\n\nLe registrazioni vengono conservate esclusivamente sul dispositivo."
   },
   "Call status": {
     "es": "Estado de llamada",
@@ -1194,6 +1230,10 @@
   "Check format, calendar date and daylight-saving transition.": {
     "es": "Revisa formato, calendario y cambio de hora.",
     "it": "Controlla formato, calendario e cambio ora legale."
+  },
+  "Check modem storage": {
+    "es": "Revisa el almacenamiento del módem",
+    "it": "Verifica la memoria del modem"
   },
   "Check storage and try again.": {
     "es": "Comprueba el almacenamiento y reintenta.",
@@ -1451,6 +1491,10 @@
     "es": "Compara los códigos de emparejamiento antes de conectarte. Toca el número de mensajes sin leer para verlos. Al desconectarte se borra el chat.",
     "it": "Confronta i codici di abbinamento prima di connetterti. Tocca il numero dei non letti per vedere i nuovi messaggi. La disconnessione cancella la chat."
   },
+  "Compatible modem unavailable": {
+    "es": "Módem compatible no disponible",
+    "it": "Modem compatibile non disponibile"
+  },
   "Completed": {
     "es": "Completado",
     "it": "Completato"
@@ -1474,6 +1518,18 @@
   "Configured": {
     "es": "Configurado",
     "it": "Configurato"
+  },
+  "Confirm": {
+    "es": "Confirmar",
+    "it": "Conferma"
+  },
+  "Confirm deletion": {
+    "es": "Confirmo la eliminación",
+    "it": "Confermo l’eliminazione"
+  },
+  "Confirm each call": {
+    "es": "Confirmar cada llamada",
+    "it": "Conferma per chiamata"
   },
   "Connect": {
     "es": "Conectar",
@@ -1579,6 +1635,14 @@
     "es": "Copiar",
     "it": "Copia"
   },
+  "Copy as": {
+    "es": "Copiar como",
+    "it": "Copia come"
+  },
+  "Copy to microSD": {
+    "es": "Copiar a microSD",
+    "it": "Copia su microSD"
+  },
   "Copying…": {
     "es": "Copiando…",
     "it": "Copia in corso…"
@@ -1639,6 +1703,10 @@
     "es": "Crea o edita una nota y guarda antes de salir. Para notas de voz, activa el micrófono y usa los controles de grabación.",
     "it": "Crea o modifica una nota e salva prima di uscire. Per le note vocali attiva il microfono e usa i comandi di registrazione."
   },
+  "Created": {
+    "es": "Creación",
+    "it": "Creazione"
+  },
   "Current code": {
     "es": "Código actual",
     "it": "Codice attuale"
@@ -1667,6 +1735,10 @@
     "es": "Patrón personalizado",
     "it": "Schema personalizzato"
   },
+  "Cut": {
+    "es": "Cortar",
+    "it": "Taglia"
+  },
   "Cyberdeck": {
     "es": "Cyberdeck",
     "it": "Cyberdeck"
@@ -1682,6 +1754,10 @@
   "DNS 2 (optional)": {
     "es": "DNS 2 (opcional)",
     "it": "DNS 2 (facoltativo)"
+  },
+  "Damaged": {
+    "es": "Dañado",
+    "it": "Danneggiato"
   },
   "Data": {
     "es": "Datos",
@@ -1755,9 +1831,29 @@
     "es": "Eliminar alarma",
     "it": "Elimina sveglia"
   },
+  "Delete all": {
+    "es": "Eliminar todo",
+    "it": "Elimina tutto"
+  },
+  "Delete all recordings?": {
+    "es": "¿Eliminar todas las grabaciones?",
+    "it": "Eliminare tutte le registrazioni?"
+  },
+  "Delete from modem": {
+    "es": "Eliminar del módem",
+    "it": "Elimina dal modem"
+  },
   "Delete this item?": {
     "es": "¿Eliminar este elemento?",
     "it": "Eliminare questo elemento?"
+  },
+  "Deleted": {
+    "es": "Eliminado",
+    "it": "Eliminato"
+  },
+  "Deleting this recording is irreversible.": {
+    "es": "Eliminar esta grabación es irreversible.",
+    "it": "Eliminare questa registrazione è irreversibile."
   },
   "Delivery failed": {
     "es": "Envío fallido",
@@ -1826,6 +1922,10 @@
   "Disable it before scanning.": {
     "es": "Desactívalo antes de buscar.",
     "it": "Disattivalo prima della scansione."
+  },
+  "Disabled": {
+    "es": "Desactivada",
+    "it": "Disabilitata"
   },
   "Discard": {
     "es": "Descartar",
@@ -1999,6 +2099,14 @@
     "es": "Sala cifrada",
     "it": "Stanza cifrata"
   },
+  "Encryption": {
+    "es": "Cifrado",
+    "it": "Cifratura"
+  },
+  "Energy": {
+    "es": "Energía",
+    "it": "Energia"
+  },
   "Energy management": {
     "es": "Gestión de energía",
     "it": "Gestione energia"
@@ -2119,6 +2227,14 @@
     "es": "Cada día",
     "it": "Ogni giorno"
   },
+  "Except selected contacts": {
+    "es": "Excepto contactos seleccionados",
+    "it": "Escludi contatti selezionati"
+  },
+  "Exclude emergency numbers": {
+    "es": "Excluir números de emergencia",
+    "it": "Escludi numeri di emergenza"
+  },
   "Exit": {
     "es": "Salir",
     "it": "Esci"
@@ -2126,6 +2242,14 @@
   "Exit game?": {
     "es": "¿Salir del juego?",
     "it": "Uscire dal gioco?"
+  },
+  "Export": {
+    "es": "Exportar",
+    "it": "Esporta"
+  },
+  "Export creates an unencrypted copy on microSD. Anyone with access to the card may read it.": {
+    "es": "La exportación crea una copia sin cifrar en la microSD. Quien tenga acceso a la tarjeta podrá leerla.",
+    "it": "L'esportazione crea una copia in chiaro sulla microSD. Chi ha accesso alla scheda può leggerla."
   },
   "Expression": {
     "es": "Expresión",
@@ -2199,6 +2323,10 @@
     "es": "Acceso a archivos",
     "it": "Accesso ai file"
   },
+  "File already exists": {
+    "es": "El archivo ya existe",
+    "it": "Il file esiste già"
+  },
   "File or link unavailable.": {
     "es": "Archivo o enlace no disponible.",
     "it": "File o collegamento non disponibile."
@@ -2238,6 +2366,10 @@
   "For equivalent announcements, Reticulum prefers the interface with the higher value. Zero is the default. Negative values lower preference. TCP uses the value for the active connection. Uplink priority still chooses Wi-Fi or LTE. Tap Save to apply all three values.": {
     "es": "Con anuncios equivalentes, Reticulum prefiere la interfaz de mayor valor. El valor predeterminado es 0. Los valores negativos reducen la preferencia. TCP usa el valor de la conexión activa. Prioridad de enlace sigue eligiendo entre Wi-Fi y LTE. Toca Guardar para aplicar los tres valores.",
     "it": "A parità di annuncio, Reticulum preferisce l'interfaccia con il valore più alto. Il valore predefinito è 0. I valori negativi riducono la preferenza. TCP usa il valore della connessione attiva. La scelta tra Wi-Fi e LTE dipende da Priorità uplink. Tocca Salva per applicare i tre valori."
+  },
+  "Forever": {
+    "es": "Siempre",
+    "it": "Sempre"
   },
   "Forget": {
     "es": "Olvidar",
@@ -2495,6 +2627,18 @@
     "es": "Hub no disponible; reconectando",
     "it": "Hub non disponibile; riconnessione"
   },
+  "I confirm I have obtained all necessary permissions for this call.": {
+    "es": "Confirmo que he obtenido todos los permisos necesarios para esta llamada.",
+    "it": "Confermo di aver ottenuto tutte le autorizzazioni necessarie per questa chiamata."
+  },
+  "I confirm permission was explicitly granted for this number. I can revoke it here.": {
+    "es": "Confirmo que dispongo de autorización expresa para este número. Puedo revocarla aquí.",
+    "it": "Confermo di avere un'autorizzazione esplicita per questo numero. Posso revocarla qui."
+  },
+  "I understand and accept": {
+    "es": "Lo entiendo y acepto",
+    "it": "Ho compreso e accetto"
+  },
   "I/O expander": {
     "es": "Expansor I/O",
     "it": "Espansore I/O"
@@ -2631,9 +2775,17 @@
     "es": "Llamada entrante. Reintenta el 112 si es necesario.",
     "it": "Chiamata in arrivo. Riprova il 112 se necessario."
   },
+  "Incoming only": {
+    "es": "Solo entrantes",
+    "it": "Solo in entrata"
+  },
   "Incoming since boot": {
     "es": "Entrantes desde inicio",
     "it": "Ricevute dall’avvio"
+  },
+  "Incomplete": {
+    "es": "Incompleto",
+    "it": "Incompleto"
   },
   "Independent port of the original BitchR by NeURo. Choose an RRC hub and room. /window N changes rooms, /query nick starts private replies, /close closes the query or leaves the room. /queue shows pending messages. /help lists commands. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).": {
     "es": "Port independiente del BitchR original de NeURo. Elige un hub RRC y una sala. /window N cambia de sala, /query nick activa los mensajes privados, /close cierra el privado o sale de la sala. /queue muestra los mensajes pendientes. /help muestra los comandos. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Espacio (Tab).",
@@ -2862,6 +3014,10 @@
   "Jun": {
     "es": "Jun",
     "it": "Giu"
+  },
+  "Keep": {
+    "es": "Conservar",
+    "it": "Conservazione"
   },
   "Keep checking the network frequently when locked.": {
     "es": "Comprueba la red a menudo incluso con el equipo bloqueado.",
@@ -3099,6 +3255,10 @@
     "es": "Izquierda (corazón)",
     "it": "Sinistra (cuore)"
   },
+  "Legal notice": {
+    "es": "Aviso legal",
+    "it": "Avvertenza legale"
+  },
   "Library": {
     "es": "Biblioteca",
     "it": "Biblioteca"
@@ -3106,6 +3266,14 @@
   "Lifetime": {
     "es": "Total histórico",
     "it": "Totale storico"
+  },
+  "Limit": {
+    "es": "Límite",
+    "it": "Limite"
+  },
+  "Limited by modem storage": {
+    "es": "Límite de memoria del módem",
+    "it": "Limite memoria modem"
   },
   "Line busy": {
     "es": "Línea ocupada",
@@ -3155,6 +3323,10 @@
     "es": "GPS local",
     "it": "GPS locale"
   },
+  "Local tone": {
+    "es": "Aviso acústico local",
+    "it": "Avviso acustico locale"
+  },
   "Lock": {
     "es": "Bloquear",
     "it": "Blocca"
@@ -3170,6 +3342,10 @@
   "Lock the device to see it.": {
     "es": "Bloquea el dispositivo para verlo.",
     "it": "Blocca il dispositivo per vederlo."
+  },
+  "Logs": {
+    "es": "Registros",
+    "it": "Registri"
   },
   "London": {
     "es": "Londres",
@@ -3198,6 +3374,10 @@
   "Manage files or steps here. Ping measures response times, Traceroute shows the network path and SSH opens a remote session.": {
     "es": "Aquí gestionas archivos y pasos. Ping mide los tiempos de respuesta, Traceroute muestra la ruta de red y SSH abre una sesión remota.",
     "it": "Qui gestisci file e passi. Ping misura i tempi di risposta, Traceroute mostra il percorso di rete e SSH apre una sessione remota."
+  },
+  "Manual": {
+    "es": "Manual",
+    "it": "Manuale"
   },
   "Manual APN": {
     "es": "APN manual",
@@ -3279,6 +3459,10 @@
     "es": "Mensajes",
     "it": "Messaggi"
   },
+  "Microphone": {
+    "es": "Micrófono",
+    "it": "Microfono"
+  },
   "Microphone capture interrupted. Check audio hardware or microSD speed.": {
     "es": "Grabación interrumpida. Comprueba el audio o la velocidad de la microSD.",
     "it": "Registrazione interrotta. Controlla audio o velocità della microSD."
@@ -3327,6 +3511,14 @@
     "es": "SOS simulado en cola",
     "it": "SOS simulato in coda"
   },
+  "Mode": {
+    "es": "Modo",
+    "it": "Modalità"
+  },
+  "Mode 3 requests both voices. AMR saves space. WAV uses uncompressed audio. Pause saves a separate file. R starts or stops, P pauses.": {
+    "es": "El modo 3 solicita ambas voces. AMR ahorra espacio. WAV usa audio sin comprimir. La pausa guarda otro archivo. R inicia o detiene, P pausa.",
+    "it": "La modalità 3 richiede entrambe le voci. AMR occupa meno spazio. WAV è senza compressione. La pausa salva un file separato. R avvia o ferma, P mette in pausa."
+  },
   "Modem": {
     "es": "Módem",
     "it": "Modem"
@@ -3334,6 +3526,10 @@
   "Modem diagnostics": {
     "es": "Diagnóstico del módem",
     "it": "Diagnostica modem"
+  },
+  "Modem did not confirm mode 3": {
+    "es": "Modo 3 sin confirmar",
+    "it": "Modalità 3 non confermata"
   },
   "Modem disabled": {
     "es": "Módem desactivado",
@@ -3379,6 +3575,10 @@
     "es": "Módem no disponible. Reintenta o usa otro teléfono.",
     "it": "Modem non disponibile. Riprova o usa un altro telefono."
   },
+  "Modified": {
+    "es": "Modificado",
+    "it": "Modifica"
+  },
   "Mon": {
     "es": "Lun",
     "it": "Lun"
@@ -3406,6 +3606,10 @@
   "Motion wake": {
     "es": "Activar por movimiento",
     "it": "Risveglio movimento"
+  },
+  "Move": {
+    "es": "Mover",
+    "it": "Sposta"
   },
   "Move with A and D, rotate with P and L. S lowers the piece, W drops it and O holds it. Space pauses or resumes.": {
     "es": "Mueve con A y D, gira con P y L. S baja la pieza, W la deja caer y O la reserva. Espacio pausa o reanuda.",
@@ -3683,6 +3887,10 @@
     "es": "Sin nodo de propagación: Ajustes > Reticulum",
     "it": "Nessun nodo di propagazione: Impostazioni > Reticulum"
   },
+  "No recordings": {
+    "es": "No hay grabaciones",
+    "it": "Nessuna registrazione"
+  },
   "No replies yet.": {
     "es": "Aún no hay respuestas.",
     "it": "Nessuna risposta finora."
@@ -3775,6 +3983,10 @@
     "es": "No compatible",
     "it": "Non supportato"
   },
+  "Not verified": {
+    "es": "Sin verificar",
+    "it": "Non verificato"
+  },
   "Note": {
     "es": "Nota",
     "it": "Nota"
@@ -3843,6 +4055,10 @@
     "es": "Mensajes anteriores",
     "it": "Messaggi precedenti"
   },
+  "Older recordings will be deleted permanently.": {
+    "es": "Las grabaciones anteriores se eliminarán definitivamente.",
+    "it": "Le registrazioni più vecchie verranno eliminate definitivamente."
+  },
   "On": {
     "es": "Sí",
     "it": "Sì"
@@ -3891,6 +4107,10 @@
     "es": "Solo en conversaciones de malla (LXMF)",
     "it": "Solo nelle chat mesh (LXMF)"
   },
+  "Open": {
+    "es": "Abrir",
+    "it": "Apri"
+  },
   "Open Sans": {
     "es": "Open Sans",
     "it": "Open Sans"
@@ -3934,6 +4154,10 @@
   "Outgoing": {
     "es": "Salientes",
     "it": "In uscita"
+  },
+  "Outgoing only": {
+    "es": "Solo salientes",
+    "it": "Solo in uscita"
   },
   "P L Turn": {
     "es": "P L Girar",
@@ -4007,6 +4231,10 @@
     "es": "Contraseña",
     "it": "Password"
   },
+  "Paste": {
+    "es": "Pegar",
+    "it": "Incolla"
+  },
   "Pause": {
     "es": "Pausa",
     "it": "Pausa"
@@ -4038,6 +4266,10 @@
   "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.": {
     "es": "Rendimiento realiza controles más frecuentes. Equilibrado agrupa las tareas. Ahorro máximo reduce la actividad en segundo plano y los controles opcionales. Con el módem encendido, todos los perfiles mantienen activa la recepción de llamadas y SMS. El servicio depende de la red.",
     "it": "Prestazioni esegue controlli più frequenti. Bilanciato raggruppa le attività. Massimo risparmio riduce il lavoro in background e i controlli facoltativi. Con il modem acceso, tutti i profili mantengono attiva la ricezione di chiamate e SMS. Il servizio dipende dalla rete."
+  },
+  "Permissions": {
+    "es": "Permisos",
+    "it": "Autorizzazioni"
   },
   "Phone": {
     "es": "Teléfono",
@@ -4154,6 +4386,14 @@
   "Previous replies": {
     "es": "Respuestas anteriores",
     "it": "Risposte precedenti"
+  },
+  "Prior permission": {
+    "es": "Autorización previa",
+    "it": "Autorizzazione preventiva"
+  },
+  "Prior permission may not suffice for every call. Use the exact number, including the country code.": {
+    "es": "La autorización previa puede no bastar para todas las llamadas. Usa el número exacto con el prefijo internacional.",
+    "it": "L'autorizzazione preventiva può non bastare per tutte le chiamate. Usa il numero esatto con il prefisso internazionale."
   },
   "Privacy": {
     "es": "Privacidad",
@@ -4335,6 +4575,10 @@
     "es": "Estado de lectura no guardado",
     "it": "Stato di lettura non salvato"
   },
+  "Reading logs…": {
+    "es": "Leyendo registros…",
+    "it": "Lettura registri…"
+  },
   "Ready": {
     "es": "Listo",
     "it": "Pronto"
@@ -4395,6 +4639,10 @@
     "es": "Búfer de grabación lleno",
     "it": "Buffer registrazione pieno"
   },
+  "Recording failed": {
+    "es": "Error de grabación",
+    "it": "Registrazione fallita"
+  },
   "Recording interrupted": {
     "es": "Grabación interrumpida",
     "it": "Registrazione interrotta"
@@ -4406,6 +4654,14 @@
   "Recording stopped": {
     "es": "Grabación detenida",
     "it": "Registrazione fermata"
+  },
+  "Recordings": {
+    "es": "Grabaciones",
+    "it": "Registrazioni"
+  },
+  "Recover": {
+    "es": "Recuperar",
+    "it": "Recupera"
   },
   "Reduce background activity and optional checks when locked.": {
     "es": "Al bloquear, reduce tareas y controles opcionales.",
@@ -4446,6 +4702,10 @@
   "Remove access code": {
     "es": "Quitar código de acceso",
     "it": "Rimuovi codice di accesso"
+  },
+  "Remove all selections and prior permissions?": {
+    "es": "¿Quitar las selecciones y revocar todos los permisos previos?",
+    "it": "Rimuovere le selezioni e revocare tutte le autorizzazioni preventive?"
   },
   "Remove favorite": {
     "es": "Eliminar favorito",
@@ -4510,6 +4770,10 @@
   "Require stamps": {
     "es": "Exigir sellos",
     "it": "Richiedi stamp"
+  },
+  "Requires the modem. WAV uses temporary unencrypted modem storage. A reset may leave a copy. Short notes only.": {
+    "es": "Requiere módem. El WAV temporal queda sin cifrar en el módem. Un reinicio puede dejar una copia. Solo notas breves.",
+    "it": "Richiede il modem. Il WAV temporaneo è in chiaro nel modem. Un riavvio può lasciare una copia. Solo note brevi."
   },
   "Reset": {
     "es": "Reiniciar",
@@ -4627,6 +4891,10 @@
     "es": "Reintentando mensaje...",
     "it": "Nuovo invio messaggio..."
   },
+  "Retry…": {
+    "es": "Reintentando…",
+    "it": "Nuovo tentativo…"
+  },
   "Review paired devices. Remove a pairing if you no longer want to use that device.": {
     "es": "Revisa los dispositivos vinculados. Elimina la vinculación si ya no quieres usar ese dispositivo.",
     "it": "Controlla i dispositivi associati. Rimuovi l'associazione se non vuoi più usare quel dispositivo."
@@ -4638,6 +4906,10 @@
   "Review received configuration": {
     "es": "Revisar configuración recibida",
     "it": "Verifica configurazione ricevuta"
+  },
+  "Revoke all": {
+    "es": "Revocar todo",
+    "it": "Revoca tutto"
   },
   "Right (send)": {
     "es": "Derecha (envío)",
@@ -4971,6 +5243,10 @@
     "es": "Seguridad y privacidad",
     "it": "Sicurezza e privacy"
   },
+  "Select": {
+    "es": "Seleccionar",
+    "it": "Seleziona"
+  },
   "Select WAV from SD": {
     "es": "WAV de microSD",
     "it": "WAV da microSD"
@@ -4994,6 +5270,14 @@
   "Select vibration": {
     "es": "Elegir vibración",
     "it": "Scegli vibrazione"
+  },
+  "Selected": {
+    "es": "Seleccionado",
+    "it": "Selezionato"
+  },
+  "Selected contacts": {
+    "es": "Contactos seleccionados",
+    "it": "Contatti selezionati"
   },
   "Send": {
     "es": "Enviar",
@@ -5054,6 +5338,10 @@
   "Set": {
     "es": "Establecer",
     "it": "Imposta"
+  },
+  "Set a device PIN first.": {
+    "es": "Configura primero un PIN del dispositivo.",
+    "it": "Prima imposta un PIN del dispositivo."
   },
   "Set address, mask, gateway, DNS": {
     "es": "Configura dirección, máscara, puerta de enlace, DNS",
@@ -5162,6 +5450,10 @@
   "Singapore": {
     "es": "Singapur",
     "it": "Singapore"
+  },
+  "Skip confirmation for explicitly authorized numbers? Prior permission may not suffice in every situation.": {
+    "es": "¿Omitir la confirmación para números autorizados expresamente? La autorización previa puede no bastar en todas las situaciones.",
+    "it": "Saltare la conferma per i numeri autorizzati esplicitamente? L'autorizzazione preventiva può non bastare in ogni situazione."
   },
   "Sleep": {
     "es": "Reposo",
@@ -5439,13 +5731,13 @@
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
   },
-  "Tap Drive to switch between microSD and Internal. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nTo copy a file, open it and choose Advanced. Start the destination path with / for microSD or int:/ for Internal.": {
-    "es": "Pulsa Unidad para cambiar entre microSD e Interna. Interna guarda los archivos personales y puede estar vacía. Los ajustes y las bases de datos privados permanecen ocultos.\n\nPara copiar un archivo, ábrelo y elige Avanzado. Empieza la ruta de destino con / para microSD o int:/ para Interna.",
-    "it": "Tocca Unità per passare da microSD a Interna. Interna contiene i file personali e può essere vuota. Le impostazioni e i database privati restano nascosti.\n\nPer copiare un file, aprilo e scegli Avanzate. Inizia il percorso di destinazione con / per microSD o int:/ per Interna."
-  },
   "Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.": {
     "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",
     "it": "Tocca LTE per passare da spento a solo dati, voce con SMS e infine voce con SMS e dati (v+d). Solo dati blocca chiamate e SMS in uscita, salvo emergenze. Le chiamate in arrivo sono silenziose e potresti perderle. Gli SMS si salvano senza avvisi. SD indica lo stato della scheda. In basso regoli volume e luce."
+  },
+  "Tap a drive or folder to expand it. Tap to open a file. Hold a file or folder for details. Use Select for multiple files, then Copy or Cut. Open the destination and tap Paste. Only empty folders can be deleted.\n\nModem requires your PIN. Copies in /Modem/ on microSD are not encrypted. Deletion is permanent.": {
+    "es": "Toca una unidad o carpeta para expandirla y un archivo para abrirlo. Mantén pulsado un archivo o carpeta para ver los detalles. Para varios archivos usa Seleccionar y luego Copiar o Cortar. Abre el destino y toca Pegar. Solo se pueden borrar carpetas vacías.\n\nEl módem requiere PIN. Las copias en /Modem/ en la microSD no están cifradas. El borrado es permanente.",
+    "it": "Tocca un disco o una cartella per espanderli. Tocca un file per aprirlo. Tieni premuto un file o una cartella per i dettagli. Per più file usa Seleziona, poi Copia o Taglia. Apri la destinazione e tocca Incolla. Puoi eliminare solo cartelle vuote.\n\nIl modem richiede il PIN. Le copie in /Modem/ sulla microSD non sono cifrate. La cancellazione è definitiva."
   },
   "Tap a query to send it. Type other commands in the message field. Use /msg with a known nickname or the full identity for a private message. The hub may require operator privileges.": {
     "es": "Toca una consulta para enviarla. Escribe los demás comandos en el campo del mensaje. Usa /msg con un apodo conocido o la identidad completa para un mensaje privado. El hub puede exigir permisos de operador.",
@@ -5466,6 +5758,10 @@
   "Tap for details": {
     "es": "Toca para ver detalles",
     "it": "Tocca per i dettagli"
+  },
+  "Tap to open. Hold for details and actions.": {
+    "es": "Toca para abrir. Mantén pulsado para ver detalles y acciones.",
+    "it": "Tocca per aprire. Tieni premuto per dettagli e azioni."
   },
   "Task": {
     "es": "Tarea",
@@ -5543,9 +5839,17 @@
     "es": "La interfaz se actualiza al instante. Tu elección se guarda.",
     "it": "L'interfaccia si aggiorna subito. La scelta viene salvata."
   },
+  "The local tone depends on modem support. It does not establish consent.": {
+    "es": "El aviso local depende del módem. No garantiza el consentimiento.",
+    "it": "L'avviso locale dipende dal modem. Non garantisce il consenso."
+  },
   "The modem is not registered": {
     "es": "El módem no está registrado",
     "it": "Il modem non è registrato"
+  },
+  "The modem keeps temporary unencrypted audio. A reset can leave a copy. Both voices must be checked on a test call.": {
+    "es": "El módem guarda temporalmente el audio sin cifrar. Un reinicio puede dejar una copia. Comprueba ambas voces con una llamada de prueba.",
+    "it": "Il modem conserva temporaneamente l'audio in chiaro. Un riavvio può lasciare una copia. Verifica entrambe le voci con una chiamata di prova."
   },
   "The motion sensor can turn off when all three functions are off. Touch still wakes the screen.": {
     "es": "Desactiva las tres funciones para apagar el sensor de movimiento. Puedes despertar la pantalla con un toque.",
@@ -5595,6 +5899,10 @@
     "es": "Estas opciones corresponden a la sección que acabas de abrir. Revisa los valores actuales antes de cambiarlos.",
     "it": "Queste opzioni riguardano la sezione che hai appena aperto. Controlla i valori attuali prima di modificarli."
   },
+  "This cannot be undone.": {
+    "es": "Esta acción es irreversible.",
+    "it": "L'eliminazione è irreversibile."
+  },
   "This device": {
     "es": "Este dispositivo",
     "it": "Questo dispositivo"
@@ -5602,6 +5910,10 @@
   "This hub takes ": {
     "es": "Este hub admite ",
     "it": "Questo hub accetta "
+  },
+  "This is irreversible. Deleting a system file may disable modem functions.": {
+    "es": "La eliminación es irreversible. Borrar archivos del sistema puede desactivar funciones del módem.",
+    "it": "L'eliminazione è irreversibile. Rimuovere file di sistema può disabilitare funzioni del modem."
   },
   "This message is long and goes out as ": {
     "es": "El texto es largo y se enviará como ",
@@ -5855,6 +6167,10 @@
     "es": "Número desconocido",
     "it": "Numero sconosciuto"
   },
+  "Unknown numbers": {
+    "es": "Números desconocidos",
+    "it": "Numeri sconosciuti"
+  },
   "Unknown or ambiguous nickname. Use the full 32-digit identity.": {
     "es": "Apodo desconocido o ambiguo. Usa la identidad completa de 32 dígitos hexadecimales.",
     "it": "Soprannome sconosciuto o ambiguo. Usa l’identità completa di 32 cifre esadecimali."
@@ -6063,9 +6379,17 @@
     "es": "ERROR VERIFICACIÓN",
     "it": "ERRORE VERIFICA"
   },
+  "Verified": {
+    "es": "Verificado",
+    "it": "Verificato"
+  },
   "Verified target": {
     "es": "Versión verificada",
     "it": "Versione verificata"
+  },
+  "Verify": {
+    "es": "Verificar",
+    "it": "Verifica"
   },
   "Verify hash. Hold BOOT 3 s.": {
     "es": "Comprueba hash. Pulsa BOOT 3 s.",
@@ -6202,6 +6526,10 @@
   "WASD | B music | M FX": {
     "es": "WASD | B música | M FX",
     "it": "WASD | B musica | M FX"
+  },
+  "WAV · PCM": {
+    "es": "WAV · PCM",
+    "it": "WAV · PCM"
   },
   "WRITE ERROR": {
     "es": "ERROR ESCRITURA",
@@ -6446,6 +6774,10 @@
   "data up": {
     "es": "datos activos",
     "it": "dati attivi"
+  },
+  "days": {
+    "es": "días",
+    "it": "giorni"
   },
   "down": {
     "es": "inactivo",

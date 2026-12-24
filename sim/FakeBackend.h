@@ -186,32 +186,98 @@ public:
       else return false;pending_.push_back({jacce::ui::Change::Status});return true;
     }
     bool fixtureSd=true;
+    jacce::calls::ModemDrive fixtureDrive;
+    std::string removedModemFile;
+    jacce::calls::ModemDrive modemDrive()override{return fixtureDrive;}
+    bool modemFiles(const std::string& name,bool erase)override{
+        if(name.empty()){
+            fixtureDrive.files={"fixture.wav"};fixtureDrive.folders={"Audio"};fixtureDrive.sizes={42};
+            fixtureDrive.state=jacce::calls::ModemDrive::Ready;
+        }else if(name=="Audio/"){
+            fixtureDrive.files={"clip.amr"};fixtureDrive.folders.clear();fixtureDrive.sizes={1024};
+            fixtureDrive.state=jacce::calls::ModemDrive::Ready;
+        }else if(erase){
+            removedModemFile=name;
+            fixtureDrive.files.clear();
+            fixtureDrive.state=jacce::calls::ModemDrive::Deleted;
+        }
+        return true;
+    }
     bool rejectSms=false;
     jacce::utility::DataUsage dataUsage{};
     jacce::utility::StreamInfo streamFixture{};
-    int streamStatus=0;
-    std::string probeReport;
-    std::string utilityResult() override{return probeReport;}
+    int jobState[8]{};
+    std::string jobData[8];
+    std::string utilityResult(unsigned mode) override{return jobData[mode];}
     bool utilityJob(unsigned mode,const std::string& host) override{
         if(mode==6||mode==7){
             if(!jacce::utility::validHost(host))return false;
-            streamStatus=2;
-            probeReport="192.0.2.8   IPv4\n";
-            probeReport+=mode==6?
+            jobState[mode]=2;
+            jobData[mode]="192.0.2.8   IPv4\n";
+            jobData[mode]+=mode==6?
                 "01  192.0.2.8  4.2 ms OK\n02  192.0.2.8  3.8 ms OK\n03  192.0.2.8  5.0 ms OK\n04  192.0.2.8  4.1 ms OK\n05  192.0.2.8  3.9 ms OK\nRX/TX 5/5   loss 0%\nmin/avg/max  3.8/4.2/5.0 ms\n":
                 "01  198.51.100.1  1.8 ms\n02  203.0.113.4  2.5 ms\n03   *\n04  192.0.2.8  4.2 ms OK\n";
             return true;
         }
-        if(mode!=1)return false;streamStatus=1;streamFixture={};streamFixture.title="Bench track";streamFixture.station="Bench radio";streamFixture.bitrate="64";streamFixture.bytes=1024;return true;
+        if(mode==0){jobState[0]=1;playingPath=host;position={0,6000,false};return true;}
+        if(mode==3){jobState[3]=1;jobData[3]="<rss><channel><item><title>News item</title><link>https://example.net/story</link></item></channel></rss>";return true;}
+        if(mode!=1)return false;jobState[1]=1;streamFixture={};streamFixture.title="Bench track";streamFixture.station="Bench radio";streamFixture.bitrate="64";streamFixture.bytes=1024;return true;
     }
-    void utilityStop() override{if(streamStatus)streamStatus=0;}
-    int utilityStatus() override{return streamStatus;}
+    jacce::calls::Policy testPolicy;
+    jacce::calls::Status testRecorder;
+    jacce::calls::Status callStatus()override{return testRecorder;}
+    bool callPolicy(jacce::calls::Policy& p,bool write)override{
+        if(write)testPolicy=p;else p=testPolicy;return true;
+    }
+    bool recordCall(uint32_t token,bool consent)override{
+        if(!token||!consent||token!=testRecorder.leg||!testPolicy.mode)return false;
+        testRecorder.phase=jacce::calls::Phase::Recording;jobState[2]=1;return true;
+    }
+    void utilityStop(unsigned mode) override{
+        if(mode==2&&testRecorder.phase==jacce::calls::Phase::Recording)testRecorder.phase=jacce::calls::Phase::Saved;
+        jobState[mode]=0;
+    }
+    int utilityStatus(unsigned mode) override{return jobState[mode];}
     jacce::utility::StreamInfo streamInfo() override{return streamFixture;}
     jacce::utility::DataUsage mobileTraffic() override{return dataUsage;}
     bool resetMobileTrafficTrip() override{dataUsage.trip={};return true;}
+    bool fixtureIntOnly=false;
+    unsigned lastDestination=99;
+    jacce::utility::VoiceSpace voiceSpace()override{if(fixtureIntOnly)return {1920000,0};return fixtureSd?jacce::utility::VoiceSpace{1920000,9600000}:jacce::utility::VoiceSpace{};}
+    std::string playingPath,recordedPath,deletedPath;
+    jacce::note::State position{};
+    jacce::note::State noteState()override{return position;}
+    void noteControl(int delta)override{
+        if(!delta)position.paused=!position.paused;
+        else position.frame=jacce::note::jump(position.frame,delta,position.count);
+    }
+    bool userList(const std::string& path,unsigned offset,std::vector<jacce::utility::Entry>& out)override{
+        if(fixtureSd&&path=="/"&&!offset){
+            out={{"Voice",0,true},{"speech.amr",1024,false,1720000000},{"unknown.bin",64,false},{"test.txt",10,false}};
+            return true;
+        }
+        if(!fixtureSd||path!="/Voice"||offset)return false;
+        if(deletedPath!="/Voice/demo.au")out.push_back({"demo.au",960024,false});
+        out.push_back({"old.wav",1920044,false});return true;
+    }
+    std::string movedFrom,movedTo,created;
+    bool userMove(const std::string& a,const std::string& b)override{movedFrom=a;movedTo=b;return true;}
+    bool userMkdir(const std::string& dir)override{created=dir;return true;}
+    std::vector<std::string> pasted;
+    std::string pasteDir;
+    bool pasteMove=false;
+    bool userPaste(const std::vector<std::string>& paths,const std::string& dir,bool cut)override{
+        pasted=paths;pasteDir=dir;pasteMove=cut;
+        jobState[4]=2;jobData[4]=std::to_string(paths.size());return true;
+    }
+    bool userDelete(const std::string& path)override{deletedPath=path;return true;}
+
+    bool recordTo(const std::string& path,unsigned n)override{
+        recordedPath=path;jobData[2]="G.711u HW";lastDestination=n;jobState[0]=jobState[1]=0;jobState[2]=1;return true;
+    }
     jacce::utility::Error voiceAvailability() override{
         if(!m_||!m_->settings.mic)return jacce::utility::Error::MicrophoneOff;
-        return fixtureSd?jacce::utility::Error::None:jacce::utility::Error::NoSd;
+        return fixtureSd||fixtureIntOnly?jacce::utility::Error::None:jacce::utility::Error::NoSd;
     }
     bool mockPowerOff()const{return powerOffCount_>0;}
 
@@ -265,6 +331,7 @@ public:
     bool denyRoomCommand = false;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
+    bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) override;
     bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
     bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
     void rrcSendTo(const std::string& text,const std::string& room);

@@ -22,6 +22,8 @@ struct SmsLength {
 SmsLength smsLength(const std::string& utf8);
 std::string mobileNumber(const std::string& input, bool sms);
 
+int localDay(int64_t t);
+std::string roomTime(int64_t t, int64_t now);
 std::string shortTime(int64_t t, int64_t now);
 
 std::string ago(int64_t t, int64_t now);

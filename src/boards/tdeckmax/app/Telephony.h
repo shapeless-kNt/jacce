@@ -1,4 +1,5 @@
 #pragma once
+#include "modem/NativeAudio.h"
 #include "modem/SimServices.h"
 
 #include <cstdint>
@@ -12,6 +13,8 @@ class Xl9555;
 }
 
 namespace jacce::fw::phone {
+extern modem::NativeAudio nativeAudio;
+void wakeAudio();
 
 bool wantedAtBoot(bool serviceMode);
 bool begin(hal::Xl9555& io, bool enable);

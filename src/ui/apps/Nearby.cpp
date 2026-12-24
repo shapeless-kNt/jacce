@@ -204,9 +204,9 @@ public:
   return shell::backend().btPhase()==bt::Phase::Connected?chat_.badge(shell::backend().btSnapshot()):0;
  }
  void onStart(lv_obj_t* root)override{PagedApp::onStart(root);shell::defer([this]{if(isOpen())start();});}
- void onPause()override{shell::backend().btBackground();draft_.clear();}
+ void onPause()override{shell::backend().btBackground();}
  void onResume()override{chat_.resume();if(isOpen())start();PagedApp::onResume();}
- void onStop()override{shell::backend().btBackground();draft_.clear();PagedApp::onStop();}
+ void onStop()override{shell::backend().btBackground();PagedApp::onStop();}
  void tick(uint32_t now)override{auto s=shell::backend().btSnapshot();if(top().kind!=1&&revision_!=s.revision&&!w::modalOpen()){
    if(top().kind==2&&(s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting||s.phase==bt::Phase::Connected))
     PagedApp::onBack();
@@ -277,8 +277,8 @@ public:
  const char* name()const override{return "ESP-NOW";}
  const char* icon()const override{return LV_SYMBOL_WIFI;}
  char shortcut()const override{return 'e';}
- void onStop()override{shell::backend().espNowStop();draft.clear();PagedApp::onStop();}
- void onPause()override{shell::backend().espNowStop();draft.clear();}
+ void onStop()override{PagedApp::onStop();}
+
  void onResume()override{invalidate();}
  void onChange(const Change& c) override {
   if(c.what==Change::Settings&&isOpen()&&top().kind==0&&hadWifi_!=shell::model().settings.wifiOn())

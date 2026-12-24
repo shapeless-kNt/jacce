@@ -11,8 +11,8 @@
 
 namespace jacce::probe {
 using utility::Error;
-inline Error run(const std::string& host,const std::string& iface,bool trace,
-                 const std::atomic<bool>& cancel,void (*publish)(const char*)){
+template<class Publish> inline Error run(const std::string& host,const std::string& iface,bool trace,
+                 const std::atomic<bool>& cancel,Publish publish){
  addrinfo hints{},*answer=nullptr;
  hints.ai_family=AF_INET;
  if(getaddrinfo(host.c_str(),nullptr,&hints,&answer)||!answer)return Error::Dns;
@@ -32,7 +32,7 @@ inline Error run(const std::string& host,const std::string& iface,bool trace,
  char addr[16]{},line[96];
  inet_ntop(AF_INET,&dst.sin_addr,addr,sizeof addr);
  snprintf(line,sizeof line,"%s   IPv4\n",addr);publish(line);
- const unsigned id=esp_random()&65535;
+ const unsigned id=(esp_random()&32767)|(trace?32768:0);
  unsigned received=0,sent=0;
  int64_t total=0,low=INT64_MAX,high=0;
  for(unsigned i=1;i<=(trace?30u:5u)&&!cancel;++i){

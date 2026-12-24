@@ -364,6 +364,7 @@ struct Settings {
 
     bool radio_silence = false;
     bool mic = true;
+    uint8_t voice_destination = 0; // 0 auto, 1 internal only, 2 SD only
     LockPreview lock_preview = LockPreview::Hidden;
     bool mute_audio=false;
     uint8_t audio_volume=100;

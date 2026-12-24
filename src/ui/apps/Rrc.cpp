@@ -76,6 +76,8 @@ std::string hubTitle(const Rrc& r) {
 }
 
 class Rooms final : public PagedApp {
+    int renderedDay_ = -1;
+    int64_t checkedMinute_ = -1;
     bool terminal_;
     std::string query_, windowHub_, hubDraft_;
     bool awaitFirstRoom_=false;
@@ -326,7 +328,7 @@ class Rooms final : public PagedApp {
         return throttled_;
     }
     void flushQueue(uint32_t now) {
-        if (queue_.empty() || !isOpen() || !shell::canReadMessages()) return;
+        if (queue_.empty()) return;
         const auto& r = shell::model().rrc;
         if (!r.online() || r.hub!=queuedHub_ || r.sending || r.command_pending || int32_t(now-nextSend_)<0) return;
         auto it=std::find_if(queue_.begin(),queue_.end(),[&](const Pending& p){
@@ -343,7 +345,7 @@ class Rooms final : public PagedApp {
         if(it->held && !it->forced) gap=std::max(2000u,gap);
         queue_.erase(it);
         nextSend_ = now + gap;
-        updateRoomStatus();
+        if(isOpen())updateRoomStatus();
     }
 
     bool queueText(std::string text, const Rrc& r,const std::string& prefix={}) {
@@ -380,8 +382,9 @@ public:
     }
 
     void onStop() override {
-        lookup_.reset();queue_.clear(); query_.clear(); queries_.clear(); view_.clear(); checkedReply_=0; completion_={}; picked_=false; logo_=nullptr;
-        if(terminal_) {drafts_.clear(); hubDraft_.clear(); awaitFirstRoom_=false; throttled_=false;}
+        author_.reset();
+        lookup_.reset();completion_={};picked_=false;logo_=nullptr;
+        // Keep drafts across app switches.
         shell::backend().rrcOpenRoom("");
         PagedApp::onStop();
     }
@@ -424,8 +427,17 @@ public:
         invalidate();
     }
 
+    void background(uint32_t,bool visible)override{if(terminal_&&!visible)flushQueue(lv_tick_get());}
     void tick(uint32_t now) override {
         PagedApp::tick(now);
+        if (author_) pollAuthor();
+        if (!terminal_ && lines_ && top().kind == kRoom) {
+            const auto time = shell::now();
+            if (time / 60 != checkedMinute_ && !lv_obj_is_scrolling(lines_)) {
+                checkedMinute_ = time / 60;
+                if (renderedDay_ != text::localDay(time)) fillLines();
+            }
+        }
         if (terminal_) {finishQuery();flushQueue(lv_tick_get());}
         if(terminal_ && lines_ && top().kind==kRoom && !query_.empty() && shell::canReadMessages() &&
            !lv_obj_is_scrolling(lines_) && lv_obj_get_scroll_bottom(lines_)<=2) {
@@ -910,6 +922,7 @@ private:
         lv_obj_t* keep = nullptr;
         lv_obj_t* firstUnread = nullptr;
         const int64_t now = shell::now();
+        if (!terminal_) renderedDay_ = text::localDay(now);
         if (same && r.history_older) page(true);
         if (same) for (const auto& line : r.lines) {
             if (terminal_ && line.id <= cleared_ && cleared_) continue;
@@ -922,7 +935,7 @@ private:
         }
         if (same && r.history_newer) page(false);
         if (!same || r.history_loading) {
-            w::label(lines_, TR("Loading messages..."), theme::kFontSmall);
+            w::label(lines_, same&&!r.lines.empty()?TR("Reading logs…"):TR("Loading messages..."), theme::kFontSmall);
         } else if (r.history_error || (r.lines.empty() && rm && rm->unread)) {
             w::label(lines_, TR("History unavailable"), theme::kFontSmall);
             retry();
@@ -978,6 +991,73 @@ private:
             l.truncated ? TR("Loading messages...") : text::foldForFont(l.text)), theme::fontFor(2,theme::FontRole::Body,theme::selectedFontSize()));
     }
 
+    struct Author {
+        std::string nick, room, hub, identity, destination;
+        uint32_t id=0, started=0, attempt=0;
+        int64_t time=0;
+        bool requested=false, ready=false;
+    };
+    std::shared_ptr<Author> author_;
+
+    void pollAuthor() {
+        auto p=author_;
+        const auto& m=shell::model();
+        if(top().kind!=kRoom || p->room!=room_ || p->hub!=m.rrc.hub ||
+           !shell::canReadMessages() || w::modalOpen()) {author_.reset();return;}
+        const uint32_t elapsed=lv_tick_get()-p->started;
+        if(!p->requested && elapsed>=p->attempt && elapsed<2500){
+            p->attempt=elapsed+150;
+            std::weak_ptr<Author> weak=p;
+            p->requested=shell::backend().rrcAuthor(p->id,[weak](std::string id,std::string dest){
+                if(auto card=weak.lock()){
+                    card->identity=std::move(id);
+                    card->destination=std::move(dest);
+                    card->ready=true;
+                }
+            });
+        }
+        if(!p->ready && elapsed<2500)return;
+        author_.reset();
+        const auto name=shortNick(p->nick);
+        std::string info="#"+p->room+" · "+text::roomTime(p->time,shell::now());
+        if(!m.rrc.hub_name.empty())info+="\n"+m.rrc.hub_name;
+        if(!p->hub.empty())info+="\nHub "+p->hub;
+        for(const auto& hub:m.rrc.hubs)if(hub.address==p->hub && !hub.route.empty()){
+            info+="\nHub · "+hub.route+" · "+std::to_string(hub.hops)+" hops";break;
+        }
+        if(isAddress(p->identity))info+="\nRRC "+p->identity;
+        else if(p->nick!=name)info+="\nRRC "+p->nick.substr(name.size()+3);
+        // A derived hash alone does not establish that the sender uses LXMF.
+        const auto& dest=p->destination;
+        bool known=false;
+        uint32_t contact=0;
+        if(isAddress(dest) && isAddress(p->identity)){
+            for(const auto& c:m.contacts)if(canonical(c.lxmf)==dest){
+                known=true;contact=c.id;info+="\n"+c.name;break;
+            }
+            for(const auto& c:m.conversations)
+                if(c.kind==Kind::Lxmf && canonical(c.address)==dest)known=true;
+            for(const auto& node:m.mesh.announces)if(!node.propagation_node && canonical(node.hash)==dest){
+                known=true;
+                if(!node.name.empty())info+="\n"+node.name;
+                char details[128]{};
+                std::snprintf(details,sizeof details,TR("%u hops · %d dBm · SNR %.1f dB · heard %s ago"),
+                    unsigned(node.hops),int(node.rssi),double(node.snr),text::ago(node.heard,shell::now()).c_str());
+                info+="\n";info+=details;break;
+            }
+        }
+        if(!known){
+            info+="\nLXMF · ";info+=TR("Unavailable");
+            w::notice(name,info);
+        }else{
+            info+="\nLXMF "+dest;
+            w::confirm(name,info,contact?TR("Contacts"):TR("+ Add"),[contact,name,dest]{
+                if(contact)shell::openContact(contact);
+                else shell::newContact({0,name,"",dest});
+            });
+        }
+    }
+
     lv_obj_t* bubble(lv_obj_t* parent, const RrcLine& l, int64_t now) {
         lv_obj_t* line = lv_obj_create(parent);
         lv_obj_remove_style_all(line);
@@ -1001,33 +1081,44 @@ private:
         const std::string nick = l.outgoing ? std::string() : text::foldForFont(shortNick(l.nick));
         const std::string body = l.unavailable || l.text.empty() ? TR("Message unavailable") :
                                  l.truncated ? TR("Loading messages...") : text::foldForFont(l.text);
-        std::string meta = text::shortTime(l.time, now);
+        const auto* stampFont = theme::fontFor(theme::selectedFontPack(), theme::FontRole::Small, 0);
+        std::string meta = text::roomTime(l.time, now);
         if (l.outgoing) meta += std::string(" ") + lineStateText(l.state);
 
         lv_point_t sz, nsz{0, 0}, msz;
         lv_txt_get_size(&sz, body.c_str(), theme::kFontBody, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
-        if (!nick.empty()) lv_txt_get_size(&nsz, nick.c_str(), theme::kFontSmall, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
-        lv_txt_get_size(&msz, meta.c_str(), theme::kFontSmall, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
+        if (!nick.empty()) lv_txt_get_size(&nsz, nick.c_str(), theme::kFontBody, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
+        lv_txt_get_size(&msz, meta.c_str(), stampFont, 0, 0, kBubbleTextW, LV_TEXT_FLAG_NONE);
         const lv_coord_t width = std::max({sz.x, nsz.x, msz.x}) + 2;
 
         if (!nick.empty()) {
             lv_obj_t* n = lv_label_create(b);
             lv_obj_remove_style_all(n);
-            lv_obj_set_style_text_font(n, theme::kFontSmall, 0);
+            lv_obj_set_style_text_font(n, theme::kFontBody, 0);
             lv_obj_set_style_text_decor(n, LV_TEXT_DECOR_UNDERLINE, 0);
             lv_obj_set_width(n, width);
             lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
             lv_label_set_text(n, nick.c_str());
+            if (!l.system) {
+                lv_obj_add_flag(n,LV_OBJ_FLAG_CLICKABLE);
+                w::onClick(n,[this,id=l.id,raw=l.nick,time=l.time]{
+                    auto p=std::make_shared<Author>();
+                    p->id=id;p->nick=raw;p->time=time;p->started=lv_tick_get();
+                    p->hub=shell::model().rrc.hub;p->room=room_;
+                    author_=std::move(p);
+                });
+            }
         }
         lv_obj_t* t = lv_label_create(b);
         lv_obj_remove_style_all(t);
+        lv_obj_set_style_text_font(t, theme::kFontBody, 0);
         lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(t, width);
         lv_label_set_text(t, body.c_str());
 
         lv_obj_t* mt = lv_label_create(b);
         lv_obj_remove_style_all(mt);
-        lv_obj_set_style_text_font(mt, theme::kFontSmall, 0);
+        lv_obj_set_style_text_font(mt, stampFont, 0);
         lv_obj_set_width(mt, width);
         lv_obj_set_style_text_align(mt, l.outgoing ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
         lv_label_set_text(mt, meta.c_str());
@@ -1189,7 +1280,7 @@ private:
                 }
             }
             if (verb == "exit" || verb == "bye" || verb=="quit") {
-                auto leave=[this]{reset(kHome);shell::back();};
+                auto leave=[this]{queue_.clear();clearEditor();reset(kHome);shell::back();};
                 if(queue_.empty()) leave();
                 else w::confirm(TR("Exit"),"/coda svuota ("+std::to_string(queue_.size())+")",TR("Discard"),leave);
                 return;

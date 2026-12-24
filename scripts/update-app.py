@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Aggiorna solo app0 alla 0.5c sul T-Deck MAX con A7682E e flash da 16 MiB.
+"""Aggiorna solo app0 alla 0.5c-2 sul T-Deck MAX con A7682E e flash da 16 MiB.
 
 Chiudi il monitor seriale, salva la microSD e collega un solo dispositivo.
 Controlla il modello fisico. La porta USB identifica il chip e il software.
-Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29 e 0.5c per il T-Deck MAX.
+Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29, 0.5c, 0.5c-1 e 0.5c-2 per il T-Deck MAX.
 La procedura opera sulla flash dell'ESP32-S3. La baseband del modem è separata.
 La verifica riavvia la scheda e salva un backup privato della flash.
   py -m pip install esptool==5.7.0
@@ -23,8 +23,8 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "jacce-0.5c-T-Deck-MAX-app.bin"
-TARGET = b"0.5c"
+APP = "jacce-0.5c-2-T-Deck-MAX-app.bin"
+TARGET = b"0.5c-2"
 BOARD_ID = b"JACCE:TDECKMAX:A7682E:V1"
 (E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12,
  E13, E14, E15, E16, E17, E18, E19, E20, E21, E22) = (
@@ -71,6 +71,8 @@ ORIGINALS = {
     b"0.5b-14": (4135504, "6d4f5443bc9f2842d282f9f1b06e97e63ed13ab15034ffffc873cbe8e02d80bd"),
     b"0.5b-15": (4139168, "9cfd0f1c4f5da9c283ee0af7aa062c4fb2d524616a0493d542bb134a63e90ace"),
     b"0.5b-29": (4008736, "8296c9446335f750bbccf2cac8a941ab0194b337f7aa8b934ecbaee355b9eb25"),
+    b"0.5c": (4008736, "141a1d0918cdcf07492571ac37cda68ff5d58c491ad6f3a68600dfdff929d445"),
+    b"0.5c-1": (4042016, "677858086a295ef8fe308f15ba936a3526ed09f5143797fb1b23a687efb9bd5e"),
 }
 VERSIONS = (*ORIGINALS, TARGET)
 RESTORE_FROM = {v: VERSIONS[i + 1:] for i, v in enumerate(ORIGINALS)}
@@ -107,7 +109,7 @@ def image(data, exact=False):
     version = bytes(data[48:80]).split(b"\0")[0]
     if version == TARGET:
         check(BOARD_ID in data[:end] and b"T-Deck MAX" in data[:end] and b"jacceOS " + TARGET in data[:end]
-              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5c per T-Deck MAX")
+              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5c-2 per T-Deck MAX")
     else:
         check(version in ORIGINALS, "Versione precedente non supportata")
         # Ignora il resto dello slot, che può contenere dati di vecchie build.

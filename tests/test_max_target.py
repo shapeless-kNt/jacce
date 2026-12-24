@@ -39,12 +39,12 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5c")
-        self.assertIn('PROJECT_VER "0.5c"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5c"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5c-2")
+        self.assertIn('PROJECT_VER "0.5c-2"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5c-2"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5c-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5c", text(".github/workflows/release.yml"))
+                         {"jacce-0.5c-2-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5c-2", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
         for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "README.es.md", "CMakeLists.txt",
@@ -66,7 +66,7 @@ class CheckMax(unittest.TestCase):
             data = text(doc)
             self.assertIn("T-Deck MAX", data)
             if name.startswith("README"):
-                self.assertIn("0.5c", data)
+                self.assertIn("0.5c-2", data)
                 for home in ("README.md", "README.en.md", "README.es.md"):
                     self.assertIn(f"]({home})", data.splitlines()[0])
                 sections = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
@@ -81,12 +81,18 @@ class CheckMax(unittest.TestCase):
                     continue
                 self.assertTrue((doc.parent / path).exists(), (name, path))
         notices = text("THIRD_PARTY_NOTICES.md")
-        self.assertIn("release/jacce-0.5c-library-sources.tar.xz", notices)
+        self.assertIn("release/jacce-0.5c-2-library-sources.tar.xz", notices)
         self.assertTrue((ROOT / "web/configure-es.svg").is_file())
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5c", web)
+        self.assertIn("0.5c-2", web)
+        card = (ROOT / "web/jacce-social.png").read_bytes()
+        self.assertEqual(card[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", card[16:24]), (1280, 640))
+        self.assertLess(len(card), 1000000)
+        self.assertIn('property="og:image" content="https://shapeless-knt.github.io/jacce/jacce-social.png"', web)
+        self.assertIn('name="twitter:card" content="summary_large_image"', web)
 
     def test_localized_screens(self):
         sync = runpy.run_path(str(ROOT / "scripts/sync-guides.py"))
@@ -103,7 +109,9 @@ class CheckMax(unittest.TestCase):
             for section in re.findall(r"<details>(.*?)</details>", home, re.S):
                 self.assertNotRegex(section, r"(?m)^> \[![A-Z]+\]")
                 self.assertEqual(page.count("<details>"), page.count("</details>"))
-            self.assertEqual(len(re.findall(r"<summary><strong>\d{2} · ", home)), 13)
+            index = home.split(sync["START"], 1)[1].split(sync["END"], 1)[0]
+            self.assertEqual(re.findall(r"^- \[(\d{2}) · ", index, re.M), [f"{i:02}" for i in range(1, 14)])
+            self.assertEqual(index.count(f"](docs/guide.{lang}.md#"), 13)
             base = f"screens/{lang}/"
             pictures = re.findall(r'<img src="([^"]+)"[^>]* alt="([^"]+)">', guide)
             self.assertEqual(len(pictures), guide.count("<img "))

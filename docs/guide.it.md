@@ -1,6 +1,6 @@
 [**Italiano**](guide.it.md) · [English](guide.en.md) · [Español](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.md)
 
-# Guida illustrata · jacceOS
+# Guida illustrata · jacceOS 0.5c-2
 
 > [!CAUTION]
 > **In emergenza non affidarti soltanto a jacceOS.** Tieni a portata di mano un telefono funzionante. Le chiamate di emergenza e gli avvisi SOS non sono stati verificati dall’inizio alla fine su hardware reale. In modalità Archivio la telefonia è sospesa. **Non fare chiamate di prova al [112](https://digital-strategy.ec.europa.eu/it/policies/112).**
@@ -121,7 +121,9 @@ Apri **Messaggi → SMS** e scegli una conversazione. Il MAX cerca gli SMS ricev
 
 Inserisci il numero con il prefisso internazionale e tocca `Chiama`. Per le chiamate ordinarie seleziona `LTE voce` o `LTE v+d`. Servono una SIM compatibile e la registrazione alla rete dell’operatore.
 
-<img src="screens/it/phone.png" width="202" alt="Composizione">
+<img src="screens/it/phone.png" width="202" alt="Composizione"> <img src="screens/it/phone-add.png" width="184" alt="Aggiungi numero">
+
+Con il campo vuoto, **Contatti** apre la rubrica. Mentre componi, il pulsante diventa **Aggiungi** per salvare il numero o **Modifica** se il MAX lo riconosce. Per i numeri italiani riconosce anche +39 e 0039. **Recenti** usa i nomi attuali della rubrica.
 
 **Registro chiamate**
 
@@ -140,6 +142,17 @@ Il nome compare se il numero è in rubrica. Puoi rispondere, rifiutare o sceglie
 Controlla il nome o il numero e la durata della chiamata. Usa `Muto` per disattivare il microfono, i pulsanti del volume per regolare il vivavoce e `Termina` per chiudere.
 
 <img src="screens/it/active-call.png" width="202" alt="Chiamata in corso">
+
+### Registrazione chiamate
+
+La funzione è disattivata all’installazione. Imposta un PIN, inserisci una microSD e apri **Impostazioni → Telefono → Registrazione chiamate**. Leggi l’avvertenza. Prima di registrare verifica di avere tutte le autorizzazioni necessarie, anche se hai già salvato un consenso. Il tono locale non dimostra il consenso.
+
+Scegli **Manuale** oppure **Automatica** con filtro per direzione, numeri sconosciuti o contatti. Controlla la conferma per chiamata e l’esclusione dei numeri di emergenza. Scegli AMR per risparmiare spazio o WAV per audio PCM. A chiamata connessa, **R** avvia o ferma, **P** mette in pausa. La ripresa crea un nuovo segmento. Controlla **REC** e apri **Telefono → Recenti → Registrazioni** per riascoltare.
+
+<img src="screens/it/call-legal.png" width="184" alt="Avvertenza"> <img src="screens/it/call-recording.png" width="184" alt="Registrazione in corso">
+
+> [!WARNING]
+> Il MAX richiede al modem entrambe le voci in modalità 3. Verifica il risultato con una chiamata di prova autorizzata. L’archivio sulla microSD usa AES-256-GCM. Un reset può lasciare audio temporaneo in chiaro sul modem. Anche le esportazioni sono in chiaro.
 
 **Toni DTMF**
 
@@ -275,6 +288,8 @@ In **Messaggi → LoRa** trovi due contatori separati per **LXMF diretto** e **C
 
 <img src="screens/it/lora-messages.png" width="182" alt="Menu LoRa con i conteggi di LXMF e RRC"> <img src="screens/it/ux-rooms.png" width="182" alt="Elenco delle stanze con i messaggi da leggere"> <img src="screens/it/ux-room.png" width="182" alt="Cronologia con l’indicatore Da leggere">
 
+Tocca il nome sottolineato per vedere i dati disponibili. Puoi aggiungere il mittente ai contatti solo se ha un indirizzo LXMF utilizzabile. L’orario è in formato HH:MM. Per gli altri giorni compare anche la data GG/MM/AA.
+
 Il MAX apre la cronologia salvata nella memoria interna anche durante la riconnessione. Il conteggio scende quando i messaggi sono visibili sullo schermo sbloccato. Se salti una pagina, i suoi messaggi restano da leggere. Con la freccia in giù vai all’ultimo messaggio e segni come letta tutta la cronologia della stanza fino a quel punto. Le risposte di registrazione restano in **Altro → Risposte hub**. La riconnessione non aggiunge avvisi sulla cronologia locale alla chat.
 
 Per sfogliare la cronologia usa **Messaggi precedenti** in alto e **Messaggi successivi** in basso. Se compare **Cronologia non disponibile**, tocca **Riprova**. La stanza mostra i messaggi ricevuti e salvati dal MAX. Quelli inviati durante un’interruzione possono mancare.
@@ -352,6 +367,8 @@ Per RRC apri **BitchR**, scegli un hub e una stanza. Con `/window 1` torni all�
 | <img src="screens/it/bitchx.png" width="174" alt="BitchX · IRC"> | <img src="screens/it/bitchx-input.png" width="174" alt="Comando IRC"> | <img src="screens/it/bitchr.png" width="174" alt="BitchR · RRC"> | <img src="screens/it/bitchr-chat.png" width="174" alt="Stanza RRC"> |
 
 
+**Quando cambi app** · Le sessioni connesse di BitchX e BitchR possono restare attive e ricevere messaggi. Se hai finito, disconnettiti dal server. Anche per ESP-NOW, esci dalla stanza per interrompere la ricezione.
+
 [↑ Indice](#indice) · [English](guide.en.md#4-rrc-rooms-and-nearby-chat) · [Español](guide.es.md#4-salas-rrc-y-chat-de-proximidad)
 
 ## 5. Utilità, sveglie e agenda
@@ -360,7 +377,7 @@ Per RRC apri **BitchR**, scegli un hub e una stanza. Con `/window 1` torni all�
 
 **Utilità**
 
-Dalla Home premi `U`. Nella griglia trovi la calcolatrice, l’agenda, le note, le mappe, il lettore di feed e la sveglia. Le lettere accanto alle icone funzionano anche dentro questo menu.
+Premi **U** dalla Home. Qui trovi anche File e Contapassi. RSS è in Media.
 
 <img src="screens/it/utilities.png" width="202" alt="Utilità">
 
@@ -414,9 +431,15 @@ Puoi salvare fino a 64 note locali di 120 caratteri ciascuna. Tocca una nota per
 
 **Registrazioni locali**
 
-Inserisci la microSD, autorizza il microfono e tocca `Registra`. Il registratore salva fino a cinque minuti in WAV PCM mono a 8 kHz in `/Voice/`. Riascolta i file dall’elenco anche con il microfono disattivato. Queste note restano separate dai messaggi LXMF.
+In Note → Note vocali scegli la memoria interna, la microSD o il passaggio automatico dalla prima alla seconda. Autorizza il microfono e tocca Registra. La radio e il lettore si fermano. La registrazione prosegue in background. Tocca Stop per salvarla in `/Voice/`. Con U25 le note locali usano AU con G.711 µ-law mono a 8 kHz, circa 480 kB al minuto. HW indica la compressione I²S, SW la modalità software di riserva.
+
+In Note e nelle impostazioni puoi scegliere **U25 · ES8311** per le note compresse oppure **U22 · A7682E** per brevi note WAV con modem attivo. U22 usa spazio temporaneo non cifrato nel modem. Controlla il tempo stimato per ogni memoria prima di iniziare.
+
+Tocca una nota AU o un vecchio WAV per aprire il lettore. Puoi mettere in pausa, riprendere, fermare o saltare di 10 o 60 secondi. Per eliminare la nota, premi Elimina, spunta la conferma e premi OK. La cancellazione è irreversibile. Le note locali sono separate dai messaggi LXMF.
 
 <img src="screens/it/voice-notes.png" width="196" alt="Note vocali"> <img src="screens/it/voice-notes-sd.png" width="196" alt="Note vocali senza scheda">
+
+<img src="screens/it/voice-controls.png" width="184" alt="Comandi audio"> <img src="screens/it/voice-delete.png" width="184" alt="Conferma eliminazione">
 
 [↑ Indice](#indice) · [English](guide.en.md#5-utilities-alarms-and-planner) · [Español](guide.es.md#5-utilidades-alarmas-y-agenda)
 
@@ -436,27 +459,27 @@ Apri una carta monocromatica PBM P4 fino a 224 × 240 pixel. Per mostrare la pos
 
 <img src="screens/it/map.png" width="196" alt="Mappa PBM"> <img src="screens/it/gps-map.png" width="196" alt="Posizione sulla mappa">
 
-**Lettore RSS e Atom**
+**Lettore RSS e Atom (Media → RSS)**
 
-Salva l’URL diretto di un feed tra i preferiti. Toccalo per scaricare gli aggiornamenti via Wi-Fi o LTE. Seleziona un titolo per leggere sintesi e collegamento. Il lettore gestisce fino a 16 preferiti e 32 voci per feed.
+Salva l’URL diretto di un feed tra i preferiti. Toccalo per scaricare gli aggiornamenti via Wi-Fi o LTE. Seleziona un titolo per leggere sintesi e collegamento. Il lettore gestisce fino a 16 preferiti e 32 voci per feed. Tocca la riga RSS del singolo preferito per scegliere l’intervallo. Il risparmio massimo sospende gli aggiornamenti in background. Puoi leggere un feed mentre ascolti la radio.
 
 <img src="screens/it/rss.png" width="196" alt="Lettore RSS e Atom"> <img src="screens/it/rss-add.png" width="196" alt="Aggiungi feed">
 
 ### Media
 
-Dalla Home premi `E`. Nel menu usa `P` per il lettore della microSD, `S` per la radio in rete o `L` per la biblioteca. Solo la radio web richiede una connessione IP.
+Dalla Home premi **E**. Scegli **P** per il lettore, **S** per la radio web, **L** per la biblioteca o **R** per RSS. Radio e aggiornamenti RSS richiedono una connessione IP.
 
 <img src="screens/it/media.png" width="202" alt="Media">
 
 **Lettore musicale**
 
-Sfoglia le cartelle, apri un brano e tocca `Riproduci`. Il lettore supporta MP3 e WAV PCM a 16 bit, mono o stereo, da 8 a 48 kHz. Puoi arrestare il brano dalla stessa schermata.
+Sfoglia le cartelle, apri un brano e tocca `Riproduci`. Il lettore supporta MP3 e WAV PCM a 16 bit, mono o stereo, da 8 a 48 kHz. Puoi arrestare il brano dalla stessa schermata. Puoi aprire anche AU µ-law e AMR-NB. La riproduzione continua quando cambi app.
 
 <img src="screens/it/player.png" width="196" alt="Brani sulla scheda"> <img src="screens/it/playback.png" width="196" alt="Riproduzione locale">
 
 **Radio web**
 
-Salva l’URL HTTP o HTTPS diretto di un flusso MP3. Se un indirizzo apre la pagina dell’emittente, cerca quello del flusso audio. Reindirizzamenti, playlist, AAC e HLS non sono supportati.
+Salva l’URL HTTP o HTTPS diretto di un flusso MP3. Se un indirizzo apre la pagina dell’emittente, cerca quello del flusso audio. Reindirizzamenti, playlist, AAC e HLS non sono supportati. La radio continua in background. Se perde la connessione, tenta di riconnettersi ogni 3 secondi per un massimo di 15 minuti. Ferma interrompe anche i tentativi.
 
 <img src="screens/it/radio.png" width="196" alt="Radio web"> <img src="screens/it/radio-add.png" width="196" alt="Aggiungi radio">
 
@@ -490,6 +513,8 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 
 ### PING
 
+PING e TRACEROUTE ripetono la prova finché non li fermi. Nei profili Bilanciato e Prestazioni continuano anche in background. Con Massimo risparmio si fermano quando esci. Una sessione SSH può rimanere aperta passando a un’altra app. Chiudila esplicitamente quando hai finito.
+
 Inserisci un nome host o un indirizzo IPv4 e tocca `Avvia`. Ogni riga indica il tempo di andata e ritorno in millisecondi. RX/TX confronta le risposte ricevute con le richieste inviate.
 
 <img src="screens/it/ping.png" width="202" alt="PING">
@@ -502,9 +527,9 @@ Inserisci la destinazione e avvia la prova. Un asterisco indica un salto senza r
 
 ### Le unità del MAX
 
-Apri Strumenti → File e tocca `Unità` per passare da microSD a Interna. L’elenco mostra fino a 24 voci per pagina. Tocca una cartella per aprirla e `Cartella superiore` per risalire di un livello.
+Apri **Utilità → File**. Tocca Interna, Modem o microSD per espandere l’albero. Tocca di nuovo per richiudere. Le cartelle precedono i file nella pagina. Il percorso interno inizia con `int:/`, quello della scheda con `/`.
 
-<img src="screens/it/tools.png" width="196" alt="Strumenti"> <img src="screens/it/files.png" width="196" alt="File">
+<img src="screens/it/files-drives.png" width="184" alt="Unità"> <img src="screens/it/files.png" width="184" alt="Albero delle cartelle">
 
 **Nuova cartella**
 
@@ -512,23 +537,28 @@ Entra nella posizione desiderata, scegli `Nuova cartella` e scrivi il nome. Puoi
 
 <img src="screens/it/new-folder.png" width="202" alt="Crea cartella">
 
-**Anteprima ed eliminazione**
+**Tocco breve e pressione lunga**
 
-Apri un documento per leggerne l’anteprima. Tocca `Avanzate` per rinominare, copiare o eliminare il file. Per eliminarlo occorre confermare. La cartella riservata `/jacce/` resta fuori dal gestore file.
+Tocca un file per aprirlo nel lettore adatto. Tieni premuto un file o una cartella per le proprietà e le azioni. Se manca un lettore, si apre il pannello con **Apri** disabilitato. Un trattino indica una data non disponibile. Puoi eliminare soltanto cartelle vuote. La cartella di sistema `/jacce/` resta nascosta.
 
 <img src="screens/it/file-actions.png" width="196" alt="Azioni sui file"> <img src="screens/it/file-preview.png" width="196" alt="Anteprima testo">
 
 **Estrai da un archivio**
 
-La Biblioteca elenca i file del pacchetto. Per estrarli usa Strumenti → File. Scegli una voce ZIP o EPUB fino a 8 KiB, senza compressione o con Deflate. Indica un percorso libero per il file da estrarre. Gli archivi cifrati e ZIP64 non sono supportati.
+Tocca un file ZIP e scegli una voce da estrarre. Indica un percorso libero. Sono supportate voci fino a 8 KiB senza compressione o con Deflate. Gli archivi cifrati e ZIP64 non sono supportati. Gli EPUB si aprono nella Biblioteca.
 
 <img src="screens/it/archive.png" width="202" alt="Contenuto di un archivio ZIP">
 
 **Rinomina, sposta e copia**
 
-Usa `Rinomina` per cambiare il nome o spostare il file sulla stessa unità. Per passare da un’unità all’altra scegli `Copia`. Inizia il percorso con `/` per la microSD o `int:/` per la memoria interna. Scegli un nome libero e verifica la copia prima di eliminare l’originale.
+**Rinomina** cambia solo il nome. **Copia come** accetta il percorso completo. Per più file, tocca **Seleziona**, spunta i file e scegli **Copia** o **Taglia**. Apri la cartella di destinazione e tocca **Incolla**. Verifica l’elenco e conferma. La copia continua se esci. Un nome già presente blocca il trasferimento. Tra unità diverse il MAX confronta ogni copia con l’originale prima di rimuoverlo.
 
 <img src="screens/it/rename.png" width="196" alt="Rinomina"> <img src="screens/it/copy.png" width="196" alt="Copia">
+
+<img src="screens/it/files-multi.png" width="184" alt="Selezione"> <img src="screens/it/files-folder.png" width="184" alt="Destinazione"> <img src="screens/it/files-paste.png" width="184" alt="Conferma">
+
+> [!WARNING]
+> **Modem** richiede il PIN. Per aprire un file compatibile devi autorizzare la copia in chiaro nella cartella `/Modem/` della microSD. Chi ha la scheda può leggerla. Eliminare file di sistema dal modem può impedirne il funzionamento.
 
 ### Contapassi
 
@@ -606,7 +636,7 @@ In **Impostazioni → Gestione energia → Profilo energetico** scegli **Massimo
 
 Scegli **LTE dati** o **LTE v+d** per visualizzare **Gestione energia → Attività in background → Dati mobili**. Seleziona **Su richiesta** per collegarti quando serve. **Sempre attivo** consuma di più. Per le sole chiamate e gli SMS scegli **LTE voce** nei controlli rapidi. In **Gestione energia → Avanzate** controlla corrente e carica residua. Il registro su microSD ti permette di [confrontare i consumi sul tuo MAX](energy.md). L’autonomia effettiva va misurata con la tua rete e le tue app.
 
-In **Strumenti → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
+In **Utilità → Contapassi** tocca **Ferma conteggio** per conservare i passi già contati. Per spegnere del tutto il sensore, disattiva anche risveglio con movimento e rilevamento cadute in **Avanzate**. Questo disattiva anche gli avvisi automatici di caduta.
 
 <img src="screens/it/energy.png" width="158" alt="Gestione energia"> <img src="screens/it/energy-profiles.png" width="158" alt="Profilo energetico"> <img src="screens/it/steps-stopped.png" width="158" alt="Contapassi disattivato"> <img src="screens/it/energy-help.png" width="158" alt="Aiuto">
 
@@ -638,7 +668,7 @@ Il bootloader nella ROM dell’ESP32-S3 funziona indipendentemente da jacceOS. A
 
 ### Configurare il MAX dal browser
 
-1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5c per tutti i campi.
+1. Scegli **Configura**. Compila solo le sezioni da cambiare, anche prima di collegarti. Con **Verifica impostazioni** puoi controllare il formato sul computer. Il browser non legge le impostazioni salvate. Usa la 0.5c-2 per tutti i campi.
 2. Puoi aggiungere una rete Wi-Fi per invio, scegliere i servizi LTE, impostare il profilo energetico, i sensori, lo schermo, i tasti e gli avvisi. In **Reticulum e chat RRC** inserisci host e porta TCP, eventuali dati IFAC e la destinazione RRC di 32 cifre esadecimali. L’opzione **Rimuovi** cancella l’IFAC solo per l’interfaccia scelta. In **LoRa** trovi la radio e il suo IFAC separato.
 3. Sblocca il MAX e scegli **Seriale**. Nel browser premi **Connetti T-Deck MAX** e seleziona la porta. Sul MAX apri **Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì**.
 4. Premi **Invia configurazione** quando il MAX è pronto. Rivedi le modifiche sul dispositivo e tocca **Applica** entro due minuti da **Avvia**. Con **Annulla** scarti l’invio. I dati passano via cavo con `JACCE-CONFIG/1`. PIN, accesso alle memorie, antenna e attivazione degli avvisi di caduta si gestiscono sul MAX.

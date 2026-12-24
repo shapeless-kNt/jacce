@@ -23,6 +23,8 @@ public:
     virtual void onStart(lv_obj_t* root) = 0;
     virtual void onResume() {}
     virtual void onPause() {}
+    virtual void ageState(uint32_t) {}
+    virtual void background(uint32_t, bool) {}
     virtual void onStop() {}
     virtual void onChange(const Change&) {}
 
@@ -33,12 +35,14 @@ public:
     virtual void tick(uint32_t  ) {}
 
     virtual void openItem(uint32_t  ) {}
+    virtual void newContact(const model::Contact&) {}
     virtual void openMessage(uint32_t conversation, uint32_t) { openItem(conversation); }
 };
 
 class PagedApp : public App {
 public:
     void onStart(lv_obj_t* root) override;
+    void ageState(uint32_t) override;
     void onResume() override { invalidate(); }
     void onStop() override;
     bool onBack() override;
@@ -71,6 +75,11 @@ private:
 
     lv_obj_t* root_ = nullptr;
     std::vector<Page> stack_;
+    uint32_t closedAt_=0;
+    bool aging_=false;
+    std::string cold_;
+    std::string pageImage() const;
+    void restorePages();
     bool dirty_ = false;
     bool navigated_ = false;
 };

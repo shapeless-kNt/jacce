@@ -1,6 +1,14 @@
 #include "usbnet/UsbStorage.h"
 #include "UtilityWorker.h"
+#include "CallRecorder.h"
+#include <esp_app_desc.h>
+#include "Telephony.h"
+#include "CallBlocks.h"
+#include "PhoneRecordCodec.h"
+#include "entropy/Entropy.h"
+#include <Preferences.h>
 #include "ui/UtilityCore.h"
+#include "ui/FeedDownload.h"
 #include "ui/WavFormat.h"
 #include "ui/IcyReader.h"
 #include "ui/Text.h"
@@ -12,41 +20,61 @@
 #include "NetworkProbe.h"
 #include <lwip/sockets.h>
 #include <SD.h>
+#include <LittleFS.h>
+#include <esp_heap_caps.h>
+#include <freertos/stream_buffer.h>
+#include <freertos/queue.h>
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
 #include <minimp3.h>
 #include <atomic>
 #include <mutex>
 #include <memory>
+#include <optional>
 #include <cstring>
+#include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
+#include "audio/AmrPlayer.h"
+#include "CallRecorder.inc"
 namespace jacce::fw::utilityworker {
 namespace {
 using utility::Error;
-std::atomic<Error> reason{Error::None};
-std::atomic<uint32_t> audioProgress{0};std::atomic<int> state{0};std::atomic<Mode> currentMode{Mode::Play};std::atomic<bool> cancel{false};std::mutex guard;std::string output;utility::StreamInfo stream;
-struct Job{Mode mode;std::string target,dest;};
-using handheld::voice::AudioDevice;
-bool running(){return !cancel.load();}
-struct Pcm {
- AudioDevice& dev;unsigned rate=0,phase=0,count=0,at=0;int32_t sum=0;int16_t block[160]{};
- bool feed(const int16_t* in,unsigned frames,unsigned channels,unsigned hz){
-  if(hz<8000||hz>48000||(channels!=1&&channels!=2))return false;
-  if(rate!=hz){rate=hz;phase=0;count=0;sum=0;}
-  for(unsigned i=0;i<frames&&running();i++){sum+=channels==1?in[i]:(int32_t(in[i*2])+in[i*2+1])/2;++count;phase+=8000;
-   if(phase>=rate){phase-=rate;block[at++]=int16_t(sum/int(count));count=0;sum=0;if(at==160){if(dev.write(block,160)!=160)return false;if(std::any_of(block,block+160,[](int16_t v){return v>64||v<-64;}))audioProgress=millis();at=0;}}
-  }return running();
- }
- bool flush(){if(at){std::fill(block+at,block+160,0);if(dev.write(block,160)!=160)return false;if(std::any_of(block,block+160,[](int16_t v){return v>64||v<-64;}))audioProgress=millis();at=0;}return true;}
-};
-// The single worker serializes SD and HTTP decoding, so both can reuse this storage.
+#include "AudioMixer.inc"
+struct Job{Mode mode;std::string target,dest;std::vector<std::string> files{};bool cut=false;};
+std::mutex lifecycle;
+unsigned jobs=0;
 struct DecoderStorage{
  uint8_t bytes[8192];
  int16_t pcm[2304];
  mp3dec_t dec;
 };
-EXT_RAM_BSS_ATTR DecoderStorage decoderStorage;
-template<class Reader> bool mp3(AudioDevice& dev,Reader read,bool station=false){
- auto& [bytes,pcm,dec]=decoderStorage;
+EXT_RAM_BSS_ATTR DecoderStorage decoders[3];
+// Single recorder. Keep staging off the flash-writing task's stack.
+EXT_RAM_BSS_ATTR char notePage[4096];
+EXT_RAM_BSS_ATTR uint8_t recordBuffer[note::block*25];
+struct Worker {
+ std::atomic<Error> reason{Error::None};
+ std::atomic<int> state{0};
+ std::atomic<bool> cancel{false};
+ std::mutex guard;
+ std::string output;
+ utility::StreamInfo stream;
+ Job pending{};
+ bool running()const{return !cancel.load();}
+struct Pcm {
+ AudioPort& dev;unsigned rate=0,phase=0,count=0,at=0;int32_t sum=0;int16_t block[160]{};
+ bool feed(const int16_t* in,unsigned frames,unsigned channels,unsigned hz){
+  if(hz<8000||hz>48000||(channels!=1&&channels!=2))return false;
+  if(rate!=hz){rate=hz;phase=0;count=0;sum=0;}
+  for(unsigned i=0;i<frames&&dev.running();i++){sum+=channels==1?in[i]:(int32_t(in[i*2])+in[i*2+1])/2;++count;phase+=8000;
+   if(phase>=rate){phase-=rate;block[at++]=int16_t(sum/int(count));count=0;sum=0;if(at==160){if(dev.write(block,160)!=160)return false;if(std::any_of(block,block+160,[](int16_t v){return v>64||v<-64;}))dev.progress=millis();at=0;}}
+  }return dev.running();
+ }
+ bool flush(){if(at){std::fill(block+at,block+160,0);if(dev.write(block,160)!=160)return false;if(std::any_of(block,block+160,[](int16_t v){return v>64||v<-64;}))dev.progress=millis();at=0;}return true;}
+};
+template<class Reader> bool mp3(AudioPort& dev,Reader read,bool station=false){
+ auto& [bytes,pcm,dec]=decoders[pending.mode==Mode::AlarmPlay?2:unsigned(pending.mode)];
  std::memset(&dec,0,sizeof dec);
  mp3dec_init(&dec);
  Pcm out{dev};
@@ -85,47 +113,227 @@ template<class Reader> bool mp3(AudioDevice& dev,Reader read,bool station=false)
  }
  return running()&&decoded&&out.flush();
 }
-bool play(AudioDevice& dev,const std::string& path){
- File f;{SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||SD.cardType()==CARD_NONE)return false;f=SD.open(path.c_str(),FILE_READ);if(!f||f.isDirectory())return false;}
+bool play(AudioPort& dev,const std::string& path){
+ File f;{SharedSPILock lock(pdMS_TO_TICKS(100));auto* fs=lock.locked()?drives::filesystem(path):nullptr;if(!fs)return false;f=fs->open(drives::localPath(path),FILE_READ);if(!f||f.isDirectory())return false;}
  auto read=[&](uint8_t* b,unsigned n)->int{SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked())return -1;return f.read(b,n);};
  bool ok=false;auto ext=path.substr(path.find_last_of('.')==std::string::npos?path.size():path.find_last_of('.'));for(auto& c:ext)c=char(std::tolower((unsigned char)c));
  if(ext==".mp3")ok=mp3(dev,read);
- else if(ext==".wav"){
+ else if(ext==".amr"){
+  jacce::audio::AmrPlayer decoder;
+  auto& bytes=decoders[0].bytes;
+  Pcm out{dev};
+  auto feed=[&](const int16_t* b,unsigned n,unsigned ch,unsigned hz){return out.feed(b,n,ch,hz);};
+  while(dev.running()){
+   int n=read(bytes,1024);
+   if(!n){ok=decoder.done()&&out.flush();break;}
+   if(n<0||!decoder.push(bytes,n,feed))break;
+  }
+  phonejournal::wipe(bytes,1024);phonejournal::wipe(out.block,sizeof out.block);
+ }
+ else if(ext==".wav"||ext==".au"){
+  const bool law=ext==".au";
+  const bool player=dev.player;
   jacce::notify::Wav w;
-  {SharedSPILock lock(pdMS_TO_TICKS(100));if(lock.locked())ok=jacce::notify::wavHeader(f.size(),[&](uint32_t off,uint8_t* b,size_t n){return f.seek(off)&&f.read(b,n)==n;},w)&&f.seek(w.offset);}
-  if(ok){Pcm out{dev};uint32_t left=w.bytes;int16_t pcm[512];while(left&&running()){unsigned n=std::min<unsigned>(sizeof pcm,left);n-=n%(w.channels*2);if(!n||read(reinterpret_cast<uint8_t*>(pcm),n)!=int(n)||!out.feed(pcm,n/(w.channels*2),w.channels,w.rate)){ok=false;break;}left-=n;}if(ok)ok=out.flush();}
+  {
+   SharedSPILock lock;
+   if(law){
+    uint8_t h[note::headerSize];
+    ok=f.read(h,sizeof h)==sizeof h&&note::parse(h,f.size(),w.offset,w.bytes);
+    w.channels=1;w.rate=note::rate;
+   }else ok=jacce::notify::wavHeader(f.size(),[&](uint32_t off,uint8_t* b,size_t n){return f.seek(off)&&f.read(b,n)==n;},w);
+   if(ok)ok=f.seek(w.offset);
+  }
+  if(ok){
+   const uint32_t stride=law?1:w.channels*2;
+   if(player)transport.count=uint32_t((uint64_t(w.bytes/stride)*50+w.rate-1)/w.rate);
+   uint32_t left=w.bytes;
+   int16_t pcm[800];
+   note::SpeechLevel level;
+   Pcm out{dev};
+   while(dev.running()){
+    if(player&&transport.seek!=UINT32_MAX){
+     xQueueReset(dev.queue);
+     uint32_t frame=transport.seek.exchange(UINT32_MAX);
+     uint32_t offset=uint32_t(uint64_t(frame)*w.rate/50)*stride;
+     SharedSPILock lock;
+     if(offset>=w.bytes||!f.seek(w.offset+offset)){ok=false;break;}
+     left=w.bytes-offset;transport.frame=frame;
+     out.at=out.phase=out.count=0;out.sum=0;level={};
+    }
+    if(!left){
+     if(!out.flush()){ok=false;break;}
+     if(!player||!uxQueueMessagesWaiting(dev.queue))break;
+     vTaskDelay(pdMS_TO_TICKS(10));continue;
+    }
+    if(player&&transport.paused){vTaskDelay(pdMS_TO_TICKS(10));continue;}
+    unsigned n=std::min<unsigned>(law?800:sizeof pcm,left);
+    n-=n%stride;
+    auto* bytes=reinterpret_cast<uint8_t*>(pcm);
+    if(!n||read(bytes,n)!=int(n)){ok=false;break;}
+    if(law)for(unsigned i=n;i>0;--i)pcm[i-1]=note::decode(bytes[i-1]);
+    if(player&&(law||path.rfind("int:/Voice/",0)==0||path.rfind("/Voice/",0)==0))level.apply(pcm,n/stride*w.channels);
+    if(!out.feed(pcm,n/stride,w.channels,w.rate)){ok=false;break;}
+    left-=n;
+   }
+   ok=ok&&dev.running();
+  }
  }
  {SharedSPILock lock;f.close();}return ok;
 }
-void put32(uint8_t* b,uint32_t v){for(int i=0;i<4;i++)b[i]=uint8_t(v>>(i*8));}
-bool record(AudioDevice& dev,const std::string& path){
- const auto temp=path+".part";File f;uint8_t h[44]{};memcpy(h,"RIFF",4);memcpy(h+8,"WAVEfmt ",8);put32(h+16,16);h[20]=1;h[22]=1;put32(h+24,8000);put32(h+28,16000);h[32]=2;h[34]=16;memcpy(h+36,"data",4);
- {SharedSPILock lock(pdMS_TO_TICKS(350));
-  if(!lock.locked()){reason=Error::Busy;return false;}
-  if(SD.cardType()==CARD_NONE){reason=Error::NoSd;return false;}
-  if(SD.exists(path.c_str())||SD.exists(temp.c_str())){reason=Error::SdWrite;return false;}
-  f=SD.open(temp.c_str(),FILE_WRITE);
-  if(!f||f.write(h,44)!=44){f.close();SD.remove(temp.c_str());reason=Error::SdWrite;return false;}}
-
+__attribute__((noinline)) bool record(AudioPort& dev,const std::string& path,const std::string& destination){
+ // Wait for TX teardown, not for the radio HTTP socket to finish closing.
+ const uint32_t start=millis();
+ while(!playbackReleased&&running()){
+  if(millis()-start>=2500){reason=Error::AudioBusy;return false;}
+  vTaskDelay(pdMS_TO_TICKS(10));
+ }
+ if(!running())return false;
+ File f;uint8_t h[note::headerSize]{};
+ FILE* flash=nullptr;
+ auto active=[&]{return flash||bool(f);};
+ auto append=[&](const uint8_t* src,size_t size){
+  return flash?std::fwrite(src,1,size,flash):f.write(src,size);
+ };
  bool ready=false;
  for(unsigned i=0;i<20&&running()&&!ready;i++){ready=dev.prepare(75,true);if(!ready)vTaskDelay(pdMS_TO_TICKS(25));}
- if(!ready){if(running())reason=dev.error()==handheld::voice::Code::Busy?Error::AudioBusy:Error::AudioUnavailable;
-  SharedSPILock lock;f.close();SD.remove(temp.c_str());return false;}
- uint32_t total=0;bool ok=true;int16_t frames[160*5];unsigned used=0;
- while(running()&&total+used*2<16000*300){
-  if(dev.read(frames+used,160)!=160){reason=Error::CaptureFailed;ok=false;break;}used+=160;
-  if(used==800){SharedSPILock lock(pdMS_TO_TICKS(350));if(!lock.locked()||f.write(reinterpret_cast<uint8_t*>(frames),used*2)!=used*2){reason=Error::SdWrite;ok=false;break;}total+=used*2;used=0;}
+ if(!ready){if(running())reason=Error::AudioUnavailable;return false;}
+ uint32_t total=0;unsigned part=0;bool saved=false,internal=destination!="2";
+ const bool automatic=destination=="0"||destination.empty();
+ uint64_t remaining=0;
+ fs::FS* volume=nullptr;std::string name,tmp;
+ auto openPart=[&](){
+  volume=drives::filesystem(internal?"int:/":"/");
+  remaining=volume?drives::recordingBytes(internal):0;
+  if(!remaining)return false;
+  if(!volume->exists("/Voice")&&!volume->mkdir("/Voice"))return false;
+  name=part?path.substr(0,path.size()-3)+"-"+std::to_string(part)+".au":path;
+  tmp=name+".part";
+  if(volume->exists(name.c_str())||volume->exists(tmp.c_str()))return false;
+  if(internal){
+   // Use checked close on INT. Arduino File::close discards write errors.
+   const int fd=::open(("/internal"+tmp).c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+   if(fd<0)return false;
+   flash=::fdopen(fd,"wb");
+   if(!flash){::close(fd);volume->remove(tmp.c_str());return false;}
+   std::setvbuf(flash,notePage,_IOFBF,sizeof notePage);
+  }else f=volume->open(tmp.c_str(),FILE_WRITE);
+  note::header(h,UINT32_MAX);
+  if(!active()||append(h,sizeof h)!=sizeof h){
+   if(flash){std::fclose(flash);flash=nullptr;}else f.close();
+   volume->remove(tmp.c_str());return false;
+  }
+  total=0;return true;
+ };
+ auto finish=[&](){
+  if(!active())return true;
+  bool ok;
+  if(flash){
+   // AU 0xffffffff means through EOF. Avoid rewriting the first flash
+   // page and syncing metadata twice. Publish only after a checked close.
+   const bool clean=!std::ferror(flash);
+   ok=std::fclose(flash)==0&&clean;
+   flash=nullptr;
+  }else{
+   note::header(h,total);
+   ok=f.seek(0)&&f.write(h,sizeof h)==sizeof h;f.flush();f.close();
+  }
+  if(!total){volume->remove(tmp.c_str());return true;}
+  if(!ok||volume->exists(name.c_str())||!volume->rename(tmp.c_str(),name.c_str()))return false;
+  saved=true;++part;return true;
+ };
+ // The capture task stays at priority 7. Disk work should yield to the
+ // panel task and share CPU time with input handling.
+ vTaskPrioritySet(nullptr,1);
+ auto* frames=recordBuffer;
+ uint32_t nextCheck=65536;
+ while(running()||uxQueueMessagesWaiting(dev.queue)){
+  unsigned used=0;
+  while(used<sizeof recordBuffer){
+   if(dev.read(frames+used,160)!=160){if(running())reason=Error::CaptureFailed;break;}
+   used+=160;
+  }
+  size_t offset=0;
+  while(offset<used){
+   // Internal is a separate, reentrant FatFS volume on the flash chip.
+   // Acquire the display bus only for SD, including after a rollover.
+   std::optional<SharedSPILock> bus;
+   if(!internal)bus.emplace();
+   if(!running())vTaskPrioritySet(nullptr,2);
+   const bool check=internal&&total>=nextCheck;
+   if(check)nextCheck=total+65536;
+   if(active()&&(total>=1073741824u||remaining<used-offset||(check&&LittleFS.totalBytes()<=LittleFS.usedBytes()+655360))){
+    if(!finish()){reason=Error::SdWrite;break;}
+    if(internal&&!automatic){reason=Error::SdFull;break;}
+    if(!internal&&remaining<used-offset){reason=Error::SdFull;break;}
+    internal=false;
+    continue; // reacquire the SPI bus before touching the SD volume
+   }
+   if(!active()&&!openPart()){
+    if(internal&&automatic){internal=false;continue;}
+    reason=!internal&&SD.cardType()==CARD_NONE?Error::NoSd:Error::SdFull;break;
+   }
+   size_t n=append(frames+offset,used-offset);
+   if(n){offset+=n;total+=n;remaining-=n;continue;}
+   if(!finish()||!internal||!automatic){reason=Error::SdFull;break;}
+   internal=false;
+  }
+  if(reason!=Error::None)break;
+  vTaskDelay(1);
  }
  dev.end();
- {SharedSPILock lock;
-  if(ok&&used){ok=f.write(reinterpret_cast<uint8_t*>(frames),used*2)==used*2;if(ok)total+=used*2;else reason=Error::SdWrite;}
-  put32(h+4,total+36);put32(h+40,total);ok=ok&&total&&f.seek(0)&&f.write(h,44)==44;f.flush();f.close();
-  if(ok)ok=!SD.exists(path.c_str())&&SD.rename(temp.c_str(),path.c_str());
-  if(!ok){SD.remove(temp.c_str());if(reason==Error::None&&total)reason=Error::SdWrite;}}
- return ok;
+ vTaskPrioritySet(nullptr,2);
+ {
+  std::optional<SharedSPILock> bus;
+  if(!internal)bus.emplace();
+  if(!finish())reason=Error::SdWrite;
+ }
+ return saved&&reason==Error::None;
+}
+
+// Separate HTTP/TLS latency from the decoder and I2S writes. One producer,
+// one consumer. The reader and HTTP handle outlive the producer.
+template<class Read> bool bufferedRadio(AudioPort& dev,Read read){
+ constexpr size_t capacity=196608;
+ auto* bytes=static_cast<uint8_t*>(heap_caps_malloc(capacity,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+ if(!bytes)return false;
+ StaticStreamBuffer_t control{};
+ auto fifo=xStreamBufferCreateStatic(capacity,1,bytes,&control);
+ struct Pump{Worker* owner;Read* read;StreamBufferHandle_t fifo;std::atomic<bool> stop{false},done{false};};
+ Pump pump{this,&read,fifo};
+ auto produce=[](void* arg){
+  auto& p=*static_cast<Pump*>(arg);
+  uint8_t block[1536];
+  while(p.owner->running()&&!p.stop){
+   int n=(*p.read)(block,sizeof block);if(n<=0)break;
+   for(int pos=0;pos<n&&p.owner->running()&&!p.stop;)
+    pos+=xStreamBufferSend(p.fifo,block+pos,n-pos,pdMS_TO_TICKS(50));
+  }
+  p.done=true;vTaskDelete(nullptr);
+ };
+ bool ok=false;
+ if(fifo&&xTaskCreate(produce,"icy-input",10240,&pump,4,nullptr)==pdPASS){
+  bool prime=true;
+  ok=mp3(dev,[&](uint8_t* b,unsigned n)->int{
+   if(prime){
+    uint32_t start=millis();
+    while(running()&&!pump.done&&xStreamBufferBytesAvailable(fifo)<96000&&millis()-start<5000)vTaskDelay(pdMS_TO_TICKS(25));
+    prime=false;
+   }
+   while(running()){
+    auto got=xStreamBufferReceive(fifo,b,n,pdMS_TO_TICKS(50));
+    if(got)return int(got);
+    if(pump.done)return 0;
+   }
+   return -1;
+  },true);
+  pump.stop=true;
+  while(!pump.done)vTaskDelay(1);
+ }
+ if(fifo)vStreamBufferDelete(fifo);
+ free(bytes);return ok;
 }
 struct IcyHeaders{uint32_t interval=0;bool invalid=false;utility::StreamInfo info;};
-esp_err_t headerEvent(esp_http_client_event_t* ev){
+static esp_err_t headerEvent(esp_http_client_event_t* ev){
  if(ev->event_id!=HTTP_EVENT_ON_HEADER||!ev->header_key||!ev->header_value||!ev->user_data)return ESP_OK;
  auto& h=*static_cast<IcyHeaders*>(ev->user_data);const char* k=ev->header_key;const char* v=ev->header_value;
  if(!strcasecmp(k,"icy-metaint")){
@@ -144,116 +352,255 @@ esp_err_t headerEvent(esp_http_client_event_t* ev){
  }return ESP_OK;
 }
 
-bool network(const Job& j,AudioDevice& dev){
- IcyHeaders metadata;esp_http_client_config_t cfg{};cfg.event_handler=headerEvent;cfg.user_data=&metadata;cfg.url=j.target.c_str();cfg.timeout_ms=8000;cfg.disable_auto_redirect=true;cfg.crt_bundle_attach=esp_crt_bundle_attach;
+struct FeedHeaders { std::string location; };
+static esp_err_t feedHeader(esp_http_client_event_t* ev){
+ if(ev->event_id==HTTP_EVENT_ON_HEADER && ev->header_key && ev->header_value &&
+    !strcasecmp(ev->header_key,"Location") && strnlen(ev->header_value,513)<=512)
+  static_cast<FeedHeaders*>(ev->user_data)->location=ev->header_value;
+ return ESP_OK;
+}
+__attribute__((noinline)) bool fetchFeed(const Job& j){
+ struct ifreq route{};
+ if(j.dest.empty()||j.dest.size()>=sizeof(route.ifr_name))return false;
+ std::memcpy(route.ifr_name,j.dest.c_str(),j.dest.size());
+ std::string diagnostic;
+ for(unsigned attempt=0;attempt<3&&running();++attempt){
+  if(attempt)for(unsigned i=0;i<attempt*10&&running();++i)vTaskDelay(pdMS_TO_TICKS(100));
+  std::string url=j.target;
+  bool transient=true;
+  for(unsigned hop=0;hop<=3&&running();++hop){
+   FeedHeaders headers;
+   esp_http_client_config_t cfg{};
+   cfg.url=url.c_str();cfg.if_name=&route;cfg.crt_bundle_attach=esp_crt_bundle_attach;
+   cfg.event_handler=feedHeader;cfg.user_data=&headers;cfg.disable_auto_redirect=true;
+   cfg.timeout_ms=12000;cfg.buffer_size=4096;cfg.user_agent="jacceOS/0.5c-2 RSS";
+   auto h=esp_http_client_init(&cfg);
+   if(!h){reason=Error::NoMemory;return false;}
+   struct Client {esp_http_client_handle_t h;~Client(){esp_http_client_cleanup(h);}} client{h};
+   esp_http_client_set_header(h,"Accept","application/rss+xml, application/atom+xml, application/xml, text/xml, */*");
+   esp_http_client_set_header(h,"Accept-Encoding","identity");
+   esp_http_client_set_header(h,"Connection","close");
+   const auto error=esp_http_client_open(h,0);
+   const int64_t length=error==ESP_OK?esp_http_client_fetch_headers(h):-1;
+   if(length<0){
+    int tls=0,flags=0;
+    esp_http_client_get_and_clear_last_tls_error(h,&tls,&flags);
+    diagnostic=flags||tls?"TLS "+std::to_string(tls)+" / "+std::to_string(flags):
+      std::string(error==ESP_OK?"HTTP headers ":"TCP ")+esp_err_to_name(error)+" / "+std::to_string(esp_http_client_get_errno(h));
+    if(flags)transient=false;
+    break;
+   }
+   const int code=esp_http_client_get_status_code(h);
+   if(code!=200){
+    diagnostic="HTTP "+std::to_string(code);
+    if(code==301||code==302||code==303||code==307||code==308){
+     auto next=utility::feedRedirect(url,headers.location);
+     if(!next.empty()&&hop<3){url=std::move(next);continue;}
+    }
+    transient=code==408 || code==429 || code>=500;
+    break;
+   }
+   utility::FeedDownload feed;
+   feed.data.reserve(length>0&&length<65536?size_t(length):8192);
+   char block[2048];
+   const uint32_t started=millis();
+   while(running()&&!feed.complete(length)&&millis()-started<35000){
+    const int n=esp_http_client_read(h,block,feed.next(length));
+    if(n<=0)break;
+    feed.data.append(block,n);
+   }
+   if(!running())return false;
+   if(feed.usable()){
+    std::lock_guard<std::mutex> l(guard);
+    output=std::move(feed.data);
+    return true;
+   }
+   transient=!feed.complete(length)&&!esp_http_client_is_complete_data_received(h);
+   diagnostic=std::string(transient?"HTTP 200 / incomplete ":"RSS/Atom XML / ")+std::to_string(feed.data.size())+" B";
+   break;
+  }
+  if(!transient)break;
+ }
+ if(running()){
+  std::lock_guard<std::mutex> l(guard);
+  output=std::move(diagnostic);
+ }
+ return false;
+}
+__attribute__((noinline)) bool radio(const Job& j){
+ IcyHeaders metadata;esp_http_client_config_t cfg{};cfg.event_handler=headerEvent;cfg.user_data=&metadata;cfg.url=j.target.c_str();cfg.timeout_ms=3000;cfg.buffer_size=4096;cfg.disable_auto_redirect=true;cfg.crt_bundle_attach=esp_crt_bundle_attach;
 
  struct ifreq route{};if(j.dest.empty()||j.dest.size()>=sizeof(route.ifr_name))return false;
  std::memcpy(route.ifr_name,j.dest.c_str(),j.dest.size());cfg.if_name=&route;
  auto h=esp_http_client_init(&cfg);if(!h)return false;bool ok=false;
 
- if(j.mode==Mode::Stream)esp_http_client_set_header(h,"Icy-MetaData","1");
+ esp_http_client_set_header(h,"Icy-MetaData","1");
  if(esp_http_client_open(h,0)==ESP_OK){
-  auto length=esp_http_client_fetch_headers(h);
-  if((length>=0||j.mode==Mode::Stream)&&esp_http_client_get_status_code(h)==200){
+  esp_http_client_fetch_headers(h);
+  if(esp_http_client_get_status_code(h)==200){
    esp_http_client_set_timeout_ms(h,1800);
-   if(j.mode==Mode::Stream){std::lock_guard<std::mutex> l(guard);stream=metadata.info;}
+   {std::lock_guard<std::mutex> l(guard);stream=metadata.info;}
    auto reader=[&](uint8_t* b,unsigned n)->int{
     for(unsigned retry=0;retry<5&&running();++retry){
      int got=esp_http_client_read(h,reinterpret_cast<char*>(b),n);
-     if(got>0&&j.mode==Mode::Stream){std::lock_guard<std::mutex> l(guard);stream.bytes=utility::saturatingAdd(stream.bytes,uint64_t(got));}
+     if(got>0){std::lock_guard<std::mutex> l(guard);stream.bytes=utility::saturatingAdd(stream.bytes,uint64_t(got));}
      if(got!=-ESP_ERR_HTTP_EAGAIN)return got;
     }return -1;
    };
-   if(j.mode==Mode::Stream&&!metadata.invalid){utility::IcyReader icy(metadata.interval);ok=mp3(dev,[&](uint8_t* b,unsigned n){return icy.read(b,n,reader,[](const std::string& block){auto title=jacce::text::sanitizeUntrusted(utility::icyField(block,"StreamTitle"),256);std::lock_guard<std::mutex> l(guard);if(!title.empty()||block.find("StreamTitle='';")!=std::string::npos)stream.title=std::move(title);});},true);}
-   else if(j.mode==Mode::Fetch&&length<=65536){std::string data;char b[1024];while(running()&&data.size()<65536){int n=reader(reinterpret_cast<uint8_t*>(b),std::min<unsigned>(sizeof b,65536-data.size()));if(n<0)break;if(!n){ok=true;break;}data.append(b,n);}
-    if(ok){std::lock_guard<std::mutex> l(guard);output=std::move(data);}
-   }
+   if(!metadata.invalid){utility::IcyReader icy(metadata.interval);ok=bufferedRadio(ports[1],[&](uint8_t* b,unsigned n){return icy.read(b,n,reader,[this](const std::string& block){auto title=jacce::text::sanitizeUntrusted(utility::icyField(block,"StreamTitle"),256);std::lock_guard<std::mutex> l(guard);if(!title.empty()||block.find("StreamTitle='';")!=std::string::npos)stream.title=std::move(title);});});}
   }
   esp_http_client_close(h);
  }
  esp_http_client_cleanup(h);return ok;
 }
-bool copyFile(const std::string& source,const std::string& dest){
- const std::string temp=dest+".jaccetmp";if(!utility::storagePath(temp))return false;
- File in,out;
- fs::FS* dst=nullptr;
- const auto* tmp=drives::localPath(temp);
- const auto* target=drives::localPath(dest);uint32_t left=0;
- {
-  SharedSPILock lock(pdMS_TO_TICKS(100));
-  if(!lock.locked()) return false;
-  auto* src=drives::filesystem(source);
-  dst=drives::filesystem(dest);
-  if(!src||!dst||dst->exists(target)||dst->exists(tmp))return false;
-  in=src->open(drives::localPath(source),FILE_READ);if(!in||in.isDirectory())return false;
-  left=in.size();out=dst->open(tmp,FILE_WRITE);if(!out)return false;
+#include "FileTransfer.inc"
+ // Each mode has a different FreeRTOS stack budget. Keep decoder, probe
+ // and recorder scratch buffers out of the shared dispatch frame.
+ __attribute__((noinline)) bool runProbe(const Job& j){
+   auto publish=[this](const char* line){std::lock_guard<std::mutex> l(guard);output+=line;};
+   reason=probe::run(j.target,j.dest,j.mode==Mode::Trace,cancel,publish);
+   return running()&&reason==Error::None;
  }
- bool ok=true;std::unique_ptr<uint8_t[]> buffer(new(std::nothrow) uint8_t[4096]);if(!buffer)ok=false;
- while(ok&&left&&running()){
-  unsigned n=std::min<uint32_t>(left,4096);
-  {SharedSPILock lock(pdMS_TO_TICKS(100));if(!lock.locked()||in.read(buffer.get(),n)!=n||out.write(buffer.get(),n)!=n){ok=false;break;}}
-  left-=n;vTaskDelay(1);
+ __attribute__((noinline)) bool playPrivate(AudioPort& dev,const Job& j){
+  Pcm out{dev};
+  bool ok=rec::play(j.target.substr(1),[&](const int16_t* p,unsigned n,unsigned ch,unsigned rate){
+   return out.feed(p,n,ch,rate);
+  })&&out.flush();
+  phonejournal::wipe(out.block,sizeof out.block);
+  return ok;
  }
- {
-  SharedSPILock lock;in.close();out.flush();out.close();
-  ok=ok&&!left&&running()&&!dst->exists(target)&&dst->rename(tmp,target);
-  if(!ok)dst->remove(tmp);
- }
- return ok;
-}
-// Keep the internal stack available even after long periods of heap fragmentation.
-alignas(16) StackType_t workerStack[16384 / sizeof(StackType_t)];
-StaticTask_t workerControl;
-TaskHandle_t worker=nullptr;
-Job pending;
-void execute(Job* j){
- AudioDevice dev;bool ok=false;
- bool audio=j->mode==Mode::Play||j->mode==Mode::AlarmPlay||j->mode==Mode::Stream;
- bool ready=!audio;
- if(j->mode==Mode::Record){
-  SharedSPILock lock(pdMS_TO_TICKS(350));
-  if(!lock.locked())reason=Error::Busy;
-  else if(SD.cardType()==CARD_NONE)reason=Error::NoSd;
-  else if(!SD.exists("/Voice")&&!SD.mkdir("/Voice"))reason=Error::SdWrite;
- }
- if(j->mode==Mode::Record)ready=reason==Error::None;
- if(audio&&reason==Error::None)for(unsigned i=0;i<20&&running()&&!ready;i++){ready=dev.prepare(75,false);if(!ready)vTaskDelay(pdMS_TO_TICKS(25));}
- if(!ready&&reason==Error::None&&running())reason=dev.error()==handheld::voice::Code::Busy?Error::AudioBusy:Error::AudioUnavailable;
- if(ready){
-  if(j->mode==Mode::Ping||j->mode==Mode::Trace){
-   auto publish=[](const char* line){std::lock_guard<std::mutex> l(guard);output+=line;};
-   reason=probe::run(j->target,j->dest,j->mode==Mode::Trace,cancel,publish);
-   ok=running()&&reason==Error::None;
+ __attribute__((noinline)) bool execute(){
+  auto& j=pending;
+  const unsigned mode=unsigned(j.mode);
+  if(j.mode==Mode::Ping||j.mode==Mode::Trace)return runProbe(j);
+  if(j.mode==Mode::Copy)return batchCopy(j);
+  if(j.mode==Mode::Fetch)return fetchFeed(j);
+  auto& dev=ports[mode==5?3:mode];
+  dev.cancelled=&cancel;
+  dev.progress=j.mode==Mode::Record?0:millis();
+  if(j.mode==Mode::Record){
+   if(j.dest=="C"||j.dest.size()==2){
+    bool ok=rec::capture(cancel,j.dest=="C",j.target,j.dest.back());
+    if(!ok)reason=Error::CaptureFailed;
+    return ok;
+   }
+   return record(dev,j.target,j.dest);
   }
-  else if(j->mode==Mode::Play||j->mode==Mode::AlarmPlay)ok=play(dev,j->target);
-  else if(j->mode==Mode::Record)ok=record(dev,j->target);
-  else if(j->mode==Mode::Copy)ok=copyFile(j->target,j->dest);else ok=network(*j,dev);
-  if(audio){if(running())dev.drain();else dev.flush();dev.end();}
+  bool ready=false;
+  for(unsigned i=0;i<20&&running()&&!ready;i++){
+   ready=dev.prepare(75,false);if(!ready)vTaskDelay(pdMS_TO_TICKS(25));
+  }
+  if(!ready){if(running())reason=Error::AudioUnavailable;return false;}
+  bool ok;
+  if(j.mode==Mode::Play&&j.dest=="JCR")ok=playPrivate(dev,j);
+  else ok=j.mode==Mode::Stream?radio(j):play(dev,j.target);
+  if(running())dev.drain();
+  dev.end();
+  return ok;
  }
- if(!ok&&reason==Error::None&&!cancel.load())reason=Error::Invalid;
- *j={};pm::hold(pm::Hold::Utility,false);state=ok?2:cancel.load()&&reason==Error::None?0:-1;
-}
-void task(void*){
- for(;;){
-  ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-  execute(&pending);
+ void run(){
+  bool ok=execute();
+  if(!ok&&reason==Error::None&&!cancel)reason=Error::Invalid;
+  std::lock_guard<std::mutex> lock(lifecycle);
+  if(pending.dest=="JCR"){
+   rec::failure=!ok&&!cancel;
+   rec::privatePlay=false;
+  }
+  pending={};
+  if(!--jobs)pm::hold(pm::Hold::Utility,false);
+  state=ok?2:cancel&&reason==Error::None?0:-1;
  }
-
+};
+Worker workers[utility::jobCount];
+// The decoder uses a large stack. Reserve the radio stack up front so
+// opening tools before starting playback cannot fragment it away.
+alignas(16) StackType_t radioStack[16384/sizeof(StackType_t)];
+StaticTask_t radioControl;
+TaskHandle_t radioTask=nullptr;
+// Probes only use sockets and RAM. Keep their stacks out of DMA-capable memory.
+EXT_RAM_BSS_ATTR alignas(16) StackType_t probeStacks[2][6144/sizeof(StackType_t)];
+StaticTask_t probeControl[2];
+TaskHandle_t probeTasks[2]{};
+void persistentLoop(void* arg){
+ for(;;){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);static_cast<Worker*>(arg)->run();}
+}
+void runOnce(void* arg){
+ static_cast<Worker*>(arg)->run();vTaskDelete(nullptr);
 }
 }
-bool start(Mode mode,const std::string& target,const std::string& dest){
- if(mode==Mode::Copy){if(!utility::storagePath(target)||!utility::storagePath(dest)||utility::volumeRoot(target)||utility::volumeRoot(dest)||target==dest)return false;}else if(mode==Mode::Play||mode==Mode::AlarmPlay||mode==Mode::Record){if(!utility::userPath(target)||target=="/")return false;}
+bool start(Mode mode,const std::string& target,const std::string& dest,const std::vector<std::string>* files,bool cut){
+ const auto n=unsigned(mode);
+ if(n>=utility::jobCount)return false;
+ if(mode==Mode::Copy){if(!utility::storagePath(target)||!utility::storagePath(dest)||utility::volumeRoot(target)||utility::volumeRoot(dest)||target==dest)return false;}else if(mode==Mode::Play&&utility::internalPath(target)){if(!utility::storagePath(target))return false;}else if(mode==Mode::Play||mode==Mode::AlarmPlay||mode==Mode::Record){if(!utility::userPath(target)||target=="/")return false;}
  else if(mode==Mode::Ping||mode==Mode::Trace){if(!utility::validHost(target))return false;}
  else if(target.size()>512||(target.rfind("https://",0)!=0&&target.rfind("http://",0)!=0)||target.find('@')!=std::string::npos||target.find_first_of("\r\n\t ")!=std::string::npos)return false;
- int old=state.load();if(old==1||!state.compare_exchange_strong(old,1))return false;cancel=false;reason=Error::None;currentMode=mode;audioProgress=millis();{std::lock_guard<std::mutex> l(guard);output.clear();if(mode==Mode::Stream)stream={};}
- if(!worker)worker=xTaskCreateStatic(task,"utility",sizeof workerStack,nullptr,1,workerStack,&workerControl);
- if(!worker){reason=Error::NoMemory;state=-1;return false;}
- pending={mode,target,dest};
- pm::hold(pm::Hold::Utility,true);
- xTaskNotifyGive(worker);
- return true;
+ std::lock_guard<std::mutex> lock(lifecycle);
+ auto& w=workers[n];
+ if(w.state==1)return false;
+ if((mode==Mode::Stream||mode==Mode::Play)&&workers[2].state==1)return false;
+ if(mode==Mode::Play)transport.reset();
+ w.cancel=false;w.reason=Error::None;
+ {std::lock_guard<std::mutex> data(w.guard);w.output.clear();if(n==1)w.stream={};}
+ if(utility::audioJob(n)&&!(mode==Mode::Record&&(dest=="C"||dest.size()==2))&&!ensureMixer()){w.reason=Error::NoMemory;w.state=-1;return false;}
+ if(mode==Mode::AlarmPlay)ports[3].progress=millis();
+ if(mode==Mode::Record){rec::nativeNote=dest.size()==2;capturedFrames=0;ports[2].progress=0;workers[0].cancel=true;workers[1].cancel=true;}
+ w.pending={mode,target,dest};
+ if(files){w.pending.files=*files;w.pending.cut=cut;}
+ w.state=1;
+ if(!jobs++)pm::hold(pm::Hold::Utility,true);
+ constexpr const char* names[]={"player","radio","recorder","rss","copy","alarm-pcm","ping","trace"};
+ constexpr unsigned sizes[]={16384,16384,12288,14336,8192,16384,6144,6144};
+ if(mode==Mode::Stream){
+  if(!radioTask)radioTask=xTaskCreateStatic(persistentLoop,names[n],sizeof radioStack,&w,utility::priority(n),radioStack,&radioControl);
+  if(radioTask){xTaskNotifyGive(radioTask);return true;}
+ }else if(mode==Mode::Ping||mode==Mode::Trace){
+  const unsigned i=n-unsigned(Mode::Ping);
+  auto& task=probeTasks[i];
+  if(!task)task=xTaskCreateStatic(persistentLoop,names[n],sizeof probeStacks[i],&w,utility::priority(n),probeStacks[i],&probeControl[i]);
+  if(task){xTaskNotifyGive(task);return true;}
+ }else if(xTaskCreate(runOnce,names[n],sizes[n],&w,utility::priority(n),nullptr)==pdPASS)return true;
+ if(!--jobs)pm::hold(pm::Hold::Utility,false);
+ w.pending={};w.reason=Error::NoMemory;w.state=-1;
+ return false;
 }
-void resetStream(){std::lock_guard<std::mutex> l(guard);stream={};}
-utility::StreamInfo streamInfo(){std::lock_guard<std::mutex> l(guard);return stream;}
-void stop(){cancel=true;}void stopNormal(){if(currentMode!=Mode::AlarmPlay)stop();}uint32_t lastAudioProgress(){return audioProgress.load();}bool alarmPlaying(){return currentMode==Mode::AlarmPlay&&state==1;}void stopRecording(){if(currentMode==Mode::Record)stop();}void stopNetwork(){if(currentMode==Mode::Stream||currentMode==Mode::Fetch||currentMode==Mode::Ping||currentMode==Mode::Trace)stop();}void stopAudio(){auto m=currentMode.load();if(m==Mode::Play||m==Mode::Stream||m==Mode::Record)stop();}int status(){return state.load();}utility::Error error(){return reason.load();}bool networkActive(){auto m=currentMode.load();return state==1&&!cancel&&(m==Mode::Stream||m==Mode::Fetch||m==Mode::Ping||m==Mode::Trace);}std::string result(){std::lock_guard<std::mutex> l(guard);return output;}
+int status(unsigned n){return n<utility::jobCount?workers[n].state.load():0;}
+note::State noteState(){
+ const uint32_t target=transport.seek.load();
+ return {target==UINT32_MAX?transport.frame.load():target,transport.count.load(),transport.paused.load()};
+}
+void noteControl(int seconds){
+ if(status(0)!=1)return;
+ if(!seconds){transport.paused=!transport.paused;return;}
+ const auto s=noteState();
+ if(s.count)transport.seek=note::jump(s.frame,seconds,s.count);
+}
+bool recording(){return status(2)==1;}
+bool alarmPlaying(){return status(5)==1;}
+bool audioActive(){return status(0)==1||status(1)==1||recording()||alarmPlaying();}
+bool active(){for(auto& w:workers)if(w.state==1)return true;return false;}
+void resetStream(){auto& w=workers[1];std::lock_guard<std::mutex> l(w.guard);w.stream={};}
+utility::StreamInfo streamInfo(){auto& w=workers[1];std::lock_guard<std::mutex> l(w.guard);return w.stream;}
+void stop(unsigned n){if(n<utility::jobCount)workers[n].cancel=true;}
+void stop(){for(auto& w:workers)w.cancel=true;}
+uint32_t lastAudioProgress(){return ports[3].progress.load();}
+void stopRecording(){stop(2);}
+void stopNetwork(){for(unsigned i:{1,3,6,7})stop(i);}
+void stopAudio(){for(unsigned i:{0,1,2})stop(i);}
+utility::Error error(unsigned n){return n<utility::jobCount?workers[n].reason.load():Error::Invalid;}
+bool networkActive(){for(unsigned i:{1,3,6,7})if(status(i)==1&&!workers[i].cancel)return true;return false;}
+std::string result(unsigned n){
+ if(n==2){
+  if(rec::nativeNote){
+   auto t=rec::duration.load();char line[48];snprintf(line,sizeof line,"U22 WAV  %02u:%02u:%02u",unsigned(t/3600),unsigned(t/60%60),unsigned(t%60));return line;
+  }
+  const auto code=ports[2].progress.load();
+  if(!code)return {};
+  const unsigned sec=capturedFrames.load()/50;
+  char time[40];
+  std::snprintf(time,sizeof time,"G.711u %s   %02u:%02u:%02u",code==1?"HW":"SW",sec/3600,sec/60%60,sec%60);
+  return time;
+ }
+ if(n>=utility::jobCount)return {};
+ auto& w=workers[n];std::lock_guard<std::mutex> l(w.guard);return w.output;
+}
 }

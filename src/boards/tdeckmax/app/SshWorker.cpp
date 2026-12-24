@@ -1,3 +1,4 @@
+#include "Archive.h"
 #include "SshWorker.h"
 #include <Arduino.h>
 #include <atomic>
@@ -70,7 +71,7 @@ Phase run(Job& j){
   if(pending.empty()){std::lock_guard<std::mutex> l(guard);pending.swap(input);}
   if(!pending.empty()){auto n=libssh2_channel_write(ch,pending.data(),pending.size());if(n>0)pending.erase(0,n);else if(n!=LIBSSH2_ERROR_EAGAIN&&n<0)break;}
   char b[512];bool error=false;
-  for(int stream=0;stream<2;stream++){auto n=libssh2_channel_read_ex(ch,stream,b,sizeof b);if(n>0){std::lock_guard<std::mutex> l(guard);transcript.add(b,n);}else if(n<0&&n!=LIBSSH2_ERROR_EAGAIN)error=true;}
+  for(int stream=0;stream<2;stream++){auto n=libssh2_channel_read_ex(ch,stream,b,sizeof b);if(n>0){std::lock_guard<std::mutex> l(guard);transcript.add(b,n);jacce::fw::phonejournal::logLine(0,std::string(b,n));}else if(n<0&&n!=LIBSSH2_ERROR_EAGAIN)error=true;}
   if(error)break;pause();
  }
  if(!cancel)retry([&]{return libssh2_channel_close(ch);},1000);

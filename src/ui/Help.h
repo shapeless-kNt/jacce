@@ -120,7 +120,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Open a folder and select a document. Use the arrows to change pages. Go back to return to the file list.");
     }
     if (app == "files") {
-        return TR("Tap Drive to switch between microSD and Internal. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nTo copy a file, open it and choose Advanced. Start the destination path with / for microSD or int:/ for Internal.");
+        return TR("Tap a drive or folder to expand it. Tap to open a file. Hold a file or folder for details. Use Select for multiple files, then Copy or Cut. Open the destination and tap Paste. Only empty folders can be deleted.\n\nModem requires your PIN. Copies in /Modem/ on microSD are not encrypted. Deletion is permanent.");
     }
     if (app == "navigation") {
         return TR("Select a monochrome PBM map. Enable GNSS for a fix. To show your position, the map needs a matching .bounds file.");

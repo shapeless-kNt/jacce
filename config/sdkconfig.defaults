@@ -73,3 +73,7 @@ CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 # blocks in one lookahead window. Neither value changes the disk format.
 CONFIG_LITTLEFS_CACHE_SIZE=4096
 CONFIG_LITTLEFS_LOOKAHEAD_SIZE=256
+
+# Allow simultaneous TLS streams and feed downloads without exhausting DMA RAM.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_LWIP_MAX_SOCKETS=16

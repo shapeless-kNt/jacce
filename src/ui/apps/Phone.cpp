@@ -1,4 +1,5 @@
 #include "../I18n.h"
+#include "CallArchive.h"
 
 #include "../Shell.h"
 #include "../Text.h"
@@ -12,7 +13,7 @@ namespace {
 
 using namespace jacce::model;
 
-enum PageKind { kPad, kRecent };
+enum PageKind { kPad, kRecent, kRecordings };
 
 class Phone final : public PagedApp {
 public:
@@ -25,7 +26,10 @@ public:
     uint32_t badge() const override { return shell::model().missedCalls(); }
     void openItem(uint32_t) override { reset(kPad); openRecent(); }
 
+    CallArchive archive;
+    void onStop() override {archive.close();PagedApp::onStop();}
     void tick(uint32_t now) override {
+        if(top().kind==kRecordings)archive.tick();
         PagedApp::tick(now);
         if (first_unseen_ && top().kind == kRecent && shell::canReadMessages()) {
             lv_obj_update_layout(body_);
@@ -61,9 +65,11 @@ protected:
         first_unseen_ = nullptr;
         lv_obj_t* pg = w::page(root);
         if (p.kind == kPad) buildPad(pg);
+        else if(p.kind==kRecordings)archive.show(pg,[this]{invalidate();});
         else buildRecent(pg);
     }
     void leaving(const Page& p) override {
+        if(p.kind==kRecordings)archive.close();
         if (p.kind == kPad && number_) draft_ = lv_textarea_get_text(number_);
     }
 
@@ -99,12 +105,70 @@ private:
         lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_CENTER, 0);
     }
 
+    // Compare complete national numbers. Preserve initial zeroes (Italian
+    // landlines) and prefer an exact international match over a local one.
+    static std::string national(const std::string& n) {
+        if (n.empty() || n.front() != '+') return n;
+        if (n.size() < 3) return {};
+        if (n[1] == '1' || n[1] == '7') return n.substr(2);
+        const int prefix = (n[1]-'0')*10 + n[2]-'0';
+        if (prefix == 20 || prefix == 27 || (prefix >= 30 && prefix <= 34) ||
+            prefix == 36 || prefix == 39 || prefix == 40 || prefix == 41 ||
+            (prefix >= 43 && prefix <= 49) || (prefix >= 51 && prefix <= 58) ||
+            (prefix >= 60 && prefix <= 66) || prefix == 81 || prefix == 82 ||
+            prefix == 84 || prefix == 86 || (prefix >= 90 && prefix <= 95) || prefix == 98)
+            return n.substr(3);
+        return n.size() > 4 ? n.substr(4) : std::string{};
+    }
+    static std::string canonical(const std::string& raw) {
+        auto n = text::mobileNumber(raw, false);
+        if (n.rfind("00", 0) == 0) n.replace(0, 2, "+");
+        return n;
+    }
+    static const Contact* lookup(const std::string& number) {
+        const auto n = canonical(number);
+        const auto local = national(n);
+        if (local.empty()) return nullptr;
+        const Contact* match = nullptr;
+        for (const auto& c : shell::model().contacts) {
+            if (c.phone.empty()) continue;
+            const auto saved = canonical(c.phone);
+            if (saved == n) return &c;
+            if (!match && national(saved) == local) match = &c;
+        }
+        return match;
+    }
+    void refreshContact() {
+        const std::string raw = lv_textarea_get_text(number_);
+        const auto* c = lookup(raw);
+        const std::string add = TR("+ Add");
+        lv_label_set_text(contactAction_, raw.find_first_not_of(' ')==std::string::npos ? TR("Contacts") : c ? TR("Edit") : add.c_str() + (add.rfind("+ ",0)==0 ? 2 : 0));
+        lv_label_set_text(contactName_, c ? c->name.c_str() : "");
+    }
+    void showContact() {
+        const std::string raw = lv_textarea_get_text(number_);
+        if (raw.find_first_not_of(' ')==std::string::npos) {
+            shell::openContact(0);
+            return;
+        }
+        if (text::mobileNumber(raw, false).empty()) {
+            shell::toast(TR("Number"), TR("Check the phone number."));
+            lv_group_focus_obj(number_);
+            return;
+        }
+        if (const auto* c = lookup(raw)) shell::openContact(c->id);
+        else shell::newContact({0, "", raw, ""});
+    }
+
     void buildPad(lv_obj_t* pg) {
         if (!shell::model().features.cellular) return buildEmergency(pg);
         const uint32_t missed = shell::model().missedCalls();
         std::string recent = TR("Recent");
         if (missed) recent += " " + std::to_string(missed);
         w::header(pg, TR("Phone"), recent.c_str(), [this] { openRecent(); });
+        contactName_ = w::label(pg, "", theme::kFontSmall, false);
+        lv_obj_set_style_text_align(contactName_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_height(contactName_, theme::kFontSmall->line_height + 4);
         number_ = w::textarea(pg, TR("Number"), true);
         lv_obj_set_style_text_font(number_, theme::kFontTitle, 0);
         lv_obj_set_style_text_align(number_, LV_TEXT_ALIGN_CENTER, 0);
@@ -134,6 +198,17 @@ private:
         lv_obj_t* r = w::buttonRow(pg);
         lv_obj_t* b = w::button(r, TR(LV_SYMBOL_CALL " Call"), [this] { call(); }, true);
         lv_obj_set_width(b, 150);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        auto* action = w::button(r, "", [this] { showContact(); });
+        lv_obj_update_layout(b);
+        lv_obj_set_height(action, lv_obj_get_height(b));
+        lv_obj_set_width(action, 0);
+        lv_obj_set_flex_grow(action, 1);
+        lv_obj_set_style_pad_hor(action, 1, 0);
+        contactAction_ = lv_obj_get_child(action, 0);
+        lv_obj_set_style_text_font(contactAction_, theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0), 0);
+        w::on(number_, LV_EVENT_VALUE_CHANGED, [this] { refreshContact(); });
+        refreshContact();
         status_ = w::label(pg, statusLine(), theme::kFontStatus, false);
         lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_CENTER, 0);
         lv_group_focus_obj(number_);
@@ -146,7 +221,7 @@ private:
 
     void buildRecent(lv_obj_t* pg) {
         Model& m = shell::model();
-        w::header(pg, TR("Recent calls"));
+        w::header(pg, TR("Recent calls"),TR("Recordings"),[this]{push(kRecordings);});
         body_ = w::scrollBody(pg);
         const int64_t now = shell::now();
         if (!m.call_log.empty())
@@ -156,9 +231,11 @@ private:
             const bool missed = e.dir == CallDir::Missed;
             const bool unseen = missed && !e.seen;
             const std::string number = e.number;
-            const std::string title = number.empty() ? TR("Unknown caller") : e.name.empty() ? number : e.name;
+            const auto* contact = lookup(number);
+            const auto& name = contact ? contact->name : e.name;
+            const std::string title = number.empty() ? TR("Unknown caller") : name.empty() ? number : name;
             std::string sub;
-            if (!e.name.empty() && !number.empty()) sub = number + " · ";
+            if (!name.empty() && !number.empty()) sub = number + " · ";
             if (missed) {
                 if (!unseen) sub += TR("Missed");
             } else {
@@ -201,6 +278,8 @@ private:
 
     bool show_unseen_ = false;
     lv_obj_t* first_unseen_ = nullptr;
+    lv_obj_t* contactName_ = nullptr;
+    lv_obj_t* contactAction_ = nullptr;
     lv_obj_t* number_ = nullptr;
     lv_obj_t* status_ = nullptr;
     std::string draft_;

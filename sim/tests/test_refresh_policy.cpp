@@ -247,6 +247,15 @@ static void simulatedPanelDay() {
     CHECK(p.policy().fullCount()==2);
 }
 int main() {
+    // A lost transfer must be retryable even when the frame diff is empty.
+    EpdRefreshPolicy repair;
+    repair.markDirty(R(2,30,112,81),100);
+    CHECK(repair.poll(150,false).kind==RefreshKind::Partial);
+    repair.requestFull(500);
+    repair.reconcile(Rect{},0);
+    CHECK(repair.poll(850,true).kind==RefreshKind::None);
+    CHECK(repair.poll(851,false).kind==RefreshKind::Full);
+    CHECK(!repair.pending());
     simulatedPanelDay();
     waitsForSettle();
     typingStreamsWithoutWaitingForTheWord();

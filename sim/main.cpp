@@ -22,7 +22,7 @@
 #include "lvgl.h"
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5c"
+#define JACCE_VERSION "0.5c-2"
 #endif
 
 namespace {

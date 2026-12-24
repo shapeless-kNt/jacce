@@ -9,6 +9,8 @@ class AudioDevice {
 public:
     bool prepare(uint8_t volume, bool record = false);
     bool capture(bool enabled);
+    bool beginNote();
+    bool readNote(uint8_t* output,bool& hardware);
     size_t read(int16_t* pcm, size_t samples);
     size_t write(const int16_t* pcm, size_t samples);
 

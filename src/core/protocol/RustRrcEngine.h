@@ -183,7 +183,7 @@ private:
     bool _joinConfirmed = false, _nicknameDirty = false, _joinFromStored = false;
     handheld::rrc::Directory _directory;
     Handle _link, _candidate;
-    uint64_t _deadline = 0, _retryAt = 0, _onlineAt = 0, _directoryDeadline = 0, _identifyBorn = 0;
+    uint64_t _deadline = 0, _retryAt = 0, _retryUntil = 0, _onlineAt = 0, _directoryDeadline = 0, _identifyBorn = 0;
     handheld::rrc::PendingPings _pings;
     handheld::rrc::ContentRate _rate;
     uint32_t _sequence = 0;

@@ -28,6 +28,7 @@ public:
     void read(const std::string& room, uint32_t line_id);
     void clearHistory(const std::string& room);
     void send(const std::string& text);
+    bool author(uint32_t id, std::function<void(std::string,std::string)> done);
     bool resolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done);
     bool queuedText(const std::string& hub,const std::string& room,const std::string& text);
 

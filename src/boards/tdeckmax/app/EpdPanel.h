@@ -23,7 +23,7 @@ public:
 
     void tick(uint32_t now_ms);
 
-    bool idle(uint32_t now_ms) const { return !policy_.pending() && !busy(now_ms); }
+    bool idle(uint32_t now_ms) const { return !busy(now_ms) && !retry_.load() && !policy_.pending(); }
 
     const epd::EpdRefreshPolicy& policy() const { return policy_; }
 
@@ -52,7 +52,7 @@ private:
     bool ready_ = false;
     void* task_ = nullptr;
     Job job_;
-    std::atomic<bool> busy_{false};
+    std::atomic<bool> busy_{false}, retry_{false};
 };
 
 }

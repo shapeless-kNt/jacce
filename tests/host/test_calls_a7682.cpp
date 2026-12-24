@@ -648,4 +648,112 @@ TEST(disappeared_setup_is_bounded_even_without_release_indication) {
     CHECK_EQ(r.tr.find("RAIL OFF"), -1L);
 }
 
+TEST(native_audio_b15_voice_leg_and_binary_stream){
+    using A=NativeAudio;A a;Rig r;
+    r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+    r.resp["AT+CGMR"]=L("+CGMR: A011B15A7682M7")+L("OK");
+    CHECK(r.bootToIdle());r.step(500);
+    r.m->serviceAudio(a);CHECK(a.supported);CHECK(!a.leg);
+    strcpy(a.file,"c:/jcr_0011223344556677.amr");
+    CHECK(a.validFile());
+    auto command=[&](A::Op op){
+        a.op=op;a.status=A::Request;
+        for(int i=0;i<100&&a.status==A::Request;i++){r.m->serviceAudio(a);r.step(10);}
+        return a.status.load();
+    };
+    CHECK(command(A::Mixed)==A::Failed);
+    CHECK(r.m->dial(number));r.step(100);r.feed(L(mo));
+    r.resp["AT+CREC=?"]=L("+CREC: (0-2),FILEPATH")+L("OK");
+    CHECK(command(A::MixedSupport)==A::Failed);
+    r.resp["AT+CREC=?"]=L("+CREC: (0-3),[{non-ascii}]\"FILEPATH\"")+L("OK");
+    CHECK(command(A::MixedSupport)==A::Done);
+    r.resp["AT+CLCC"]=L(mo)+L("OK");r.m->serviceAudio(a);CHECK(a.leg);a.token=a.leg.load();
+    CHECK(command(A::Leg)==A::Done);
+    r.resp["AT+CREC=3,\"c:/jcr_0011223344556677.amr\""]=L("+CREC: 3")+L("OK");
+    CHECK(command(A::Mixed)==A::Done);
+    r.feed(L("+CLCC: 1,0,1,0,0"));r.m->serviceAudio(a);CHECK(a.interrupted);
+    r.resp["AT+CREC=0"]=L("+CREC: 0")+L("OK");
+    CHECK(command(A::Stop)==A::Done);
+    r.feed(L("+CLCC: 1,0,6,0,0"));r.resp["AT+CLCC"]=L("OK");r.step(500);
+    r.resp["AT+FSCD?"]=L("+FSCD: C:/other")+L("OK");
+    CHECK(command(A::Root)==A::Failed);
+    r.resp["AT+FSCD?"]=L("+FSCD: C:/")+L("OK");
+    CHECK(command(A::Root)==A::Done);
+    r.resp["AT+FSATTRI=\"c:/jcr_0011223344556677.amr\""]=L("ERROR");
+    r.resp["AT+FSATTRI=\"jcr_0011223344556677.amr\""]=L("+FSATTRI: 74284")+L("OK");
+    CHECK(command(A::Size)==A::Done);CHECK(a.value==74284);
+    const std::string payload=std::string(1,'\0')+L("RING")+L("OK")+L("NO CARRIER");
+    a.want=payload.size();
+    r.resp["AT+CFTRANTX=\"c:/jcr_0011223344556677.amr\",0,"+std::to_string(a.want)]=
+      L("+CFTRANTX: DATA,"+std::to_string(a.want))+payload+L("+CFTRANTX: 0")+L("OK");
+    CHECK(command(A::Read)==A::Done);
+    CHECK(std::memcmp(a.bytes,payload.data(),payload.size())==0);
+    r.resp["AT+FSDEL=\"jcr_0011223344556677.amr\""]=L("OK");
+    CHECK(command(A::Root)==A::Done);
+    CHECK(command(A::Delete)==A::Done);
+    CHECK(r.uart.cmds.back()=="AT+FSDEL=\"jcr_0011223344556677.amr\"");
+    CHECK(r.m->state()==ModemState::Idle);
+}
+TEST(modem_drive_read_only_listing_and_binary_copy){
+    using A=NativeAudio;A a;Rig r;
+    r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+    r.resp["AT+CGMR"]=L("+CGMR: A011B15A7682M7")+L("OK");
+    CHECK(r.bootToIdle());r.step(500);
+    auto command=[&](A::Op op){
+        a.op=op;a.status=A::Request;
+        for(int i=0;i<100&&a.status==A::Request;i++){r.m->serviceAudio(a);r.step(10);}
+        return a.status.load();
+    };
+    r.resp["AT+FSLS=2"]=L("+FSLS: FILES:")+L("record.wav")+L("test 2.amr")+L("../bad")+L("OK");
+    r.resp["AT+FSCD?"]=L("+FSCD: C:/")+L("OK");
+    CHECK(command(A::Root)==A::Done);
+    CHECK(command(A::Files)==A::Done);
+    CHECK(a.files.size()==2);if(a.files.size()!=2)return;
+    CHECK(a.files[0]=="record.wav");CHECK(a.files[1]=="test 2.amr");
+    for(auto invalid:{"..","a/b","a\\b","*.wav","x\"","x\rAT","C:foo","bad."}){
+        a.source=invalid;CHECK(command(A::FileSize)==A::Failed);
+        CHECK(command(A::FileDelete)==A::Failed);
+    }
+    a.source=a.files[0];
+    r.resp["AT+FSATTRI=\"record.wav\""]=L("+FSATTRI: 74284")+L("OK");
+    CHECK(command(A::FileSize)==A::Done);CHECK(a.value==74284);
+    std::string bytes=std::string(1,'\0')+L("RING")+L("OK");
+    a.offset=1024;a.want=bytes.size();
+    r.resp["AT+CFTRANTX=\"c:/record.wav\",1024,"+std::to_string(a.want)]=
+        L("+CFTRANTX: DATA,"+std::to_string(a.want))+bytes+L("+CFTRANTX: 0")+L("OK");
+    CHECK(command(A::FileRead)==A::Done);CHECK(!memcmp(a.bytes,bytes.data(),bytes.size()));
+    for(auto& c:r.uart.cmds)CHECK(c.find("AT+FSDEL")==std::string::npos);
+    r.resp["AT+FSDEL=\"record.wav\""]=L("OK");
+    CHECK(command(A::FileDelete)==A::Done);
+    CHECK(sent(r,"AT+FSDEL=\"record.wav\"")==1);
+    CHECK(r.m->dial(number));r.step(100);r.feed(L(mo));
+    CHECK(command(A::Files)==A::Failed);CHECK(command(A::FileRead)==A::Failed);
+    CHECK(command(A::FileDelete)==A::Failed);
+    CHECK(sent(r,"AT+FSDEL=\"record.wav\"")==1);
+}
+TEST(native_audio_b15_incoming_refuses_ambiguous_leg){
+    using A=NativeAudio;A a;Rig r;
+    r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+    r.resp["AT+CGMR"]=L("+CGMR: A011B15A7682M7")+L("OK");
+    CHECK(r.bootToIdle());r.step(500);r.m->serviceAudio(a);
+    strcpy(a.file,"c:/jcr_0011223344556677.wav");
+    r.feed(L(mt));r.m->serviceAudio(a);CHECK(!a.leg);
+    a.op=A::Mixed;a.status=A::Request;r.m->serviceAudio(a);CHECK(a.status==A::Failed);
+    CHECK(r.m->answer());r.step(100);r.m->serviceAudio(a);CHECK(a.leg);
+    a.token=a.leg.load();a.op=A::Leg;a.status=A::Request;
+    r.resp["AT+CLCC"]=L("+CLCC: 2,1,0,0,0")+L("+CLCC: 3,1,5,0,0")+L("OK");
+    for(int i=0;i<100&&a.status==A::Request;i++){r.m->serviceAudio(a);r.step(10);}
+    CHECK(a.status==A::Failed);r.m->serviceAudio(a);CHECK(!a.leg);
+    CHECK(r.m->state()==ModemState::Active);
+    r.feed(L("+CLCC: 2,1,6,0,0"));r.m->serviceAudio(a);CHECK(!a.leg);
+    for(const auto& cmd:r.uart.cmds)CHECK(cmd.find("AT+CREC=")==std::string::npos);
+}
+TEST(native_audio_rejects_unverified_revision){
+    NativeAudio a;Rig r;
+    r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+    r.resp["AT+CGMR"]=L("+CGMR: UNKNOWN")+L("OK");
+    CHECK(r.bootToIdle());r.step(500);r.m->serviceAudio(a);CHECK(!a.supported);
+    a.op=NativeAudio::Local;a.status=NativeAudio::Request;r.m->serviceAudio(a);
+    CHECK(a.status==NativeAudio::Failed);
+}
 int main() { return jacce_test::runAll(); }

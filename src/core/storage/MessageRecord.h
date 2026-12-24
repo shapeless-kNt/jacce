@@ -1,4 +1,5 @@
 #pragma once
+#include "ColdBlock.h"
 
 #include <esp_heap_caps.h>
 #include "AtomicStream.h"
@@ -143,8 +144,22 @@ class BufferedFileReader {
 public:
     explicit BufferedFileReader(File& file, TimestampToken* token = nullptr) : _file(file), _token(token) {}
     int read() {
+        if(!_decoded.empty()){
+            int v=_at<_decoded.size()?int(uint8_t(_decoded[_at++])):-1;
+            if(_token)_token->observe(v);
+            return v;
+        }
         if (_position == _length) {
             _length = _file.read(_bytes, sizeof(_bytes)); _position = 0;
+            if(_length>=10&&_file.position()==_length&&jacce::cold::packed(_bytes,_length)){
+                std::string encoded((char*)_bytes,_length);
+                size_t rest=_file.size()-_length;
+                encoded.resize(_file.size());
+                if((rest&&_file.read((uint8_t*)encoded.data()+_length,rest)!=rest)||
+                   !jacce::cold::unpack(encoded,_decoded,8192)){_failed=true;return -1;}
+                _at=0;
+                return read();
+            }
             if (!_length) {
 
                 _failed |= _file.position() < _file.size();
@@ -161,7 +176,7 @@ public:
         for (; done < length; ++done) { const int value = read(); if (value < 0) break; output[done] = char(value); }
         return done;
     }
-    void reset() { _position = _length = 0; _failed = false; }
+    void reset() { _decoded.clear();_at=0;_position = _length = 0; _failed = false; }
     bool failed() const { return _failed; }
     bool ended() {
         for (int byte = read(); byte >= 0; byte = read())
@@ -169,6 +184,8 @@ public:
         return _file.position() == _file.size();
     }
 private:
+    std::string _decoded;
+    size_t _at=0;
     File& _file;
     TimestampToken* _token;
     uint8_t _bytes[512];

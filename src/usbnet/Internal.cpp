@@ -31,6 +31,7 @@ constexpr char patchPath[] = "/littlefs/.internal1/head";
 uint32_t sectors;
 uint8_t *scratch;
 bool mounted;
+char fatId[]="0:";
 #ifdef JACCE_LFS_DISK_PORT
 bool nativeDisk;
 #endif
@@ -181,7 +182,7 @@ bool mountInternal() {
     BYTE drive=0xff;
     if (!prepare(false) || ff_diskio_get_drive(&drive)!=ESP_OK || drive>=10) return false;
     static const ff_diskio_impl_t driver={status,status,readDrive,writeDrive,ioctlDrive};
-    static char id[]="0:";
+    auto& id=fatId;
     id[0]=char('0'+drive);
     const esp_vfs_fat_conf_t cfg={"/internal",id,3};
     FATFS* fs=nullptr;
@@ -197,15 +198,33 @@ bool mountInternal() {
     return true;
 }
 
+uint64_t recordingBytes(bool internal){
+    // Leave room for FAT metadata, file finalization and the phone journal.
+    constexpr uint64_t margin=32768+44;
+    uint64_t free=0;
+    if(internal){
+        FATFS* fat=nullptr;DWORD clusters=0;
+        if(!mounted||f_getfree(fatId,&clusters,&fat)!=FR_OK||!fat)return 0;
+        size_t used=0,total=0;
+        if(!handheld::storage::flash::space(total,&used)||total<=used+640*1024)return 0;
+        free=std::min<uint64_t>(uint64_t(clusters)*fat->csize*Sector,total-used-640*1024);
+    }else if(SD.cardType()!=CARD_NONE){
+        uint64_t total=SD.totalBytes(),used=SD.usedBytes();
+        if(total>used)free=total-used;
+    }
+    return free>margin+1600?free-margin:0;
+}
 const char* localPath(const std::string& path) {
     return path.c_str()+(path.compare(0,5,"int:/")==0 ? 4 : 0);
 }
 fs::FS* filesystem(const std::string& path) {
     if (path.compare(0,5,"int:/")!=0) return SD.cardType()==CARD_NONE?nullptr:&SD;
     if (!mounted) return nullptr;
-    static fs::FSImplPtr impl(new VFSImpl());
-    static fs::FS internal(impl);
-    if (!impl->mountpoint()) impl->mountpoint("/internal");
+    static fs::FS internal([]{
+        fs::FSImplPtr impl(new VFSImpl());
+        impl->mountpoint("/internal");
+        return impl;
+    }());
     return &internal;
 }
 }

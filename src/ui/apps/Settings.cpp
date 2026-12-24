@@ -1,4 +1,6 @@
 #include "../I18n.h"
+#include "VoiceChoice.h"
+#include "CallArchive.h"
 #if __has_include("modem/BasebandPackage.h")
 #include "modem/BasebandPackage.h"
 #include "modem/PdpContext.h"
@@ -35,7 +37,7 @@ namespace {
 using namespace jacce::model;
 
 enum PageKind {
-    kRoot, kDevice, kProtection, kAlerts, kBluetooth,
+    kRoot, kArchives, kArchiveText, kDevice, kProtection, kAlerts, kBluetooth,
     kLanguage,
     kTime,
     kNtp,
@@ -74,7 +76,7 @@ enum PageKind {
     kPropagation,
     kModemDiagnostics, kManualApn,
     kEnergy, kEnergyProfile, kEnergyMotion, kEnergySound, kEnergyNetwork, kEnergyAdvanced,
-    kLoraAdvanced, kMobileAdvanced, kFallAlerts,
+    kLoraAdvanced, kMobileAdvanced, kFallAlerts,kPhoneSettings,kCallSettings,kCallNotice,kCallRules,kCallFiles,
 };
 
 const char* onOff(bool b) { return b ? TR("On") : TR("Off"); }
@@ -234,9 +236,23 @@ public:
             for (auto* f : fields_) if (f && lv_obj_is_valid(f)) lv_textarea_set_text(f, "");
         shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;
     }
-    void onStop()override{shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;PagedApp::onStop();}
+    std::vector<std::pair<unsigned,std::string>> resumeFields;
+    void onStop()override{
+        archive.close();
+        resumeFields.clear();
+        if(isOpen()&&top().kind!=kPasscode&&top().kind!=kUsbAccess){
+            unsigned i=0;
+            for(auto* f:fields_){
+                if(f&&lv_obj_is_valid(f)&&lv_obj_check_type(f,&lv_textarea_class)&&!lv_textarea_get_password_mode(f))
+                    resumeFields.emplace_back(i,lv_textarea_get_text(f));
+                ++i;
+            }
+        }
+        shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;PagedApp::onStop();
+    }
     bool onBack()override{if(isOpen()&&top().kind==kUsb){shell::backend().usbConfigStop();usb_phase_=usbconfig::Phase::Idle;}return PagedApp::onBack();}
     void tick(uint32_t now)override{
+        if(isOpen()&&top().kind==kCallFiles)archive.tick();
         if (isOpen() && top().kind==kModemDiagnostics) {
             const auto state=shell::backend().basebandState();
             if (state!=baseband_state_) { baseband_state_=state; invalidate(); }
@@ -274,6 +290,12 @@ protected:
         lv_obj_t* pg = w::page(root);
         notes_.clear();
         buildPage(pg, p);
+        for(auto& entry:resumeFields){
+            auto* f=fields_[entry.first];
+            if(f&&lv_obj_is_valid(f)&&lv_obj_check_type(f,&lv_textarea_class)&&!lv_textarea_get_password_mode(f))
+                lv_textarea_set_text(f,entry.second.c_str());
+        }
+        resumeFields.clear();
         // Keep service warnings next to the controls that can change the hardware.
         if (p.kind != kModemDiagnostics && p.kind != kLoraAdvanced && p.kind != kAdvanced)
             fitWithoutScrolling(pg);
@@ -296,6 +318,9 @@ protected:
     void buildPage(lv_obj_t* pg, const Page& p) {
         switch (p.kind) {
             case kRoot: buildRoot(pg); break;
+            case kPhoneSettings: beginPage(pg,TR("Phone"));link(body_,TR("Call recording"),"",kCallSettings);break;
+            case kCallSettings:case kCallRules:case kCallNotice:recordOptions(pg,p);break;
+            case kCallFiles:archive.show(pg,[this]{invalidate();});break;
             case kEnergy: buildEnergy(pg); break;
             case kEnergyProfile: buildEnergyProfile(pg); break;
             case kEnergyMotion: buildEnergyMotion(pg); break;
@@ -305,6 +330,24 @@ protected:
             case kLoraAdvanced: buildLoraAdvanced(pg); break;
             case kMobileAdvanced: buildMobileAdvanced(pg); break;
             case kFallAlerts: buildFallAlerts(pg); break;
+            case kArchives:{
+                beginPage(pg,TR("Logs"));
+                unsigned id=0;
+                for(auto name:{"SSH","BitchX","BT Chat","ESP-NOW",TR("Energy")}){
+                    w::row(body_,name,"",LV_SYMBOL_RIGHT,[this,id]{push(kArchiveText,id);});++id;
+                }
+                break;
+            }
+            case kArchiveText:{
+                beginPage(pg,TR("Logs"));
+                auto text=shell::backend().logPage(p.arg%5,p.arg/5);
+                if(!text.empty()){
+                    w::row(body_,TR("Older messages"),"",LV_SYMBOL_UP,[this,p]{replace(kArchiveText,p.arg+5);});
+                    w::label(body_,jacce::text::sanitizeUntrusted(text,4096),theme::kFontSmall);
+                }else w::label(body_,TR("No messages here yet."));
+                if(p.arg>=5)w::row(body_,TR("Newer messages"),"",LV_SYMBOL_DOWN,[this,p]{replace(kArchiveText,p.arg-5);});
+                break;
+            }
             case kDevice: buildDevice(pg); break;
             case kProtection: buildProtection(pg); break;
             case kAlerts: buildAlerts(pg); break;
@@ -487,6 +530,7 @@ private:
         nav(TR("Device & controls"),kDevice);
         nav(TR("Connections"),kInterfaces);
         nav(TR("Security & privacy"),kProtection);
+        nav(TR("Phone"),kPhoneSettings);
         nav(TR("Alerts & SOS"),kAlerts);
         nav(TR("About"),kAbout);
         auto* actions=w::buttonRow(pg);
@@ -610,6 +654,7 @@ private:
         link(body_,TR("Device name"),cfg().display_name,kName);
         link(body_,TR("Date & time"),"",kTime);link(body_,TR("Keys"),"",kKeys);
         link(body_,TR("USB Configuration"),"",kUsb);
+        link(body_,TR("Logs"),"",kArchives);
         toggleOption(TR("Show shortcuts"), &Settings::show_shortcuts);
     }
     void buildProtection(lv_obj_t* pg){beginPage(pg, TR("Security & privacy"));
@@ -1877,7 +1922,12 @@ private:
         on_save_=[this]{auto n=fieldText(0);if(!n.empty()&&!net::validEmergencyContact(n)){shell::toast(TR("Invalid number"),TR("Use 6-15 digits, optional leading +."));return false;}cfg().emergency_contact=n;return true;};
     }
 
+    #include "CallOptions.inc"
     void microphoneOption() {
+        voicechoice::input(body_,[this]{invalidate();});
+        w::valueRow(body_,voicechoice::label(4),voicechoice::label(cfg().voice_destination),[this]{
+            voicechoice::select(true,[this](unsigned i){cfg().voice_destination=i;changed();invalidate();});
+        });
         option(body_, TR("Voice-note microphone"), onOff(cfg().mic), [] {
             cfg().mic = !cfg().mic;
             if (!cfg().mic) shell::backend().stopMemo(false);

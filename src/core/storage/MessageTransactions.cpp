@@ -1,4 +1,7 @@
 #include "MessageTransactions.h"
+#include "ColdBlock.h"
+#include "boards/tdeckmax/app/Archive.h"
+#include <ctime>
 #include "PreparedEnvelope.h"
 #include "RrcRecord.h"
 #include "protocol/RrcHubText.h"
@@ -360,6 +363,25 @@ Error MessageTransactions::inspect(const RecordKey& key, unsigned which, const c
     if (!recordHeader(document.document(), header) || header.incoming != key.incoming ||
         memcmp(key.peer, key.incoming ? header.source : header.destination, 16)) return Error::InvalidRecord;
     header.counter = key.counter;
+    // Only migrate complete primary records. Keep backups and delivery
+    // transactions untouched, and rate-limit writes during long scans.
+    static uint32_t lastCold=0;
+    const auto epoch=std::time(nullptr);
+    if(!*suffix&&file.size()<=8192&&epoch>0&&header.timestamp>0&&header.timestamp<double(epoch)&&
+       jacce::cold::old(uint64_t(header.timestamp),uint64_t(epoch))&&
+       uint32_t(millis()-lastCold)>2000&&(header.incoming||header.status==4||header.status==9)&&
+       !store.exists((std::string(filePath)+".bak").c_str())&&file.seek(0)&&file.peek()=='{'){
+        std::string raw(file.size(),0);
+        if(file.read((uint8_t*)raw.data(),raw.size())==raw.size()){
+            file.close();
+            const auto compressed=jacce::cold::pack(raw);
+            if(compressed.size()<raw.size()){
+                lastCold=millis();
+                const MemorySource block((const uint8_t*)compressed.data(),compressed.size());
+                store.write(filePath,block);
+            }
+        }
+    }
     return Error::None;
 }
 

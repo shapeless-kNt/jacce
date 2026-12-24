@@ -63,6 +63,7 @@ void lock();
 bool requestPasscodeChange(const std::string& current,const std::string& next);
 void openConversation(uint32_t conv);
 void openContact(uint32_t contact);
+void newContact(const model::Contact& draft);
 void compose(model::Kind kind, const std::string& address, const std::string& title);
 void dial(const std::string& number);
 bool canReadMessages();

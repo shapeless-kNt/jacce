@@ -237,6 +237,23 @@ SmsLength smsLength(const std::string& utf8) {
     return r;
 }
 
+int localDay(int64_t t) {
+    std::tm tm{};
+    const auto value = static_cast<std::time_t>(t);
+    if (t <= 0 || !localtime_r(&value, &tm)) return -1;
+    return tm.tm_year * 366 + tm.tm_yday;
+}
+
+std::string roomTime(int64_t t, int64_t now) {
+    std::tm tm{};
+    const auto value = static_cast<std::time_t>(t);
+    if (t <= 0 || !localtime_r(&value, &tm)) return "--";
+    const bool today = tm.tm_year * 366 + tm.tm_yday == localDay(now);
+    char buf[24]{};
+    std::strftime(buf, sizeof buf, today ? "%H:%M" : "%H:%M %d/%m/%y", &tm);
+    return buf;
+}
+
 std::string shortTime(int64_t t, int64_t now) {
     if (t <= 0) return "--";
     const std::time_t tt = static_cast<std::time_t>(t);

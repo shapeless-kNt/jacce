@@ -1,4 +1,4 @@
-# jacce 0.5c · Third-party notices
+# jacce 0.5c-2 · Third-party notices
 
 ## BitchR and BitchX
 
@@ -38,14 +38,14 @@ The [APN directory](docs/apn-directory.md) includes adapted data under Apache 2.
 
 ## Rebuilding and relinking
 
-The [library source bundle](release/jacce-0.5c-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. For exclusive USB storage it includes [DiskPort.inc](src/usbnet/DiskPort.inc) in the build copy of the LittleFS port. The native file operations use the existing mount and its lock. Run `python3 tests/usbnet/run.py --deps ../jacce-deps` to test interrupted writes against the pinned filesystem. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
+The [library source bundle](release/jacce-0.5c-2-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. For exclusive USB storage it includes [DiskPort.inc](src/usbnet/DiskPort.inc) in the build copy of the LittleFS port. The native file operations use the existing mount and its lock. Run `python3 tests/usbnet/run.py --deps ../jacce-deps` to test interrupted writes against the pinned filesystem. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
 
 You may modify the linked LGPL libraries for your own use and reverse engineer the combined work to debug those modifications under the LGPL. Keep all notices with redistributed copies. To relink, install the dependencies once, unpack the source bundle into the dependency directory, edit the library sources under `../jacce-deps/fw/`, then build into a fresh output directory. If you change codebook inputs, regenerate and review the corresponding checksums in the generator.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps
-tar -xJf release/jacce-0.5c-library-sources.tar.xz -C ../jacce-deps/fw
+tar -xJf release/jacce-0.5c-2-library-sources.tar.xz -C ../jacce-deps/fw
 ```
 
 After applying your changes, run the following command.
@@ -57,3 +57,7 @@ python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-relinked --jo
 ## USB web installer
 
 The installer serves unmodified distributions of [esptool-js 0.7.1](https://github.com/espressif/esptool-js/tree/v0.7.1) (Apache-2.0) and [js-md5 0.8.3](https://github.com/emn178/js-md5) (MIT). The loader bundle includes [esp-flasher-stub 1.2.2](https://github.com/espressif/esp-flasher-stub/releases/tag/v1.2.2) (Apache-2.0 or MIT), pako 2.1.0 (MIT and Zlib) and atob-lite 2.0.0 (MIT). The [notices and licenses](web/vendor/NOTICES.txt) accompany the page. The staging script verifies both JavaScript distributions against their pinned hashes.
+
+## OpenCORE AMR-NB
+
+The T-Deck MAX player uses the narrowband decoder from OpenCORE AMR 0.1.6 (PacketVideo). The [decoder sources](src/audio/opencore-amrnb-0.1.6.tar.gz) are included with the project under the [Apache License 2.0](licenses/OpenCORE-AMR.txt). The [build recipe](src/audio/amr.cmake) records the source archive digest. The modem handles call encoding.

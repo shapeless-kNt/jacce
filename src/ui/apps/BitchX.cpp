@@ -1,5 +1,6 @@
 #include "../IrcMatch.h"
 #include "Apps.h"
+#include "../RetryWindow.h"
 #include "Banner.h"
 #include "TerminalInput.h"
 #include "../IrcHooks.h"
@@ -137,6 +138,12 @@ class BitchX final : public PagedApp {
     unsigned packNetwork=0;
     string autoRoom[irc::networks];
     bool closed[irc::networks]{};
+    irc::Config resume[irc::networks];
+    RetryWindow retry[irc::networks];
+    bool wanted[irc::networks]{};
+    void forget(unsigned id){
+        wanted[id]=false;retry[id].reset();resume[id].forget();resume[id]={};
+    }
     std::vector<Window> windows;
     unsigned current=0,previous=0;
     unsigned nextSerial=0;
@@ -210,6 +217,7 @@ class BitchX final : public PagedApp {
         if(w.searching) appendLog(w.lastlog,folded);
     }
     void render(bool follow) {
+        if(!input||!body_||!output)return;
         auto& w=windows[current];
         string title="["+std::to_string(current+1)+"] "+titleOf(current);
         if(!w.display.status.empty()) {
@@ -230,7 +238,7 @@ class BitchX final : public PagedApp {
     }
     void select(unsigned n) {
         composeKey=0;
-        if(n>=windows.size()) return;
+        if(n>=windows.size()||!input) return;
         if(!passwordField) windows[current].draft=lv_textarea_get_text(input);
         if(current!=n) {
             previous=windows[current].serial;
@@ -294,6 +302,9 @@ class BitchX final : public PagedApp {
                   TR("Network unavailable"));
             return;
         }
+        forget(next.network);
+        resume[next.network]=next;
+        wanted[next.network]=true;
         if(closed[next.network]) {
             // A new connection can have different users and channels even
             // when the same slot is reused. Drop the old session completely.
@@ -825,7 +836,9 @@ class BitchX final : public PagedApp {
             if(jacce::irc::oneOf(verb,"/join\000/j\000")) { clear(); cfg.channel=args; print("/join "+args); return; }
             if(jacce::irc::oneOf(verb,"/quit\000/exit\000/bye\000")) { clear(); shell::back(); return; }
         }
+        if(jacce::irc::oneOf(verb,"/quit\000/exit\000/bye\000")) {clear();stop();shell::back();return;}
         if(verb=="/disconnect") {
+            forget(id);
             if(servers[1-id].empty()) { clear(); stop(); welcome(); render(true); return; }
             roster[id]={}; recalls[id]={}; display[id]={};hooks[id]={};channels[id]={};
             shell::backend().ircStop(id);
@@ -1195,7 +1208,7 @@ class BitchX final : public PagedApp {
         for(unsigned i=0;i<irc::networks;++i) {
             roster[i]={}; recalls[i]={}; display[i]={};hooks[i]={};channels[i]={};
             jobs[i].rows.clear(); history[i].clear(); stack[i].clear();vars[i]={};
-            closed[i]=false; servers[i].clear(); autoRoom[i].clear(); library[i]={};profile[i]={};
+            forget(i);closed[i]=false; servers[i].clear(); autoRoom[i].clear(); library[i]={};profile[i]={};
             macros[i].clear(); lastSender[i].clear();
         }
     }
@@ -1204,8 +1217,16 @@ public:
     const char* name() const override { return "BitchX"; }
     const char* icon() const override { return LV_SYMBOL_RIGHT; }
     char shortcut() const override { return 'x'; }
-    void onStop() override { stop(); input=nullptr; PagedApp::onStop(); }
-    void onPause() override { stop(); reset(0); }
+    void onStop() override {
+        if(input&&!passwordField&&!windows.empty())windows[current].draft=lv_textarea_get_text(input);
+        input=output=jump=status=bannerImage=nullptr;
+        passwordField=0;cfg.forget();
+        if(!wanted[0]&&!wanted[1])stop();
+        PagedApp::onStop();
+    }
+    void onPause() override {
+        if(input&&passwordField)lv_textarea_set_text(input,"");
+    }
     bool onKey(uint32_t key) override {
         if(!input || windows.empty()) return false;
         if(composeKey) {
@@ -1287,7 +1308,18 @@ public:
     }
     void tick(uint32_t now) override {
         PagedApp::tick(now);
-        if(!input || windows.empty()) return;
+    }
+    void background(uint32_t now,bool visible)override{
+        if(windows.empty())return;
+        for(unsigned i=0;i<irc::networks;++i){
+            if(!wanted[i])continue;
+            if(retry[i].expired(now)){
+                shell::backend().ircStop(i);closed[i]=true;forget(i);continue;
+            }
+            if(closed[i]&&retry[i].due(now)&&shell::backend().ircStart(resume[i])){
+                closed[i]=false;firstWelcome[i]=true;roster[i]={};autoRoom[i]=resume[i].channel;
+            }
+        }
         for(unsigned id=0;id<irc::networks;++id)
             if(!jobs[id].run(lv_tick_get(),[id](const string& wire){return transmit(id,wire);},
                 [&](const string& line,unsigned serial){
@@ -1301,7 +1333,7 @@ public:
         for(int i=0;i<16 && shell::backend().ircRead(e);++i) {
             if(e.network>=irc::networks || servers[e.network].empty()) continue;
             if(e.offline) {
-                closed[e.network]=true;
+                closed[e.network]=true;if(wanted[e.network])retry[e.network].lost(now);
                 jobs[e.network].rows.clear();
                 autoRoom[e.network].clear();
                 if(network()==e.network && !passwordField) select(window("",e.network));
@@ -1336,6 +1368,7 @@ public:
                     e.text+=" "+string(irc::Roster::listVerb(index))+" -list";
             }
             if(e.kind=="001") {
+                retry[e.network].reset();
                 channels[e.network].review={};
                 preferences.away=false;
                 if(firstWelcome[e.network]) {
@@ -1370,9 +1403,14 @@ public:
                 e.text=jacce::irc::compose("[",e.target,"] ",e.text);
             }
             if(!display[e.network].visible(e,windows[n].display)) continue;
+            if(!e.past&&(e.kind=="msgs"||e.kind=="public")&&(!visible||n!=current)){
+                if(shell::ownerUnlocked())shell::toast("BitchX · "+e.sender,e.payload.substr(0,120));
+                shell::backend().alertRoom(servers[e.network],e.target);
+            }
             if(hooks[e.network].run(e,roster[e.network],vars[e.network],nicknames[e.network],
                 [&](const string& text){append(n,text);})) {
                 auto line=display[e.network].format(e,vars[e.network],nicknames[e.network]);
+                if(e.kind=="msgs"||e.kind=="public")shell::backend().logLine(1,e.target+" "+line);
                 append(n,line);
                 for(unsigned j=0;affected && j<windows.size();++j)
                     if(j!=n && (affected&(1u<<j)) && display[e.network].visible(e,windows[j].display)) append(j,line);
@@ -1383,6 +1421,7 @@ public:
             }
             changed=true;
         }
+        if(!input||!body_)return;
         if(changed || bottom) render(bottom || lv_obj_get_scroll_bottom(body_)<=2);
         bottom=false;
         w::showLatest(jump,body_);
@@ -1403,6 +1442,7 @@ protected:
         lv_obj_set_height(input,LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(input,62,0);
         lv_textarea_set_max_length(input,510);
+        lv_textarea_set_text(input,windows[current].draft.c_str());
         lv_obj_set_width(input,10);
         lv_obj_set_flex_grow(input,1);
         jump=w::latestButton(bar,[this]{w::scrollEnd(body_);});

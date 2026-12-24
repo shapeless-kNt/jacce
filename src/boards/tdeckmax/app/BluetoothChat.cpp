@@ -1,3 +1,4 @@
+#include "Archive.h"
 #include "BluetoothChat.h"
 #include "BluetoothStartup.h"
 #include "ui/Text.h"
@@ -54,6 +55,7 @@ std::string id(const ble_addr_t& a){
 bool auth(uint16_t c){ble_gap_conn_desc d{};return ble_gap_conn_find(c,&d)==0&&d.sec_state.encrypted&&d.sec_state.authenticated&&d.sec_state.key_size==16;}
 void append(std::string msg,bool out){
  if(state.lines.size()>=maxLines)state.lines.erase(state.lines.begin());
+ jacce::fw::phonejournal::logLine(2,(out?"> ":"< ")+msg);
  state.lines.push_back({jacce::text::sanitizeUntrusted(msg,maxPayload),out,out?0:++state.incoming});bump();
 }
 void bonds(){

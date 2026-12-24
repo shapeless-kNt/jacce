@@ -104,6 +104,9 @@ void EpdPanel::runJob() {
         Serial.println("[epd] transfer failed, retrying full frame");
         ok = display.refresh(dispatched_.data(), true, 0, 0, w_ - 1, h_ - 1);
     }
+    // dispatched_ already contains the attempted frame. Without a forced
+    // refresh, a failed transfer would compare equal to the next UI frame.
+    if(!ok)retry_.store(true,std::memory_order_release);
     Serial.printf("[epd] %s %dx%d at (%d,%d) in %lu ms [%lu partial, %lu full] %s\n",
                   j.full ? "full" : "partial", j.x1 - j.x0 + 1, j.y1 - j.y0 + 1, j.x0, j.y0,
                   (unsigned long)(millis() - t0), (unsigned long)j.partial_count,
@@ -137,6 +140,14 @@ void EpdPanel::setFrame(const uint8_t* ink, const epd::Rect& redrawn, uint32_t n
 
 void EpdPanel::tick(uint32_t now_ms) {
     if (busy(now_ms)) return;
+    if(retry_.exchange(false,std::memory_order_acq_rel)){
+        // Only the UI task touches the policy. Coalesce any later edits with
+        // this repair and back off if the panel or bus is still unavailable.
+        policy_.requestFull(now_ms);
+        busy_until_=now_ms+350;
+        busy_timed_=true;
+        return;
+    }
     if (have_frame_ && policy_.pending() && !policy_.explicitFullPending()) {
         uint32_t changed=0;
         auto area=epd::diffWithin(frame_.data(),dispatched_.data(),w_,policy_.pendingArea(),&changed);
