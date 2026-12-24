@@ -10,7 +10,7 @@ The name connects two mountain traditions. A *bothy* is a simple shelter in the 
 
 [![Install and configure jacce via USB](web/configure-en.svg)](https://shapeless-knt.github.io/jacce/#en)
 
-[What’s new in 0.5c-2](release/NOTES.md#english) · [Read the guide on one page](docs/guide.en.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
+[What’s new in 0.5c-2](release/NOTES.md#english) · [Read the guide on one page](docs/guide.en.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip) · [SHA-256](release/SHA256SUMS)
 
 | Home | Applications | Files | Voice notes |
 | :---: | :---: | :---: | :---: |
@@ -129,7 +129,7 @@ If the MAX stays in Storage, unplug only after the computer confirms safe remova
 
 ## Download jacceOS
 
-[0.5c-2 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2) · [All releases](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [LGPL sources](release/jacce-0.5c-2-library-sources.tar.xz)
+[0.5c-2 release](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2-r1) · [All releases](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [LGPL sources](release/jacce-0.5c-2-library-sources.tar.xz)
 
 | Image | Address | Use |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ If the MAX stays in Storage, unplug only after the computer confirms safe remova
 <details>
 <summary>Update only the app from the command line</summary>
 
-Extract the [complete project archive](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip). Use the script and application image from the same package.
+Extract the [complete project archive](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip). Use the script and application image from the same package.
 
 Save your microSD data, close the serial monitor and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. In PowerShell, from the project directory, replace `COM5` with your own port.
 

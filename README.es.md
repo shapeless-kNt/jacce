@@ -10,7 +10,7 @@ El nombre une dos tradiciones de montaña. Un *bothy* es un refugio sencillo de 
 
 [![Instala y configura jacce por USB](web/configure-es.svg)](https://shapeless-knt.github.io/jacce/#es)
 
-[Novedades de la versión 0.5c-2](release/NOTES.md#español) · [Leer la guía en una sola página](docs/guide.es.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
+[Novedades de la versión 0.5c-2](release/NOTES.md#español) · [Leer la guía en una sola página](docs/guide.es.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip) · [SHA-256](release/SHA256SUMS)
 
 | Inicio | Aplicaciones | Archivos | Notas de voz |
 | :---: | :---: | :---: | :---: |
@@ -129,7 +129,7 @@ Si el MAX sigue en Almacenamiento, desconecta el cable solo cuando el ordenador 
 
 ## Descargar jacceOS
 
-[Versión 0.5c-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2) · [Todas las versiones](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Código fuente LGPL](release/jacce-0.5c-2-library-sources.tar.xz)
+[Versión 0.5c-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2-r1) · [Todas las versiones](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Código fuente LGPL](release/jacce-0.5c-2-library-sources.tar.xz)
 
 | Imagen | Dirección | Uso |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Si el MAX sigue en Almacenamiento, desconecta el cable solo cuando el ordenador 
 <details>
 <summary>Actualizar solo la aplicación desde el terminal</summary>
 
-Descomprime el [paquete completo del proyecto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip). Usa el script y la imagen de la aplicación del mismo paquete.
+Descomprime el [paquete completo del proyecto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip). Usa el script y la imagen de la aplicación del mismo paquete.
 
 Guarda una copia de los datos de la microSD, cierra el monitor serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Abre PowerShell en la carpeta del proyecto y sustituye `COM5` por tu puerto.
 

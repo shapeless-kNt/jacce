@@ -10,7 +10,7 @@ Il nome unisce due tradizioni di montagna. Nelle Highlands scozzesi, un *bothy* 
 
 [![Installa e configura jacce via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-[Novità della 0.5c-2](release/NOTES.md#italiano) · [Apri la guida in un’unica pagina](docs/guide.it.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip) · [SHA-256](release/SHA256SUMS)
+[Novità della 0.5c-2](release/NOTES.md#italiano) · [Apri la guida in un’unica pagina](docs/guide.it.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip) · [SHA-256](release/SHA256SUMS)
 
 | Home | Applicazioni | File | Note vocali |
 | :---: | :---: | :---: | :---: |
@@ -129,7 +129,7 @@ Se il MAX rimane in Archivio, scollega il cavo solo dopo che il computer ha conf
 
 ## Scarica jacceOS
 
-[Pacchetto 0.5c-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2) · [Tutte le versioni](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Sorgenti LGPL](release/jacce-0.5c-2-library-sources.tar.xz)
+[Pacchetto 0.5c-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2-r1) · [Tutte le versioni](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Sorgenti LGPL](release/jacce-0.5c-2-library-sources.tar.xz)
 
 | Immagine | Indirizzo | Uso |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Se il MAX rimane in Archivio, scollega il cavo solo dopo che il computer ha conf
 <details>
 <summary>Aggiornare solo l’app da terminale</summary>
 
-Estrai il [pacchetto completo del progetto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2/jacce-0.5c-2.zip). Usa lo script e l’immagine dello stesso pacchetto.
+Estrai il [pacchetto completo del progetto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip). Usa lo script e l’immagine dello stesso pacchetto.
 
 Salva i dati della microSD, chiudi il monitor seriale e collega un solo MAX con un cavo dati. Se compare la scelta USB, sblocca il MAX e scegli **Seriale**. Da PowerShell nella cartella del progetto sostituisci `COM5` con la tua porta.
 
