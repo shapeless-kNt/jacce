@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Backend.h"
+#include "TaskMemory.h"
 #include "lvgl.h"
 
 namespace jacce::ui {
@@ -16,9 +17,20 @@ public:
     virtual const char* name() const = 0;
     virtual const char* icon() const = 0;
     virtual char shortcut() const = 0;
+    virtual model::GaugeView gaugeView() const { return model::GaugeView::None; }
     virtual uint32_t badge() const { return 0; }
 
     virtual bool available() const { return true; }
+    unsigned memoryId = 0;
+    virtual bool taskRunning() const { return false; }
+    virtual void endTask() {}
+    virtual size_t cacheSize() const { return 0; }
+    virtual size_t pageBytes() const { return 0; }
+    virtual void freePages() {}
+    // Jobs are attributed only to their current owner, e.g. audio playback
+    // may have moved from voice notes to the player since the last frame.
+    virtual unsigned jobId() const { return ~0u; }
+    virtual bool taskProtected() const { return false; }
 
     virtual void onStart(lv_obj_t* root) = 0;
     virtual void onResume() {}
@@ -41,6 +53,8 @@ public:
 
 class PagedApp : public App {
 public:
+    size_t pageBytes() const override;
+    void freePages() override;
     void onStart(lv_obj_t* root) override;
     void ageState(uint32_t) override;
     void onResume() override { invalidate(); }

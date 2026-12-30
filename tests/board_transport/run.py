@@ -21,8 +21,8 @@ def main():
     src = test.parents[1] / "src"
     with tempfile.TemporaryDirectory(prefix="jacce-board-") as build:
         output = Path(build) / "run"
-        # The mocks live in Arduino.h. Keep these shadow paths test-local.
-        for name in ("driver/gpio.h", "esp_rom_sys.h", "soc/soc.h", "soc/io_mux_reg.h", "soc/gpio_reg.h",
+        # Keep shadow headers local to the transport fixture.
+        for name in ("driver/gpio.h", "esp_rom_sys.h", "soc/soc.h", "soc/io_mux_reg.h", "soc/gpio_reg.h", "soc/gpio_sig_map.h",
                      "SD.h", "Preferences.h", "freertos/FreeRTOS.h", "freertos/task.h",
                      "hal/SharedSPIBus.h", "hal/I2cBus.h", "Wire.h",
                      "esp_event.h", "esp_netif.h", "esp_netif_ppp.h"):
@@ -42,7 +42,30 @@ def main():
         subprocess.run([
             *compiler, test / "harness.cpp", *sorted((src / "modem").glob("*.cpp")), "-o", output,
         ], check=True)
-        for scenario in ("normal", "status-backlog", "fail-control", "fail-at", "fail-data", "refused", "cancel",
+        for scenario in ("sos-mailbox", "sos-default", "sos-global", "sos-local", "sos-no-sim",
+                         "sos-wrong-network", "sos-lost-network", "sos-long-number", "sos-cancelled",
+                         "cellular-tools", "park-scan", "scan-supply", "scan-warning", "scan-shutdown",
+                         "scan-pins", "scan-rejoin", "scan-reboot", "park-late",
+                         "recover-boot", "recover-register", "recover-lost", "recover-warning",
+                         "gsm-loss-register", "gsm-loss-select", "gsm-loss-swap", "gsm-loss-trial", "gsm-receipt",
+                         "gsm-loss-trial-swap", "gsm-loss-trial-queued", "gsm-loss-trial-cancel",
+                         "gsm-loss-trial-armed", "gsm-loss-trial-full",
+                         "gsm-loss-trial-manual", "gsm-loss-trial-manual-cancel",
+                         "gsm-loss-cmux", "gsm-loss-cmux-live",
+                         "scan-loss", "park-loss",
+                         "park-tools", "sleep-tools",
+                         "tools-call", "tools-sms", "tools-power",
+                         "backup-off", "backup-off-cold", "backup-live", "backup-off-posted",
+                         "backup-off-cancel", "backup-live-cancel", "backup-live-busy",
+                         "backup-off-nosim", "backup-off-locked", "backup-off-cache", "backup-off-incomplete",
+                         "backup-off-unsupported", "backup-off-malformed", "backup-off-store",
+                         "backup-off-other", "backup-off-swap",
+                         "retry-clock-call","retry-clock-sms","park-ri", "park-call", "park-sms", "park-timeout", "cancel-read-call", "cancel-read-sms", "plain-read-call", "plain-read-sms", "cancel-wake-call", "cancel-wake-sms",
+                         "mute-hangup", "mute-local", "mute-call", "mute-pin", "mute-repeat", "quietboot-clean", "quietboot-retained", "quietboot-input", "quietboot-nack",
+                         "cut-cancel", "cut-direction", "cut-retry", "cut-repeat", "cut-stuck", "cycles-call-30000", "cycles-sms-30000", "cycles-call-60000", "cycles-sms-60000",
+                         "cycles-call-90000", "cycles-sms-90000", "cycles-call-300000", "cycles-sms-300000",
+                         "clamp-call", "clamp-sms", "pad-check", "pad-call", "pad-sms", "rearm-call", "rearm-sms", "drift-call", "drift-sms", "during-call", "during-sms", "timed-attach-90000", "timed-fault-90000", "timed-call-30000", "timed-sms-30000", "timed-call-60000", "timed-sms-60000",
+                         "timed-call-90000", "timed-sms-90000", "timed-call-300000", "timed-sms-300000", "gauge", "offline-wake", "offline-minute", "off-idle-low", "off-idle-power", "off-idle-unlock", "sleep-call", "sleep-sms", "normal", "status-backlog", "fail-control", "fail-at", "fail-data", "refused", "cancel",
                          "no-ri", "missing-xl", "registration-race", "call-race", "call-error",
                          "power-health", "rat-data", "mux-powerdown",
                          "cold-start", "audio-retry", "audio-fault", "release-retry", "warm-boot", "slow-key",

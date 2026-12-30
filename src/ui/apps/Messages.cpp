@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <map>
 
 #include "../Shell.h"
 #include "../Text.h"
@@ -101,7 +100,7 @@ public:
     }
 
     void onStop() override {
-        if (compose_) drafts_[thread_conv_] = lv_textarea_get_text(compose_);
+        rememberDraft(thread_conv_);
         closeThread();
         compose_ = thread_ = nullptr;
         PagedApp::onStop();
@@ -290,11 +289,16 @@ protected:
     }
 
     void leaving(const Page& p) override {
-        if (p.kind == kThread && compose_) drafts_[p.arg] = lv_textarea_get_text(compose_);
+        if (p.kind == kThread) rememberDraft(p.arg);
     }
 
 private:
     Kind kind_;
+
+    void rememberDraft(uint32_t id) {
+        if (compose_)
+            if (auto* c = shell::model().conversation(id)) c->draft = lv_textarea_get_text(compose_);
+    }
 
     void enterThread(uint32_t conv, uint32_t message = 0) {
         if (thread_conv_ && (kind_ == Kind::Sms || thread_conv_ != conv)) closeThread();
@@ -425,7 +429,7 @@ private:
         lv_obj_set_width(compose_, 10);
         lv_obj_set_height(compose_, LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(compose_, 52, 0);
-        lv_textarea_set_text(compose_, drafts_[conv_id].c_str());
+        lv_textarea_set_text(compose_, c->draft.c_str());
         latest_ = w::latestButton(bar, jump);
         if (c->kind == Kind::Lxmf) w::button(bar, LV_SYMBOL_AUDIO, [this] { toggleMemo(); });
         w::button(bar, LV_SYMBOL_RIGHT, [this] { send(); }, true);
@@ -657,14 +661,14 @@ private:
         if (c->kind == Kind::Sms && (!shell::model().settings.voiceOn() || !shell::model().status.onNetwork())) {
             auto& model = shell::model();
             model.status.sms_error = model.settings.radio_silence ? TR("Radio silence is active.") :
-                !model.settings.voiceOn() ? TR("Choose LTE voice or LTE v+d in Quick controls.") : modemText(model.status);
+                !model.settings.voiceOn() ? TR("Enable voice in Quick controls.") : modemText(model.status);
             shell::toast(TR("SMS not sent"), model.status.sms_error);
             return;
         }
         auto doSend = [this, conv, txt] {
             if (!isOpen() || !compose_ || top().kind!=kThread || top().arg!=conv) return;
             if (!shell::backend().sendMessage(conv, txt)) return;
-            drafts_.erase(conv);
+            if (auto* thread = shell::model().conversation(conv)) thread->draft.clear();
             if (compose_) lv_textarea_set_text(compose_, "");
             updateCounter();
             window_first_ = SIZE_MAX;
@@ -832,7 +836,6 @@ private:
     }
 
     lv_obj_t* contact_name_ = nullptr;
-    std::map<uint32_t, std::string> drafts_;
     lv_obj_t* compose_ = nullptr;
     lv_obj_t* recipient_ = nullptr;
     lv_obj_t* link_ = nullptr;

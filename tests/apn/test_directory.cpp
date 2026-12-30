@@ -46,24 +46,39 @@ int main() {
     assert(lookup("65510", "") == "mymtn");
     assert(lookup("72421", "") == "internet.ligue.vc");
 
-    unsigned previous = 0;
-    std::string_view last;
     unsigned count = 0, homes = 0, plain = 0;
-    for (const auto& r : detail::directory) {
-        const auto h = std::to_string(r.key).substr(1);
-        assert(r.spnOffset < sizeof detail::strings && r.internetOffset < sizeof detail::strings);
-        const char* spn = detail::strings + r.spnOffset;
-        assert(r.key > previous || (r.key == previous && last < spn));
-        if (previous != r.key) ++homes;
-        if (!*spn) ++plain;
-        auto found = lookup(h, spn);
-        assert(!found.empty() && found == detail::strings + r.internetOffset && found.size() <= 62 && internet(found));
-        assert(found.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") == std::string::npos);
-        assert(found != "default" && found != "ims" && found != "mms" && found != "sos");
+    constexpr auto groups = sizeof detail::homes / sizeof(detail::Home) - 1;
+    assert(detail::homes[0].first == 0);
+    assert(detail::homes[groups].first == sizeof detail::directory / sizeof(detail::Entry));
+    for (std::size_t n = 0; n < groups; ++n) {
+        const auto& group = detail::homes[n];
+        const auto h = std::to_string(group.key).substr(1);
+        assert(!n || detail::homes[n-1].key < group.key);
+        assert(group.first < detail::homes[n+1].first);
+        ++homes;
+        std::string_view last;
+        for (std::size_t i = group.first; i < detail::homes[n+1].first; ++i) {
+            const auto& r = detail::directory[i];
+            assert(r.spnOffset < sizeof detail::strings && r.internetOffset < sizeof detail::strings);
+            const char* spn = detail::strings + r.spnOffset;
+            assert(i == group.first || last < spn);
+            auto found = lookup(h, spn);
+            assert(!found.empty() && found == detail::strings + r.internetOffset && found.size() <= 62 && internet(found));
+            assert(found.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") == std::string::npos);
+            assert(found != "default" && found != "ims" && found != "mms" && found != "sos");
+            if (i == group.first) {
+                if (group.alsoPlain) {
+                    assert(*spn && lookup(h, "") == found);
+                    ++count;
+                }
+                if (group.alsoPlain || !*spn) ++plain;
+                else assert(lookup(h, "").empty());
+            }
+            last = spn;
+            ++count;
+        }
         assert(lookup(h, "unknown#operator").empty());
-        previous = r.key;
-        last = spn;
-        ++count;
     }
+    assert(count == 844 && homes == 420 && plain == 327);
     std::printf("PASS: %u records, %u home PLMNs, %u without SPN\n", count, homes, plain);
 }

@@ -4,7 +4,7 @@
 
 namespace handheld::rrc {
 
-// Interface 0 is LoRa. The other interfaces are TCP or local IP.
+// Interface 0 is the radio. Other interfaces use TCP or local IP.
 // Each request targets one live interface, never the whole radio set.
 class SessionRoutes {
 public:
@@ -29,7 +29,7 @@ public:
     bool usable(uint8_t id) const { return id < Count && _generation[id]; }
     void resetSearch() { _asked = _blocked = 0; _lastRequest = 0; }
 
-    // A connected gateway can advertise a dead route. Give LoRa a chance to
+    // A connected gateway can advertise a dead route. Give the radio time to
     // answer before using that same IP socket again. A new generation is fresh.
     void failedIp(uint8_t id, uint64_t now, bool upgrade) {
         if (!id || !usable(id)) return;

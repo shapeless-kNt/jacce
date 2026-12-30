@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from pathlib import Path
+from collections import defaultdict
 import zlib
 import json
 import struct
@@ -40,12 +41,12 @@ def read_bdf(path):
 pool=bytearray()
 pooled={}
 metrics=bytearray()
+metric_starts={}
 cmap_names={}
 
 def emit(name, glyphs, asc,desc,fallback):
     data=[]; descs=['{0}']; maps=[]; prev=None
-    metric_start=len(metrics)//8
-    metrics.extend(bytes(8))
+    face_metrics=bytearray(8)
     for cp,(advance,x,y,im) in sorted(glyphs.items()):
         if prev is None or cp!=prev+1: maps.append([cp,1,len(descs)])
         else: maps[-1][1]+=1
@@ -63,7 +64,14 @@ def emit(name, glyphs, asc,desc,fallback):
             asc=max(asc,y+h); desc=max(desc,-y)
         descs.append(f'{{.bitmap_index={offset},.adv_w={advance*16},.box_w={w},.box_h={h},.ofs_x={x},.ofs_y={y}}}')
         assert 0<=offset<1<<20 and 0<=advance*16<1<<12
-        metrics.extend(struct.pack('<IBBbb',offset|((advance*16)<<20),w,h,x,y))
+        face_metrics.extend(struct.pack('<IBBbb',offset|((advance*16)<<20),w,h,x,y))
+    # Keep each face's own cache, fallback and line height. Identical read-only
+    # descriptors, including every bitmap offset, can share one PSRAM slice.
+    key=bytes(face_metrics)
+    if key not in metric_starts:
+        metric_starts[key]=len(metrics)//8
+        metrics.extend(key)
+    metric_start=metric_starts[key]
     code.extend(['#if defined(JACCE_PACK_INK_ASSETS)',
         f'#define {name}_glyphs (ink_metrics_pool + {metric_start})',
         '#else',
@@ -167,7 +175,7 @@ for prefix in ("","atkinson_","mono_","prog_"):
         if role!="clock":glyphs.update(controls({"small":12,"body":15,"emphasis":15,"title":18}[role]))
 
         # Share the symbol fallback instead of linking three complete extra fonts.
-        fallback=f'&jacce_ink_{role}' if prefix else ('NULL' if role=='clock' else '&lv_font_montserrat_16')
+        fallback=f'&jacce_ink_{role}' if prefix else ('NULL' if role=='clock' else '&ink_fallback')
         minimum_ascent,minimum_desc=(0,0)
         emit(name,glyphs,minimum_ascent,minimum_desc,fallback)
 
@@ -193,7 +201,7 @@ strikes = json.loads((src.parent / "pixel-ink.json").read_text(encoding="utf-8")
 common = list(range(0xe120, 0xe12e))
 layouts = {
     "icons": (48, 48, range(0xe100, 0xe123)),
-    "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe169))),
+    "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe16f))),
     "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
 }
 if strikes.keys() != layouts.keys():
@@ -218,24 +226,52 @@ assert len(pool)<(1<<20)
 def bytes_lines(data):
     return ['  '+','.join(f'0x{x:02x}' for x in data[i:i+24])+',' for i in range(0,len(data),24)]
 from deflate_assets import pack
-packed=pack(pool)
-assert zlib.decompress(packed)==bytes(pool)
-# First appearances append to the bitmap pool. Zero predicts this position,
-# otherwise store the absolute index plus one. Group fields by byte for DEFLATE.
-assert len(metrics)<=len(pool)
-wire=bytearray(metrics)
-end=0
-for pos in range(0,len(metrics),8):
-    word,w,h=struct.unpack_from('<IBB',metrics,pos)
-    index=word&0xfffff
-    token=0 if index==end else index+1
-    assert token < 1<<20
-    struct.pack_into('<I',wire,pos,(word&0xfff00000)|token)
-    end=max(end,index+(w*h+7)//8)
-assert end==len(pool)
-planes=b''.join(wire[i::8] for i in range(8))
+
+# Preserve descriptor and bitmap order. A repeated glyph only
+# needs the distance to the previous descriptor sharing those bitmap bytes.
+# Centre bearings and the top of a glyph are more regular than its raw box.
+wire = bytearray()
+previous = {}
+rows = defaultdict(bytearray)
+end = 0
+for i, (word, w, h, x, y) in enumerate(struct.iter_unpack('<IBBbb', metrics)):
+    index = word & 0xfffff
+    advance = word >> 24
+    assert (word >> 20) == advance * 16
+    back = 0
+    if w and h:
+        if index in previous:
+            back = i - previous[index]
+        else:
+            assert index == end
+            end += (w*h+7)//8
+            bits = int.from_bytes(pool[index:end], 'big') >> (-(w*h) % 8)
+            for shift in range((h-1)*w, -1, -w):
+                row = (bits >> shift) & ((1 << w)-1)
+                rows[w].extend(row.to_bytes((w+7)//8, 'big'))
+        previous[index] = i
+    else:
+        assert w == h == index == 0
+    wire.extend(struct.pack('<HBbbbb', back, advance, advance-w-2*x, h+y, x, y))
+assert end == len(pool) and len(wire) <= len(pool)
+planes = b''.join(wire[i::7] for i in range(7))
 packed_metrics=pack(planes)
 assert zlib.decompress(packed_metrics)==planes
+
+# Give DEFLATE runs of corresponding row bytes at each width. Split between
+# widths so both streams fit into the 240x320 framebuffer before first use.
+def row_planes(widths):
+    return b''.join(rows[w][b::(w+7)//8] for w in widths for b in range((w+7)//8))
+
+maximum = max(rows)
+split = min(range(1, maximum),
+            key=lambda cut: abs(sum(len(r) if w <= cut else -len(r) for w,r in rows.items())))
+narrow = row_planes(range(1, split+1))
+wide = row_planes(range(split+1, maximum+1))
+assert max(len(narrow), len(wide)) <= 240*320
+packed_narrow, packed_wide = pack(narrow), pack(wide)
+assert zlib.decompress(packed_narrow) == narrow and zlib.decompress(packed_wide) == wide
+
 code[1:1]=[
     '#ifdef ESP_PLATFORM',
     '#include "sdkconfig.h"',
@@ -247,41 +283,31 @@ code[1:1]=[
     '#else',
     '#define EXT_RAM_BSS_ATTR',
     '#endif',
+    '#endif',
+    '#include "ink_fallback.inc"',
+    '#ifdef JACCE_PACK_INK_ASSETS',
     '_Static_assert(sizeof(lv_font_fmt_txt_glyph_dsc_t)==8,"Expected LVGL compact metric layout");',
     'static EXT_RAM_BSS_ATTR lv_font_fmt_txt_glyph_dsc_t ink_metrics_pool['+str(len(metrics)//8)+'];',
     'static const uint8_t ink_metrics_packed[] = {',
 ]+bytes_lines(packed_metrics)+[
     '};',
     'static EXT_RAM_BSS_ATTR uint8_t ink_bitmap_pool['+str(len(pool))+'];',
-    'static const uint8_t ink_bitmap_packed[] = {',
-]+bytes_lines(packed)+[
+    f'enum {{ INK_SPLIT = {split}, INK_MAX_WIDTH = {maximum}, INK_NARROW_SIZE = {len(narrow)}, INK_WIDE_SIZE = {len(wide)} }};',
+    'static const uint8_t ink_narrow_packed[] = {',
+]+bytes_lines(packed_narrow)+[
     '};',
-    'extern bool jacce_inflate_ink_pool(const uint8_t*,size_t,uint8_t*,size_t);',
-    'bool jacce_ink_assets_init(void) {',
-    '    // The bitmap buffer is unused until the metrics are ready.',
-    '    _Static_assert(sizeof ink_metrics_pool<=sizeof ink_bitmap_pool,"Metric scratch capacity");',
-    '    const size_t n=sizeof ink_metrics_pool/sizeof ink_metrics_pool[0];',
-    '    if (!jacce_inflate_ink_pool(ink_metrics_packed,sizeof ink_metrics_packed,ink_bitmap_pool,sizeof ink_metrics_pool)) return false;',
-    '    uint32_t end=0;',
-    '    for (size_t i=0;i<n;++i) {',
-    '        const uint8_t *p=ink_bitmap_pool+i;',
-    '        const uint32_t v=(uint32_t)p[0]|((uint32_t)p[n]<<8)|((uint32_t)p[2*n]<<16)|((uint32_t)p[3*n]<<24);',
-    '        const uint32_t token=v&0xfffff;',
-    '        const lv_font_fmt_txt_glyph_dsc_t g={.bitmap_index=token?token-1:end,.adv_w=v>>20,.box_w=p[4*n],.box_h=p[5*n],.ofs_x=(int8_t)p[6*n],.ofs_y=(int8_t)p[7*n]};',
-    '        if (g.bitmap_index+(g.box_w*g.box_h+7)/8>sizeof ink_bitmap_pool) return false;',
-    '        if (!token) end+=(g.box_w*g.box_h+7)/8;',
-    '        ink_metrics_pool[i]=g;',
-    '    }',
-    '    return end==sizeof ink_bitmap_pool && jacce_inflate_ink_pool(ink_bitmap_packed,sizeof ink_bitmap_packed,ink_bitmap_pool,sizeof ink_bitmap_pool);',
-    '}',
+    'static const uint8_t ink_wide_packed[] = {',
+]+bytes_lines(packed_wide)+[
+    '};',
+    '#include "ink_unpack.inc"',
     '#else',
     'static const uint8_t ink_bitmap_pool[] = {',
 ]+bytes_lines(pool)+[
     '};',
-    'bool jacce_ink_assets_init(void) { return true; }',
+    'bool jacce_ink_assets_init(uint8_t *scratch, size_t capacity) { (void)scratch; (void)capacity; return true; }',
     '#endif',
 ]
-print('Packed bitmap pool:',len(packed))
+print('Packed bitmap pool:',len(packed_narrow)+len(packed_wide))
 print('Packed metric pool:',len(packed_metrics),'raw:',len(metrics))
 print('Shared bitmap pool:',len(pool))
 out.write_bytes(('\n'.join(code)+'\n').encode())

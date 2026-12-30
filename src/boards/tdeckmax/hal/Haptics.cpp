@@ -46,28 +46,116 @@ bool Haptics::begin(Xl9555& io) {
          w(kOverdrive, 0) && w(kSustainPos, 0) && w(kSustainNeg, 0) && w(kBreak, 0) && w(kAudioLimit, 0x64);
     ok = ok && r(kFeedback, fb) && w(kFeedback, fb & 0x7F);
     ok = ok && r(kControl3, c3) && w(kControl3, c3 | 0x20);
-    ok = ok && w(kLibrary, 1) && w(kMode, kStandby);
+    uint8_t mode = 0;
+    ok = ok && w(kLibrary, 1) && w(kMode, kStandby) && r(kMode, mode) && (mode & kStandby);
     ready_ = ok;
+    sequence_ = retryStop_ = false;
+    standby_.record(false, ok, millis());
+    stopping_ = false;
     Serial.printf("[haptic] DRV2605 %s (device id %u)\n", ok ? "ready" : "NOT ready", unsigned(id_));
     return ok;
 }
 
 bool Haptics::play(uint8_t effect) {
     if (!ready_) return false;
-    return w(kMode, 0x00) && w(kWaveSeq1, effect) && w(kWaveSeq2, 0) && w(kGo, 1);
+    stopping_ = sequence_ = retryStop_ = false;
+    standby_ = {};
+    if (w(kMode, 0x00) && w(kWaveSeq1, effect) && w(kWaveSeq2, 0) && w(kGo, 1)) {
+        started_ = millis();
+        sequence_ = true;
+        return true;
+    }
+    stop();
+    return false;
 }
 
-bool Haptics::pulse(bool on){
-    if(!ready_)return false;
-    if(!on){stop();return true;}
-    return w(kGo,0)&&w(kRtpIn,0)&&w(kMode,5)&&w(kRtpIn,48);
+bool Haptics::pulse(bool on) {
+    if (!ready_) return false;
+    if (!on) { stop(); return true; }
+    stopping_ = sequence_ = retryStop_ = false;
+    standby_ = {};
+    if (w(kGo, 0) && w(kRtpIn, 0) && w(kMode, 5) && w(kRtpIn, 48)) return true;
+    stop();
+    return false;
 }
-void Haptics::stop(){if(ready_){w(kRtpIn,0);w(kGo,0);w(kMode,kStandby);}}
+
+void Haptics::stop() {
+    if (!ready_ || standby_.confirmedOff()) return;
+    sequence_ = false;
+    stopping_ = true;
+    service();
+}
+
+void Haptics::configure(Xl9555& io, bool enabled) {
+    if (io_ && wanted_ == enabled) return;
+    const bool initial = !io_;
+    io_ = &io;
+    wanted_ = enabled;
+    if (initial && !enabled) {
+        uint16_t in;
+        if (io.readInputs(in) && !(in & (1u << XL9555_MOTOR_EN))) {
+            enable_.record(false, true, millis());
+            return;
+        }
+    }
+    if (!enabled) {
+        ready_ = stopping_ = false;
+        cutPending_ = true;
+    }
+    service();
+}
+
+void Haptics::service() {
+    // Library effects have a finite GO sequence. Alarm RTP is controlled
+    // separately by the notification pattern, without this deadline.
+    if (ready_ && sequence_ && millis() - started_ >= 2000u) {
+        sequence_ = false;
+        stopping_ = true;
+    }
+    if (ready_ && stopping_ && standby_.due(false, millis())) {
+        // Attempt standby even if a preceding transaction was NACKed.
+        w(kRtpIn, 0);
+        w(kGo, 0);
+        uint8_t mode = 0;
+        const bool ok = w(kMode, kStandby) && r(kMode, mode) && (mode & kStandby);
+        standby_.record(false, ok, millis());
+        stopping_ = !ok;
+        if (!ok && retryStop_) {
+            // The driver may still be active. Reuse the verified shutdown
+            // path even if vibrations remain enabled in preferences.
+            ready_ = stopping_ = false;
+            cutPending_ = true;
+            enable_ = {};
+        }
+        retryStop_ = !ok;
+    }
+    if (io_ && enable_.due(wanted_, millis())) {
+        // A partial init may have cleared STANDBY. Always finish a
+        // pending shutdown before attempting to initialise again.
+        const bool recovering = cutPending_;
+        if (wanted_ && !recovering) cutPending_ = !begin(*io_);
+        if (cutPending_) {
+            uint16_t in;
+            // Silence RTP even if the expander is unavailable.
+            w(kMode, kStandby);
+            cutPending_ = !io_->set(XL9555_MOTOR_EN, false) || !io_->readInputs(in) ||
+                          (in & (1u << XL9555_MOTOR_EN));
+        }
+        if (wanted_ && recovering && !cutPending_) {
+            enable_.record(false, true, millis());
+            return;
+        }
+        enable_.record(wanted_, wanted_ ? ready_ : !cutPending_, millis());
+    }
+}
+
 bool Haptics::busy() {
+    if (!ready_ || stopping_ || !sequence_) return false;
+    if (millis() - started_ >= 2000u) { stop(); return false; }
     uint8_t go = 0;
-    if (!ready_ || !r(kGo, go)) return false;
-    if (!(go & 1)) w(kMode, kStandby);
-    return go & 1;
+    if (r(kGo, go) && (go & 1)) return true;
+    stop();
+    return false;
 }
 
 }

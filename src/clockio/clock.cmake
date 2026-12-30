@@ -1,5 +1,6 @@
-# Only these verified newlib callers use the private decimal adapters.
-# Preserve the stock library for all other users, targets or toolchain revisions.
+# The pinned clock objects exclusively use integer/string formats. Bind their
+# private references to the full runtime implementations used by the app.
+# Keep public symbols and all other callers untouched. Fall back on a new libc.
 function(jacce_clock_io target)
   execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -fno-rtti -print-file-name=libc.a
                   OUTPUT_VARIABLE libc OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -11,9 +12,15 @@ function(jacce_clock_io target)
   set(tzset_r_hash 76e1c77c6febfef1f043113065d312a9da7b06e20d225ff03038d492d22473fe)
   set(asctime_r_hash 35a2e26a50215f86ff1cdcb68fec97ccc8d38f8048475aef05b31b269014a235)
   set(strftime_hash eb888aa78f46fe060caab077f38bef0933e7192c425415c1cb685f85f4398498)
-  set(tzset_r_symbol siscanf=jacce_clock_scan)
-  set(asctime_r_symbol siprintf=jacce_clock_asctime)
-  set(strftime_symbol sniprintf=jacce_clock_print)
+  if(JACCE_EXPERIMENTAL_SIZE_LINK)
+    set(tzset_r_symbol siscanf=jacce_clock_scan)
+    set(asctime_r_symbol siprintf=jacce_clock_asctime)
+    set(strftime_symbol sniprintf=jacce_clock_print)
+  else()
+    set(tzset_r_symbol siscanf=sscanf)
+    set(asctime_r_symbol siprintf=sprintf)
+    set(strftime_symbol sniprintf=snprintf)
+  endif()
   set(objects "")
   foreach(name tzset_r asctime_r strftime)
     set(file "${dir}/${name}")
@@ -32,9 +39,11 @@ function(jacce_clock_io target)
   set_source_files_properties(${objects} PROPERTIES EXTERNAL_OBJECT TRUE)
   # Use the IDF component's actual target options and stack guard. The
   # executable target alone does not inherit the component compile flags.
-  idf_component_get_property(src_target src COMPONENT_LIB)
-  target_sources(${src_target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/clock_io.c")
+  if(JACCE_EXPERIMENTAL_SIZE_LINK)
+    idf_component_get_property(src_target src COMPONENT_LIB)
+    target_sources(${src_target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/clock_io.c")
+  endif()
   target_sources(${target} PRIVATE ${objects})
-  message(STATUS "Jacce clock adapters enabled for verified newlib objects")
+  message(STATUS "Jacce clock binding enabled for verified Newlib objects")
 endfunction()
 jacce_clock_io(jacce.elf)

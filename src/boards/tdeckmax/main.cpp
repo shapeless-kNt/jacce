@@ -1,4 +1,5 @@
 #include "ui/assets/assets.h"
+#include "power/WakeStats.h"
 #include "ui/I18n.h"
 #include <Preferences.h>
 
@@ -11,11 +12,13 @@
 #include <esp_heap_caps.h>
 #include <esp_idf_version.h>
 #include <driver/usb_serial_jtag.h>
+#include <driver/gpio.h>
 #include <hal/usb_serial_jtag_ll.h>
 #include <esp_psram.h>
 #include <Wire.h>
 
 #include "hal/I2cBus.h"
+#include "hal/Charger.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -31,13 +34,18 @@
 #include "Theme.h"
 #include "app/EpdPanel.h"
 #include "app/BasebandService.h"
+#include "app/BackupService.h"
+#include "app/ModemBackup.h"
 #include "usbnet/UsbStorage.h"
+#include "usbnet/SerialSession.h"
+#include "app/FieldCheck.h"
 #include "app/FirmwareBackend.h"
 #include "app/DataLink.h"
 #include "app/BluetoothChat.h"
 #include "app/Mesh.h"
 #include "app/PowerLog.h"
 #include "app/PowerManager.h"
+#include "power/EnergyPolicy.h"
 #include "app/RrcConsole.h"
 #include "app/Telephony.h"
 #include "config/BoardConfig.h"
@@ -52,8 +60,9 @@
 #include "voice/VoiceWorker.h"
 #include "ratspeak_protocol.h"
 
-// Budget for Rust FFI frames plus the Arduino / Mesh callers.
+// Budget for foreign function calls and their firmware callers.
 SET_LOOP_TASK_STACK_SIZE(24576);
+#include "app/DisplayHeap.inc"
 
 #if !defined(JACCE_TDECKMAX) || !defined(CONFIG_IDF_TARGET_ESP32S3) || \
     !defined(CONFIG_SPIRAM_MODE_QUAD) || !defined(CONFIG_ESPTOOLPY_FLASHSIZE_16MB)
@@ -69,13 +78,20 @@ static_assert(XL9555_ADDR == 0x20 && XL9555_MODEM_EN == 0 && XL9555_MODEM_PWRKEY
 
 bool jacceMemoForeground();
 void jacceAudioCodecOff();
+void jacceAudioCodecService();
+void jacceTouchStandby(bool enabled);
 bool chargerHiz(bool on);
 void usbBusAttach(bool attach);
 void jacceSerialAccess(bool enable);
-static bool serialAllowed=false;
+static bool serialAllowed=false, serialBufferReady=false;
 
-// Disconnect as soon as the application starts, before the framework
-// launches setup(). No data mode is inherited from the previous boot.
+namespace jacce::fw::usbserial {
+RTC_NOINIT_ATTR volatile Ticket retained;
+Session session;
+}
+
+// Always detach first. Only the ordinary UI may resume the serial port,
+// after boot mode and physical cable checks.
 __attribute__((constructor(110))) static void chargeOnlyAtBoot() {
     usbBusAttach(false);
 }
@@ -84,17 +100,25 @@ void benchPrintLast();
 
 namespace {
 
-constexpr uint32_t kUiBusyMs = 2000, kUiQuietMs = 250;
+constexpr uint32_t kUiBusyMs = 2000;
 SemaphoreHandle_t uiWake = nullptr;
 uint32_t uiBusyUntil = 0;
+bool uiBusyActive = false;
 volatile bool touchMasked = false, bootMasked = false, imuMasked=false;
 bool imuReady = false;
-bool imuPowered = true; // expanderSafeDefaults enables P03
+bool touchWakeReady = false, bootWakeReady = false;
+bool imuPowered = false, imuRailKnown = false;
 uint32_t imuRetryAt = 0;
 uint32_t uiPasses = 0;
 uint8_t uiBusyWhy = 0;
 
-void uiBusy() { uiBusyUntil = millis() + kUiBusyMs; }
+void uiBusy() { uiBusyActive = true; uiBusyUntil = millis() + kUiBusyMs; }
+bool inputBusy(uint32_t now) {
+    // Expire once. A stale absolute deadline must not become live again
+    // after 2^31 ms without input.
+    if (uiBusyActive && int32_t(uiBusyUntil - now) <= 0) uiBusyActive = false;
+    return uiBusyActive;
+}
 void uiWakeFromTask() {
     if (uiWake) xSemaphoreGive(uiWake);
 }
@@ -115,16 +139,39 @@ void IRAM_ATTR onBootInt() {
     uiWakeFromIsr();
 }
 
-void rearmUiWakePins() {
-    if (touchMasked && digitalRead(TOUCH_INT) == HIGH) {
-        touchMasked = false;
-        jacce::fw::pm::rearm(TOUCH_INT);
+// UI task only. The ISR masks the CPU interrupt, but the independent
+// light-sleep wake bit can still reject sleep while the device holds its line active.
+struct LevelWakeGuard {
+    uint32_t since = 0;
+    bool tracking = false, paused = false;
+
+    void service(uint32_t now, uint8_t gpio, bool high, volatile bool& masked) {
+        if (!masked) return;
+        const auto pin = gpio_num_t(gpio);
+        if (digitalRead(gpio) == (high ? HIGH : LOW)) {
+            if (!tracking) {
+                since = now;
+                tracking = true;
+            } else if (!paused && now - since >= 250u) {
+                paused = gpio_wakeup_disable(pin) == ESP_OK;
+                jacce::fw::pm::keepInSleep(gpio, true);
+            }
+            return;
+        }
+        tracking = false;
+        // The masked pin stays on a bounded recovery path. Retry a
+        // failed wake restore before allowing a longer idle deadline.
+        if (paused && gpio_wakeup_enable(pin, high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL) != ESP_OK) return;
+        paused = false;
+        // A new level may trigger the ISR synchronously on enable.
+        masked = false;
+        if (!jacce::fw::pm::rearm(gpio, high)) masked = true;
     }
-    if(imuMasked && digitalRead(IMU_INT)==LOW){imuMasked=false;jacce::fw::pm::rearm(IMU_INT);}
-    if (bootMasked && digitalRead(BOOT_BUTTON) == HIGH) {
-        bootMasked = false;
-        jacce::fw::pm::rearm(BOOT_BUTTON);
-    }
+} imuWakeGuard, touchWakeGuard;
+
+void rearmUiWakePins(uint32_t now) {
+    touchWakeGuard.service(now, TOUCH_INT, false, touchMasked);
+    imuWakeGuard.service(now, IMU_INT, true, imuMasked);
 }
 
 constexpr int16_t kW = TFT_WIDTH;
@@ -225,34 +272,48 @@ void pollTouch() {
     static jacce::ui::TouchKeyFilter keys;
     jacce::hal::TouchReport r;
     bool any = false;
-    while (touch.poll(r)) {
+    // Bound a burst even if a failed acknowledgement repeats a valid frame.
+    for (unsigned n = 0; n < 8 && touch.poll(r); ++n) {
         any = true;
-        uiBusy();
         const uint32_t now = millis();
-        jacce::ui::shell::activity();
         if (r.key) {
             const uint8_t id = r.key_id > 2 ? 2 : r.key_id;
             const bool was = keys.held(id);
             const bool act = keys.key(id, r.key_down, now);
-            if (was != r.key_down)
-                Serial.printf("[touch] key id %u %s%s\n", unsigned(r.key_id), r.key_down ? "down" : "up",
+            if (was == r.key_down) continue;
+            uiBusy();
+            jacce::ui::shell::activity();
+            Serial.printf("[touch] key id %u %s%s\n", unsigned(r.key_id), r.key_down ? "down" : "up",
                               r.key_down && !act ? " (ignored: same press)" : "");
             if (act) { jacce::ui::shell::userInput(); touchClick(); input.touch(id); }
             continue;
         }
         keys.other(now);
-        if (r.down!=lastTouch.down || (r.down && (r.x!=lastTouch.x || r.y!=lastTouch.y))) {
+        // Keep real releases, but an empty idle frame is not user input.
+        if (!r.down && !lastTouch.down) continue;
+        const bool firstDown=r.down && !lastTouch.down;
+        uiBusy();
+        jacce::ui::shell::activity();
+        const bool captured=jacce::ui::shell::pointerSample(r.x,r.y,r.down);
+        if (firstDown || (!captured && (r.down!=lastTouch.down || r.x!=lastTouch.x || r.y!=lastTouch.y))) {
             jacce::ui::shell::userInput();
-            if(r.down&&!lastTouch.down) touchClick();
+            if(firstDown) touchClick();
         }
-        jacce::ui::shell::pointerSample(r.x,r.y,r.down);
-        pointerQueue.push(r.x,r.y,r.down);
+        // Never replay the tail of a completed swipe on the PIN keyboard.
+        if(!captured) pointerQueue.push(r.x,r.y,r.down,!jacce::ui::shell::ownerUnlocked());
         lastTouch=r;
+        // The controller has delivered its wake report. Resume normal
+        // scanning before waiting for a second sample or a UI timer.
+        if (firstDown) jacceTouchStandby(false);
     }
 
-    if (!any && lastTouch.down && keys.idle(millis())) {
-        lastTouch.down=false;jacce::ui::shell::pointerSample(lastTouch.x,lastTouch.y,false);pointerQueue.push(lastTouch.x,lastTouch.y,false);
-        jacce::ui::shell::userInput();
+    if (!any && keys.idle(millis()) && lastTouch.down) {
+        lastTouch.down=false;
+        // Silence is not a confirmed lift. Cancel a captured SOS action.
+        if(!jacce::ui::shell::pointerSample(-1,-1,false)){
+            pointerQueue.push(lastTouch.x,lastTouch.y,false);
+            jacce::ui::shell::userInput();
+        }
     }
 }
 
@@ -304,20 +365,49 @@ void jacceLoraAntenna(bool external) {
     Serial.printf("[lora] antenna %s%s\n", external ? "external (SMA)" : "internal", applied == int(external) ? "" : " FAILED");
 }
 
+void jacceTouchStandby(bool enabled) {
+    // Touch::begin leaves a ready controller in normal mode. A failed
+    // transfer makes its state uncertain, even if the request reverses.
+    static bool target = false;
+    static uint8_t failures = 0;
+    static uint32_t lastTry = 0;
+    // A masked IRQ alone may still be an unread report. Once pollTouch
+    // has read a press, keep active scanning until the gesture ends.
+    if (lastTouch.down) enabled=false;
+    if ((enabled == target && !failures) || !touch.ready() || (touchMasked && !lastTouch.down)) return;
+    const uint32_t now = millis();
+    if (enabled == target) {
+        // Only back off persistent standby faults. Restore active scanning
+        // immediately on unlock and keep its one-second recovery cadence.
+        const unsigned shift = enabled && failures > 2 ? failures - 2 : 0;
+        if (now - lastTry < (1000u << shift)) return;
+    } else {
+        target = enabled;
+        failures = 0;
+    }
+    lastTry = now;
+    if (touch.lowPowerScan(enabled)) failures = 0;
+    else if (failures < 5) ++failures;
+}
+
 bool jacceGnssPower(bool on) {
     if (!on) pinMode(GPS_TX, INPUT);
 
     jacce::fw::pm::keepInSleep(GPS_RX, on);
     jacce::fw::pm::keepInSleep(GPS_TX, on);
-    return expander.set(XL9555_GPS_EN, on);
+    constexpr uint16_t bit = 1u << XL9555_GPS_EN;
+    uint16_t out, cfg;
+    return expander.set(XL9555_GPS_EN, on) && expander.readOutputs(out) &&
+           expander.readConfig(cfg) && !(cfg & bit) && bool(out & bit) == on;
 }
 
 // Runs on the UI task, the sole owner of the sensor and its FIFO.
 void jacceMotionEnabled(bool enabled) {
     using namespace jacce;
-    if (enabled == imuReady && enabled == imuPowered) return;
+    if (imuRailKnown && enabled == imuReady && enabled == imuPowered) return;
     if (!enabled && imuReady) {
         fw::pm::wakeDetach(IMU_INT);
+        imuWakeGuard = {};
         imuMasked = false;
         hal::motion::end();
         imuReady = false;
@@ -326,8 +416,9 @@ void jacceMotionEnabled(bool enabled) {
     const uint32_t now = millis();
     if (imuRetryAt && int32_t(now - imuRetryAt) < 0) return;
     imuRetryAt = 0;
-    if (enabled != imuPowered) {
-        if (!expander.set(XL9555_IMU_1V8_EN, enabled)) {
+    if (!imuRailKnown || enabled != imuPowered) {
+        imuRailKnown = expander.set(XL9555_IMU_1V8_EN, enabled);
+        if (!imuRailKnown) {
             imuRetryAt = now + 1000;
             return;
         }
@@ -339,7 +430,8 @@ void jacceMotionEnabled(bool enabled) {
     if (imuReady) fw::pm::wakeAttach(IMU_INT, true, onImuInt);
     else {
         // Do not keep a failed sensor powered between retries.
-        if (expander.set(XL9555_IMU_1V8_EN, false)) imuPowered = false;
+        imuRailKnown = expander.set(XL9555_IMU_1V8_EN, false);
+        if (imuRailKnown) imuPowered = false;
         imuRetryAt = millis() + 10000;
     }
 }
@@ -348,18 +440,26 @@ uint32_t jacceEpdRefreshes() { return panel.policy().partialCount() + panel.poli
 uint16_t jacceRails() { return expander.outputs(); }
 
 namespace {
-bool serviceRequested = false;
+bool serviceRequested = false, serviceCard = false;
 bool storageRequested = false;
+bool backupRequested = false;
 uint8_t shutdownKind = 0;
 uint32_t shutdownAt = 0;
 }
+bool jacceBackupAllowed() {
+    return !shutdownKind && !serviceRequested && !storageRequested;
+}
 bool jacceRequestStorage() {
-    if (shutdownKind || serviceRequested || storageRequested) return false;
+    if (!jacceBackupAllowed() || jacce::fw::backup::pending()) return false;
     storageRequested=true;
     return true;
 }
-bool jacceRequestService() {
-    if (shutdownKind || serviceRequested || storageRequested) return false;
+bool jacceRequestService(bool staged) {
+    if (!jacceBackupAllowed() || jacce::fw::backup::pending()) return false;
+    if (staged) {
+        if (!jacce::fw::baseband::ota::select()) return false;
+    } else if (!serialAllowed || !serialBufferReady || !usb_serial_jtag_is_connected()) return false;
+    serviceCard = staged;
     serviceRequested = true;
     return true;
 }
@@ -368,32 +468,32 @@ void jacceShutdown(bool off, bool ready) {
     shutdownKind = off ? 2 : 1;
     if (ready) shutdownAt = millis();
 }
+void jacceRestartForBackup() {
+    backupRequested=true;
+    jacceShutdown(false,true);
+}
 
 namespace {
-bool vibrationEnabled = false;
 bool hapticPlaying = false;
 bool alertVibrating=false;
 void touchClick() {
 
     if(jacce::ui::shell::menuAudioAllowed()&&jacce::ui::shell::model().settings.key_sound)jacce::ui::shell::backend().gameSound(4);
-    if(vibrationEnabled && !hapticPlaying && !alertVibrating && jacce::ui::shell::running() &&
+    if(haptics.ready() && !hapticPlaying && !alertVibrating && jacce::ui::shell::running() &&
        jacce::ui::shell::model().settings.touch_feedback)
         hapticPlaying=haptics.play(jacce::hal::Haptics::StrongClick);
 }
 }
 void jacceVibrationEnabled(bool enabled) {
-    if (enabled == vibrationEnabled) return;
-    if (enabled) {
-        vibrationEnabled = haptics.begin(expander);
-        if (!vibrationEnabled) expander.set(XL9555_MOTOR_EN, false);
-    } else {
-        vibrationEnabled = hapticPlaying = alertVibrating = false;
-        haptics.stop();
-        expander.set(XL9555_MOTOR_EN, false);
-    }
+    if (!enabled) hapticPlaying = alertVibrating = false;
+    haptics.configure(expander, enabled);
 }
-void jacceAlertVibration(bool on){if(!vibrationEnabled)return;alertVibrating=on;hapticPlaying=false;if(on)haptics.pulse(true);else haptics.stop();}
-void jacceHaptic(uint8_t effect) { if(!vibrationEnabled)return; hapticPlaying = haptics.play(effect) || hapticPlaying; }
+void jacceAlertVibration(bool on) {
+    hapticPlaying = false;
+    alertVibrating = on && haptics.pulse(true);
+    if (!on) haptics.stop();
+}
+void jacceHaptic(uint8_t effect) { if(!haptics.ready())return; hapticPlaying = haptics.play(effect) || hapticPlaying; }
 void jacceAudioSlotEnergy(double& left, double& right);
 uint8_t jacceAudioEffectiveMaster();
 
@@ -684,24 +784,33 @@ void keepMemoAlive() {
 // Word 2 holds its reset reason. Inspect via the ROM loader after a fault.
 RTC_NOINIT_ATTR volatile uint32_t jacceBootTrace[3];
 constexpr uint32_t kBootTag = 0x4a430000u;
-static inline void bootStage(unsigned n) { jacceBootTrace[0] = kBootTag | n; }
+static inline void bootStage(unsigned n) {
+    jacceBootTrace[0] = kBootTag | n;
+    jacce::ui::tasks::memoryStage(n);
+}
 static bool displayReady = false;
 
 bool startDisplay() {
     bootStage(5);
-    if (!jacce_ink_assets_init() || !jacce_images_init()) {
+    const size_t px = size_t(kW) * kH;
+    ink = static_cast<uint8_t*>(heap_caps_malloc(px, MALLOC_CAP_SPIRAM));
+    if (!ink) {
+        Serial.println("[ui] cannot allocate the frame buffers in PSRAM; UI not started");
+        return false;
+    }
+    if (!jacce_ink_assets_init(ink, px) || !jacce_images_init()) {
+        heap_caps_free(ink);
+        ink = nullptr;
         Serial.println("[ui] native bitmap asset integrity/allocation failure");
         return false;
     }
     bootStage(6);
+    jacce::ui::tasks::init();
     lv_init();
 
     static lv_disp_draw_buf_t draw_buf;
-    const size_t px = size_t(kW) * kH;
     auto* buf = static_cast<lv_color_t*>(heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_SPIRAM));
-    ink = static_cast<uint8_t*>(heap_caps_malloc(px, MALLOC_CAP_SPIRAM));
-    if (!buf || !ink) {
-        heap_caps_free(buf);
+    if (!buf) {
         heap_caps_free(ink);
         ink = nullptr;
         Serial.println("[ui] cannot allocate the frame buffers in PSRAM; UI not started");
@@ -758,11 +867,12 @@ void startShell() {
         hooks.arcade=[](bool on){panel.arcade(on);};
     hooks.typing = typing;
     hooks.interaction = interaction;
+    hooks.slideAccepted = touchClick;
     jacce::ui::shell::Options so;
 
     so.start_locked = true;
     so.auto_lock = true;
-    so.version = "jacceOS " JACCE_VERSION;
+    so.version = "jacceOS " JACCE_VERSION " Energy";
     jacce::ui::shell::start(backend, keypad, hooks, so);
     Serial.println("[ui] shell started");
 }
@@ -782,12 +892,12 @@ void setup() {
     bootStage(1);
 
     usbBusAttach(false);
-    const bool serviceMode = jacce::fw::baseband::consume();
-    const bool storageMode = jacce::fw::drives::consume() && !serviceMode;
-    const bool rxReady = !serviceMode || Serial.setRxBufferSize(2048) == 2048;
-    // Service mode needs the owner's explicit one-use local approval.
-    // The local (card) updater and ordinary boot never need a data port.
-    if (serviceMode && !jacce::fw::baseband::fromCard && rxReady) jacceSerialAccess(true);
+    const bool backupMode = jacce::fw::backup::consume();
+    const bool storageMode = jacce::fw::drives::consume() && !backupMode;
+    namespace us = jacce::fw::usbserial;
+    us::session.boot(us::retained, !backupMode && !storageMode &&
+        (reason == ESP_RST_SW || reason == ESP_RST_USB));
+    jacce::fw::field::boot(us::session.pending());
     jacce::fw::baseband::protect();
     bootStage(2);
     jacce::fw::pm::init();
@@ -798,16 +908,36 @@ void setup() {
     checkProtocolCore();
 
     Wire.begin(I2C_SDA, I2C_SCL, I2C_FREQUENCY);
-    const bool enablePhone = jacce::fw::phone::wantedAtBoot(serviceMode || storageMode);
-    const bool io = jacce::hal::expanderSafeDefaults(expander, enablePhone);
+    const bool enablePhone = jacce::fw::phone::wantedAtBoot(storageMode || backupMode);
+    // The GNSS UART must be high impedance before clearing P02, including
+    // service boots and early returns that never start the mesh task.
+    pinMode(GPS_TX, INPUT);
+    bool needMotion = !storageMode && !backupMode;
+    if (needMotion) {
+        Preferences motionPrefs;
+        if (motionPrefs.begin("jacce_ui", true)) {
+            needMotion = jacce::power::motionRequired(motionPrefs.getBool("steps_on", true),
+                motionPrefs.getBool("motion_wake", true), motionPrefs.getBool("fall_on", false));
+            motionPrefs.end();
+        }
+    }
+    const bool io = jacce::hal::expanderSafeDefaults(expander, enablePhone, needMotion);
+    imuRailKnown = io;
+    imuPowered = io && needMotion;
     Serial.printf("[io] XL9555 safe defaults %s\n", io ? "applied" : "FAILED");
     delay(50);
     chargerHiz(false);
+    // A transient I2C error is not proof of detach. Never accept unknown VBUS.
+    if (us::session.pending()) {
+        int cable = jacceUsbStatus(false);
+        if (cable < 0) cable = jacceUsbStatus(false);
+        if (cable != 1) us::session.stop(us::retained);
+    }
     jacceAudioCodecOff();
 
     {Preferences prefs;if(prefs.begin("jacce_ui",true)){
         const bool prepareBt=prefs.getBool("bt_on",false)&&!prefs.getBool("silence",false);prefs.end();
-        if(!serviceMode && !storageMode && prepareBt){jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,true);jacce::fw::btchat::prepare();jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,false);}
+        if(!storageMode && !backupMode && prepareBt){jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,true);jacce::fw::btchat::prepare();jacce::fw::pm::hold(jacce::fw::pm::Hold::Bluetooth,false);}
     }}
     bootStage(4);
     const bool panelReady = panel.begin();
@@ -818,6 +948,10 @@ void setup() {
     {Preferences prefs;if(prefs.begin("jacce_ui",true)){
         jacce::i18n::select(jacce::i18n::valid(prefs.getUChar("language",0)));jacce::ui::displayInverted=prefs.getBool("invert",false);prefs.end();
     }else jacce::i18n::select(jacce::i18n::Language::English);}
+    if (backupMode) {
+        jacce::fw::backup::run(pumpDisplay,io && ui && panelReady);
+        esp_restart();
+    }
     if (storageMode) {
         if (io && ui && panelReady) {
             jacce::fw::drives::run([]() {
@@ -825,17 +959,6 @@ void setup() {
                 return panel.idle(millis());
             });
         }
-        esp_restart();
-    }
-    if (serviceMode) {
-        if (rxReady && io && ui && panelReady && jacceUsbStatus(false) == 1) {
-            jacce::fw::baseband::run(expander, []() {
-                pumpDisplay();
-                return panel.idle(millis());
-            });
-        }
-        Serial.println("JACCE7 ERROR startup");
-        delay(3000);
         esp_restart();
     }
     using jacce::ui::boot::StageResult;
@@ -863,15 +986,8 @@ void setup() {
     Serial.printf("[kbd] TCA8418 %s\n", kbd ? "ready" : "not found");
     touch.begin(expander);
 
-    if (touch.ready()) jacce::fw::pm::wakeAttach(TOUCH_INT, false, onTouchInt);
+    touchWakeReady = touch.ready() && jacce::fw::pm::wakeAttach(TOUCH_INT, false, onTouchInt);
     jacce::hal::motion::restoreSteps();
-    Preferences motionPrefs;
-    bool needMotion = true;
-    if (motionPrefs.begin("jacce_ui", true)) {
-        needMotion = jacce::power::motionRequired(motionPrefs.getBool("steps_on", true),
-            motionPrefs.getBool("motion_wake", true), motionPrefs.getBool("fall_on", false));
-        motionPrefs.end();
-    }
     jacceMotionEnabled(needMotion);
     end(1, kbd, "keyboard not found");
 
@@ -884,10 +1000,17 @@ void setup() {
 
     bootStage(11);
     begin(3);
-    const bool phone = jacce::fw::phone::begin(expander, enablePhone);
+    jacce::fw::profiles::begin(jacce::fw::backup::lastResult()==jacce::ui::BackupResult::Restored);
+    const bool phone = jacce::fw::phone::begin(expander, enablePhone, uiWakeFromTask);
     end(3, phone, "modem task not started");
 
+    // Only a subset of internal RAM supports the sleep retention DMA.
+    jacce::ui::tasks::memoryStage(14);
+    const auto largest=heap_caps_get_largest_free_block(MALLOC_CAP_RETENTION);
+    const auto available=heap_caps_get_free_size(MALLOC_CAP_RETENTION);
     jacce::fw::pm::begin();
+    jacce::ui::tasks::recordRetention(largest,available,heap_caps_get_free_size(MALLOC_CAP_RETENTION));
+    jacce::ui::tasks::memoryStage(11);
 
     if (ui) {
         jacce::ui::boot::finish();
@@ -900,77 +1023,69 @@ void setup() {
 
 void pollBootButton(uint32_t now) {
     static bool init = false;
+    static uint32_t attempted = 0;
     static jacce::hal::SideButton button;
-    if (!init) {
-        pinMode(BOOT_BUTTON, INPUT_PULLUP);
-        jacce::fw::pm::wakeAttach(BOOT_BUTTON, false, onBootInt);
+    if (!init || (!bootWakeReady && now - attempted >= 2000u)) {
+        if (!init) pinMode(BOOT_BUTTON, INPUT_PULLUP);
+        attempted = now;
+        bootMasked = false;
+        bootWakeReady = jacce::fw::pm::wakeAttach(BOOT_BUTTON, false, onBootInt);
+        if (!bootWakeReady) jacce::fw::pm::wakeDetach(BOOT_BUTTON);
         init = true;
     }
     const bool pressed = digitalRead(BOOT_BUTTON) == LOW;
-    if (button.sample(pressed, now) && jacce::ui::shell::running()) {
+    const bool fired = button.sample(pressed, now);
+    if (button.settling() || fired) uiBusy();
+
+    // Once debounced, wake on release while held and on press while up.
+    // The ISR already masked this pin. A level arriving between the sample
+    // and enable fires immediately, so never clear the flag after enabling.
+    if (bootWakeReady && bootMasked && !button.settling()) {
+        const auto pin = gpio_num_t(BOOT_BUTTON);
+        const auto level = pressed ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
+        bootMasked = false;
+        if (gpio_wakeup_enable(pin, level) != ESP_OK || gpio_intr_enable(pin) != ESP_OK) {
+            jacce::fw::pm::wakeDetach(BOOT_BUTTON);
+            bootWakeReady = false;
+            attempted = now;
+            bootMasked = false;
+        }
+    }
+    if (fired && jacce::ui::shell::running()) {
         if(!jacce::ui::shell::backend().silenceAlert())touchClick();
         jacce::ui::shell::sideButton(now);
     }
-    if (pressed || button.settling()) uiBusy();
+}
+
+namespace {
+jacce::hal::Charger<CHARGER_ADDR_SY6970, CHARGER_ADDR_BQ25896> charger;
 }
 
 bool chargerBatfet(bool off) {
     const jacce::hal::I2cGuard i2c;
-    for (const uint8_t addr : {uint8_t(CHARGER_ADDR_SY6970), uint8_t(CHARGER_ADDR_BQ25896)}) {
-        Wire.beginTransmission(addr);
-        Wire.write(0x09);
-        if (Wire.endTransmission(false) != 0 || Wire.requestFrom(addr, uint8_t(1)) != 1) continue;
-        const uint8_t v = uint8_t(Wire.read());
-        Wire.beginTransmission(addr);
-        Wire.write(0x09);
-
-        Wire.write(off ? uint8_t((v | 0x20) & ~0x08) : uint8_t(v & ~0x20));
-        if (Wire.endTransmission() == 0) return true;
-    }
-    return false;
+    return charger.setBatfetOff(Wire, off);
 }
 
 int jacceUsbStatus(bool diag) {
     const jacce::hal::I2cGuard i2c;
-    for (const uint8_t addr : {uint8_t(CHARGER_ADDR_SY6970), uint8_t(CHARGER_ADDR_BQ25896)}) {
-        Wire.beginTransmission(addr);
-        Wire.write(0x0B);
-        if (Wire.endTransmission(false) != 0 || Wire.requestFrom(addr, uint8_t(1)) != 1) continue;
-        const uint8_t status=uint8_t(Wire.read());
-        const uint8_t vbus=(status>>5)&7;
-        if(diag)Serial.printf("[pwr] charger 0x%02x REG0B=0x%02x vbus=%u pg=%u\n",unsigned(addr),unsigned(status),unsigned(vbus),unsigned((status>>2)&1));
-        return (status&0x04)&&vbus!=0&&vbus!=7;
+    const auto status = charger.status(Wire);
+    if (diag) {
+        if (status < 0) Serial.println("[pwr] charger REG0B unavailable");
+        else Serial.printf("[pwr] charger 0x%02x REG0B=0x%02x vbus=%u pg=%u\n",
+            unsigned(charger.address()), unsigned(status), unsigned((status >> 5) & 7), unsigned((status >> 2) & 1));
     }
-    if(diag)Serial.println("[pwr] charger REG0B unavailable");
-    return -1;
+    return charger.usb(status);
 }
 bool jacceOnUsb(){return jacceUsbStatus(false)!=0;}
 
 bool chargerHiz(bool on) {
     const jacce::hal::I2cGuard i2c;
-    for (const uint8_t addr : {uint8_t(CHARGER_ADDR_SY6970), uint8_t(CHARGER_ADDR_BQ25896)}) {
-        Wire.beginTransmission(addr);
-        Wire.write(0x00);
-        if (Wire.endTransmission(false) != 0 || Wire.requestFrom(addr, uint8_t(1)) != 1) continue;
-        const uint8_t v = uint8_t(Wire.read());
-        if (bool(v & 0x80) == on) return true;
-        Wire.beginTransmission(addr);
-        Wire.write(0x00);
-        Wire.write(on ? uint8_t(v | 0x80) : uint8_t(v & ~0x80));
-        if (Wire.endTransmission() == 0) return true;
-    }
-    return false;
+    return charger.setHiz(Wire, on);
 }
 
 int chargerHizState() {
     const jacce::hal::I2cGuard i2c;
-    for (const uint8_t addr : {uint8_t(CHARGER_ADDR_SY6970), uint8_t(CHARGER_ADDR_BQ25896)}) {
-        Wire.beginTransmission(addr);
-        Wire.write(0x00);
-        if (Wire.endTransmission(false) != 0 || Wire.requestFrom(addr, uint8_t(1)) != 1) continue;
-        return (uint8_t(Wire.read()) & 0x80) ? 1 : 0;
-    }
-    return -1;
+    return charger.hiz(Wire);
 }
 
 void usbBusAttach(bool attach) {
@@ -990,6 +1105,9 @@ void jacceSerialAccess(bool enable) {
     static bool initialized=false;
     if (enable==serialAllowed) return;
     if (enable && !initialized) {
+        // A 256-byte binary chunk is hex encoded on the USB link. Configure
+        // the queue once, never replace it on a live USB endpoint.
+        serialBufferReady = Serial.setRxBufferSize(2048) == 2048;
         Serial.begin(115200);
         initialized=true;
     }
@@ -1087,6 +1205,10 @@ void pollBench(uint32_t now) {
 
 void runShutdown(uint32_t now) {
     if (!shutdownKind || int32_t(now - shutdownAt) < 0) return;
+    if (jacce::fw::baseband::ota::state()==jacce::fw::baseband::ota::State::Downloading) {
+        jacce::fw::baseband::ota::cancelDownload();
+        return;
+    }
     if(!panel.idle(now)){if(now-shutdownAt<15000)return;Serial.println("[pwr] panel busy after shutdown deadline; proceeding");}
     const bool off = shutdownKind == 2;
     shutdownKind = 0;
@@ -1099,16 +1221,31 @@ void runShutdown(uint32_t now) {
         // Leave time for the AT+CPOF response and the hardware power-down
         // interval even if the request FIFO was initially busy.
         bool requested = false;
-        for (uint32_t t0 = millis(); millis() - t0 < 14500 && !jacce::fw::phone::off();) {
+        // A transmitted COPS command owns the AT channel until its final
+        // response or 65 s deadline. PowerOff cancels subsequent phases.
+        uint32_t budget=14500;
+        for (uint32_t t0 = millis(); millis() - t0 < budget && !jacce::fw::phone::off();) {
+            if (jacce::fw::phone::networkCommandPending()) budget=14500+65000;
             if (!requested) requested = jacce::fw::phone::setPower(false);
             delay(20);
         }
         if (!jacce::fw::phone::off()) Serial.println("[pwr] modem shutdown not confirmed");
     }
+    namespace us = jacce::fw::usbserial;
+    if (off || backupRequested || storageRequested ||
+        !serialAllowed || !usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1)
+        us::session.stop(us::retained);
+    else
+        us::retained.arm();
     if (!off) {
         Serial.printf("[pwr] restarting (modem %s)\n", jacce::fw::phone::off() ? "off" : "did not confirm power off");
         Serial.flush();
-        if (serviceRequested && jacce::fw::phone::off()) jacce::fw::baseband::arm();
+        if (backupRequested) {
+            const bool stopped=!jacce::fw::phone::running() || jacce::fw::phone::off();
+            if (stopped && !backend.finalizeBackup())
+                jacce::fw::backup::cancel(jacce::ui::BackupResult::IoError);
+            jacce::fw::backup::arm(stopped);
+        }
         if (storageRequested && jacceUsbStatus(false)==1)
             jacce::fw::drives::arm();
         esp_restart();
@@ -1125,7 +1262,48 @@ void runShutdown(uint32_t now) {
     esp_restart();
 }
 
+// The main loop is parked while maintenance owns the modem. Continue to
+// enforce cable and bus lifetime even during a long offline transfer.
+bool jacceServiceLink() {
+    namespace us = jacce::fw::usbserial;
+    static uint32_t last = 0;
+    const auto now = millis();
+    if (serialAllowed && now-last >= 100) {
+        last=now;
+        if (!us::session.alive(us::retained,now,jacceUsbStatus(false),usb_serial_jtag_is_connected()))
+            backend.closeSerial();
+    }
+    return serviceCard || serialAllowed;
+}
+
+static void runService() {
+    // Defer all maintenance until the confirmation event has returned to
+    // loop(). Preserve power, the USB PHY attachment and host state.
+    if (!shutdownKind && jacce::ui::shell::ownerUnlocked() && displayReady &&
+        jacceUsbStatus(false)==1 && (serviceCard || backend.serialReady())) {
+        for (int n=Serial.available();n>0;--n) Serial.read();
+        jacce::ui::shell::lockNow();
+        jacce::fw::baseband::run(expander, []() {
+            const auto start=millis();
+            do {
+                jacceServiceLink();
+                panel.tick(millis());
+                if (panel.idle(millis())) return true;
+                delay(10);
+            } while (millis()-start<3000);
+            return false;
+        },serviceCard);
+        // Consume any input left over from the service before returning to
+        // the regular UI. Serial access is independent of the screen lock.
+        for (int n=Serial.available();n>0;--n) Serial.read();
+        pointerQueue = {};
+        input = {};
+    } else if (serviceCard) jacce::fw::baseband::ota::takePin();
+    serviceRequested = serviceCard = false;
+}
+
 void loop() {
+    if (serviceRequested) runService();
     const uint32_t now = millis();
 
     static uint32_t t[7];
@@ -1137,7 +1315,10 @@ void loop() {
     if (serialAllowed) pollConsole(jacce::ui::shell::ownerUnlocked());
 #endif
     pollBench(now);
-    if (now > 60000) jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);
+    if (now > 10000) jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);
+    haptics.service();
+    jacce::fw::phone::serviceMute(expander);
+    jacceAudioCodecService();
     if (hapticPlaying && !haptics.busy()) hapticPlaying = false;
     mark(1);
     jacce::fw::mesh::loop();
@@ -1171,16 +1352,92 @@ void loop() {
                       (unsigned long)(t[3] - t[2]), (unsigned long)(t[4] - t[3]), (unsigned long)(t[5] - t[4]),
                       (unsigned long)(t[6] - t[5]));
     const uint32_t end = millis();
-    rearmUiWakePins();
-    const uint8_t why = uint8_t((int32_t(uiBusyUntil - end) > 0 ? 1 : 0) | (::jacceMemoForeground() ? 2 : 0) |
-                                (lastTouch.down ? 4 : 0) | (!panel.idle(end) ? 8 : 0) | (touchMasked ? 16 : 0) |
+    rearmUiWakePins(end);
+    const uint8_t why = uint8_t((inputBusy(end) ? 1 : 0) | (::jacceMemoForeground() ? 2 : 0) |
+                                (lastTouch.down ? 4 : 0) | (!panel.idle(end) ? 8 : 0) | (touchMasked && !touchWakeGuard.paused ? 16 : 0) |
                                 (bootMasked ? 32 : 0));
-    const bool busy = why != 0 || keyboard.held('s') || keyboard.held('a') || keyboard.held('d');
+    // Only Games consumes continuous A/S/D input. A missed release must
+    // not keep the locked face or an unrelated app running every 5 ms.
+    const bool busy = why != 0 || (jacce::ui::shell::ownerUnlocked() &&
+        !strcmp(jacce::ui::shell::currentAppId(), "games") &&
+        (keyboard.held('s') || keyboard.held('a') || keyboard.held('d')));
     ++uiPasses;
     uiBusyWhy |= why;
-    const uint32_t wait = (busy || (jacce::ui::shell::running()&&jacce::ui::shell::backend().alertActive())) ? 5 : (jacce::ui::shell::quietMode()?250:kUiQuietMs);
+    uint32_t wait = busy ? 5 : 250;
+    // When only a running panel job keeps a locked screen busy, wake
+    // on completion. Retain the PM hold and a short fallback throughout.
+    if (why == 8 && uiWake && !shutdownKind && !imuMasked && !hapticPlaying &&
+        !touchMasked && !bootMasked && !touchWakeGuard.paused && touchWakeReady && bootWakeReady &&
+        keyboard.hasReader() && jacce::ui::shell::running() &&
+        !jacce::ui::shell::ownerUnlocked() && jacce::ui::shell::quietMode() &&
+        jacce::fw::pm::holds() == (1u << unsigned(jacce::power::SleepHold::Panel))) {
+        const auto& m = jacce::ui::shell::model();
+        if (!m.settings.fall_detection && !m.call.preparing &&
+            m.call.state == jacce::model::CallState::Idle &&
+            m.status.data == jacce::model::DataLink::Down &&
+            !jacce::ui::shell::backend().alertActive() && panel.wakeWhenDone(uiWakeFromTask))
+            wait = 40;
+    }
+    bool idleWait = false, offlineGrid = false, shareSecond = false;
+    if (!busy && jacce::ui::shell::running()) {
+        const auto& m = jacce::ui::shell::model();
+        const bool quiet = uiWake && !shutdownKind && !imuMasked && !hapticPlaying &&
+            jacce::power::uiCanBatch(jacce::fw::pm::holds(), !jacce::ui::shell::ownerUnlocked(),
+                m.status.onNetwork() && jacce::fw::phone::parkedUiIdle()) && jacce::fw::pm::lightSleep() &&
+            !m.settings.fall_detection && !m.call.preparing && m.call.state == jacce::model::CallState::Idle &&
+            m.status.data == jacce::model::DataLink::Down && jacce::ui::shell::quietMode();
+        idleWait = quiet && !jacce::ui::shell::ownerUnlocked();
+        const bool inputWake = touchWakeReady && bootWakeReady && keyboard.hasReader() &&
+            !touchMasked && !bootMasked && !m.settings.motion_wake && !m.settings.step_counter;
+        const jacce::power::EnergyPolicy policy{m.settings.energy_profile, idleWait};
+        wait = jacce::power::uiWaitMs(policy, jacce::ui::shell::backend().alertActive(),
+                                      quiet, imuReady, inputWake);
+        // Voice standby may share the keyboard tick, never the extended
+        // offline UI deadline. Keep the phone's own deadlines independent.
+        const auto& cfg = m.settings;
+        const auto& st = m.status;
+        if (idleWait && inputWake && !imuReady && wait >= 250 && wait <= 1000 &&
+            !cfg.lora_power && !cfg.gnss_on && !cfg.wifi_on &&
+            !cfg.bluetooth_on && !st.lora_ok && !st.hub_up && !m.wifi_scanning &&
+            !st.usb_session && !st.usb_storage && st.wifi == jacce::model::WifiState::Off &&
+            st.uplink == jacce::model::Uplink::None && !jacce::fw::mesh::gnss().powered) {
+            const bool offline = !cfg.modem_power && st.modem == jacce::model::ModemState::Off &&
+                                 jacce::fw::phone::off();
+            const bool voice = cfg.voiceOn() && cfg.lte_data == jacce::model::LteData::Off &&
+                               st.onNetwork() && st.radio_tech == "LTE" && jacce::fw::phone::directUiIdle();
+            if (offline || voice) {
+                // On an idle LTE face the phone has its own one-second
+                // guard. Calls and messages wake the UI through the FIFO.
+                wait = policy.rapid() && !(voice && jacce::ui::shell::sleepTickOptional()) ? 500 : 1000;
+                shareSecond = wait == 1000;
+                offlineGrid = offline;
+            }
+        }
+    }
+    // A stuck touch interrupt must not force a 5 ms loop indefinitely.
+    if (touchWakeGuard.paused && wait > 40) wait = 40;
+    // Keep the 30 ms debounce and the SOS sequence available without IRQ.
+    if ((!bootWakeReady || !uiWake) && wait > 10) wait = 10;
+    keyboard.shareIdleTick(!idleWait || (wait != 500 && wait != 1000) ? 0 : shareSecond ? 1000 : 500);
     // A FIFO interrupt must run the UI immediately, but it is not user input.
     // Key, touch and button handlers extend the fast window on actual input.
-    if (uiWake) xSemaphoreTake(uiWake, pdMS_TO_TICKS(wait));
-    else delay(wait);
+    using namespace jacce::power;
+    wakeCounters.add(wait == 5 ? UiBusy : UiQuiet);
+    if (uiWake) {
+        const auto tick = xTaskGetTickCount();
+        const auto period = pdMS_TO_TICKS(wait);
+        auto timeout = idleWait && wait >= 250 ? idleTicks(tick, period) : period;
+        // Only a proven keypad IRQ permits a safety check beyond one second.
+        // Borrow its aligned deadline, never extend the keypad timeout itself.
+        if (offlineGrid && (wait == 500 || wait == 1000)) {
+            const uint32_t due = deadlines.due[DueKey - DueUi].load(std::memory_order_relaxed);
+            if (due > tick && due % pdMS_TO_TICKS(2000) == 0 &&
+                due - tick > pdMS_TO_TICKS(1000) && due - tick <= pdMS_TO_TICKS(2000) &&
+                jacce::ui::shell::sleepTickOptional())
+                timeout = due - tick;
+        }
+        deadlines.arm(DueUi, tick, timeout);
+        if (xSemaphoreTake(uiWake, timeout) != pdTRUE) wakeCounters.add(UiTimeout);
+        deadlines.clear(DueUi);
+    } else delay(wait);
 }

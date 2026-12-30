@@ -47,6 +47,18 @@ public:
     bool deferred() const { return _execution == Execution::Deferred; }
     bool accepting() const { assertOwner(); return _accepting; }
     int drainCount() const { assertOwner(); return _outstanding; }
+    // The owner sets request before publishing a slot and only reuses it
+    // after release. The worker reads the request without modifying it.
+    bool pendingMessageCreate() const {
+        assertOwner();
+        using Op = handheld::storage::Operation;
+        for (const auto& slot : _slots) {
+            if (slot.state.load(std::memory_order_acquire) == State::Free) continue;
+            const auto op = slot.request.operation;
+            if (op == Op::CreateIncoming || op == Op::CreateOutgoing) return true;
+        }
+        return false;
+    }
     bool isFull() const;
     size_t retainedBytes() const;
 

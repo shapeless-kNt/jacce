@@ -11,7 +11,9 @@ namespace jacce::ui::help {
 inline const char* guide(std::string_view app, std::string_view title) {
     auto page = [title](const char* key) { return title == TR(key); };
     if (page("Quick controls"))
-        return TR("Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.");
+        return TR("Tap the first tile to choose voice, SMS, data or radio technology. The bars show 2G for GSM, G for GPRS, E for EDGE and 4G for LTE. Data only blocks ordinary outgoing calls and SMS. Incoming calls and SMS stay silent. Open Tasks to manage memory.");
+    if (page("Radio technology"))
+        return TR("The check mark shows your preference. The bars show the current network. On GSM (2G), the network negotiates GPRS (G) or EDGE (E). LTE appears as 4G.");
     if (page("Power"))
         return TR("Restart reloads the system. Power off shuts the device down. Save your work first.");
     if (app == "") {
@@ -31,13 +33,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("A missed call counts as seen when its row is visible. Tap a number to copy it to the keypad.");
         if (page("Emergency call"))
             return TR("Use 112 only in a real emergency. If a call fails, use another working phone.");
-        return TR("Enter the number and tap Call. Recent shows your call history. Ordinary calls need LTE voice or LTE v+d and network service.");
+        return TR("Enter the number and tap Call. Recent shows your call history. Ordinary calls require voice service and network coverage.");
     }
     if (app == "contacts") {
         return TR("Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.");
     }
     if (app == "sms") {
-        return TR("Open a conversation at the first unread SMS. Scroll up or down for other pages. Unread SMS stay unread after restart. Insert the original card to see messages saved on it. Sending requires LTE voice or LTE v+d.");
+        return TR("Conversations open at the first unread SMS. Unread messages stay unread after restart. Insert the original card to see saved messages. Enable voice to send SMS.");
     }
     if (app == "lxmf") {
         return TR("Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.");
@@ -149,13 +151,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
         if (page("Energy management"))
             return TR("Choose a profile for standby, then review sensors, sounds and background work. Tap the status bar to control radios and lights separately.");
         if (page("Power profile"))
-            return TR("Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. All profiles keep your LTE mode. Calls and SMS depend on the network.");
+            return TR("All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Advanced if RI is unreliable.");
         if (page("Motion sensor"))
             return TR("Counting, wake gestures and fall detection share a sensor. Switch off all three to power it down. Touch still wakes the screen.");
         if (page("Sound & vibration"))
             return TR("Adjust key sounds, vibration and voice recording independently. Switching off vibration also affects alarms and calls.");
         if (page("Background activity") || page("Timed sync every") || page("Mobile data"))
-            return TR("Choose a mode with data to see Mobile data. On demand and fewer syncs save battery. To turn off data and keep calls and SMS, choose LTE voice.");
+            return TR("On demand and fewer syncs save battery. Choose Voice and SMS to keep calls and turn off data.");
         if (page("Language"))
             return TR("Choose the language for all menus, buttons and guides.");
         if (page("Find a setting"))
@@ -174,16 +176,20 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Set the hub address and port, then choose which connection to try first. Both Wi-Fi and LTE must be enabled separately to use both.");
         if (page("LoRa") || page("Transmit power") || page("Antenna"))
             return TR("Choose the antenna in use. Lower transmit power can save energy when nearby nodes are still reachable.");
-        if (page("Manual APN") || page("Internet APN"))
+        if (page("Access point") || page("Manual APN") || page("Internet APN"))
             return TR("Use the internet APN supplied by your mobile operator. Check the spelling before saving.");
-        if (page("Modem") || page("Modem diagnostics") || page("Go to section") || page("IMS and calls") || page("Radio") || page("Recent events") || page("Baseband"))
+        if (page("Modem") || page("Modem diagnostics") || page("Modem software") || page("IMS and calls") || page("Radio") || page("Recent events") || page("Baseband"))
             return TR("Refresh to check registration and signal. Use the sections to inspect voice service, messages and data. A signal alone does not confirm IMS registration.");
         if (page("SIM") || page("Enter SIM PIN") || page("Unblock SIM (PUK)") || page("USSD services"))
             return TR("Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.");
         if (page("USB tethering"))
             return TR("Choose RNDIS or ECM to match your computer’s USB network driver. If no adapter appears, restart this device and try the other mode. Data charges may apply.");
-        if (page("Mobile network") || page("LTE mode"))
-            return TR("Voice includes SMS. LTE v+d adds data. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.");
+        if (page("Network selection"))
+            return TR("Automatic lets your SIM choose. Scan to select a network manually. Unavailable networks cannot be selected.");
+        if (page("AT console") || page("Command list") || page("Response"))
+            return TR("Choose a command or type one. Check the command before sending. The response may contain private data.");
+        if (page("Mobile network") || page("Voice & data") || page("Mobile data"))
+            return TR("Voice includes SMS. Choose the radio and operator separately. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.");
         if (page("Data usage"))
             return TR("Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.");
         if (page("Wi-Fi") || page("Add network") || page("Other network"))
@@ -200,6 +206,8 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Charge only disables USB data. The timer selects the default mode. Set it to 0 to choose manually. Unlock this device to use Serial or Storage, even after the timer expires. For setup, choose Serial and tap Start. You have two minutes.\n\nStorage restarts this device and pauses calls. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. This device restarts automatically. Leave the cable connected unless Storage stays open after safe ejection.");
         if (page("File access"))
             return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
+        if (page("microSD backup") || page("Create backup") || page("Restore backup"))
+            return TR("The backup includes settings, messages, credentials, identities, internal files and /jacce, /Voice and /.jacce051 on microSD. Your device passcode encrypts the text file /jacce.txt. Choose a long code and keep it for restore. Only if /jacce.txt is missing will the device read /jacce.jbk. Calls pause during restart.");
         if (page("LoRa access code") || page("Hub access code"))
             return TR("Use the same network name and passphrase as the other participants. Mismatched settings can stop communication.");
         if (page("Alerts & SOS") || page("Emergency") || page("Emergency contact") || page("Fall alerts") || page("LXMF recipient"))

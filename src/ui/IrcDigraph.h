@@ -4,7 +4,7 @@
 
 namespace jacce::irc {
 // Unordered Latin-1 input pair and resulting byte. The UI always uses UTF-8.
-// BitchX 1.2.1 / VT300 and VT400 mappings plus jacceOS colon shortcuts.
+// Terminal digraph mappings with additional colon shortcuts.
 struct Digraphs {
     static constexpr unsigned char defaults[][3]={
         {32,168,34},{32,180,39},{33,33,161},{33,80,182},{33,83,167},{33,94,166},

@@ -1,4 +1,4 @@
-// Link with the pinned LittleFS implementation, not a mock filesystem.
+// Link the pinned filesystem implementation directly.
 // The emulated NOR supports only 1->0 programming. Reboot after every
 // complete or torn program/erase and compare the entire committed image.
 #include "lfs.h"
@@ -130,7 +130,7 @@ static void check(unsigned oldSize, unsigned newSize) {
     assert(!lfs_unmount(&fs));
 }
 // Compare calls to the NOR layer, independent of host timing. Emulate the
-// previous staged VFS commit (immediate sync on open, write, sync, rename).
+// staged VFS commit (immediate sync on open, write, sync, rename).
 static void compare(unsigned fill, bool native) {
     memset(medium,fill,sizeof(medium));
     struct lfs_config c=cfg;

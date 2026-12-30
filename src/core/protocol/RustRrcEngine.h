@@ -34,6 +34,7 @@ public:
     void loop();
     void setRetryFloor(uint32_t ms) { _retryFloor = ms; }
     bool drained() const;
+    bool allowsOfflineWait(uint32_t ms) const;
     void learn(const rs_handheld_announce_event_t&);
     handheld::rrc::Status status() const;
     size_t hubs(handheld::rrc::HubView*, size_t capacity) const;

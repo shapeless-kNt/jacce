@@ -64,6 +64,7 @@ enum class Warning : uint8_t {
     MuteFailed,
     MuteApplied,
     VolumeApplied,
+    VolumeReadUnavailable,
 
 };
 

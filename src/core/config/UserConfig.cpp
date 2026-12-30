@@ -1,6 +1,7 @@
 #include <esp_heap_caps.h>
 #include "UserConfig.h"
 #include "ConfigJsonWriter.h"
+#include "util/JsonInput.h"
 #include "config/AnnounceInterval.h"
 #include "config/BoardConfig.h"
 #include "radio/RadioFrequency.h"
@@ -16,7 +17,7 @@
 #endif
 
 namespace {
-// Read through a const document so ArduinoJson resolves each member once,
+// Read through a const document to resolve each member once,
 // even when operator| performs both a type check and a conversion. Keep the
 // exact fallback type (notably int vs long), and the literal's known length.
 class ConfigReader {
@@ -234,7 +235,7 @@ bool UserConfig::parseJson(const char* json, size_t length, bool persisted, bool
     try {
         handheld::config::JsonAllocator allocator(JsonAllocationLimit);
         JsonDocument doc(&allocator);
-        DeserializationError err = deserializeJson(doc, json, length);
+        DeserializationError err = handheld::readMemoryJson(doc, json, length);
         if (err) {
             Serial.printf("[CONFIG] Parse error: %s\n", err.c_str());
             if (err == DeserializationError::NoMemory) return memoryFailure();

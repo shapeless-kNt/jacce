@@ -19,6 +19,7 @@ public:
     // Only the modem owner may use this, with EN requested and the
     // intentional power-on pulse already released.
     ModemRail sustainModem();
+    bool confirmModemOff(bool recover = false);
     uint16_t outputs() const { std::lock_guard<std::mutex> g(mtx_); return out_; }
 
 private:
@@ -29,6 +30,8 @@ private:
 };
 
 // Preserve a confirmed live modem rail only on an ordinary, radio-enabled boot.
-bool expanderSafeDefaults(Xl9555& io, bool keepLiveModem = false);
+// P02 starts low until GPSManager has a consumer. P03 follows the
+// motion policy before any optional service or storage startup.
+bool expanderSafeDefaults(Xl9555& io, bool keepLiveModem, bool powerImu);
 
 }

@@ -8,6 +8,16 @@
 namespace jacce::modem {
 // Single producer (storage task), single consumer (modem task).
 struct NativeAudio {
+ // "probed" is evidence from the current modem session. The qualified
+ // profile remains usable before optional capability queries complete.
+ enum Feature:uint32_t {
+  Drive=1,Copy=2,Erase=4,Note=8,Record=16,Beep=32,Gsm=64,Lte=128,
+  Mux=256,Sim=512,Volume=1024,Ims=2048,Sms=4096,Apn=8192,
+  Media=Drive|Copy|Erase|Note|Record|Beep
+ };
+ std::atomic<uint32_t> capabilities{0},probed{0};
+ std::atomic<bool> idle{false};
+ bool available(uint32_t mask)const{return idle.load()&&(capabilities.load()&mask)==mask;}
  enum Op:uint8_t {Idle,Check,Space,Tone,Leg,Root,MixedSupport,Folder,Dirs,Files,FileSize,FileRead,FileDelete,Local,Mixed,Stop,Size,Read,Delete};
  enum Status:uint8_t {Free,Request,Busy,Done,Failed};
  std::atomic<Status> status{Free};
@@ -46,6 +56,19 @@ struct NativeAudio {
    n=n*10+c-'0';
   }
   return true;
+ }
+ static bool space(std::string_view value,uint32_t& free){
+  uint32_t total=0,used=0;
+  const auto comma=value.find(',');
+  if(value.substr(0,3)!="C:("||comma==value.npos||comma<=3||value.back()!=')'||
+     !number(value.substr(3,comma-3),total)||!number(value.substr(comma+1,value.size()-comma-2),used)||
+     !total||used>total)return false;
+  free=total-used;
+  return true;
+ }
+ static bool root(std::string_view path){
+  return path.size()>=2&&(path[0]=='C'||path[0]=='c')&&path[1]==':'&&
+     (path.size()==2||(path.size()==3&&(path[2]=='/'||path[2]=='\\')));
  }
 };
 }

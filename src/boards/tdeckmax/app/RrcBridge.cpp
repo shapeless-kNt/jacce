@@ -185,7 +185,6 @@ void RrcBridge::commandFailed(const char* reason) {
 }
 
 void RrcBridge::queueReply(model::RrcLine line) {
-    line.id = ++reply_id_;
     replies_.push_back(std::move(line));
 }
 
@@ -416,6 +415,7 @@ void RrcBridge::pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed) {
     }
     if (!replies_.empty()) {
         for (auto& line : replies_) {
+            line.id = ++reply_id_;
             if (room.replies.size() >= 24) room.replies.erase(room.replies.begin());
             room.replies.push_back(std::move(line));
         }
@@ -429,17 +429,17 @@ void RrcBridge::pollReplies(model::Rrc& room, uint32_t now_ms, bool& changed) {
     }
 }
 
-void RrcBridge::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
+void RrcBridge::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, bool standby) {
     const auto air=air_.update(now_ms,mesh::transmittedMs());
     if(m.rrc.air_ms!=air) {
         m.rrc.air_ms=air;
         if(!room_.empty()) signalRrc(out);
     }
-    if (mesh::running()) pollStatus(m, now_ms, out);
+    if (mesh::running()) pollStatus(m, now_ms, out, standby);
     pollLines(m, now_ms, out);
 }
 
-void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out) {
+void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, bool standby) {
     auto& c = client();
     const auto& s = c.status().rrc;
     auto& r = m.rrc;
@@ -450,6 +450,7 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             if (identity_ != c.status().generation || r.hub != hex16(s.hub)) {
                 r.rooms.clear();
                 r.directory.clear();
+                r.replies.clear();
             }
             identity_ = c.status().generation;
             generation_ = s.generation;
@@ -461,7 +462,6 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
             private_target_.clear();
             private_text_.clear();
             replies_.clear();
-            r.replies.clear();
             alert_rev_ = s.alertRevision;
             rooms_retry_ = 0;
             rooms_ready_ = dir_ready_ = false;
@@ -495,7 +495,10 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         changed = true;
     }
 
-    if ((hubs_wanted_ || now_ms - hubs_at_ >= kHubsEveryMs) && !hubs_busy_) {
+    // Only the periodic UI catalogue can wait. Honour initial, revision
+    // and bookmark requests even in standby. Leave the timestamp untouched
+    // so an overdue refresh runs on the first foreground pass.
+    if (!hubs_busy_ && (hubs_wanted_ || (!standby && now_ms - hubs_at_ >= kHubsEveryMs))) {
         hubs_wanted_ = false;
         hubs_at_ = now_ms;
         hubs_busy_ = true;
@@ -640,6 +643,9 @@ void RrcBridge::pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
         r.sending = send_id_ != 0;
         changed = true;
     }
+    // Let the protocol publish its own identity and hub. Never connect to
+    // an archived destination, or expose private replies to a different one.
+    if (r.restoreReplies(m.mesh.identity_hash,reply_id_)) changed=true;
     pollReplies(r, now_ms, changed);
     if (changed) signalRrc(out);
 }

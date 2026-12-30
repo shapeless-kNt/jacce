@@ -20,6 +20,8 @@ App* makeLoraApps();
 App* makeNearby();
 App* makeEspNow();
 std::vector<App*> makeUtilities();
+size_t feedBytes();
+bool releaseFeed();
 
 const char* kindTag(const model::Conversation& c);
 std::string modemText(const model::Status& st);

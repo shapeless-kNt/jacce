@@ -57,6 +57,7 @@ private:
 
 class ServiceClient {
     Status _status;
+    uint32_t _statusCursor = 0;
 public:
     using Completion = std::function<void(const Result&)>;
 

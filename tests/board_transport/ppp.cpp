@@ -1,4 +1,4 @@
-// Real DataLink driver with a synchronous stand-in for the ESP-IDF event loop.
+// Run the data link driver with a synchronous event dispatcher.
 #include "Arduino.h"
 #include "app/DataLink.h"
 using esp_err_t = int;

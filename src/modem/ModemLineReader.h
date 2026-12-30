@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 
 namespace jacce::modem {
@@ -9,6 +10,7 @@ namespace jacce::modem {
 class ModemLineReader {
 public:
     static constexpr size_t kLimitLine = 512;
+    static constexpr size_t kLimitExtended = 8192;
 
     class Sink {
     public:
@@ -21,11 +23,14 @@ public:
     void expectPrompt(bool on) { expect_prompt_ = on; }
     bool expectingPrompt() const { return expect_prompt_; }
     void reset();
+    void extended(bool on);
 
     uint32_t droppedLines() const { return dropped_; }
 
 private:
     char buf_[kLimitLine];
+    std::unique_ptr<char[]> long_line_;
+    bool extended_ = false;
     size_t len_ = 0;
     bool overflow_ = false;
     bool expect_prompt_ = false;

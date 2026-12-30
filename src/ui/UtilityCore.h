@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <string_view>
 #include <vector>
 #include <cmath>
 #include <cstdlib>
@@ -91,24 +92,73 @@ inline bool pbm(const std::string& raw,unsigned& w,unsigned& h,std::vector<uint8
  if(!number(w)||!number(h)||!w||!h||w>224||h>240||p>=raw.size()||!std::isspace((unsigned char)raw[p]))return false;
  ++p;size_t n=((w+7)/8)*h;if(raw.size()-p!=n)return false;out.assign(raw.begin()+p,raw.end());return true;
 }
-inline std::string stripMarkup(const std::string& s){std::string o;bool tag=false;for(char c:s){if(c=='<')tag=true;else if(c=='>'){tag=false;o+=' ';}else if(!tag)o+=c;}return o;}
+inline std::string stripMarkup(std::string_view s){std::string o;bool tag=false;for(char c:s){if(c=='<')tag=true;else if(c=='>'){tag=false;o+=' ';}else if(!tag)o+=c;}return o;}
 struct FeedItem{std::string title,summary,link;};
-inline std::string xmlField(const std::string& xml,const char* tag,size_t cap){
- auto a=xml.find(std::string("<")+tag);if(a==std::string::npos)return {};
- auto start=xml.find('>',a),end=xml.find(std::string("</")+tag+">",start==std::string::npos?a:start);
- if(start==std::string::npos||end==std::string::npos||end<=start)return {};
- auto v=xml.substr(start+1,std::min(cap,end-start-1));
- if(v.rfind("<![CDATA[",0)==0&&v.size()>=12&&v.substr(v.size()-3)=="]]>")v=v.substr(9,v.size()-12);
- return stripMarkup(v);
+inline std::string xmlField(std::string_view xml,std::string_view open,std::string_view close,size_t cap){
+ const auto a=xml.find(open);
+ if(a==xml.npos)return {};
+ const auto start=xml.find('>',a+open.size());
+ if(start==xml.npos)return {};
+ const auto end=xml.find(close,start+1);
+ if(end==xml.npos)return {};
+ auto v=xml.substr(start+1,end-start-1);
+ if(v.size()>=12&&v.substr(0,9)=="<![CDATA["&&v.substr(v.size()-3)=="]]>")v=v.substr(9,v.size()-12);
+ return stripMarkup(v.substr(0,cap));
 }
-inline std::vector<FeedItem> feedItems(const std::string& xml){
- std::vector<FeedItem> items;if(xml.size()>65536||xml.find("<!DOCTYPE")!=std::string::npos)return items;
- size_t pos=0;while(items.size()<32){auto a=xml.find("<item",pos),b=xml.find("<entry",pos);
- bool atom=b!=std::string::npos&&(a==std::string::npos||b<a);auto start=atom?b:a;if(start==std::string::npos)break;
- const char* close=atom?"</entry>":"</item>";auto end=xml.find(close,start);if(end==std::string::npos)break;pos=end+std::strlen(close);
- auto item=xml.substr(start,end-start);FeedItem f;f.title=xmlField(item,"title",240);f.summary=xmlField(item,atom?"summary":"description",2048);if(f.summary.empty()&&atom)f.summary=xmlField(item,"content",2048);f.link=xmlField(item,"link",512);
- if(atom&&f.link.empty()){auto l=item.find("<link ");if(l!=std::string::npos){auto r=item.find('>',l);auto h=item.find("href=",l);if(h!=std::string::npos&&h<r&&h+5<item.size()){char q=item[h+5];if(q=='"'||q=='\''){auto z=item.find(q,h+6);if(z!=std::string::npos&&z<r)f.link=item.substr(h+6,std::min<size_t>(z-h-6,512));}}}}
- if(!f.title.empty())items.push_back(std::move(f));
- }return items;
+
+// Views never escape the current read. The list needs only one title at a
+// time, and only the selected entry needs its summary and link decoded.
+struct FeedCursor {
+ static constexpr size_t limit=65536;
+ std::string_view remaining, item;
+ bool atom=false;
+ unsigned count=0;
+ explicit FeedCursor(std::string_view xml){
+  if(xml.size()<=limit&&xml.find("<!DOCTYPE")==xml.npos)remaining=xml;
+ }
+ bool next(std::string& title){
+  while(count<32){
+   auto a=remaining.find("<item"),b=remaining.find("<entry");
+   atom=b<a;
+   auto start=std::min(a,b);
+   if(start==remaining.npos)break;
+   std::string_view close=atom?"</entry>":"</item>";
+   auto end=remaining.find(close,start);
+   if(end==remaining.npos)break;
+   item=remaining.substr(start,end-start);
+   remaining.remove_prefix(end+close.size());
+   title=xmlField(item,"<title","</title>",240);
+   if(!title.empty()){++count;return true;}
+  }
+  return false;
+ }
+ FeedItem read(std::string title)const{
+  FeedItem f;
+  f.title=std::move(title);
+  f.summary=atom?xmlField(item,"<summary","</summary>",2048):xmlField(item,"<description","</description>",2048);
+  if(f.summary.empty()&&atom)f.summary=xmlField(item,"<content","</content>",2048);
+  f.link=xmlField(item,"<link","</link>",512);
+  if(atom&&f.link.empty()){
+   auto l=item.find("<link ");
+   if(l!=item.npos){
+    auto r=item.find('>',l),h=item.find("href=",l);
+    if(r!=item.npos&&h<r&&h+5<item.size()){
+     char q=item[h+5];
+     if(q=='"'||q=='\''){
+      auto z=item.find(q,h+6);
+      if(z<r)f.link=item.substr(h+6,std::min<size_t>(z-h-6,512));
+     }
+    }
+   }
+  }
+  return f;
+ }
+};
+inline std::vector<FeedItem> feedItems(std::string_view xml){
+ std::vector<FeedItem> items;
+ FeedCursor cursor(xml);
+ std::string title;
+ while(cursor.next(title))items.push_back(cursor.read(std::move(title)));
+ return items;
 }
 }

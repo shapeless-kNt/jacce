@@ -279,7 +279,10 @@ void backgroundSession(){
  bool keep=false;{std::lock_guard<std::mutex> l(guard);keep=active&&secure&&conn!=BLE_HS_CONN_HANDLE_NONE;if(keep)background=true;}
  if(!keep)session(false,"");
 }
-bool initializing(){std::lock_guard<std::mutex> l(guard);return starting;}
+Activity activity() {
+    std::lock_guard<std::mutex> lock(guard);
+    return {stopping && !failed ? Phase::Starting : state.phase, starting, state.incoming};
+}
 bool retry(){
  std::lock_guard<std::mutex> l(guard);
  if(starting||init||(!state.quarantined&&!state.recoverable))return false;
@@ -289,7 +292,7 @@ bool retry(){
 void poll(){
 
  bool idle=false;
- {std::lock_guard<std::mutex> l(guard);idle=init&&synced&&!active;}
+ {std::lock_guard<std::mutex> l(guard);if(!init||!synced)return;idle=!active;}
  if(idle){
    if(ble_gap_disc_active())ble_gap_disc_cancel();
    if(ble_gap_adv_active())ble_gap_adv_stop();
@@ -300,9 +303,10 @@ void poll(){
  }
  bool go=false;uint16_t c;bool client=false;uint16_t attr=0;std::string label;bool timeout=false;
  {std::lock_guard<std::mutex> l(guard);if(!active||!init||!synced||stopping)return;
-  c=conn;client=central;attr=remote;label=name;go=c==BLE_HS_CONN_HANDLE_NONE&&!connecting&&!background;
+  c=conn;client=central;attr=remote;go=c==BLE_HS_CONN_HANDLE_NONE&&!connecting&&!background;
   if(state.phase==Phase::Pairing&&millis()-pairSince>30000)timeout=true;
   if(go){
+   label=name;
    auto n=found.size();found.erase(std::remove_if(found.begin(),found.end(),[](auto& f){return millis()-f.seen>20000;}),found.end());
    if(found.size()!=n){state.nearby.clear();for(auto& x:found)state.nearby.push_back(x.peer);bump();}
   }
@@ -329,8 +333,6 @@ void poll(){
  }
 }
 bt::Snapshot snapshot(){std::lock_guard<std::mutex> l(guard);return state;}
-bt::Phase currentPhase(){std::lock_guard<std::mutex> l(guard);return stopping&&!failed?bt::Phase::Starting:state.phase;}
-uint32_t incomingCount(){std::lock_guard<std::mutex> l(guard);return state.incoming;}
 void connect(const std::string& key){
  ble_addr_t a{};bool ok=false;
  {std::lock_guard<std::mutex> l(guard);if(!active||background||!init||!synced||connecting||conn!=BLE_HS_CONN_HANDLE_NONE)return;
@@ -373,7 +375,8 @@ void discardFile(){std::lock_guard<std::mutex> l(guard);received.clear();fileSta
 #else
 namespace jacce::fw::btchat {
 void prepare(){}
-void session(bool,const std::string&){}void backgroundSession(){}bool retry(){return false;}bool initializing(){return false;}void poll(){}bt::Snapshot snapshot(){return {};}bt::Phase currentPhase(){return bt::Phase::Off;}uint32_t incomingCount(){return 0;}
+void session(bool,const std::string&){}void backgroundSession(){}bool retry(){return false;}void poll(){}bt::Snapshot snapshot(){return {};}
+Activity activity(){return {bt::Phase::Off,false,0};}
 void connect(const std::string&){}void confirm(bool){}void forget(const std::string&){}void disconnect(){}bool send(const std::string&){return false;}
 bool sendFile(const std::string&,const std::string&){return false;}bool receivedFile(std::string&,std::string&){return false;}void discardFile(){}
 }

@@ -1,3 +1,4 @@
+#include "modem/EmergencyNumbers.h"
 #include "PasscodePolicy.h"
 #include "FakeBackend.h"
 #include "Shell.h"
@@ -50,6 +51,7 @@ void FakeBackend::load(Model& m) {
     m.status.battery_ma=-43;
     m.status.battery_avg_ma=-38;
     m.status.remaining_mah=1070;
+    m.status.battery_minutes=1690;
     m.motion.available=true;m.motion.counting=true;m.motion.waking=true;m.motion.fall_ready=true;m.motion.steps=1243;
     m_ = &m;
     m.settings.font_pack = cfg_.font_pack;
@@ -218,15 +220,67 @@ bool FakeBackend::changePasscode(const std::string& current, const std::string& 
     if (!unlock(current) || !jacce::security::validPasscode(next)) return false;
     cfg_.pin = next; return true;
 }
+
+void FakeBackend::cancelBackupRead() {
+    using R = jacce::ui::BackupResult;
+    if (backupResult_ != R::ReadingModem) return;
+    ++backupGeneration_;
+    backupResult_ = R::Idle;
+}
+
+jacce::ui::BackupResult FakeBackend::requestBackup(bool restore, const std::string& current,
+                                                   const std::string& archivePin) {
+    using R = jacce::ui::BackupResult;
+    if (!m_ || !jacce::ui::shell::ownerUnlocked() || backupResult_ == R::Pending || backupResult_ == R::ReadingModem ||
+        m_->status.usb_storage || m_->call.state != CallState::Idle || m_->call.preparing)
+        return R::Busy;
+    if (m_->status.battery_pct >= 0 && m_->status.battery_pct < 20) return R::LowBattery;
+    if (cfg_.pin.empty() || current != cfg_.pin || (!restore && archivePin != current))
+        return R::WrongCode;
+    if (!m_->status.storage_ok) return R::NoCard;
+    if (restore && !backup_) return R::NoFile;
+    const bool reading = !restore && !m_->settings.radio_silence && !m_->settings.modem_power;
+    if (!restore && m_->settings.radio_silence && m_->status.modem_restore == Status::ModemRestore::Incomplete)
+        return R::ModemError;
+    const bool valid = !restore || archivePin == backup_->code;
+    auto next = restore ? nullptr : std::make_shared<BackupFixture>(BackupFixture{
+        cfg_.pin, m_->settings, m_->contacts, m_->conversations, m_->call_log, m_->rrc, alarmBook});
+    // Keep the new snapshot private until simulated I/O completes. A failed
+    // attempt must not replace the previous snapshot.
+    after(reading ? 1600 : 400, [this, next, valid, reading, generation = ++backupGeneration_] {
+        if (generation != backupGeneration_) return;
+        if (!m_->status.storage_ok) { backupResult_ = R::NoCard; return; }
+        if (reading && (!boot_.modem_ok || m_->status.sim_lock || m_->status.modem_restore == Status::ModemRestore::Incomplete)) {
+            backupResult_ = R::ModemError;
+            return;
+        }
+        if (!valid) { backupResult_ = R::InvalidArchive; return; }
+        if (next) { backup_ = next; backupResult_ = R::Saved; return; }
+        cfg_.pin = backup_->code;
+        applied_ = m_->settings = backup_->settings;
+        m_->contacts = backup_->contacts;
+        m_->conversations = backup_->conversations;
+        m_->call_log = backup_->calls;
+        m_->rrc = backup_->rrc;
+        alarmBook = backup_->alarms;
+        backupResult_ = R::Restored;
+        jacce::ui::shell::settingsChanged();
+    });
+    return backupResult_ = reading ? R::ReadingModem : R::Pending;
+}
+
 void FakeBackend::emergencyContactCall() {
     if(!m_->features.cellular || !jacce::net::validEmergencyContact(m_->settings.emergency_contact) || m_->call.state!=CallState::Idle)return;
     auto before=m_->status.modem;m_->status.modem=ModemState::Idle;startCall(m_->settings.emergency_contact);m_->status.modem=before;
 }
-void FakeBackend::emergencyCall() {
-    if (!m_->features.emergency_call || m_->call.state != CallState::Idle) return;
+void FakeBackend::emergencyCall(const std::string& number) {
+    if (!m_ || !m_->features.emergency_call || m_->call.state != CallState::Idle) return;
+    const auto& st=m_->status;
+    if(!jacce::modem::emergency::allowed(number,st.modem==ModemState::NoSim,
+                                         st.onNetwork()?st.plmn:std::string{})) return;
     const auto before = m_->status.modem;
     m_->status.modem = ModemState::Idle;
-    startCall("112");
+    startCall(number);
     m_->status.modem = before;
 }
 bool FakeBackend::unlock(const std::string& pin) {

@@ -214,8 +214,9 @@ bool SX1262::waitOnBusy(unsigned long capMs) {
 }
 
 void SX1262::reset() {
-    _ioFailed = _sleeping = _txActive = _txFailed = false;
-    _radioOnline = _preinitDone = packetAvailable = false;
+    _ioFailed = _sleeping = _restoreRxGain = _txActive = _txFailed = false;
+    _radioOnline = _preinitDone = false;
+    packetAvailable = false;
     _imageCalBand = IMAGE_CAL_UNSUPPORTED;
     if (_reset != -1) {
         pinMode(_reset, OUTPUT);
@@ -493,6 +494,13 @@ size_t SX1262::write(const uint8_t* buffer, size_t size) {
 void SX1262::receive(int size) {
     standby();
     if (!ensureLoRaMode("receive")) return;
+    // SX1262 section 9.6: warm start does not retain RxGain. Restore
+    // the same sensitivity as begin(), even if a settings write woke us.
+    if (_restoreRxGain) {
+        writeRegister(REG_LNA_6X, 0x96);
+        if (_ioFailed) return;
+        _restoreRxGain = false;
+    }
 
     uint8_t clear[2] = {0xFF, 0xFF};
     executeOpcode(OP_CLEAR_IRQ_STATUS_6X, clear, 2);
@@ -505,53 +513,59 @@ void SX1262::receive(int size) {
         explicitHeaderMode();
     }
 
-    if (!_onReceive) {
-        pinMode(_irq, INPUT);
-        uint8_t irqBuf[8] = {0xFF, 0xFF, 0x00, IRQ_RX_DONE_MASK_6X, 0x00, 0x00, 0x00, 0x00};
-        executeOpcode(OP_SET_IRQ_FLAGS_6X, irqBuf, 8);
-        enableDio2RfSwitch();
-        _irqPin = _irq;
-        _irqMasked = false;
-        attachInterrupt(digitalPinToInterrupt(_irq), onDio0Rise, ONHIGH_WE);
-    }
-
     packetAvailable = false;
+    if (_irqPin < 0) armInterrupt();
+    else irqService();
+    if (_ioFailed) return;
 
     if (_rxen != -1) { rxAntEnable(); }
     uint8_t mode[3] = {0xFF, 0xFF, 0xFF};
     executeOpcode(OP_RX_6X, mode, 3);
 }
 
-int SX1262::parsePacket(int size) {
-    uint8_t buf[2] = {0};
-    executeOpcodeRead(OP_GET_IRQ_STATUS_6X, buf, 2);
-    if ((buf[1] & IRQ_RX_DONE_MASK_6X) == 0) { return 0; }
-
-    uint8_t mask[2] = {0x00, IRQ_RX_DONE_MASK_6X};
-    executeOpcode(OP_CLEAR_IRQ_STATUS_6X, mask, 2);
-
-    uint8_t rxinfo[2] = {0};
-    executeOpcodeRead(OP_RX_BUFFER_STATUS_6X, rxinfo, 2);
-    int pktLen = rxinfo[0];
-    _fifo_rx_addr_ptr = rxinfo[1];
-
-    if (pktLen < 1 || pktLen > MAX_PACKET_SIZE) {
-        Serial.printf("[SX1262] Invalid FIFO length: %d — resetting RX\n", pktLen);
-        receive();
-        return 0;
+// Keep the FIFO, CRC result and signal readings from the same RX event.
+// The bus is recursive and shared with SD and the panel.
+int SX1262::parsePacket(int) {
+    uint8_t flags[2]{}, info[2]{}, status[3]{};
+    bool crcOk = false;
+    {
+        SharedSPILock bus;
+        if (!bus.locked()) { failIo(); return 0; }
+        executeOpcodeRead(OP_GET_IRQ_STATUS_6X, flags, 2);
+        for (unsigned attempt = 0; ; ++attempt) {
+            if (_ioFailed || !(flags[1] & IRQ_RX_DONE_MASK_6X)) return 0;
+            if (attempt == 3) {
+                packetAvailable = true;
+                handheld::serviceWake();
+                return 0;
+            }
+            crcOk = !(flags[1] & IRQ_PAYLOAD_CRC_ERROR_MASK_6X);
+            executeOpcode(OP_CLEAR_IRQ_STATUS_6X, flags, 2);
+            executeOpcodeRead(OP_RX_BUFFER_STATUS_6X, info, 2);
+            executeOpcodeRead(OP_PACKET_STATUS_6X, status, 3);
+            _fifo_rx_addr_ptr = info[1];
+            _packetIndex = 0;
+            static_assert(sizeof _packet >= UINT8_MAX, "RX length is one byte");
+            if (info[0]) readBuffer(_packet, info[0]);
+            executeOpcodeRead(OP_GET_IRQ_STATUS_6X, flags, 2);
+            if (_ioFailed) return 0;
+            if (flags[1] & IRQ_RX_DONE_MASK_6X) continue;
+            if (flags[1] & IRQ_PAYLOAD_CRC_ERROR_MASK_6X) {
+                executeOpcode(OP_CLEAR_IRQ_STATUS_6X, flags, 2);
+                return 0;
+            }
+            break;
+        }
     }
-
-    uint8_t pktStat[3] = {0};
-    executeOpcodeRead(OP_PACKET_STATUS_6X, pktStat, 3);
-    float rssi = -float(pktStat[0]) / 2.0;
-    float snr  = float((int8_t)pktStat[1]) * 0.25;
-
-    bool crcOk = getPacketValidity();
-
-    _packetIndex = 0;
-    readBuffer(_packet, pktLen);
-
-    if (_ioFailed) return 0;
+    irqService();
+    if (_irqPin >= 0 && digitalRead(_irqPin) == HIGH) {
+        packetAvailable = true;
+        handheld::serviceWake();
+    }
+    const int pktLen = info[0];
+    if (!pktLen) return 0;
+    const float rssi = -float(status[0]) / 2;
+    const float snr = float(int8_t(status[1])) * 0.25f;
     if (!crcOk) {
         Serial.printf("[SX1262] RX CRC FAIL: %d bytes RSSI=%.0f SNR=%.1f\n",
                       pktLen, rssi, snr);
@@ -561,10 +575,10 @@ int SX1262::parsePacket(int size) {
             if ((i & 0x1F) == 0x1F) Serial.println();
         }
         Serial.println();
-        receive();
         return 0;
     }
-
+    _rxRssi = int(rssi);
+    _rxSnr = snr;
     return pktLen;
 }
 
@@ -616,17 +630,8 @@ int IRAM_ATTR SX1262::currentRssi() {
     return -(int(byte)) / 2;
 }
 
-int SX1262::packetRssi() {
-    uint8_t buf[3] = {0};
-    executeOpcodeRead(OP_PACKET_STATUS_6X, buf, 3);
-    return -buf[0] / 2;
-}
-
-float SX1262::packetSnr() {
-    uint8_t buf[3] = {0};
-    executeOpcodeRead(OP_PACKET_STATUS_6X, buf, 3);
-    return float((int8_t)buf[1]) * 0.25;
-}
+int SX1262::packetRssi() { return _rxRssi; }
+float SX1262::packetSnr() { return _rxSnr; }
 
 uint16_t SX1262::getDeviceErrors() {
     uint8_t buf[2] = {0};
@@ -655,13 +660,6 @@ uint16_t SX1262::getIrqFlags() {
     uint8_t buf[2] = {0};
     executeOpcodeRead(OP_GET_IRQ_STATUS_6X, buf, 2);
     return (uint16_t)(buf[0] << 8 | buf[1]);
-}
-
-bool IRAM_ATTR SX1262::getPacketValidity() {
-    uint8_t buf[2] = {0};
-    executeOpcodeRead(OP_GET_IRQ_STATUS_6X, buf, 2);
-    executeOpcode(OP_CLEAR_IRQ_STATUS_6X, buf, 2);
-    return (buf[1] & IRQ_PAYLOAD_CRC_ERROR_MASK_6X) == 0;
 }
 
 void SX1262::setFrequency(uint32_t frequency) {
@@ -807,11 +805,14 @@ void SX1262::standby() {
 }
 
 void SX1262::sleep() {
+    releaseInterrupt();
+    if (_sleeping || _ioFailed) return;
+    if (_txActive) { _txActive = false; _txFailed = true; }
     standby();
 
     uint8_t byte = 0x04;
     executeOpcode(OP_SLEEP_6X, &byte, 1);
-    if (!_ioFailed) { _sleeping = true; delayMicroseconds(500); }
+    if (!_ioFailed) { _sleeping = _restoreRxGain = true; delayMicroseconds(500); }
 }
 
 float SX1262::getAirtime(uint16_t written) {
@@ -864,17 +865,27 @@ void SX1262::handleDio0Rise() {
 
 void SX1262::onReceive(void(*callback)(int)) {
     _onReceive = callback;
-    if (callback) {
-        pinMode(_irq, INPUT);
-        uint8_t buf[8] = {0xFF, 0xFF, 0x00, IRQ_RX_DONE_MASK_6X, 0x00, 0x00, 0x00, 0x00};
-        executeOpcode(OP_SET_IRQ_FLAGS_6X, buf, 8);
-        enableDio2RfSwitch();
-        _irqPin = _irq;
-        _irqMasked = false;
-        attachInterrupt(digitalPinToInterrupt(_irq), onDio0Rise, ONHIGH_WE);
-    } else {
-        detachInterrupt(digitalPinToInterrupt(_irq));
-    }
+    if (callback) armInterrupt();
+    else releaseInterrupt();
+}
+
+void SX1262::armInterrupt() {
+    if (_irqPin >= 0 || _ioFailed) return;
+    pinMode(_irq, INPUT);
+    uint8_t buf[8] = {0xFF, 0xFF, 0, IRQ_RX_DONE_MASK_6X, 0, 0, 0, 0};
+    executeOpcode(OP_SET_IRQ_FLAGS_6X, buf, 8);
+    enableDio2RfSwitch();
+    if (_ioFailed) return;
+    _irqPin = _irq;
+    _irqMasked = false;
+    attachInterrupt(digitalPinToInterrupt(_irq), onDio0Rise, ONHIGH_WE);
+}
+
+void SX1262::releaseInterrupt() {
+    if (_irqPin >= 0) detachInterrupt(digitalPinToInterrupt(_irqPin));
+    _irqPin = -1;
+    _irqMasked = false;
+    packetAvailable = false;
 }
 
 uint8_t SX1262::random() { return readRegister(REG_RANDOM_GEN_6X); }

@@ -1,4 +1,5 @@
 #include "app/Mesh.h"
+#include "power/PowerTransition.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -40,6 +41,7 @@
 #include "hal/ClockConfidence.h"
 #include "hal/GPSManager.h"
 #include "power/GnssPolicy.h"
+#include "power/LoRaRest.h"
 #include "transport/LoRaInterface.h"
 #include "transport/Ifac.h"
 #include "transport/TCPClientInterface.h"
@@ -249,7 +251,7 @@ std::atomic<bool> gnssRelease{false};
 
 std::atomic<uint8_t> gnssWhy{0};
 std::atomic<uint32_t> gnssNextMin{0};
-bool gnssPowerChecked = false;
+jacce::power::PowerTransition gnssRail;
 
 const char* posixTz() {
     const auto& s = userConfig.settings();
@@ -258,14 +260,19 @@ const char* posixTz() {
     return "CET-1CEST,M3.5.0,M10.5.0/3";
 }
 
-std::atomic<model::EnergyProfile> idleProfile{model::EnergyProfile::Performance};
+// Keep normal operation distinct from all three locked profiles.
+std::atomic<uint8_t> idleProfile{UINT8_MAX};
+power::EnergyPolicy currentEnergy() {
+    const auto value = idleProfile.load();
+    return {power::profileFromStorage(value), value != UINT8_MAX};
+}
 std::atomic<bool> loraAllowed{true},gnssAllowed{true};
 // Only the mesh task reads radio configuration. Export the cost of each
 // padded link-packet length for BitchR without touching SPI while typing.
 std::atomic<uint32_t> rrcCosts[27]{};
 bool radioOnline = false;
 bool started = false;
-volatile bool announceRequested = false;
+std::atomic<bool> announceRequested{false};
 
 void applyRadio(const UserSettings& s, const char* context) {
     if (!radioOnline) return;
@@ -274,7 +281,8 @@ void applyRadio(const UserSettings& s, const char* context) {
         Serial.printf("[lora] %s: disabled by config\n", context);
         return;
     }
-    applyRadioSettings(radio, s);
+    // Only LoRaInterface::start may enable RX during boot.
+    if (!radioSettingsMatch(radio, s)) writeRadioSettings(radio, s, false);
     radioOnline = radio.isRadioOnline();
     for(unsigned i=0;i<27;++i)
         rrcCosts[i].store(uint32_t(loraIface.packetAirtimeMs(67+16*(i+1))),std::memory_order_relaxed);
@@ -326,11 +334,14 @@ void pollScheduledAnnounces() {
 
 std::mutex probeLock;
 uint8_t probeDest[16];
-bool probeAsked = false;
+// Multiple console requests coalesce to the latest destination. The service
+// alone owns probeWaiting. Only a command needs the mutex protecting its bytes.
+std::atomic<bool> probeAsked{false};
 bool probeWaiting = false;
 constexpr uint32_t kProbeTimeoutMs = 20000;
 
 void pollProbe() {
+    if (!probeWaiting && !probeAsked.load(std::memory_order_acquire)) return;
     static uint8_t dest[16];
     static uint32_t sentAt = 0;
     rs_handheld_rns_t* ctx = protocolRuntime.context();
@@ -339,9 +350,8 @@ void pollProbe() {
     if (!probeWaiting) {
         {
             std::lock_guard<std::mutex> g(probeLock);
-            if (!probeAsked) return;
-            probeAsked = false;
             std::memcpy(dest, probeDest, sizeof dest);
+            probeAsked.store(false, std::memory_order_release);
         }
         uint8_t tag[16];
         esp_fill_random(tag, sizeof tag);
@@ -404,7 +414,7 @@ void networkPoll() {
         switchingUplink = true;
         hubUp = false;
         // stop() can defer until an in-flight connect task has exited. Keep
-        // servicing LoRa and retry, even if the preferred route changes back.
+        // servicing the radio and retry, even if the preferred route changes back.
         const bool attached = hub && hubId >= 0;
         if (!attached || (hub->canDestroy() && hub->retarget(current.hub_host.c_str(), current.hub_port))) {
             if (attached) protocolRuntime.pump().replaceTcp(size_t(hubId - RustInterfacePump::TCP_IFACE_BASE));
@@ -418,7 +428,7 @@ void networkPoll() {
     if (now - lastRns >= 10 || radio.packetAvailable) {
         lastRns = now;
         const int64_t t0 = esp_timer_get_time();
-        const power::EnergyPolicy energy{idleProfile.load(), true};
+        const auto energy = currentEnergy();
         protocolRuntime.setRrcRetryFloor(energy.rrcRetryFloorMs());
         backend->loop();
         protoUs = uint32_t(esp_timer_get_time() - t0);
@@ -435,12 +445,14 @@ void networkPoll() {
         hubUp = up;
     }
     const auto& us = userConfig.settings();
+    // posixTz returns a static table entry or a string literal.
+    static const char* appliedGpsTZ = nullptr;
     {
         const uint32_t now = millis();
         if (const uint32_t hold = gnssHoldMs.exchange(0)) gnssPolicy.hold(now, hold);
         jacce::power::GnssInputs in;
         in.time_enabled = us.gpsTimeEnabled;
-        in.conserve = idleProfile.load() == model::EnergyProfile::Maximum;
+        in.conserve = currentEnergy().standby;
         const bool fallWanted=fallLocationWanted.load();
         if(fallWanted&&!fallLocationWas){fallNext=now;fallSampling=false;}
         if(!fallWanted&&fallLocationWas){fallSampling=false;std::lock_guard<std::mutex> g(fallFixLock);fallFix={};}
@@ -448,32 +460,40 @@ void networkPoll() {
         if(fallWanted&&!fallSampling&&int32_t(now-fallNext)>=0){fallSampling=true;fallWindowStart=now;}
         if(fallSampling&&now-fallWindowStart>=90000){fallSampling=false;fallNext=now+10*60000;}
         in.location_enabled = us.gpsLocationEnabled || fallSampling || navWanted.load();
+        in.network_syncs = handheld::ClockConfidence::networkSyncCount();
         in.clock_synced = handheld::ClockConfidence::synchronized();
         in.gnss_syncs = gps.timeSyncCount();
         if (gnssRelease.exchange(false)) gnssPolicy.release(in, now);
-        const bool want = gnssAllowed.load() && gnssPolicy.step(in, now);
-        if (want && !gps.isRunning()) {
-            Serial.printf("[gps] on: %s\n", jacce::power::GnssPolicy::name(gnssPolicy.why()));
+        const bool want = gnssPolicy.step(in, now, gnssAllowed.load());
+        if (gnssRail.due(want, now)) {
             gps.setPowerControl(jacceGnssPower);
-            gps.setPosixTZ(posixTz());
-            gps.setTimeEnabled(us.gpsTimeEnabled);
-            gps.setLocationEnabled(in.location_enabled);
-            gps.begin();
-        } else if (!want && gps.isRunning()) {
-            gps.stop();
-            Serial.printf("[gps] off until the next window in %lu min (clock %s)\n",
-                          (unsigned long)(gnssPolicy.msUntilNextWindow(now) / 60000),
-                          in.clock_synced ? "synchronized" : "not synchronized");
-        } else if (!want && !gnssPowerChecked) {
-            jacceGnssPower(false);
+            if (want) {
+                appliedGpsTZ = posixTz();
+                gps.setPosixTZ(appliedGpsTZ);
+                gps.setTimeEnabled(us.gpsTimeEnabled);
+                gps.setLocationEnabled(in.location_enabled);
+                gps.begin();
+                gnssRail.record(true, gps.isRunning(), now);
+            } else {
+                // Retry a failed rail write even after the UART has closed.
+                gnssRail.record(false, gps.stop(), now);
+            }
         }
-        if(gps.isRunning()) gps.setLocationEnabled(in.location_enabled);
-        gnssPowerChecked = true;
+        if (gps.isRunning()) {
+            gps.setTimeEnabled(in.time_enabled);
+            gps.setLocationEnabled(in.location_enabled);
+        }
         gnssWhy.store(uint8_t(gnssPolicy.why()));
         gnssNextMin.store(gnssPolicy.msUntilNextWindow(now) / 60000);
     }
+    bool fullGpsSlice = false;
     if (gps.isRunning()) {
-        gps.setPosixTZ(posixTz()); gps.loop();
+        const char* tz = posixTz();
+        if (appliedGpsTZ != tz) {
+            gps.setPosixTZ(tz);
+            appliedGpsTZ = tz;
+        }
+        fullGpsSlice = gps.loop();
         if((fallLocationWanted.load()||navWanted.load())&&gps.hasLocationFix()&&gps.fixAgeMs()<2000&&gps.fixQuality()>0){
             jacce::motion::Fix f{gps.latitude(),gps.longitude(),handheld::ClockConfidence::synchronized()?int64_t(time(nullptr))-gps.fixAgeMs()/1000:0,true};
             if(jacce::motion::validFix(f)){std::lock_guard<std::mutex> g(fallFixLock);if(fallLocationWanted.load())fallFix=f;if(navWanted.load()){navFix=f;navFixAt=millis();}}
@@ -483,38 +503,66 @@ void networkPoll() {
 
     jacce::fw::pm::hold(jacce::fw::pm::Hold::Gnss, gps.isRunning());
     {
-        bool probing;
-        {
-            std::lock_guard<std::mutex> g(probeLock);
-            probing = probeAsked || probeWaiting;
-        }
+        const bool probing = probeWaiting || probeAsked.load(std::memory_order_acquire);
         const uint16_t why = uint16_t(
             (gps.isRunning() ? 1 : 0) | (loraIface.busy() ? 2 : 0) | (appliedUplink != net::Uplink::None ? 4 : 0) |
             (announceRequested ? 8 : 0) | (probing ? 16 : 0) |
-            (protocolRuntime.stampBusy() || protocolRuntime.pump().pathRequestStampBusy() ? 32 : 0) |
+            (protocolRuntime.stampBusy() ? 32 : 0) |
+            (protocolRuntime.pump().pathRequestStampBusy() ? 512 : 0) |
             (protocolRuntime.incomingPending() ? 64 : 0) | (messageStore.writeQueue().drainCount() > 0 ? 128 : 0) |
             (!protocolRuntime.voiceDrained() ? 256 : 0));
         // The radio IRQ and mailbox wake the service before this timeout.
-        const power::EnergyPolicy policy{idleProfile.load(), true};
-        handheld::serviceQuietMs(policy.serviceWaitMs(why), why);
+        const auto policy = currentEnergy();
+        // The slow path is only for a settled, disconnected mesh. A
+        // change of transport, settings or input notifies the service.
+        const bool offline = !why && policy.standby && !allowed && !loraIface.isOnline() &&
+            !hubUp.load() && !switchingUplink && wanted == net::Uplink::None &&
+            !netPending.load() && !deviceService.settingsApplyPending() &&
+            gnssRail.confirmedOff() && !fallLocationWanted.load() && !navWanted.load();
+        uint32_t wait = policy.serviceWaitMs(why, offline);
+        // Only skip alternate background passes once the owner has seen
+        // three idle cycles. All standby profiles wake on commands and IRQ.
+        static uint8_t quietPasses = 0;
+        const auto& st = deviceService.ownerStatus();
+        if (offline && !gnssAllowed.load() &&
+            st.state == handheld::ServiceState::Running && st.ready &&
+            !st.links && !st.resources && !st.queued && !st.scanRunning &&
+            !st.maintenancePending && !st.maintenanceFailedPending &&
+            !st.propagation.busy && protocolRuntime.rrcAllowsOfflineWait(2000) &&
+            !st.lora && !st.wifi && !st.ap && !st.tcpUp) {
+            if (quietPasses < 3) ++quietPasses;
+            if (quietPasses == 3) wait = 2000;
+        } else quietPasses = 0;
+        if (why & 1) {
+            const bool alone = why == 1 && policy.standby && !fallLocationWanted.load() &&
+                !navWanted.load() && !switchingUplink && !netPending.load() &&
+                !deviceService.settingsApplyPending();
+            wait = gnssPolicy.serviceMs(wait, alone, gps.baudDetected() ? gps.baudRate() : 0, fullGpsSlice);
+        }
+        handheld::serviceQuietMs(wait, why);
     }
     {
         const bool talking = gps.isRunning() && gps.baudDetected();
         const int sats = !talking ? -1 : gps.satellites() > 99 ? 99 : gps.satellites() < 0 ? 0 : gps.satellites();
         gnssState.store(uint16_t(uint8_t(int8_t(sats))) | (talking && gps.fixQuality() > 0 ? 0x100 : 0) |
-                        (gps.isRunning() ? 0x200 : 0));
+                        (gnssRail.confirmedOff() ? 0 : 0x200));
     }
     if (backend->pollRadioBeforeBlockingWork()) pollScheduledAnnounces();
-    if (announceRequested && backend->pollRadioBeforeBlockingWork()) {
-        announceRequested = false;
+    if (announceRequested.load() && backend->pollRadioBeforeBlockingWork() &&
+        announceRequested.exchange(false)) {
         announceWithName();
     }
     if (announceManager && backend->pollRadioBeforeBlockingWork()) announceManager->loop();
 
     static uint32_t lastBeat = 0;
-    if (millis() - lastBeat >= 60000) {
+    // No serial session in battery standby. Defer the heap and stack
+    // walks until resume, retaining the task's historical low watermark.
+    if (millis() - lastBeat >= 60000 && !currentEnergy().standby) {
         lastBeat = millis();
-        const auto& st = deviceService.ownerStatus();
+        // This runs on the service owner. Scan its stack at the only
+        // consumer of the watermark, not on every status publication.
+        auto& st = deviceService.ownerStatus();
+        st.stackFree = uxTaskGetStackHighWaterMark(nullptr);
         Serial.printf("[rns] heap %lu psram %lu stack %lu paths %u links %u queued %d lora %s\n",
                       (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),
                       (unsigned long)st.stackFree, unsigned(backend->pathCount()), unsigned(backend->linkCount()),
@@ -524,8 +572,10 @@ void networkPoll() {
 }
 
 void installHooks() {
+    deviceService.deferFlashStats = [] { return currentEnergy().standby; };
     deviceService.pollNetwork = networkPoll;
     deviceService.networkStatus = [](handheld::Status& s) {
+        power::sampleLoRa(radio, loraIface);
         s.radio = radioOnline && radio.isRadioOnline();
         s.lora = loraIface.isOnline();
         s.frequency = radio.getFrequency();
@@ -556,6 +606,7 @@ void installHooks() {
 
 bool begin(void (*historyWake)()) {
     const uint32_t beginAt = millis();
+    power::LoRaBoot<BoardRadio, LoRaInterface> boot{radio, loraIface};
     initializeSharedSPIBus();
     setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
     tzset();
@@ -575,7 +626,9 @@ bool begin(void (*historyWake)()) {
 
     if (flash.resetState() == FlashStore::ResetState::Clear && radio.begin(userConfig.settings().loraFrequency)) {
         radioOnline = true;
-        applyRadio(userConfig.settings(), "boot");
+        // Keep the chip quiescent through storage recovery, including
+        // recovery failures. Configure only the final committed settings.
+        radio.sleep();
     } else {
         Serial.println("[lora] SX1262 unavailable");
     }
@@ -617,7 +670,6 @@ bool begin(void (*historyWake)()) {
     // Import pre-resume USB settings only once. An existing record, even
     // an explicit disconnect or another identity's record, takes precedence.
     importRrc = !flash.exists("/transport/rrc_resume.bin");
-    applyRadio(userConfig.settings(), "committed");
 
     { Preferences p;
       if (p.begin("jacce_ui", true)) {
@@ -626,9 +678,11 @@ bool begin(void (*historyWake)()) {
           p.end();
       }
     }
+    applyRadio(userConfig.settings(), "committed");
     protocolRuntime.pump().attachLoRa(&loraIface);
     if (radioOnline && userConfig.settings().loraEnabled && loraAllowed.load()) loraIface.start();
     else if(radioOnline)radio.sleep();
+    power::sampleLoRa(radio, loraIface);
     current = loadNet();
     applyHub(current);
     applyPolicy(current);
@@ -650,6 +704,7 @@ bool begin(void (*historyWake)()) {
     radio.setYieldCallback([] { yield(); });
     installHooks();
     deviceService.mailbox().setHistoryWake(historyWake);
+    boot.released = true;
     serviceRunner.start();
     serviceClient.action(handheld::Operation::HomeReady);
     started = true;
@@ -672,18 +727,44 @@ NetSettings netSettings() {
     return netPending ? pendingNet : started ? current : loadNet();
 }
 
+bool networkSaved() {
+    // The owner applies an already-persisted change asynchronously. Compare
+    // against the requested values, even while the old hub is detaching.
+    if (!started) return false;
+    if (serviceClient.settingsPending() || loadNet()!=netSettings()) return false;
+    // Both snapshots belong to the UI client. Never access the storage
+    // owner's FlashStore from this thread. Refuse an uncommitted RF edit,
+    // including settings only exposed through USB configuration.
+    const auto& a=serviceClient.config.settings();
+    const auto& b=serviceClient.committed().settings();
+    return a.radioRegion==b.radioRegion && a.loraFrequency==b.loraFrequency &&
+        a.loraSF==b.loraSF && a.loraBW==b.loraBW && a.loraCR==b.loraCR &&
+        a.loraTxPower==b.loraTxPower && a.loraPreamble==b.loraPreamble &&
+        a.loraEnabled==b.loraEnabled && a.announceInterval==b.announceInterval &&
+        a.propagation.enabled==b.propagation.enabled;
+}
+
 void setNetSettings(const NetSettings& ns) {
     storeNet(ns);
-    std::lock_guard<std::mutex> g(netLock);
-    pendingNet = ns;
-    netPending = true;
+    {
+        std::lock_guard<std::mutex> g(netLock);
+        pendingNet = ns;
+        netPending = true;
+    }
+    handheld::serviceWake();
 }
 
 const char* posixTimezone() { return posixTz(); }
 void setEnergyPolicy(power::EnergyPolicy policy) {
-    idleProfile.store(policy.standby ? policy.profile : model::EnergyProfile::Performance);
+    const uint8_t next = policy.standby ? uint8_t(policy.profile) : UINT8_MAX;
+    if (idleProfile.load() == next) return;
+    idleProfile.store(next);
+    handheld::serviceWake();
 }
-void setRadioAvailability(bool lora,bool gnss){loraAllowed=lora;gnssAllowed=gnss;}
+void setRadioAvailability(bool lora, bool gnss) {
+    const bool changed = loraAllowed.exchange(lora) != lora;
+    if (gnssAllowed.exchange(gnss) != gnss || changed) handheld::serviceWake();
+}
 uint32_t rrcCostMs(unsigned envelope) {
     return envelope/16<27?rrcCosts[envelope/16].load(std::memory_order_relaxed):0;
 }
@@ -692,13 +773,27 @@ void setLoraTxAllowed(bool allowed) { loraIface.setTxAllowed(allowed); }
 bool hubConfigured() { return hubSet; }
 bool needsRrcImport() { return importRrc; }
 void setUplink(net::Uplink uplink, bool newAddress) {
+    if (!newAddress && requestedUplink.load() == uplink) return;
     requestedUplink = uplink;
     if (newAddress) addressChanged = true;
+    handheld::serviceWake();
 }
 bool hubConnected() { return hubUp; }
-void fallLocation(bool enabled) {fallLocationWanted.store(enabled);}
+void fallLocation(bool enabled) {
+    if (fallLocationWanted.load() == enabled) return;
+    fallLocationWanted.store(enabled);
+    handheld::serviceWake();
+}
 jacce::motion::Fix lastFallFix(){std::lock_guard<std::mutex> g(fallFixLock);return fallLocationWanted.load()?fallFix:jacce::motion::Fix{};}
-void navigationLocation(bool enabled){navWanted=enabled;if(!enabled){std::lock_guard<std::mutex> g(fallFixLock);navFix={};navFixAt=0;}}
+void navigationLocation(bool enabled) {
+    if (navWanted.exchange(enabled) == enabled) return;
+    if (!enabled) {
+        std::lock_guard<std::mutex> g(fallFixLock);
+        navFix = {};
+        navFixAt = 0;
+    }
+    handheld::serviceWake();
+}
 jacce::motion::Fix navigationFix(){std::lock_guard<std::mutex> g(fallFixLock);return navWanted.load()&&gnssAllowed.load()&&millis()-navFixAt<5000?navFix:jacce::motion::Fix{};}
 Gnss gnss() {
     const uint16_t v = gnssState.load();
@@ -715,9 +810,12 @@ bool command(const char* line) {
             Serial.println("[probe] usage: probe <32-hex destination>");
             return true;
         }
-        std::lock_guard<std::mutex> g(probeLock);
-        std::memcpy(probeDest, d, sizeof d);
-        probeAsked = true;
+        {
+            std::lock_guard<std::mutex> g(probeLock);
+            std::memcpy(probeDest, d, sizeof d);
+            probeAsked.store(true, std::memory_order_release);
+        }
+        handheld::serviceWake();
         return true;
     }
     if (std::strcmp(line, "mesh") == 0) {
@@ -738,17 +836,20 @@ bool command(const char* line) {
 
     if (std::strcmp(line, "gps off") == 0) {
         gnssRelease.store(true);
+        handheld::serviceWake();
         Serial.println("[gps] window ended from the console");
         return true;
     }
     if (std::strcmp(line, "gps on") == 0) {
         gnssHoldMs.store(15u * 60000u);
+        handheld::serviceWake();
         Serial.println("[gps] held on for 15 min");
         return true;
     }
     if (std::strcmp(line, "gps ubx") == 0) {
         if (!gps.isRunning()) gnssHoldMs.store(5u * 60000u);
         gps.requestUbxTime();
+        handheld::serviceWake();
         Serial.println("[gps] UBX-NAV-TIMEUTC polled; `gps` shows the answer");
         return true;
     }
@@ -771,6 +872,7 @@ bool command(const char* line) {
     }
     if (std::strcmp(line, "announce") == 0) {
         announceRequested = true;
+        handheld::serviceWake();
         return true;
     }
 

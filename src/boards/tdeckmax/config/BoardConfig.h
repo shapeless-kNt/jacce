@@ -1,6 +1,6 @@
 #pragma once
 
-// LILYGO T-Deck MAX, European SIMCom A7682E variant.
+// European cellular board configuration.
 // The XL9555 pin constants use flattened indices Pxy = 8*x+y.
 #define BOARD_PROFILE_ID         "JACCE:TDECKMAX:A7682E:V1"
 #define BOARD_COMPONENT_ID       "tdeckmax"
@@ -22,7 +22,7 @@
 #define HAS_SCROLLWHEEL   false
 #define HAS_LORA          true
 #define HAS_WIFI          true
-// Wi-Fi STA is managed by the board. The Reticulum pump uses its TCP
+// The board manages station mode. The mesh service uses its TCP
 // client only, not the optional separate AP or AutoInterface classes.
 #define JACCE_RNS_WIFI_INTERFACES 0
 #define HAS_TCP_CLIENT    true

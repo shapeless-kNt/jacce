@@ -83,6 +83,14 @@ int main(){
  utility::mix(out,nullptr,nullptr,nullptr);assert(out[42]==0);
  for(unsigned m:{0,1,2,5})for(unsigned n:{3,4,6,7})
   assert(utility::mixPriority>utility::priority(m)&&utility::priority(m)>utility::priority(n));
+ for(uint32_t requested:{17u,0u,0xffffff00u})for(int32_t timeout:{3000,90000}){
+  const uint32_t deadline=requested+uint32_t(timeout);
+  assert(!utility::networkTimedOut(requested-1,requested,timeout));
+  assert(!utility::networkTimedOut(requested,requested,timeout));
+  assert(!utility::networkTimedOut(deadline-1,requested,timeout));
+  assert(utility::networkTimedOut(deadline,requested,timeout));
+  assert(utility::networkTimedOut(deadline+1,requested,timeout));
+ }
  ui::RetryWindow r;uint32_t t=0xffffff00u;
  r.lost(t);
  assert(!r.due(t+2999)&&r.due(t+3000)&&!r.due(t+3001));

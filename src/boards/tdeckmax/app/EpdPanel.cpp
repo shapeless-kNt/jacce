@@ -1,9 +1,14 @@
 #include "app/EpdPanel.h"
+#include "power/WakeStats.h"
 
 #include "app/PowerManager.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <SPI.h>
+#include <driver/gpio.h>
+#include <soc/gpio_struct.h>
+#include <freertos/semphr.h>
 #include <algorithm>
 #include <cstring>
 #include <freertos/FreeRTOS.h>
@@ -23,6 +28,27 @@ constexpr uint32_t kTaskStack = 4096;
 constexpr UBaseType_t kTaskPriority = 2;
 constexpr BaseType_t kTaskCore = 1;
 
+// This is an edge notification during a display job, not a sleep wake pin.
+// Keep the semaphore distinct from the task notification that starts a job.
+SemaphoreHandle_t panelEdge = nullptr;
+bool edgeReady = false;
+constexpr auto busyPin = gpio_num_t(EPD_BUSY);
+
+void IRAM_ATTR onPanelReady() {
+    BaseType_t higher = pdFALSE;
+    xSemaphoreGiveFromISR(panelEdge, &higher);
+    if (higher == pdTRUE) portYIELD_FROM_ISR();
+}
+
+void initPanelEdge() {
+    panelEdge = xSemaphoreCreateBinary();
+    if (!panelEdge) return;
+    attachInterrupt(EPD_BUSY, onPanelReady, int(GPIO_INTR_DISABLE));
+    const bool routed = GPIO.pin[EPD_BUSY].int_ena != 0;
+    gpio_intr_disable(busyPin);
+    edgeReady = routed && gpio_set_intr_type(busyPin, GPIO_INTR_POSEDGE) == ESP_OK;
+}
+
 struct PanelBus {
     void reset() {
         digitalWrite(EPD_RST, HIGH);
@@ -38,12 +64,19 @@ struct PanelBus {
     bool waitReady(uint32_t timeout) {
         const uint32_t start = millis();
         settle();
+        if (digitalRead(EPD_BUSY) == HIGH) return true;
+        const bool armed = edgeReady && gpio_intr_enable(busyPin) == ESP_OK;
+        // Recheck after arming and after every token. A stale token or
+        // a noisy edge is never proof that the controller is ready.
         while (digitalRead(EPD_BUSY) == LOW) {
-            if (uint32_t(millis() - start) >= timeout) return false;
-            vTaskDelay(pdMS_TO_TICKS(2));
-            if (digitalRead(EPD_BUSY) == HIGH) return true;
+            const uint32_t elapsed = millis() - start;
+            if (elapsed >= timeout) break;
+            const auto ms = std::min<uint32_t>(timeout - elapsed, armed ? 16u : 2u);
+            if (armed) xSemaphoreTake(panelEdge, pdMS_TO_TICKS(ms));
+            else vTaskDelay(pdMS_TO_TICKS(ms));
         }
-        return true;
+        if (armed) gpio_intr_disable(busyPin);
+        return digitalRead(EPD_BUSY) == HIGH;
     }
 
     bool write(bool data, const uint8_t* bytes, size_t count) {
@@ -53,7 +86,11 @@ struct PanelBus {
         SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
         digitalWrite(EPD_DC, data ? HIGH : LOW);
         digitalWrite(EPD_CS, LOW);
-        for (size_t i = 0; i < count; ++i) SPI.transfer(bytes[i]);
+        // The peripheral reads whole 32-bit words even for a
+        // partial final word. Only pass aligned, complete words to it.
+        const size_t bulk = (uintptr_t(bytes) & 3u) ? 0 : count & ~size_t(3);
+        if (bulk) SPI.writeBytes(bytes, bulk);
+        for (size_t i = bulk; i < count; ++i) SPI.transfer(bytes[i]);
         digitalWrite(EPD_CS, HIGH);
         digitalWrite(EPD_DC, HIGH);
         SPI.endTransaction();
@@ -61,7 +98,12 @@ struct PanelBus {
     }
 };
 
-Gdeq031T10<PanelBus> display;
+// Only the panel task reads the 9,600-byte packed frame. The
+// SPI HAL copies aligned words into its FIFO synchronously via spiWriteNL.
+// Neither the ISR nor a DMA descriptor refers to the frame. Reserve it
+// in PSRAM to leave contiguous internal RAM for retention and peripherals.
+Gdeq031T10<PanelBus> display EXT_RAM_BSS_ATTR;
+static_assert(alignof(decltype(display)) >= alignof(uint32_t));
 }
 
 bool EpdPanel::begin() {
@@ -76,6 +118,7 @@ bool EpdPanel::begin() {
         pinMode(EPD_BUSY, INPUT);
         SPI.begin(SPI_SCK, SPI_MISO, SPI_MOSI);
     }
+    initPanelEdge();
     display.begin();
     TaskHandle_t t = nullptr;
     ready_ = xTaskCreatePinnedToCoreWithCaps(taskMain, "epd", kTaskStack, this, kTaskPriority, &t,
@@ -90,9 +133,13 @@ void EpdPanel::taskMain(void* self) {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         pm::hold(pm::Hold::Panel, true);
+        const uint32_t started = millis();
         p->runJob();
+        power::wakeCounters.add(power::PanelMs, millis() - started);
+        power::wakeCounters.add(power::PanelJobs);
         pm::hold(pm::Hold::Panel, false);
-        p->busy_.store(false, std::memory_order_release);
+        p->busy_.store(false);
+        if (auto wake = p->completion_.exchange(nullptr)) wake();
     }
 }
 

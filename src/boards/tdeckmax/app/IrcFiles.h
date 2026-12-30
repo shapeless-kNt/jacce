@@ -3,6 +3,7 @@
 #include "hal/SharedSPIBus.h"
 #include <SD.h>
 #include <LittleFS.h>
+#include "storage/FlashVolume.h"
 #include <string>
 
 namespace jacce::fw::ircworker {
@@ -52,7 +53,7 @@ public:
             data.resize(f.size());
             return f.read(reinterpret_cast<uint8_t*>(data.data()),data.size())==data.size();
         }
-        if(data.empty() || data.size()>8192 || LittleFS.totalBytes()<=LittleFS.usedBytes()+65536) return false;
+        if(data.empty() || data.size()>8192 || !handheld::storage::flash::aboveReserve(65536)) return false;
         const char* temp=slot?"/cdcc2.new":"/cdcc1.new";
         auto f=LittleFS.open(temp,FILE_WRITE);
         if(!f) return false;

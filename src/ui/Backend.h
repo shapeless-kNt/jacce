@@ -1,4 +1,6 @@
 #pragma once
+#include "Backup.h"
+#include "TaskMemory.h"
 #include "CallRecording.h"
 #include "VoiceSpace.h"
 #include "UtilityCore.h"
@@ -106,6 +108,7 @@ public:
     virtual bool ircSend(unsigned, const std::string&){return false;}
     virtual bool sshStart(ssh::Config&){return false;}
     virtual void sshStop(){}
+    virtual void sshRelease(){}
     virtual bool sshSend(const std::string&){return false;}
     virtual ssh::Snapshot sshSnapshot(){return {};}
 
@@ -114,6 +117,15 @@ public:
     virtual bool changePasscode(const std::string& current, const std::string& next) = 0;
     virtual uint32_t passcodeWaitMs() const = 0;
     virtual bool unlock(const std::string& pin) = 0;
+
+    // Verify the current device code again at the hardware boundary. A
+    // restore may need a different code to authenticate the selected file.
+    virtual BackupResult requestBackup(bool restore, const std::string& current,
+                                       const std::string& archivePin) = 0;
+    virtual BackupResult backupResult() const = 0;
+    // Cancel only the pre-backup modem check. Ignore restores and an
+    // operation that has already started its final shutdown.
+    virtual void cancelBackupRead() {}
 
     virtual bool requestPasscode(PasscodeAction action,const std::string& current,const std::string& next={}) {
         if (auth_result_!=PasscodeResult::Idle) return false;
@@ -169,8 +181,13 @@ public:
     };
     virtual BasebandState basebandState() const { return BasebandState::Idle; }
     virtual std::string basebandTarget() const { return {}; }
-    virtual bool basebandDownload() { return false; }
+    virtual bool basebandDownload(bool = false) { return false; }
+    virtual uint32_t modemAbilities(bool) const { return 0; }
+    virtual tasks::Work taskWork(const char*,unsigned) { return {}; }
+    virtual size_t feedBytes(){return 0;}
+    virtual bool releaseFeed(){return false;}
     virtual bool basebandService(bool = false) { return false; }
+    virtual bool retryModem(){return false;}
     virtual bool simService(modem::SimAction,const std::string& ={},const std::string& ={}){return false;}
     virtual games::HighScores highScores(unsigned game) {return game<3?scores_[game]:games::HighScores{};}
     virtual bool saveHighScores(unsigned game,const games::HighScores& scores) {
@@ -212,7 +229,7 @@ public:
 
     virtual void dial(const std::string& number) = 0;
     virtual void emergencyContactCall() = 0;
-    virtual void emergencyCall() = 0;
+    virtual void emergencyCall(const std::string& number="112") = 0;
     virtual void answer() = 0;
     virtual void hangUp() = 0;
     virtual void dtmf(char digit) = 0;

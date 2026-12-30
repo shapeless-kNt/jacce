@@ -4,6 +4,7 @@
 #include "ui/ProbeReply.h"
 #include "ui/CalendarTasks.h"
 #include "ui/DataUsage.h"
+#include "net/TrafficMonth.h"
 #include "boards/tdeckmax/app/BluetoothStartup.h"
 #include <cstdlib>
 #include <cstdio>
@@ -11,7 +12,40 @@
 #include <vector>
 #define CHECK(v) do {if(!(v)){std::fprintf(stderr,"line %d: %s\n",__LINE__,#v);std::exit(1);}}while(0)
 using namespace jacce::utility;
+static void checkTrafficMonth() {
+    jacce::net::TrafficMonth window;
+    unsigned calls=0;
+    int offset=0;
+    auto convert=[&](const std::time_t* epoch,std::tm* local) {
+        ++calls;
+        std::time_t adjusted=*epoch+offset;
+        return gmtime_r(&adjusted,local);
+    };
+    CHECK(window.resolve(0,convert)==0 && !calls);
+    constexpr int64_t midJanuary=1736899200; // 2025-01-15 UTC
+    for(int i=0;i<1000;++i)CHECK(window.resolve(midJanuary+i,convert)==202501);
+    CHECK(calls==1);
+    // Include leap day, shorter months, offset changes on a cached day,
+    // corrections backwards and jumps near UTC midnight.
+    for(int direction : {1,-1})for(int day=0;day<=820;++day) {
+        for(int shift : {-86400,86400,19800,-36000,46800,0}) {
+            offset=shift;
+            for(int second : {-1,0,1,43199,86399}) {
+                std::time_t epoch=midJanuary+direction*day*86400LL+second;
+                if(epoch<1700000000) {
+                    CHECK(window.resolve(epoch,convert)==0);
+                    continue;
+                }
+                std::time_t adjusted=epoch+offset;
+                std::tm expected{};
+                CHECK(gmtime_r(&adjusted,&expected));
+                CHECK(window.resolve(epoch,convert)==uint32_t(expected.tm_year+1900)*100+expected.tm_mon+1);
+            }
+        }
+    }
+}
 int main(){
+ checkTrafficMonth();
  using namespace jacce::probe;
  for(auto h:{"example.org","a-b.test","192.0.2.1","localhost"})CHECK(validHost(h));
  for(auto h:{"","-foo","a..b","a-","host:80","256.1.2.3","1.2.3","https://example.org","01.0.0.1"})CHECK(!validHost(h));

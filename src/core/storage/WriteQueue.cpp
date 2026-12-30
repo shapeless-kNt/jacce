@@ -218,6 +218,9 @@ bool WriteQueue::cancel(Ticket ticket) {
 }
 WriteQueue::Ticket WriteQueue::nextReady(uint64_t afterSequence) const {
     assertOwner();
+    // Only the owner admits and releases work. The worker can change a
+    // slot's state, but cannot create a result when no tickets exist.
+    if (!_outstanding) return {};
     Ticket first;
     for (uint8_t index = 0; index < Budget::SlotCount; ++index) {
         const auto& slot = _slots[index];

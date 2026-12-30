@@ -7,6 +7,7 @@ namespace flash = handheld::storage::flash;
 static const char* mounted = nullptr;
 static unsigned walks = 0;
 static bool fail = false;
+static size_t occupied = 1024;
 
 bool esp_littlefs_mounted(const char* label) {
     return mounted && std::strcmp(mounted, label) == 0;
@@ -17,7 +18,7 @@ int esp_littlefs_info(const char* label, size_t* total, size_t* used) {
     *total = 4096;
     if (used) {
         ++walks;
-        *used = 1024;
+        *used = occupied;
     }
     return ESP_OK;
 }
@@ -48,6 +49,27 @@ TEST(unavailable_volume_does_not_authorise_writes) {
     fail = true;
     CHECK(!flash::space(total, &used));
     fail = false;
+}
+
+TEST(flash_reserve_uses_one_consistent_walk) {
+    for(const char* label : {"littlefs", "spiffs"}) {
+        mounted=label;
+        walks=0;
+        occupied=1024;
+        CHECK(flash::aboveReserve(3071));
+        CHECK(!flash::aboveReserve(3072));
+        CHECK(!flash::aboveReserve(3073));
+        CHECK_EQ(walks,3u);
+        occupied=size_t(-1);
+        CHECK(!flash::aboveReserve(42));
+        CHECK_EQ(walks,4u);
+        occupied=1024;
+        fail=true;
+        CHECK(!flash::aboveReserve(0));
+        fail=false;
+    }
+    mounted=nullptr;
+    CHECK(!flash::aboveReserve(0));
 }
 
 int main() { return jacce_test::runAll(); }

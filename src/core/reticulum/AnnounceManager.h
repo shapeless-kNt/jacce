@@ -23,6 +23,7 @@ struct DiscoveredNode {
     uint8_t hops = 0;
     unsigned long lastSeen = 0;
     bool saved = false;
+    bool contactDirty = false; // Local persistence only, excluded from the UI fingerprint.
 };
 
 class AnnounceManager {
@@ -31,7 +32,7 @@ public:
     virtual ~AnnounceManager();
 
     void receivedAnnounceEvent(const uint8_t destHash[16], const uint8_t identityHash[16],
-                               const uint8_t* appData, size_t appLen, int rssi, float snr,
+                               const uint8_t* appData, size_t payloadLength, int rssi, float snr,
                                uint8_t hops);
 
     void setStorage(SDStore* sd, FlashStore* flash);
@@ -51,6 +52,8 @@ public:
     void loadNameCache();
 
     const std::vector<DiscoveredNode>& nodes() const { return _nodes; }
+    // Called only on the service owner, like all changes to _nodes.
+    uint32_t nodeFingerprint();
     int nodeCount() const { return _nodes.size(); }
     int nodesOnlineSince(unsigned long maxAgeMs) const;
     const DiscoveredNode* findNode(const rs::Bytes& hash) const;
@@ -64,7 +67,8 @@ public:
     void clearAll();
 
 private:
-    bool saveContact(const DiscoveredNode& node);
+    bool saveContact(DiscoveredNode& node);
+    bool persistContacts(bool all);
     bool removeContact(const std::string& hexHash);
     bool commitContact(const std::string& hexHash, const String& json);
     void flushContactMirrors();
@@ -74,6 +78,10 @@ private:
     int findNodeIndex(const uint8_t* hash, size_t length) const;
     int findNodeIndexHex(const std::string& hash) const;
 
+    // Invalidate after every mutation, including partial updates before
+    // an early return. The published revision still depends on content.
+    bool _nodesChanged = true;
+    uint32_t _fingerprint = 0;
     std::vector<DiscoveredNode> _nodes;
     SDStore* _sd = nullptr;
     FlashStore* _flash = nullptr;

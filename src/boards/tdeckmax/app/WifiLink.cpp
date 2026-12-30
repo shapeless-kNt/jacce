@@ -26,25 +26,49 @@ bool waitingRound = false;
 power::EnergyPolicy energy{model::EnergyProfile::Balanced, false};
 bool managedSleep = false;
 uint8_t failedRounds = 0;
-std::string joined;
+std::string joined, displayName, displayIp;
+const std::string empty;
+uint32_t lastIp = 0;
+int8_t lastRssi = 0;
 uint32_t dnsAddr[2] = {0, 0};
 bool scanning = false;
-bool scanTurnedRadioOn = false;
+constexpr uint32_t kRecoveryMs = 1000;
+bool transitionPending = false;
+bool requestedOn = false;
+uint32_t attemptedAt = 0;
+uint32_t sleepAttemptAt = 0;
 
-void radio(bool on) {
-    if (on == radioOn) return;
+bool radio(bool on) {
+    if (!transitionPending && radioOn == on) return true;
+    const uint32_t now = millis();
+    if (transitionPending && requestedOn == on && now - attemptedAt < kRecoveryMs) return false;
+    requestedOn = on;
+    attemptedAt = now;
+    managedSleep = false;
+    if (on) WiFi.persistent(false);
+    else WiFi.disconnect(true);
+    transitionPending = !WiFi.mode(on ? WIFI_STA : WIFI_OFF);
+    if (transitionPending) return false;
     radioOn = on;
     if (on) {
-        WiFi.persistent(false);
-        WiFi.mode(WIFI_STA);
         WiFi.setAutoReconnect(false);
-        managedSleep = WiFi.setSleep(true);
+        WiFi.setSleep(true);
         Serial.println("[wifi] station on");
     } else {
-        WiFi.disconnect(true);
-        WiFi.mode(WIFI_OFF);
         Serial.println("[wifi] off");
     }
+    return true;
+}
+
+bool psConfirmed() {
+    wifi_ps_type_t ps;
+    return esp_wifi_get_ps(&ps) == ESP_OK &&
+           (ps == WIFI_PS_MIN_MODEM || ps == WIFI_PS_MAX_MODEM);
+}
+
+void finishScan() {
+    scanning = false;
+    if (!allowed || (energy.batch() && (nets.empty() || waitingRound))) radio(false);
 }
 
 void begin(size_t i, uint32_t now) {
@@ -52,6 +76,7 @@ void begin(size_t i, uint32_t now) {
     attemptAt = now;
     st = State::Connecting;
     joined = nets[i].ssid;
+    displayName = text::sanitizeUntrusted(joined, 32);
     WiFi.disconnect();
     const auto& ip=nets[i].ip;
     auto parse=[](const std::string& v){ IPAddress a(uint32_t(0)); if(!v.empty())a.fromString(v.c_str());return a; };
@@ -75,7 +100,7 @@ void setEnergyPolicy(power::EnergyPolicy policy) {
 }
 
 bool requiresAwake() {
-    return scanning || (radioOn && (st != State::Connected || !managedSleep));
+    return transitionPending || scanning || (radioOn && (st != State::Connected || !managedSleep));
 }
 
 void setNetworks(const std::vector<Network>& n) {
@@ -112,7 +137,7 @@ void setAllowed(bool on) {
         st = State::Off;
         joined.clear();
     } else {
-        radio(true);
+        if (!nets.empty() || !energy.batch()) radio(true);
         st = State::NoNetwork;
         triedInRound = 0;
         waitingRound = false;
@@ -121,16 +146,33 @@ void setAllowed(bool on) {
 }
 
 void poll(uint32_t now) {
-    if (!allowed) return;
-    const bool linked = (st==State::Connecting || st==State::Connected) && WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(uint32_t(0)) && WiFi.SSID().c_str()==joined;
-    if (linked) {
+    if (!allowed) {
+        if (!scanning) radio(false);
+        return;
+    }
+    // Validate the live association every pass. Reuse that same IPv4
+    // sample for the UI so DHCP changes and link state stay coherent.
+    const bool associated = (st == State::Connecting || st == State::Connected) &&
+                            WiFi.status() == WL_CONNECTED;
+    const IPAddress ip = associated ? WiFi.localIP() : IPAddress(uint32_t(0));
+    if (uint32_t(ip) && WiFi.SSID().c_str() == joined) {
+        if (uint32_t(ip) != lastIp) {
+            displayIp = ip.toString().c_str();
+            lastIp = displayIp.empty() ? 0 : uint32_t(ip);
+        }
+        lastRssi = int8_t(WiFi.RSSI());
+        // A pre-start setSleep may update only the cached setting.
+        if (st != State::Connected || (!managedSleep && now - sleepAttemptAt >= kRecoveryMs)) {
+            sleepAttemptAt = now;
+            managedSleep = psConfirmed() || (WiFi.setSleep(true) && psConfirmed());
+        }
         if (st != State::Connected) {
             st = State::Connected;
             failedRounds = 0;
             triedInRound = 0;
             dnsAddr[0] = uint32_t(WiFi.dnsIP(0));
             dnsAddr[1] = uint32_t(WiFi.dnsIP(1));
-            Serial.printf("[wifi] connected, RSSI %d dBm\n", int(WiFi.RSSI()));
+            Serial.printf("[wifi] connected, RSSI %d dBm\n", int(lastRssi));
         }
         return;
     }
@@ -154,7 +196,7 @@ void poll(uint32_t now) {
         waitingRound = false;
         triedInRound = 0;
     }
-    radio(true);
+    if (!radio(true)) return;
     if (st == State::Connecting && now - attemptAt < kJoinTimeoutMs) return;
     if (st == State::Connecting) ++triedInRound;
     if (triedInRound >= nets.size()) {
@@ -172,9 +214,9 @@ void poll(uint32_t now) {
 }
 
 State state() { return st; }
-std::string ssid() { return st == State::Connected || st == State::Connecting ? joined : std::string(); }
-std::string address() { return st==State::Connected ? WiFi.localIP().toString().c_str() : ""; }
-int8_t rssi() { return st == State::Connected ? int8_t(WiFi.RSSI()) : 0; }
+const std::string& displaySsid() { return st == State::Connected || st == State::Connecting ? displayName : empty; }
+const std::string& address() { return st == State::Connected ? displayIp : empty; }
+int8_t rssi() { return st == State::Connected ? lastRssi : 0; }
 esp_netif_obj* netif() { return radioOn ? reinterpret_cast<esp_netif_obj*>(WiFi.STA.netif()) : nullptr; }
 bool dns(uint32_t out[2]) {
     out[0] = dnsAddr[0];
@@ -186,24 +228,16 @@ bool cancelScan() {
     if (!scanning) return false;
     esp_wifi_scan_stop();
     WiFi.scanDelete();
-    scanning = false;
-    scanTurnedRadioOn = false;
-    if (!allowed) radio(false);
+    finishScan();
     return true;
 }
 
 bool startScan() {
     if (scanning) return true;
-    if (!radioOn) {
-        radio(true);
-        scanTurnedRadioOn = true;
-    }
+    if (!radio(true)) return false;
     if (st == State::Connecting) WiFi.disconnect();
     scanning = WiFi.scanNetworks(true  , false  ) == WIFI_SCAN_RUNNING;
-    if (!scanning) {
-        if (!allowed) radio(false);
-        scanTurnedRadioOn = false;
-    }
+    if (!scanning) finishScan();
     return scanning;
 }
 
@@ -211,7 +245,6 @@ bool scanResult(std::vector<ScanResult>& out) {
     if (!scanning) return false;
     const int16_t n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) return false;
-    scanning = false;
     out.clear();
     for (int16_t i = 0; i < n; ++i) {
         ScanResult r;
@@ -231,8 +264,7 @@ bool scanResult(std::vector<ScanResult>& out) {
     std::sort(out.begin(), out.end(), [](const ScanResult& a, const ScanResult& b) { return a.rssi > b.rssi; });
     Serial.printf("[wifi] scan: %d networks\n", int(out.size()));
 
-    if (!allowed) radio(false);
-    scanTurnedRadioOn = false;
+    finishScan();
     if (allowed) attemptAt = 0;
     return true;
 }

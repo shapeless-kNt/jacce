@@ -10,9 +10,18 @@
 
 #define LV_MEM_CUSTOM 1
 #define LV_MEM_CUSTOM_INCLUDE <esp_heap_caps.h>
-#define LV_MEM_CUSTOM_ALLOC(size) heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
-#define LV_MEM_CUSTOM_FREE heap_caps_free
-#define LV_MEM_CUSTOM_REALLOC(p, size) heap_caps_realloc(p, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+void *jacce_display_resize(void *p, size_t size);
+void jacce_display_free(void *p);
+#ifdef __cplusplus
+}
+#endif
+#define LV_MEM_CUSTOM_ALLOC(size) jacce_display_resize(NULL, size)
+#define LV_MEM_CUSTOM_FREE jacce_display_free
+#define LV_MEM_CUSTOM_REALLOC(p, size) jacce_display_resize(p, size)
 #else
 
 #define LV_MEM_CUSTOM 0

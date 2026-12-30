@@ -4,6 +4,35 @@
 
 namespace jacce::ui::cellular {
 
+// Translate the cause reported by the radio or host. A malformed
+// COPS reply is different from a valid reply interrupted by another event.
+inline const char* scanFailure(const std::string& reason) {
+    if (reason=="Invalid operator list" || reason=="Incomplete response")
+        return TR("Incomplete network list. Scan again.");
+    if (reason=="Network restore failed")
+        return TR("Reconnection failed. Check coverage or choose Automatic.");
+    if (reason=="Network status unknown" || reason=="Detach failed")
+        return TR("Could not start scanning. Check SIM and registration.");
+    if (reason=="Timeout" || reason=="LOCAL / modem timeout")
+        return TR("Network search timed out. Wait for the modem before retrying.");
+    if (reason=="XL9555 EN/KEY unconfirmed")
+        return TR("Could not verify modem power controls.");
+    if (reason=="Voltage alarm")
+        return TR("Modem voltage alert. Check battery and power.");
+    if (reason=="Incoming call" || reason=="Emergency call")
+        return TR("Call interrupted the scan. Retry after the call.");
+    if (reason=="SIM removed" || reason=="LOCAL / SIM changed")
+        return TR("SIM changed. Wait for registration before scanning.");
+    if (reason=="Modem powered down" || reason=="Power off requested")
+        return TR("The modem powered down during the scan.");
+    if (reason=="Modem restarted" || reason=="UART lost" || reason=="LOCAL / modem unavailable")
+        return TR("Modem link lost. Wait for reconnection.");
+    if (reason=="LOCAL / radio busy" || reason=="LOCAL / request refused")
+        return TR("Finish calls and modem operations, then retry.");
+    if (reason=="Operator scan failed") return TR("The modem could not complete the network search.");
+    return TR("Network search interrupted.");
+}
+
 // Keep observation, configuration and service availability separate. In
 // particular, the IMS switch is not a registration or a voice indication.
 inline const char* observed(int value) {

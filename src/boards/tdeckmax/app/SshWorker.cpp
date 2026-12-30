@@ -1,5 +1,6 @@
 #include "Archive.h"
 #include "SshWorker.h"
+#include "ui/TaskMemory.h"
 #include <Arduino.h>
 #include <atomic>
 #include <mutex>
@@ -15,6 +16,10 @@ namespace {
 using ssh::Phase;
 std::atomic<Phase> phase{Phase::Idle};std::atomic<bool> cancel{false},working{false};
 std::mutex guard;ssh::Transcript transcript;std::string fingerprint,input;
+bool dropping=false;
+void clearOutput(){
+ transcript={};std::string().swap(fingerprint);std::string().swap(input);
+}
 struct Job{ssh::Config c;std::string iface;};
 void pause(){vTaskDelay(pdMS_TO_TICKS(30));}
 bool before(uint32_t end){return !cancel&&int32_t(millis()-end)<0;}
@@ -70,23 +75,36 @@ Phase run(Job& j){
  while(!cancel&&!libssh2_channel_eof(ch)){
   if(pending.empty()){std::lock_guard<std::mutex> l(guard);pending.swap(input);}
   if(!pending.empty()){auto n=libssh2_channel_write(ch,pending.data(),pending.size());if(n>0)pending.erase(0,n);else if(n!=LIBSSH2_ERROR_EAGAIN&&n<0)break;}
-  char b[512];bool error=false;
-  for(int stream=0;stream<2;stream++){auto n=libssh2_channel_read_ex(ch,stream,b,sizeof b);if(n>0){std::lock_guard<std::mutex> l(guard);transcript.add(b,n);jacce::fw::phonejournal::logLine(0,std::string(b,n));}else if(n<0&&n!=LIBSSH2_ERROR_EAGAIN)error=true;}
-  if(error)break;pause();
+  char b[512];bool error=false,received=false;
+  for(int stream=0;stream<2;stream++){auto n=libssh2_channel_read_ex(ch,stream,b,sizeof b);if(n>0){received=true;std::lock_guard<std::mutex> l(guard);transcript.add(b,n);jacce::fw::phonejournal::logLine(0,std::string(b,n));}else if(n<0&&n!=LIBSSH2_ERROR_EAGAIN)error=true;}
+  if(error)break;
+  if(received || !pending.empty()) pause();
+  else pm::networkWait(pm::Hold::Ssh,30);
  }
  if(!cancel)retry([&]{return libssh2_channel_close(ch);},1000);
  return Phase::Closed;
 }
-void task(void* ptr){std::unique_ptr<Job> j((Job*)ptr);auto result=run(*j);j->c.wipe();j.reset();{std::lock_guard<std::mutex> l(guard);input.clear();}pm::hold(pm::Hold::Ssh,false);phase=cancel?Phase::Closed:result;working=false;vTaskDelete(nullptr);}
+void task(void* ptr){
+ std::unique_ptr<Job> j((Job*)ptr);auto result=run(*j);j->c.wipe();j.reset();
+ {std::lock_guard<std::mutex> l(guard);input.clear();if(dropping)clearOutput();}
+ pm::hold(pm::Hold::Ssh,false);phase=cancel?Phase::Closed:result;working=false;vTaskDelete(nullptr);
+}
 }
 bool start(ssh::Config& c,const char* iface){
  if(!c.valid()||!iface||!*iface||working.exchange(true))return false;
  auto* j=new(std::nothrow) Job{c,iface};if(!j){phase=Phase::Memory;working=false;return false;}c.wipe();
- {std::lock_guard<std::mutex> l(guard);transcript={};fingerprint.clear();input.clear();}
+ {std::lock_guard<std::mutex> l(guard);dropping=false;clearOutput();}
  cancel=false;phase=Phase::Connecting;pm::hold(pm::Hold::Ssh,true);
- if(xTaskCreate(task,"ssh-client",16384,j,1,nullptr)!=pdPASS){j->c.wipe();delete j;pm::hold(pm::Hold::Ssh,false);working=false;phase=Phase::Memory;return false;}return true;
+ if(xTaskCreate(task,"ssh-client",stackBytes,j,1,nullptr)!=pdPASS){j->c.wipe();delete j;pm::hold(pm::Hold::Ssh,false);working=false;phase=Phase::Memory;return false;}return true;
 }
 void stop(){cancel=true;}
+size_t cacheBytes(){
+ std::lock_guard<std::mutex> l(guard);
+ return ui::tasks::bytes(transcript.text)+ui::tasks::bytes(input)+ui::tasks::bytes(fingerprint);
+}
+void discard(){
+ std::lock_guard<std::mutex> l(guard);dropping=true;clearOutput();
+}
 bool active(){return working;}
 bool send(const std::string& data){if(phase!=Phase::Connected||data.size()>240)return false;std::lock_guard<std::mutex> l(guard);if(!input.empty())return false;input=data==std::string(1,char(3))?data:data+"\n";return true;}
 ssh::Snapshot snapshot(){std::lock_guard<std::mutex> l(guard);return {phase.load(),transcript.text,fingerprint};}

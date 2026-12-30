@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Manutenzione USB jacceOS 0.5c-2 sul T-Deck MAX con SIMCom A7682E.
+"""Manutenzione USB jacceOS 0.5d sul T-Deck MAX con SIMCom A7682E.
 
 La lettura della revisione non modifica la baseband. Il RAR LILYGO è solo
 per MADL. Per LFOTA servono il catalogo locale fidato, il delta originale
 per la coppia esatta di revisioni, --apply e la conferma fisica.
 --fetch-delta prepara il delta sul PC via HTTPS senza aprire la USB.
+--prepare-sd verifica e copia un delta locale senza usare la rete o la seriale.
 """
 import argparse
 import hashlib
@@ -31,7 +32,7 @@ MAX_SIZE = 5 * 1024 * 1024
 BLOCK = 256
 REVISION = re.compile(r"(A011|A110|A124)B([0-9]{2})(?:V[0-9]{2})?A7682(M[67])_A7682E_(V[0-9]{9})")
 
-# Archivio LILYGO, ZIP, simboli e singoli componenti MADL, anche rinominati.
+# Archivi di distribuzione, ZIP, simboli e singoli componenti MADL, anche rinominati.
 # Questo filtro aggiuntivo non certifica la provenienza di un delta LFOTA.
 MADL_HASHES = {
     MADL_SHA,
@@ -85,9 +86,21 @@ def revision(name):
     return (family, hardware, sku), int(number)
 
 
-def upgrade(source, target):
+def operation(source, target):
+    """Le qualifiche Vxx identificano varianti senza stabilirne l'ordine."""
     old, new = revision(source), revision(target)
-    return bool(old and new and old[0] == new[0] and old[1] < new[1])
+    if not old or not new or old[0][1:] != new[0][1:] or source == target:
+        return None
+    same = old[0] == new[0]
+    if same and old[1] < new[1]:
+        return "UPGRADE"
+    if len(source) != 35 or len(target) != 35:
+        return None
+    return "DOWNGRADE" if same and old[1] > new[1] else "CROSSGRADE"
+
+
+def upgrade(source, target):
+    return operation(source, target) == "UPGRADE"
 
 
 def fetch_madl(directory):
@@ -133,15 +146,25 @@ def catalog_entry(catalog, active):
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("Catalogo JSON non leggibile.") from exc
     require(isinstance(table, dict) and set(table) == {"schema", "model", "format", "updates"}
-            and type(table["schema"]) is int and table["schema"] == 1 and table["model"] == "A7682E"
+            and type(table["schema"]) is int and table["schema"] in (1, 2) and table["model"] == "A7682E"
             and table["format"] == "LFOTA" and isinstance(table["updates"], list),
-            "Catalogo non conforme allo schema 1 per A7682E LFOTA.")
+            "Catalogo non conforme allo schema 1 o 2 per A7682E LFOTA.")
     updates, files, hashes = {}, set(), set()
     for entry in table["updates"]:
-        require(isinstance(entry, dict) and set(entry) == {"source", "target", "file", "size", "sha256"},
+        fields = {"source", "target", "file", "size", "sha256"}
+        if table["schema"] == 2:
+            fields.add("operation")
+            if isinstance(entry, dict) and entry.get("operation") != "UPGRADE":
+                fields.add("approval")
+        require(isinstance(entry, dict) and set(entry) == fields,
                 "Voce del catalogo incompleta o con campi inattesi.")
         source, target, name, size, sha = (entry[key] for key in ("source", "target", "file", "size", "sha256"))
-        require(upgrade(source, target), "Revisioni non supportate, rami diversi o versione non crescente.")
+        expected = operation(source, target)
+        require(expected and entry.get("operation", "UPGRADE") == expected,
+                "Operazione incompatibile con le revisioni, la variante o il riferimento RF.")
+        if expected != "UPGRADE":
+            require(isinstance(entry["approval"], str) and re.fullmatch(r"SIMCOM-[A-Z0-9]{4,16}", entry["approval"]),
+                    "Serve il riferimento SIMCom per la coppia di versioni e il delta autorizzati.")
         require(type(size) is int and 1024 <= size <= MAX_SIZE, "Dimensione LFOTA fuori intervallo.")
         require(isinstance(sha, str) and re.fullmatch("[0-9a-f]{64}", sha) and sha not in MADL_HASHES,
                 "SHA-256 non valido o componente MADL.")
@@ -179,6 +202,65 @@ def delta(catalog, active):
     """Rilegge il catalogo e conserva in RAM esattamente i byte verificati."""
     entry = catalog_entry(catalog, active)
     return entry, local_delta(catalog.parent / entry["file"], entry)
+
+
+def delta_fields(entry):
+    return f"{entry['source']} {entry['target']} {entry['size']} {entry['sha256']}"
+
+
+def transfer_kind(entry, requested):
+    kind = entry.get("operation", "UPGRADE")
+    require(kind == requested.upper(), "L'operazione non coincide con il catalogo. Controlla --operation.")
+    if kind == "UPGRADE":
+        return "BEGIN"
+    print(f"{kind}   Riferimento da verificare con il produttore   {entry['approval']}")
+    return f"{kind} {entry['approval']}"
+
+
+def check_path(path):
+    # Reject symlinks and directory junctions.
+    if path.exists() or path.is_symlink():
+        require(not path.is_symlink() and not (getattr(path.lstat(), "st_file_attributes", 0) & 0x400),
+                f"Collegamento non ammesso per {path}.")
+
+
+def prepare_sd(root, catalog, source, target, requested):
+    entry, data = delta(catalog, source)
+    require(entry["target"] == target, "La destinazione esatta non coincide con il catalogo.")
+    kind = transfer_kind(entry, requested)
+    header = "LFOTA1" if kind == "BEGIN" else f"LFOTA2 {kind}"
+    plan = f"{header} {delta_fields(entry)}\nLOCAL\n".encode("ascii")
+    check_path(root)
+    require(root.is_dir(), "Indica la radice della microSD o una directory di preparazione esistente.")
+    folder = root / "jacce"
+    check_path(folder)
+    require(not folder.exists() or folder.is_dir(), "jacce deve essere una directory.")
+    files = ((root / "lfota.bin", data), (folder / "lfota.txt", plan))
+
+    def matches(path, content):
+        require(path.is_file() and path.stat().st_size == len(content),
+                f"File incompatibile o non regolare, nessuna sostituzione di {path}.")
+        with path.open("rb") as stream:
+            require(stream.read(len(content) + 1) == content, f"Contenuto diverso in {path}.")
+
+    # Check both names before writing anything. Exclusive creation also works
+    # on FAT. Publish the manifest last, after a durable payload read-back.
+    for path, content in files:
+        check_path(path)
+        if path.exists():
+            matches(path, content)
+    folder.mkdir(exist_ok=True)
+    for path, content in files:
+        check_path(folder)
+        check_path(path)
+        if not path.exists():
+            with path.open("xb") as stream:
+                require(stream.write(content) == len(content), f"Scrittura incompleta di {path}.")
+                stream.flush()
+                os.fsync(stream.fileno())
+        matches(path, content)
+    print(f"microSD verificata per {source} -> {target} ({len(data)} byte).")
+    print(f"SHA-256 {entry['sha256']}\nFile {files[0][0]}\nManifesto {files[1][0]}\nNessuna installazione.")
 
 
 def delta_endpoint(url):
@@ -226,7 +308,7 @@ def fetch_delta(catalog, source, target, url):
     else:
         data = download_delta(endpoint, entry)
         # Pubblica il file intero dopo la rilettura, senza sostituire un
-        # file comparso nel frattempo. Solo su Windows rename è esclusiva.
+        # file comparso nel frattempo. Usare rename solo se esclude la sostituzione.
         temp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
         try:
             with temp:
@@ -264,17 +346,21 @@ def request_draft(active, supported):
     print("\nBozza per support@simcom.com. Nessun messaggio inviato.")
     if active == "?":
         print("Revisione non disponibile. Rileggila prima di richiedere un delta.")
-    print(f"""Subject: A7682E on LILYGO T-Deck MAX | LFOTA delta and IMS support
+    print(f"""Subject: A7682E on LILYGO T-Deck MAX | LFOTA delta, GSM 900 and IMS
 
 Dear SIMCom support,
 
 My LILYGO T-Deck MAX uses an A7682E with reported revision {active}.
 AT+LFOTA=? support was {'detected' if supported else 'not confirmed'} by the host.
-Please confirm whether you recommend an update for VoLTE, IMS registration
-and outgoing SMS on this exact hardware and build. If available, please
+The modem loses UART and RI when registering in GSM-only mode with
+900 MHz enabled. Does {MADL_REV} address this or network scan hangs?
+How can I verify the PA/PCB variant and exact part number? Please confirm
+support for GSM 900/1800, LTE, VoLTE, CMUX/PPP, SMS, CREC, STTONE,
+COUTGAIN, the modem file system, and preservation of RF/NV data.
+If compatible with this specific build and board, please
 provide an official AT+LFOTA differential package for this exact source,
 its full source and target revision strings, byte count, SHA-256 via a
-trusted channel, release notes, power and recovery instructions. Please
+trusted channel, release notes, power, recovery and rollback instructions. Please
 clarify any carrier profile or provisioning requirements. If this build
 requires MADL instead, please confirm the supported procedure with LILYGO.
 
@@ -288,6 +374,7 @@ class Maintenance:
         self.link = link
         self.partial = b""
         self.info = None
+        self.live = False
         self.applying = False
         self.deadline = time.monotonic() + 40 * 60
 
@@ -321,15 +408,22 @@ class Maintenance:
 
     def identify(self):
         self.info = self.receive(60, discover=True)
-        match = re.fullmatch(r"INFO A7682E (\?|[A-Za-z][A-Za-z0-9_.-]{0,95}) ([01])", self.info)
+        match = re.fullmatch(r"INFO A7682E (\?|[A-Za-z][A-Za-z0-9_.-]{0,95}) ([01])( LIVE)?", self.info)
         require(match, "Risposta INFO inattesa. Serve Baseband USB di jacceOS per A7682E.")
-        active, supported = match.groups()
+        active, supported, live = match.groups()
+        self.live = bool(live)
         print(f"A7682E   Baseband {active}   LFOTA {'disponibile' if supported == '1' else 'non confermato'}")
         return active, supported == "1"
 
-    def install(self, entry, data):
+    def wait_closed(self):
+        if self.live:
+            require(self.receive(30) == "CLOSED", "Uscita dalla manutenzione non confermata.")
+            print("Manutenzione conclusa sulla stessa porta USB.")
+
+    def install(self, entry, data, kind):
+        require(self.live, "Il servizio precedente riavvia il MAX. Per scrivere serve Baseband USB LIVE.")
         target = entry["target"]
-        self.send(f"BEGIN {entry['source']} {target} {len(data)} {entry['sha256']}")
+        self.send(f"{kind} {delta_fields(entry)}")
         require(self.receive(120) == "READY", "Il servizio non ha autorizzato il trasferimento.")
         for pos in range(0, len(data), BLOCK):
             chunk = data[pos:pos + BLOCK]
@@ -346,6 +440,7 @@ class Maintenance:
         while True:
             result = self.receive(60 * 60)
             if result == f"DONE {target}":
+                self.wait_closed()
                 print(f"Revisione riletta dal dispositivo dopo LFOTA {target}. Verifica ora IMS e i servizi.")
                 return
             require(re.fullmatch(r"PROGRESS [0-9]{1,10}", result),
@@ -357,6 +452,8 @@ def inspect_port(options):
     session = Maintenance(open_usb(options.port))
     try:
         active, supported = session.identify()
+        if active == "A011B15V01A7682M7_A7682E_V102210927":
+            print("B15V01, build 241119. Verifica il codice prodotto con il fornitore prima di installare.")
         candidate = upgrade(active, MADL_REV)
         if active == MADL_REV:
             print("Revisione identica al pacchetto LILYGO esaminato.")
@@ -368,12 +465,17 @@ def inspect_port(options):
             request_draft(active, supported)
             return False
         if options.catalog:
+            require(revision(active), "Revisione tecnica incompleta. Nessun suffisso dedotto dal catalogo.")
             entry, data = delta(options.catalog, active)
+            kind = transfer_kind(entry, options.operation or "upgrade")
+            if entry["target"] == MADL_REV:
+                print("Con la B18 il funzionamento del GSM resta da confermare. "
+                      "Verifica registrazione chiamate, note U22 e file in Funzioni del modem.")
             print(f"Delta LFOTA verificato per {active} -> {entry['target']} ({len(data)} byte).")
             print(f"SHA-256 {entry['sha256']}", flush=True)
             if options.apply:
                 require(supported, "Il modem non ha confermato il supporto LFOTA.")
-                session.install(entry, data)
+                session.install(entry, data, kind)
             else:
                 print("Solo anteprima. Nessun trasferimento.")
             return False
@@ -387,6 +489,8 @@ def inspect_port(options):
         try:
             if session.info is not None and not session.applying:
                 session.send("EXIT")
+                if sys.exc_info()[0] is None:
+                    session.wait_closed()
         finally:
             session.link.close()
 
@@ -397,18 +501,26 @@ def main(argv=None):
     source.add_argument("--port", help="porta USB di jacceOS in manutenzione")
     source.add_argument("--fetch-madl", action="store_true", help="scarica solo il RAR verificato senza USB")
     source.add_argument("--fetch-delta", metavar="URL", help="prepara sul PC un delta LFOTA via HTTPS senza USB")
-    parser.add_argument("--source", metavar="REV", help="revisione di partenza esatta per --fetch-delta")
-    parser.add_argument("--target", metavar="REV", help="revisione di destinazione esatta per --fetch-delta")
+    source.add_argument("--prepare-sd", metavar="ROOT", type=Path, help="crea e verifica i file locali della microSD")
+    parser.add_argument("--source", metavar="REV", help="revisione esatta di partenza per download o microSD")
+    parser.add_argument("--target", metavar="REV", help="revisione esatta di destinazione per download o microSD")
+    parser.add_argument("--operation", choices=("upgrade", "downgrade", "crossgrade"),
+                        help="scelta esplicita per catalogo USB o microSD, predefinita upgrade")
     parser.add_argument("--offline", action="store_true", help="disattiva il download automatico del RAR")
     parser.add_argument("--request", action="store_true", help="mostra una bozza per SIMCom senza invio o download")
     parser.add_argument("--catalog", type=Path, help="catalogo LFOTA locale fidato")
     parser.add_argument("--apply", action="store_true", help="invia il delta e richiedi conferma sul dispositivo")
     args = parser.parse_args(argv)
-    if args.fetch_delta is not None:
+    if args.operation and not (args.catalog and (args.port or args.prepare_sd)):
+        parser.error("--operation richiede --catalog con --port o --prepare-sd")
+    if args.prepare_sd is not None:
+        if not (args.catalog and args.source and args.target) or args.offline or args.apply or args.request:
+            parser.error("--prepare-sd richiede --catalog, --source e --target, senza accesso USB")
+    elif args.fetch_delta is not None:
         if not (args.catalog and args.source and args.target) or args.offline or args.apply or args.request:
             parser.error("--fetch-delta richiede solo --catalog, --source e --target")
     elif args.source is not None or args.target is not None:
-        parser.error("--source e --target si usano solo con --fetch-delta")
+        parser.error("--source e --target si usano solo con --fetch-delta o --prepare-sd")
     if args.fetch_madl and (args.offline or args.catalog or args.apply or args.request):
         parser.error("--fetch-madl si usa da solo")
     if args.request and (args.catalog or args.apply):
@@ -416,7 +528,9 @@ def main(argv=None):
     if args.apply and not args.catalog:
         parser.error("--apply richiede --port e --catalog")
     try:
-        if args.fetch_delta is not None:
+        if args.prepare_sd is not None:
+            prepare_sd(args.prepare_sd, args.catalog, args.source, args.target, args.operation or "upgrade")
+        elif args.fetch_delta is not None:
             fetch_delta(args.catalog, args.source, args.target, args.fetch_delta)
         elif args.fetch_madl or inspect_port(args):
             fetch_madl(Path.cwd())

@@ -11,6 +11,7 @@
 #include "protocol/RrcPreferences.h"
 #include "TaskOwner.h"
 #if !defined(RSCARDPUTER)
+#include "BackupRestart.h"
 #include "util/Bytes.h"
 #include "config/Timezones.h"
 #include "storage/MessageRecord.h"
@@ -151,7 +152,11 @@ void DeviceService::poll() {
 
     const auto control = _mailbox.takeLifecycle();
     if (control != ServiceMailbox::NoSlot) {
-        if (_mailbox.request(control).generation != _status.generation) {
+        // The RRC owner can receive replies while the UI writes its
+        // checkpoint. Check on that same owner immediately before execute()
+        // stops admissions. Reject a stale snapshot without stopping Mesh.
+        if (_mailbox.request(control).generation != _status.generation ||
+            !currentBackupRestart(_mailbox, control, _status.state, _backend, _messages.writeQueue())) {
             complete(control, Outcome::Stale);
             if (_maintenance.accepting() && _status.state == ServiceState::Running)
                 _mailbox.setAccepting(true);
@@ -336,8 +341,10 @@ void DeviceService::refreshStatus() {
 
     const uint32_t storageAge = _lastStatus - _lastStorageStatus;
     const bool storageChanged = _status.storeRevision != _storageSampleRevision;
+    // Keep the last published counts during standby. Leave the timestamp
+    // and revision untouched so one refresh catches up on the next active pass.
     if ((!_lastStorageStatus || storageAge >= 600000 || (storageChanged && storageAge >= 30000)) &&
-        _backend.pollRadioBeforeBlockingWork()) {
+        (!deferFlashStats || !deferFlashStats()) && _backend.pollRadioBeforeBlockingWork()) {
         storage::StorageLease lease;
 
         if (lease.held()) {
@@ -347,28 +354,16 @@ void DeviceService::refreshStatus() {
             _status.flashTotal = _flash.totalBytes();
         }
     } }
-    if (_owner) _status.stackFree = uxTaskGetStackHighWaterMark(_owner);
     { PASS_PROFILE(StatIds);
-    strlcpy(_status.identity, _backend.identityHash().c_str(), sizeof(_status.identity));
-    strlcpy(_status.identityHex, _backend.identityHashHex().c_str(), sizeof(_status.identityHex));
-    strlcpy(_status.destination, _backend.destinationHashHex().c_str(), sizeof(_status.destination));
-    strlcpy(_status.publicKey, _backend.publicKeyHex().c_str(), sizeof(_status.publicKey)); }
-    uint32_t fingerprint = 2166136261u;
-    auto fingerprintBytes = [&](const void* data, size_t length) {
-        const auto* bytes = static_cast<const uint8_t*>(data);
-        for (size_t i = 0; i < length; ++i) fingerprint = (fingerprint ^ bytes[i]) * 16777619u;
-    };
+    ProtocolBackend::IdentityDisplay display;
+    if (_backend.readIdentityDisplay(_displayCursor, display)) {
+        strlcpy(_status.identity, display.label, sizeof(_status.identity));
+        strlcpy(_status.identityHex, display.hex, sizeof(_status.identityHex));
+        strlcpy(_status.destination, display.destination, sizeof(_status.destination));
+        strlcpy(_status.publicKey, display.publicKey, sizeof(_status.publicKey));
+    } }
     { PASS_PROFILE(StatNodes);
-    if (_nodes) for (const auto& node : _nodes->nodes()) {
-        fingerprintBytes(node.hash.data(), node.hash.size());
-        fingerprintBytes(node.name.c_str(), node.name.size() + 1);
-        fingerprintBytes(node.identityHex.c_str(), node.identityHex.size() + 1);
-        fingerprintBytes(&node.lastSeen, sizeof(node.lastSeen));
-        fingerprintBytes(&node.rssi, sizeof(node.rssi));
-        fingerprintBytes(&node.snr, sizeof(node.snr));
-        fingerprintBytes(&node.hops, sizeof(node.hops));
-        fingerprintBytes(&node.saved, sizeof(node.saved));
-    }
+    const uint32_t fingerprint = _nodes ? _nodes->nodeFingerprint() : 2166136261u;
     if (fingerprint != _nodeFingerprint) { _nodeFingerprint = fingerprint; ++_status.nodeRevision; } }
     PASS_PROFILE(StatPublish);
     if (networkStatus) networkStatus(_status);
@@ -575,8 +570,11 @@ void DeviceService::execute(uint8_t slot) {
     }
     case Operation::SaveContact: {
         if (!_nodes) { complete(slot, Outcome::NotReady); break; }
+        // A node may have announced itself since the UI read its snapshot.
+        // Resolve that race here so the requested alias is committed as well.
         const bool saved = _nodes->findNodeByHex(request.peer)
-            ? _nodes->saveNode(request.peer) : _nodes->addManualContact(request.peer, _scratch);
+            ? (length ? _nodes->setContactName(request.peer, _scratch) : _nodes->saveNode(request.peer))
+            : _nodes->addManualContact(request.peer, _scratch);
         complete(slot, saved ? Outcome::Ok : Outcome::Failed,
                  saved ? "Contact saved" : "Contact persistence incomplete; retry pending"); break;
     }

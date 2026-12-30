@@ -1,8 +1,12 @@
 #include "app/PowerManager.h"
+#include "power/WakeStats.h"
+#include <soc/gpio_reg.h>
+#include <soc/soc.h>
 
 #include <Arduino.h>
 #include <Preferences.h>
 #include <atomic>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,7 +34,9 @@ RTC_NOINIT_ATTR volatile uint32_t watchdogPc[kWatchdogDepth];
 RTC_NOINIT_ATTR volatile unsigned watchdogDepth;
 
 constexpr int kCount = int(Hold::Count);
-const char* const kNames[kCount] = {"boot", "usb", "modem", "gnss", "panel", "light", "audio", "wifi", "game", "ble", "alert", "utility", "ssh", "irc", "irc2"};
+constexpr auto& kNames = power::holdNames;
+std::mutex holdMutex;
+power::HoldClock holdClock;
 
 constexpr int kLimitMhz = 240;
 int wantedFloorMhz = 80;
@@ -46,12 +52,40 @@ uint16_t floorMhz = 240;
 volatile uint32_t sleptTotalMs = 0, sleepCount = 0, sleepTries = 0;
 uint32_t sleptRemUs = 0;
 
-esp_err_t IRAM_ATTR onSleepEnter(int64_t, void*) {
+static_assert(configTICK_RATE_HZ == 1000, "Wake deadlines require millisecond ticks");
+esp_err_t IRAM_ATTR onSleepEnter(int64_t plannedUs, void*) {
+    power::deadlines.enter(xTaskGetTickCountFromISR(), plannedUs);
     sleepTries = sleepTries + 1;
     return ESP_OK;
 }
 esp_err_t IRAM_ATTR onSleepExit(int64_t slept_us, void*) {
-    if (slept_us <= 0) return ESP_OK;
+    using namespace jacce::power;
+    if (slept_us <= 0) { wakeCounters.add(Skipped); return ESP_OK; }
+    // IDF times the call even on rejection. Query the success-gated cause
+    // mask after cache restoration, before a subsequent sleep overwrites it.
+    const uint32_t causes = esp_sleep_get_wakeup_causes();
+    if (!causes || (causes & BIT(ESP_SLEEP_WAKEUP_UNDEFINED))) {
+        wakeCounters.add(Unknown);
+        return ESP_OK;
+    }
+    if (causes & BIT(ESP_SLEEP_WAKEUP_GPIO)) {
+        const uint32_t pending = REG_READ(GPIO_STATUS_REG);
+        wakeCounters.add(Gpio);
+        if (pending & BIT(IMU_INT)) wakeCounters.add(Imu);
+        if (pending & BIT(KB_INT)) wakeCounters.add(Kbd);
+        if (pending & BIT(TOUCH_INT)) wakeCounters.add(Touch);
+        if (pending & BIT(MODEM_RI)) wakeCounters.add(Ri);
+        if (pending & BIT(LORA_IRQ)) wakeCounters.add(Lora);
+        if (pending & BIT(BOOT_BUTTON)) wakeCounters.add(Boot);
+        if (!(pending & (BIT(IMU_INT) | BIT(KB_INT) | BIT(TOUCH_INT) |
+                         BIT(MODEM_RI) | BIT(LORA_IRQ) | BIT(BOOT_BUTTON)))) wakeCounters.add(NoPin);
+    }
+    if (causes & BIT(ESP_SLEEP_WAKEUP_TIMER)) {
+        wakeCounters.add(Timer);
+        deadlines.timer(wakeCounters, causes == BIT(ESP_SLEEP_WAKEUP_TIMER));
+    }
+    if (causes & ~(BIT(ESP_SLEEP_WAKEUP_TIMER) | BIT(ESP_SLEEP_WAKEUP_GPIO))) wakeCounters.add(Other);
+    if (causes & (causes - 1)) wakeCounters.add(Mixed);
     const uint32_t us = sleptRemUs + uint32_t(slept_us);
     sleptTotalMs = sleptTotalMs + us / 1000;
     sleptRemUs = us % 1000;
@@ -90,7 +124,7 @@ void init() {
     // A CPU-only reset can leave peripheral interrupt enables and wake
     // levels behind. Disarm just our sources before the first GPIO service
     // is installed. No handler exists yet to acknowledge a held level.
-    constexpr uint8_t inputs[] = {KB_INT, TOUCH_INT, IMU_INT, MODEM_RI, BOOT_BUTTON, LORA_IRQ};
+    constexpr uint8_t inputs[] = {KB_INT, TOUCH_INT, IMU_INT, MODEM_RI, BOOT_BUTTON, LORA_IRQ, EPD_BUSY};
     const bool watchdogReset = esp_reset_reason() == ESP_RST_INT_WDT || esp_reset_reason() == ESP_RST_TASK_WDT;
     const uint32_t pending = GPIO.pcpu_int;
     uint32_t cleared = 0;
@@ -139,7 +173,7 @@ void begin() {
         KB_BACKLIGHT_PWM, I2C_SDA, I2C_SCL, LORA_IRQ, KB_INT, TOUCH_INT, BOOT_BUTTON, MODEM_RI, IMU_INT,
     };
     for (const uint8_t pin : kKept) gpio_sleep_sel_dis(gpio_num_t(pin));
-    esp_sleep_enable_gpio_wakeup();
+    if (esp_sleep_enable_gpio_wakeup() != ESP_OK) locksReady = false;
 
     esp_pm_sleep_cbs_register_config_t cbs = {};
     cbs.enter_cb = onSleepEnter;
@@ -157,12 +191,30 @@ void hold(Hold why, bool on) {
     const int i = int(why);
     if (i < 0 || i >= kCount) return;
     const uint16_t bit = uint16_t(1u << i);
+    // All callers are tasks. Unchanged requests take a single load.
+    if (bool(held.load() & bit) == on) return;
+    std::lock_guard<std::mutex> g(holdMutex);
+    if (bool(holdClock.mask & bit) == on) return;
     if (on) {
+        if (locks[i]) esp_pm_lock_acquire(locks[i]);
         seen.fetch_or(bit);
-        if (!(held.fetch_or(bit) & bit) && locks[i]) esp_pm_lock_acquire(locks[i]);
-    } else if ((held.fetch_and(uint16_t(~bit)) & bit) && locks[i]) {
-        esp_pm_lock_release(locks[i]);
-    }
+    } else if (locks[i]) esp_pm_lock_release(locks[i]);
+    holdClock.change(i, on, millis());
+    held.store(holdClock.mask);
+}
+
+// An open socket is not itself a reason to block automatic light sleep.
+// Keep the independent transport and peripheral locks intact. Restore
+// the worker lock before its next operation, including cancellation.
+void networkWait(Hold owner, uint32_t ms) {
+    hold(owner, false);
+    vTaskDelay(pdMS_TO_TICKS(ms));
+    hold(owner, true);
+}
+
+power::HoldTimes holdTimes() {
+    std::lock_guard<std::mutex> g(holdMutex);
+    return holdClock.snapshot(millis());
 }
 
 uint16_t holds() { return held.load(); }
@@ -280,7 +332,7 @@ void trySleep(uint32_t ms) {
     printWhyAwake();
 }
 
-void wakeAttach(uint8_t pin, bool active_high, void (*handler)()) {
+bool wakeAttach(uint8_t pin, bool active_high, void (*handler)()) {
 
     // Install the callback while the interrupt type is disabled. A level
     // can already be asserted when the peripheral retained power.
@@ -294,19 +346,31 @@ void wakeAttach(uint8_t pin, bool active_high, void (*handler)()) {
         gpio_wakeup_disable(gpio);
         gpio_set_intr_type(gpio, GPIO_INTR_DISABLE);
         Serial.printf("[pwr] GPIO %u interrupt unavailable\n", unsigned(pin));
-        return;
+        return false;
     }
     gpio_intr_disable(gpio);
     const auto level = active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
-    gpio_set_intr_type(gpio, level);
-    gpio_wakeup_enable(gpio, level);
-    gpio_intr_enable(gpio);
+    const bool trigger = gpio_set_intr_type(gpio, level) == ESP_OK;
+    const bool wake = gpio_wakeup_enable(gpio, level) == ESP_OK;
+    return gpio_intr_enable(gpio) == ESP_OK && trigger && wake;
 }
 
 void IRAM_ATTR maskFromIsr(uint8_t pin) { gpio_ll_intr_disable(&GPIO, pin); }
 
-void rearm(uint8_t pin) {
-    if (GPIO.pin[pin].int_type != GPIO_INTR_DISABLE) gpio_intr_enable(gpio_num_t(pin));
+bool wakeArmed(uint8_t pin, bool active_high) {
+    const auto level = active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
+    return GPIO.pin[pin].int_ena && GPIO.pin[pin].int_type == level && GPIO.pin[pin].wakeup_enable;
+}
+
+bool rearm(uint8_t pin, bool active_high) {
+    const auto gpio = gpio_num_t(pin);
+    const auto level = active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL;
+    // A masked ISR must retain both the intended polarity and sleep wake.
+    if (GPIO.pin[pin].int_type != level || !GPIO.pin[pin].wakeup_enable) {
+        if (gpio_wakeup_enable(gpio, level) != ESP_OK) return false;
+    }
+    // A synchronous ISR may already have masked the CPU source on return.
+    return gpio_intr_enable(gpio) == ESP_OK;
 }
 
 void keepInSleep(uint8_t pin, bool keep) {

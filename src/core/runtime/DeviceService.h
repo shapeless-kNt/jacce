@@ -33,6 +33,8 @@ public:
     bool stopped() const { return _status.state == ServiceState::Stopped; }
     bool settingsApplyPending() const { return _settingsSlot != ServiceMailbox::NoSlot || _config.settingsPending(); }
 
+    // Optional board policy for periodic flash usage telemetry only.
+    bool (*deferFlashStats)() = nullptr;
     std::function<void()> pollNetwork;
     std::function<void(Status&)> networkStatus;
 
@@ -84,6 +86,7 @@ private:
     uint32_t _lastStatus = 0, _lastStorageStatus = 0;
     uint32_t _storageSampleRevision = 0;
     uint32_t _lastIdentityRetry = 0;
+    uint32_t _displayCursor = 0;
     uint32_t _nodeFingerprint = 0;
 
     uint8_t _nodeCopyKeys[ANNOUNCE_MAX_NODES][16] = {};

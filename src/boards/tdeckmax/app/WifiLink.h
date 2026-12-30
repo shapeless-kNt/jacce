@@ -30,9 +30,10 @@ bool requiresAwake();
 void poll(uint32_t now_ms);
 
 State state();
-std::string ssid();
+// UI task only. Copy the strings before the next poll.
+const std::string& displaySsid();
 int8_t rssi();
-std::string address();
+const std::string& address();
 esp_netif_obj* netif();
 bool dns(uint32_t out[2]);
 

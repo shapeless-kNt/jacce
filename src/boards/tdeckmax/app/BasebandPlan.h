@@ -5,6 +5,7 @@
 namespace jacce::fw::baseband::ota {
 using modem::package::View;
 constexpr size_t maxManifest = 768;
+constexpr View localSource = "LOCAL";
 
 // Strict ASCII, DNS name on the standard HTTPS port, an explicit path,
 // no userinfo, fragment or control characters. No URL rewriting.
@@ -29,7 +30,8 @@ inline bool validUrl(View url) {
 }
 
 inline bool manifest(View text, View active, modem::package::Upload& upload, std::string& url) {
-    if (text.empty() || text.size()>maxManifest || text.substr(0,7)!="LFOTA1 ") return false;
+    const bool extended = text.substr(0,7)=="LFOTA2 ";
+    if (text.size()>maxManifest || (!extended && text.substr(0,7)!="LFOTA1 ")) return false;
     text.remove_prefix(7);
     const auto newline = text.find('\n');
     if (newline == View::npos) return false;
@@ -40,7 +42,9 @@ inline bool manifest(View text, View active, modem::package::Upload& upload, std
         text.remove_suffix(1);
         if (!text.empty() && text.back()=='\r') text.remove_suffix(1);
     }
-    if (!validUrl(text) || !upload.begin("JACCE7 BEGIN "+std::string(fields),active)) return false;
+    if (extended && fields.substr(0,6)=="BEGIN ") return false;
+    if ((text!=localSource && !validUrl(text)) ||
+        !upload.begin((extended ? "JACCE7 " : "JACCE7 BEGIN ")+std::string(fields),active)) return false;
     url.assign(text.data(),text.size());
     return true;
 }

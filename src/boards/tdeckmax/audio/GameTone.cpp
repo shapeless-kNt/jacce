@@ -20,7 +20,10 @@ bool current(uint32_t g){return generation.load()==g;}
 bool render(handheld::voice::AudioDevice& dev,const Melody& m,uint32_t g){
     constexpr float pi=3.14159265358979323846f;
     float phase=0;
-    for(unsigned note=0;note<m.size&&current(g);++note){
+    // A trailing rest has no output. Release I2S and the amplifier early.
+    unsigned end=m.size;
+    while(end && !m.notes[end-1].hz) --end;
+    for(unsigned note=0;note<end&&current(g);++note){
       auto n=m.notes[note];int total=int(n.ms)*8;
       for(int at=0;at<total&&current(g);){
         int16_t pcm[160]{};int len=std::min(160,total-at);
@@ -66,7 +69,10 @@ void toneTask(void*){
     auto close=[&]{if(open){dev.drain();dev.end();open=false;}jacce::fw::pm::hold(jacce::fw::pm::Hold::Game,false);};
     auto prepare=[&]{if(open)return true;jacce::fw::pm::hold(jacce::fw::pm::Hold::Game,true);open=dev.prepare(75,false);if(!open){Serial.println("[audio] cue codec/route unavailable");jacce::fw::pm::hold(jacce::fw::pm::Hold::Game,false);}return open;};
     for(;;){
-      if(xQueueReceive(queue,&req,open?0:pdMS_TO_TICKS(40))==pdTRUE&&current(req.gen)&&req.alert){
+      // Block indefinitely between requests. A pending track still needs a
+      // retry after a transient codec failure or interruption by an alert.
+      const TickType_t wait = open ? 0 : musicWanted.load() ? pdMS_TO_TICKS(40) : portMAX_DELAY;
+      if(xQueueReceive(queue,&req,wait)==pdTRUE&&current(req.gen)&&req.alert){
         fx=0;fxWanted=0;
         bool ready=false;for(unsigned i=0;i<20&&current(req.gen)&&!ready;++i){ready=prepare();if(!ready)vTaskDelay(pdMS_TO_TICKS(100));}
         if(ready){Melody m;bool ok=false;
@@ -110,16 +116,26 @@ bool ensure(){
     if(xTaskCreate(toneTask,"audio-cues",6144,nullptr,1,nullptr)!=pdPASS){vQueueDelete(queue);queue=nullptr;return false;}
     return true;
 }
+void wakeAudio() {
+    // Alerts overwrite the single slot. Never overwrite an alert with a cue.
+    // The wanted state is atomic, so coalescing two wakes is safe.
+    if (queue) {
+        static const Request wake{};
+        xQueueSend(queue, &wake, 0);
+    }
+}
 }
 void jacceGameTone(uint8_t event){
     if(event&&alertPlaying.load())return;
     if(event&&!ensure())return;
     fxWanted=event;
+    if(event) wakeAudio();
 }
 void jacceGameMusic(uint8_t track){
     if(track>3)return;
     if(track&&!ensure())return;
     musicWanted=track;
+    if(track) wakeAudio();
 }
 bool jacceAlertAudio(const jacce::notify::Profile& p){
     if(!ensure())return false;

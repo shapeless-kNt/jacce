@@ -54,20 +54,43 @@ class Filters(unittest.TestCase):
                 rows = g['build'](data, b'', gnome)
                 self.assertEqual(expected, [(s, a) for key, s, a in rows if key == 122201])
 
-    def test_committed(self):
-        data = g['OUT'].read_bytes()
-        rows = [(int(key), spn, apn) for key, spn, apn in
-                re.findall(r'\{(\d+)u, "([^"]*)", "([^"]+)"\}', data.decode('ascii'))]
-        self.assertEqual(len(rows), len({(k, s) for k, s, _ in rows}))
-        self.assertEqual(data, g['render'](sorted(rows)))
+    def decode(self, data):
         # Decode the actual firmware representation independently of render().
         text = data.decode('ascii')
         pool = ''.join(v + '\0' for v in re.findall(r'^    "(.*)\\0"$', text, re.M))
         def read(offset):
             self.assertLess(int(offset), len(pool))
             return pool[int(offset):].split('\0', 1)[0]
-        self.assertEqual(rows, [(int(k), read(s), read(a)) for k, s, a in
-                                re.findall(r'\{(\d+)u, (\d+), (\d+)\}', text)])
+        homes = [tuple(map(int, row)) for row in re.findall(r'\{(\d+)u, (\d+), ([01])\}', text)]
+        entries = [(read(s), read(a)) for s, a in re.findall(r'\{(\d+), (\d+)\}', text)]
+        self.assertEqual(homes[0][1], 0)
+        self.assertEqual(homes[-1], (0, len(entries), 0))
+        decoded = []
+        for (key, first, alias), (_, end, _) in zip(homes, homes[1:]):
+            self.assertLess(first, end)
+            if alias:
+                self.assertTrue(entries[first][0])
+                decoded.append((key, '', entries[first][1]))
+            decoded.extend((key, s, a) for s, a in entries[first:end])
+        return decoded
+
+    def test_groups(self):
+        rows = [(122201, '', 'one'), (122201, 'alpha', 'two'), (122201, 'beta', 'one'),
+                (122202, '', 'one'), (122202, 'beta', 'one'), (122203, 'alpha', 'one'),
+                (122204, '', 'two')]
+        self.assertEqual(self.decode(g['render'](rows)), rows)
+        with self.assertRaises(ValueError):
+            g['render']([(1 << 21, '', 'one')])
+        with self.assertRaises(ValueError):
+            g['render']([(122201, f'name{i:04}', 'one') for i in range(1024)])
+
+    def test_committed(self):
+        data = g['OUT'].read_bytes()
+        rows = [(int(key), spn, apn) for key, spn, apn in
+                re.findall(r'\{(\d+)u, "([^"]*)", "([^"]+)"\}', data.decode('ascii'))]
+        self.assertEqual(len(rows), len({(k, s) for k, s, _ in rows}))
+        self.assertEqual(data, g['render'](sorted(rows)))
+        self.assertEqual(rows, self.decode(data))
         self.assertEqual(125, len({str(k)[1:4] for k, _, _ in rows}))
         self.assertEqual(420, len({k for k, _, _ in rows}))
         self.assertEqual(844, len(rows))

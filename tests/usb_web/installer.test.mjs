@@ -54,6 +54,47 @@ test('release requires exact target, partition layout and both SHA-256 hashes', 
   serve();
 });
 
+test('0.5d USB accepts exactly the five approved 0.5c-2 builds', () => {
+  const builds = manifest.apps.filter(([v]) => v === '0.5c-2');
+  assert.equal(version, '0.5d');
+  assert.deepEqual(builds.map(([,size,hash]) => [size,hash]), [
+    [4187920,'36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f'],
+    [4187888,'12eafbf228b518247c0e8b326a10ce384e88abebd249eb70adb1fe208f3e72aa'],
+    [4192576,'c2c6450f5dc8b469ad6105697ecc252d1a2dc3001735f39cc64bd93984ac5219'],
+    [4194256,'45489a5b317968ca5890a439422c9462c9a85a36abaa1e3957043d06ecde4baa'],
+    [4015280,'5e2a2466910652f4a4c8ec93100c4b1e71a53248fca107a5ec6d07c6b9c3bca5'],
+  ]);
+});
+
+test('Earlier JBK1 through JBK5 builds are upgrade sources, distinct from the current image', () => {
+  const builds = firmware.apps.filter(([v]) => v === '0.5d');
+  assert.equal(builds.length, 24);
+  assert.deepEqual(builds[0], ['0.5d',4055344,'460c0c29ef0e6521cd9bad3f4cb7b7923f6227fe62e5b409e678241f14b3d81a']);
+  assert.deepEqual(builds[1], ['0.5d',4067936,'62a5fc9066bf74bbdc0a8c0d739d8f001cfdf809b5e2e563ab91d13708d0906d']);
+  assert.deepEqual(builds[2], ['0.5d',4076432,'8db867a11819fa5c15abe6f8a0c3f403cfe38a43cd0ad5fa3c477e21c1d5d017']);
+  assert.deepEqual(builds[3], ['0.5d',4095520,'296c2e7a06620475e8d2d17bbeaf336ebbd99910f4f1071247ddc71a138b4895']);
+  assert.deepEqual(builds[4], ['0.5d',4104688,'65ca0afd045f4fab75af744ddea0125f0cc2610e0ea71fca78849473cb703093']);
+  assert.deepEqual(builds[5], ['0.5d',4114992,'ce0632bcbb64cc5d0decdacb836e05956a05024e100c89cd247d0fb9d13071be']);
+  assert.deepEqual(builds[6], ['0.5d',4143744,'cadf9082bc8671266d23f8dc1b5f3c18ec7f0888e98e15ef3b9123f665d20a11']);
+  assert.deepEqual(builds[7], ['0.5d',4153696,'3d87ef25701bdf0235c3fabb9c5a04f7724d4a0f3fda83dd630bf11b54fd1034']);
+  assert.deepEqual(builds[8], ['0.5d',4156800,'c74d7ef6c73e7696739cf7d180f798298646699ab6ffa4a66b9bdb1c5d841468']);
+  assert.deepEqual(builds[9], ['0.5d',4157504,'17cb895b3ed00f27090dc321737d2a26ab81ad855d1663f81e38b3c7e65d580c']);
+  assert.deepEqual(builds[10], ['0.5d',4158480,'8d155cda59c36858c4360dae8c9a6ed88b7c0e80c087d661c16977987d908b4a']);
+  assert.deepEqual(builds[11], ['0.5d',4165024,'cd7fa0edae5bdcaeba89f5464ef4accfdbe2ede2c665bb63a96a62528b81feb0']);
+  assert.deepEqual(builds[12], ['0.5d',4166512,'88401f1929a22839d0d22ded6be3296004518b09bcc68b52888da9ada379477f']);
+  assert.deepEqual(builds[13], ['0.5d',4167776,'47d03780523bb08d3251ca6afda74432bbbbd3430ff032ef10a001d7a6af8bdf']);
+  assert.deepEqual(builds[14], ['0.5d',4172736,'3b4cf2324fea0e2319bc7e35fbb1f19e0369a5eeb4bf71937383c30cce09eadc']);
+  assert.deepEqual(builds[15], ['0.5d',4137840,'11433cf499b92b3cc69f8564e8f01b17ad0f5bffbd6aba7030b388cd24be9c37']);
+  assert.deepEqual(builds[16], ['0.5d',4143776,'6577b94fcdf4bc3cd8faef8c34db69959e9dd9f517a83b79ba9322fe9e337c03']);
+  assert.deepEqual(builds[17], ['0.5d',4146496,'db843ead2af690c7c411ed599cb3fb55155e583b55d00479bad6d833c49f5262']);
+  assert.deepEqual(builds[18], ['0.5d',4146704,'1dd5ffe2a98e20bf8c41a4a8ae109dee6cd1e3382562d581629db8332311d742']);
+  assert.deepEqual(builds[19], ['0.5d',4153712,'bf78e466245d72f480f4555e629ff41b4c00c1435cedcbe9277d66784558a63c']);
+  assert.deepEqual(builds[20], ['0.5d',4155808,'5e8252a9db76246c4c12a69f0ac1fffc2e398f5c9db24b2ca9e241bb603b3cfb']);
+  assert.deepEqual(builds[21], ['0.5d',4156208,'463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1']);
+  assert.deepEqual(builds[22], ['0.5d',4156752,'5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe']);
+  assert.equal(new Set(builds.map(b => b[2])).size, 24);
+});
+
 test('distinguish verified builds with the same version by digest', async () => {
   const data = installed();
   const apps = structuredClone(firmware.apps);

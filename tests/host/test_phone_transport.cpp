@@ -269,12 +269,15 @@ TEST(cmux_idle_only_closes_data_and_requires_fresh_ack) {
         CHECK(!m.resumeData());
         CHECK_EQ(m.next(t+1000),-1);
         CHECK(!m.expireClose(t+1999));
+        CHECK(!m.confirmedPark());
         if (lost) CHECK(m.expireClose(t+2000));
         else CHECK(m.closedData(2));
+        CHECK_EQ(m.confirmedPark(),!lost);
         CHECK(!m.acknowledge(2));
         CHECK(m.hasAt() && !m.hasData() && m.parked());
         CHECK_EQ(m.next(t+100000),-1);
         CHECK(m.resumeData());
+        CHECK(!m.confirmedPark());
         CHECK_EQ(m.next(t+100001),2);
         CHECK(!m.acknowledge(1));
         CHECK(m.acknowledge(2) && m.hasAt() && m.hasData());
@@ -462,6 +465,35 @@ TEST(modem_rx_bursts_leave_time_for_idle_without_periodic_wakes) {
     CHECK(!slice.due(10160));
     CHECK(!slice.due(10175));
     CHECK(slice.due(10176));
+}
+
+TEST(max_ring_window_bounds_stuck_level_without_reviving_old_edges) {
+    for (uint32_t t : {0u, UINT32_MAX-1500u}) {
+        jacce::fw::phone::RingWindow ring;
+        CHECK_EQ(ring.releasePollMs(t,true),20u);
+        CHECK(!ring.recent(t));
+        ring.edge(t);
+        unsigned checks=0;
+        for(uint32_t dt=0;dt<15000;){
+            CHECK_EQ(ring.recent(t+dt),dt<3000);
+            CHECK_EQ(ring.releasePollMs(t+dt,false),20u);
+            const auto retry=ring.releasePollMs(t+dt,true);
+            CHECK_EQ(retry,dt<3000?20u:80u);
+            dt+=retry;
+            ++checks;
+        }
+        CHECK_EQ(checks,300u);
+        CHECK(!ring.recent(t+1));
+        ring.edge(t+1);
+        CHECK(ring.recent(t+3000));
+        CHECK(!ring.recent(t+3001));
+        ring.edge(t+3500);
+        ring.edge(t+6400);
+        CHECK(ring.recent(t+9400-1));
+        CHECK(!ring.recent(t+9400));
+        ring={};
+        CHECK_EQ(ring.releasePollMs(t+10000,true),20u);
+    }
 }
 
 int main() { return jacce_test::runAll(); }

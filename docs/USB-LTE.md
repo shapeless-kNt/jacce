@@ -1,6 +1,6 @@
 # Condividere la connessione LTE via USB
 
-Con **jacceOS 0.5c-2** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
+Con **jacceOS 0.5d** il T-Deck MAX con A7682E può condividere la connessione dati della SIM con un computer tramite USB-C. La condivisione usa IPv4 e dura fino al riavvio. La disponibilità dipende dal piano dati e dai driver del computer.
 
 **Collega solo un computer fidato e lascia la batteria inserita.** Il traffico del computer, inclusi gli aggiornamenti automatici, può generare costi sulla SIM. Prima di iniziare, termina chiamate, invii di SMS e operazioni di manutenzione del modem.
 
@@ -26,6 +26,6 @@ Il [controller USB OTG condivide il PHY con Serial/JTAG](https://docs.espressif.
 
 ## Percorso dei dati
 
-Secondo lo [schema LILYGO, fogli 1, 2 e 5](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/T-Deck%20Pro%20Max%20V0.1%2025-09-11/T-Deck%20Pro%20Max%20V0.1%2025-09-11.pdf), la presa USB-C raggiunge l’ESP32-S3. [TinyUSB](https://github.com/hathach/tinyusb/tree/0.20.0/examples/device/net_lwip_webserver) espone al computer una scheda di rete. L’ESP32-S3 assegna gli indirizzi tramite DHCP, comunica il DNS IPv4 ottenuto da PPP e traduce gli indirizzi tramite NAPT. L’inoltro verso Wi-Fi e il traffico di ritorno senza traduzione sono bloccati.
+Secondo lo [schema elettrico, fogli 1, 2 e 5](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/T-Deck%20Pro%20Max%20V0.1%2025-09-11/T-Deck%20Pro%20Max%20V0.1%2025-09-11.pdf), la presa USB-C raggiunge l’ESP32-S3. [TinyUSB](https://github.com/hathach/tinyusb/tree/0.20.0/examples/device/net_lwip_webserver) espone al computer una scheda di rete. L’ESP32-S3 assegna gli indirizzi tramite DHCP, comunica il DNS IPv4 ottenuto da PPP e traduce gli indirizzi tramite NAPT. L’inoltro verso Wi-Fi e il traffico di ritorno senza traduzione sono bloccati.
 
 Il modem comunica via UART a 115200 baud. CMUX separa PPP e comandi AT. La velocità della UART limita il trasferimento anche su un collegamento USB più veloce. Le interfacce USB native del modem restano separate. Per un prodotto commerciale servono identificatori USB VID/PID assegnati al prodotto.

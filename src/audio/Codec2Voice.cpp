@@ -12,6 +12,9 @@ extern "C" {
 }
 
 namespace jacce::audio {
+#ifdef JACCE_PACKED_CODEBOOK
+bool prepareVoiceTables();
+#endif
 namespace {
 
 static_assert(sizeof(short) == sizeof(int16_t) && std::is_signed<short>::value, "Codec2 PCM is short, the ABI's int16_t");
@@ -136,6 +139,9 @@ rs_handheld_status_t rs_handheld_voice_codec_init(uint8_t* storage, size_t capac
     if (capacity < sizeof(Storage)) return RS_HANDHELD_ERR_CAPACITY;
 
     if (profile != kMemoProfile) return RS_HANDHELD_ERR_UNSUPPORTED;
+#ifdef JACCE_PACKED_CODEBOOK
+    if (!prepareVoiceTables()) return RS_HANDHELD_ERR_INTERNAL;
+#endif
     auto* state = new (storage) Storage;
     state->magic = 0;
 

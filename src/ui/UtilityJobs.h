@@ -6,6 +6,11 @@ enum class Mode : unsigned {Play,Stream,Record,Fetch,Copy,AlarmPlay,Ping,Trace,C
 constexpr unsigned jobCount=unsigned(Mode::Count);
 constexpr bool audioJob(unsigned i){return i<=2||i==5;}
 constexpr bool networkJob(unsigned i){return i==1||i==3||i==6||i==7;}
+// A request can be stamped by millis() after the current frame sampled now.
+// Both the frame delay and network timeouts are shorter than half a tick cycle.
+constexpr bool networkTimedOut(uint32_t now,uint32_t requested,int32_t timeoutMs){
+ return int32_t(now-requested)>=timeoutMs;
+}
 constexpr unsigned priority(unsigned i){return i==2?5:audioJob(i)?4:1;}
 constexpr unsigned mixPriority=7;
 constexpr unsigned samples=160;

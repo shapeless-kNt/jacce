@@ -45,9 +45,12 @@ struct Fake {
 
     uint32_t now() const { return clock; }
     void queue(const std::string& str) { rx.insert(rx.end(), str.begin(), str.end()); }
+    bool resetting = false;
+    void rebooting(bool active) { resetting = active; }
     void pause(uint32_t ms) {
         clock += ms;
         if (didReset && !didBoot && uint32_t(clock - resetAt) >= bootDelay) {
+            assert(resetting);
             didBoot = true;
             queue(boot);
         }
@@ -100,7 +103,7 @@ struct Fake {
             resetAt = now();
             queue("OK\r\n");
         } else if (cmd == "AT+SIMCOMATI\r") {
-            assert(didBoot && uint32_t(clock - resetAt) >= bootDelay + 10000);
+            assert(didBoot && !resetting && uint32_t(clock - resetAt) >= bootDelay + 10000);
             queue(!probes++ && !firstResponse.empty() ? firstResponse : response);
         } else assert(false);
         return true;

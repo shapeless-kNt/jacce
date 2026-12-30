@@ -22,7 +22,7 @@
 #include "lvgl.h"
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5c-2"
+#define JACCE_VERSION "0.5d"
 #endif
 
 namespace {
@@ -194,7 +194,8 @@ void pumpInput() {
 void pointerRead(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->point.x = lv_coord_t(std::clamp(g.mouse_x, 0, kW - 1));
     data->point.y = lv_coord_t(std::clamp(g.mouse_y, 0, kH - 1));
-    data->state = g.mouse_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    const bool captured=jacce::ui::shell::pointerSample(data->point.x,data->point.y,g.mouse_down);
+    data->state = g.mouse_down && !captured ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 void keypadRead(lv_indev_drv_t*, lv_indev_data_t* data) {
@@ -449,7 +450,7 @@ int main(int argc, char** argv) {
         updateTitle(win);
     });
 
-    if (!jacce_ink_assets_init() || !jacce_images_init()) return 1;
+    if (!jacce_ink_assets_init(g.frame.data(), g.frame.size()) || !jacce_images_init()) return 1;
     lv_init();
     static lv_disp_draw_buf_t draw_buf;
     static std::vector<lv_color_t> buf(size_t(kW) * kH);

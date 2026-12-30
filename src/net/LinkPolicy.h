@@ -80,7 +80,7 @@ public:
         const auto elapsed = uint32_t(now - since_);
         switch (phase_) {
         case Phase::Away:
-            // A new Wi-Fi association is not yet a working hub connection.
+            // A new station association alone cannot confirm hub connectivity.
             if (in.lte_up) {
                 enter(Phase::TestWifi, now);
                 return holdLte(Uplink::Wifi);
@@ -94,7 +94,7 @@ public:
             }
             if (sustained(!tcpConnected, now, timeout)) {
                 // Neither network reached the hub. Release the extra PPP
-                // session while Wi-Fi continues its ordinary TCP retries.
+                // session while the station continues its ordinary TCP retries.
                 enter(Phase::Cooldown, now);
                 return d;
             }

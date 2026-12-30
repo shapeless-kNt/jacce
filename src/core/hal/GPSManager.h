@@ -16,8 +16,8 @@ class GPSManager {
 public:
     void setPowerControl(bool (*control)(bool)) { _powerControl = control; }
     void begin();
-    void loop();
-    void stop();
+    bool loop(); // true if the UART needs a prompt follow-up
+    bool stop();
 
     bool hasTimeFix() const { return _timeValid; }
 
@@ -76,7 +76,10 @@ private:
     bool _locationValid = false;
     unsigned long _lastTimeSyncMs = 0;
     unsigned long _lastFixMs = 0;
-    unsigned long _lastPersistMs = 0;
+    // Values confirmed by Preferences in this receiver session only.
+    int64_t _savedEpoch = 0;
+    int32_t _savedFix[3]{};
+    uint8_t _savedMask = 0;
     uint32_t _timeSyncCount = 0;
     char _posixTZ[48] = "EST5EDT,M3.2.0,M11.1.0";
 
@@ -90,7 +93,6 @@ private:
     static constexpr unsigned long BAUD_DETECT_TIMEOUT_MS = 3000;
 
     static constexpr unsigned long TIME_SYNC_INTERVAL_MS = 60000;
-    static constexpr unsigned long PERSIST_INTERVAL_MS = 300000;
     static constexpr unsigned long FIX_TIMEOUT_MS = 10000;
 
     static constexpr const char* NVS_NAMESPACE = "jacce_gps";

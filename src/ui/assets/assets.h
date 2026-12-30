@@ -6,7 +6,8 @@
 extern "C" {
 #endif
 
-bool jacce_ink_assets_init(void);
+// The packed fonts borrow the 240x320 framebuffer before the first refresh.
+bool jacce_ink_assets_init(uint8_t *scratch, size_t capacity);
 bool jacce_images_init(void);
 
 LV_IMG_DECLARE(img_jacce_house);

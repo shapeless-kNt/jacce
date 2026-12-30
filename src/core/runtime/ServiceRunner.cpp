@@ -1,4 +1,5 @@
 #include "ServiceRunner.h"
+#include "power/WakeStats.h"
 #include "ServiceWake.h"
 #include "PassProfile.h"
 #include <freertos/FreeRTOS.h>
@@ -24,8 +25,11 @@ bool ServiceRunner::start() {
 
 namespace {
 
+// Publish the handle once across cores. No lock is held when calling
+// the scheduler or in the periodic wait path. The service lives until reboot.
+portMUX_TYPE wakeLock = portMUX_INITIALIZER_UNLOCKED;
 SemaphoreHandle_t serviceWakeSem = nullptr;
-constexpr uint32_t kBootFastMs = 60000, kLongPassMs = 3;
+constexpr uint32_t kBootFastMs = 10000, kLongPassMs = 3;
 uint32_t quietMs = 10;
 volatile uint16_t quietWhy = 0;
 volatile uint32_t paceCount = 0, paceLong = 0, paceLimit = 0, paceBusyUs = 0, paceNetUs = 0, paceProtoUs = 0,
@@ -39,13 +43,19 @@ void servicePaceNet(uint32_t net_us, uint32_t proto_us, bool proto_ran) {
 }
 
 void serviceWake() {
-    if (serviceWakeSem) xSemaphoreGive(serviceWakeSem);
+    portENTER_CRITICAL(&wakeLock);
+    const auto sem = serviceWakeSem;
+    portEXIT_CRITICAL(&wakeLock);
+    if (sem) xSemaphoreGive(sem);
 }
 
 void IRAM_ATTR serviceWakeFromIsr() {
-    if (!serviceWakeSem) return;
+    portENTER_CRITICAL_ISR(&wakeLock);
+    const auto sem = serviceWakeSem;
+    portEXIT_CRITICAL_ISR(&wakeLock);
+    if (!sem) return;
     BaseType_t higher = pdFALSE;
-    xSemaphoreGiveFromISR(serviceWakeSem, &higher);
+    xSemaphoreGiveFromISR(sem, &higher);
     if (higher == pdTRUE) portYIELD_FROM_ISR();
 }
 
@@ -73,22 +83,50 @@ ServicePace servicePace() {
 void ServiceRunner::task(void* context) {
     auto& self = *static_cast<ServiceRunner*>(context);
     self._service.bindOwner();
-    serviceWakeSem = xSemaphoreCreateBinary();
-    uint32_t fastUntil = millis() + kBootFastMs;
+    const auto sem = xSemaphoreCreateBinary();
+    portENTER_CRITICAL(&wakeLock);
+    serviceWakeSem = sem;
+    portEXIT_CRITICAL(&wakeLock);
+    const uint32_t startedAt = millis();
+    bool starting = true;
     for (;;) {
         const uint32_t t0 = millis();
         const int64_t us0 = esp_timer_get_time();
         self._service.tick();
+        jacce::power::wakeCounters.add(jacce::power::MeshPass);
         paceBusyUs = paceBusyUs + uint32_t(esp_timer_get_time() - us0);
         const uint32_t now = millis(), took = now - t0;
         paceCount = paceCount + 1;
         if (took > paceLimit) paceLimit = took;
         if (took >= kLongPassMs) paceLong = paceLong + 1;
         const auto& mailbox = self._service.mailbox();
-        const bool busy = mailbox.normalWorkPending() || mailbox.lifecyclePending() || int32_t(fastUntil - now) > 0;
-        const TickType_t wait = pdMS_TO_TICKS(busy ? 1 : quietMs);
-        if (!serviceWakeSem) vTaskDelay(wait);
-        else xSemaphoreTake(serviceWakeSem, wait);
+        if (starting && now - startedAt >= kBootFastMs) starting = false;
+        const bool busy = mailbox.normalWorkPending() || mailbox.lifecyclePending();
+        const auto tick = xTaskGetTickCount();
+        // Without notifications keep a bounded polling fallback.
+        uint32_t period = !sem && quietMs > 100 ? 100u : quietMs;
+        // During startup, an idle pass can wait for the next 10 ms
+        // protocol tick. IRQ and mailbox notifications bypass this cap.
+        // Keep fast polling for activity and for missing notifications.
+        if (starting) {
+            period = 1u;
+            if (sem && quietMs >= 100 && took < 10u) period = 10u - took;
+        }
+        if (busy) period = 1u;
+        TickType_t wait = pdMS_TO_TICKS(period);
+        // Join the proven keypad's even-second grid. From an odd second
+        // take one shorter step, keeping the 1 s grid during convergence.
+        if (period == 2000 && sem) {
+            const auto second = pdMS_TO_TICKS(1000);
+            wait = jacce::power::idleTicks(tick, second);
+            if ((tick / second) % 2 == 0) wait += second;
+        } else if (period >= 250 && sem)
+            wait = jacce::power::idleTicks(tick, wait);
+        jacce::power::deadlines.arm(jacce::power::DueMesh, tick, wait);
+        if (!sem) vTaskDelay(wait);
+        else if (xSemaphoreTake(sem, wait) != pdTRUE)
+            jacce::power::wakeCounters.add(jacce::power::MeshTimeout);
+        jacce::power::deadlines.clear(jacce::power::DueMesh);
     }
 }
 }

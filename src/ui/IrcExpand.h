@@ -101,7 +101,7 @@ struct Variables {
             auto addr=word(text);
             if(addr.empty()) return {};
             if(name=="longip") {
-                // BitchX assigns the integer directly to in_addr on little-endian hosts.
+                // Assign the integer directly to in_addr on little-endian hosts.
                 uint32_t v=uint32_t(std::strtoll(addr.c_str(),nullptr,10));
                 string result;
                 for(int i=0;i<4;i++,v>>=8) {

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Aggiorna solo app0 alla 0.5c-2 sul T-Deck MAX con A7682E e flash da 16 MiB.
+"""Aggiorna solo app0 alla 0.5d sul T-Deck MAX con A7682E e flash da 16 MiB.
 
 Chiudi il monitor seriale, salva la microSD e collega un solo dispositivo.
 Controlla il modello fisico. La porta USB identifica il chip e il software.
 Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29, 0.5c, 0.5c-1 e 0.5c-2 per il T-Deck MAX.
+Per la 0.5c-2 sono riconosciute anche la revisione grafica, GridDaily, AudioPause e Compact.
 La procedura opera sulla flash dell'ESP32-S3. La baseband del modem è separata.
 La verifica riavvia la scheda e salva un backup privato della flash.
+Per riusare una sola copia aggiornata, rinomina un backup completo verificato
+della scheda in jacce-daily-<MAC base in 12 cifre esadecimali minuscole>.bin.
+Le altre copie, incluso il primo backup, non vengono modificate.
   py -m pip install esptool==5.7.0
   py scripts/update-app.py --port COM5
 Per verificare, salvare e scrivere in un'unica esecuzione aggiungi --write.
@@ -23,14 +27,14 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "jacce-0.5c-2-T-Deck-MAX-app.bin"
-TARGET = b"0.5c-2"
+APP = "jacce-0.5d-T-Deck-MAX-app.bin"
+TARGET = b"0.5d"
 BOARD_ID = b"JACCE:TDECKMAX:A7682E:V1"
 (E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12,
  E13, E14, E15, E16, E17, E18, E19, E20, E21, E22) = (
     f"0.5a-e{n}".encode("ascii") for n in range(2, 23)
 )
-# Elenco in ordine di rilascio. Anche per le versioni dalla e5 alla e22, già marcate MAX,
+# Elenco in ordine di rilascio. Per ogni immagine compatibile
 # verifichiamo versione, dimensione e hash dell'intera app.
 ORIGINALS = {
     E2: (3754272, "64ea06bdea7652fc8fd5e42161b4d55b397b0cc2b55743c122b34f0092516978"),
@@ -73,6 +77,17 @@ ORIGINALS = {
     b"0.5b-29": (4008736, "8296c9446335f750bbccf2cac8a941ab0194b337f7aa8b934ecbaee355b9eb25"),
     b"0.5c": (4008736, "141a1d0918cdcf07492571ac37cda68ff5d58c491ad6f3a68600dfdff929d445"),
     b"0.5c-1": (4042016, "677858086a295ef8fe308f15ba936a3526ed09f5143797fb1b23a687efb9bd5e"),
+    b"0.5c-2": (4187920, "36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f"),
+}
+# Lo stesso identificatore IDF comprende immagini diverse. L'elenco è condiviso
+# con il sito USB. Nessuna corrispondenza basata soltanto sulla versione.
+VARIANTS = {
+    b"0.5c-2": (
+        (4187888, "12eafbf228b518247c0e8b326a10ce384e88abebd249eb70adb1fe208f3e72aa"),  # r1
+        (4192576, "c2c6450f5dc8b469ad6105697ecc252d1a2dc3001735f39cc64bd93984ac5219"),  # GridDaily
+        (4194256, "45489a5b317968ca5890a439422c9462c9a85a36abaa1e3957043d06ecde4baa"),  # AudioPause
+        (4015280, "5e2a2466910652f4a4c8ec93100c4b1e71a53248fca107a5ec6d07c6b9c3bca5"),  # Compact
+    ),
 }
 VERSIONS = (*ORIGINALS, TARGET)
 RESTORE_FROM = {v: VERSIONS[i + 1:] for i, v in enumerate(ORIGINALS)}
@@ -88,6 +103,10 @@ def check(ok, error):
 
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
+
+
+def supported_images(version):
+    return (ORIGINALS[version], *VARIANTS.get(version, ()))
 
 
 def image(data, exact=False):
@@ -109,13 +128,13 @@ def image(data, exact=False):
     version = bytes(data[48:80]).split(b"\0")[0]
     if version == TARGET:
         check(BOARD_ID in data[:end] and b"T-Deck MAX" in data[:end] and b"jacceOS " + TARGET in data[:end]
-              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5c-2 per T-Deck MAX")
+              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5d per T-Deck MAX")
     else:
         check(version in ORIGINALS, "Versione precedente non supportata")
-        # Ignora il resto dello slot, che può contenere dati di vecchie build.
+        # Ignora i byte oltre il limite dell'immagine nel suo slot.
         size = end + 32
-        check(ORIGINALS[version] == (size, digest(data[:size])),
-              "App precedente non supportata. Richiesta una versione ufficiale dalla e2 alla e22 o della serie 0.5b")
+        check((size, digest(data[:size])) in supported_images(version),
+              "App precedente non supportata. Richiesta una versione ufficiale o una build MAX riconosciuta")
     return version
 
 
@@ -131,7 +150,7 @@ def load_app(release):
 def check_flash(data):
     check(len(data) == FLASH, "Lettura della flash incompleta")
     check(digest(data[0x8000:0x8c00]) == TABLE_SHA, "Tabella partizioni diversa da jacce-16mb")
-    # ESP-IDF bootloader_common_loader.c e otatool.py. Accettiamo solo settori
+    # Segui la politica di convalida del bootloader. Accetta solo settori
     # vergini o sequenze stabili con CRC corretto, senza rollback in corso.
     seqs = []
     for address in (0xe000, 0xf000):
@@ -156,10 +175,11 @@ def previous_app(path, expected=E2):
     data = path.read_bytes()
     label = expected.decode("ascii")
     check(check_flash(data) == expected, f"Il backup non contiene la versione {label.rsplit('-', 1)[-1]}")
-    size, sha = ORIGINALS[expected]
-    app = data[OFFSET:OFFSET + size]
-    check(digest(app) == sha, f"Il backup non contiene l'app ufficiale {label}")
-    return app
+    for size, sha in supported_images(expected):
+        app = data[OFFSET:OFFSET + size]
+        if digest(app) == sha:
+            return app
+    raise ValueError(f"Il backup non contiene un'app riconosciuta per {label}")
 
 
 def backup_folder(folder):
@@ -171,10 +191,10 @@ def backup_folder(folder):
     return folder
 
 
-def backup(folder, data, current):
+def backup(folder, data, current, *, replace=None):
     # Un file incompleto o non verificato non deve sembrare un backup valido.
     prefix = f"jacce-backup-{current.decode('ascii')}-"
-    out = tempfile.NamedTemporaryFile(dir=folder, prefix=prefix, suffix=".bin", delete=False)
+    out = tempfile.NamedTemporaryFile(dir=folder, prefix=prefix, suffix=".tmp" if replace else ".bin", delete=False)
     path = Path(out.name)
     try:
         with out:
@@ -182,13 +202,50 @@ def backup(folder, data, current):
             out.flush()
             os.fsync(out.fileno())
         check(path.read_bytes() == data, "Verifica del backup fallita")
+        if replace is not None:
+            os.replace(path, replace)
+            path = replace
     except BaseException:
         path.unlink(missing_ok=True)
         raise
     print(f"Backup privato verificato in {path}\nSHA-256 {digest(data)}")
 
 
-def update(api, app, port, folder, write=False, baud=460800):
+def daily_slot(folder, rom):
+    # Opt in by a device-specific name. No changes to unrelated backups.
+    if not any(folder.glob("jacce-daily-*.bin")):
+        return None
+    address = bytes(rom.read_mac("BASE_MAC"))
+    check(len(address) == 6, "MAC base non disponibile")
+    slot = folder / f"jacce-daily-{address.hex()}.bin"
+    check(not slot.is_symlink(), "Collegamento non ammesso per il backup")
+    if not slot.exists():
+        return None
+    check(slot.is_file() and slot.stat().st_size == FLASH, "Backup quotidiano incompleto")
+    return slot
+
+
+def save_before_update(folder, rom, data, current, temporary_app=None):
+    slot = daily_slot(folder, rom)
+    if slot is None:
+        backup(folder, data, current)
+        return
+    saved = slot.read_bytes()
+    check_flash(saved)
+    if temporary_app is not None:
+        check(image(temporary_app, exact=True) == TARGET, "Diagnostica non valida")
+        end = OFFSET + len(temporary_app)
+        check(saved[OFFSET:end] != temporary_app, "Backup quotidiano contiene la diagnostica")
+        if data[OFFSET:end] == temporary_app:
+            print("Diagnostica temporanea. Mantengo il backup quotidiano verificato.")
+            return
+    if saved == data:
+        print("Backup quotidiano già aggiornato.")
+        return
+    backup(folder, data, current, replace=slot)
+
+
+def update(api, app, port, folder, write=False, baud=460800, *, temporary_app=None):
     check(port and "://" not in port, "Specifica una porta seriale locale")
     version = image(app, exact=True)
     folder = backup_folder(folder)
@@ -200,7 +257,7 @@ def update(api, app, port, folder, write=False, baud=460800):
               and flags["SECURE_BOOT_EN"] is False and flags["SECURE_DOWNLOAD_ENABLE"] is False
               and info["flash_crypt_cnt"] == 0 and rom.get_secure_boot_enabled() == 0
               and rom.get_flash_encryption_enabled() is False, "Profilo di sicurezza non supportato")
-        # esptool può ridurre un'incompatibilità di revisione a un avviso per le app.
+        # Verifica la compatibilità della revisione prima di scrivere l'applicazione.
         first, last = struct.unpack_from("<HH", app, 15)
         check(first <= rom.get_chip_revision() <= last, "Revisione ESP32-S3 non compatibile")
         esp = api.run_stub(rom)
@@ -214,7 +271,7 @@ def update(api, app, port, folder, write=False, baud=460800):
             check(current in RESTORE_FROM[version],
                   "Il ripristino richiede una versione installata successiva a quella del backup")
         print(f"Versione da scrivere {version.decode('ascii')}.")
-        backup(folder, data, current)
+        save_before_update(folder, rom, data, current, temporary_app)
         if not write:
             print("Verifica completata senza scrittura. Usa --write per aggiornare.")
         elif data[OFFSET:OFFSET + len(app)] == app:
@@ -227,7 +284,7 @@ def update(api, app, port, folder, write=False, baud=460800):
             readback = api.read_flash(esp, 0, OFFSET + len(app))
             check(readback[:OFFSET] == data[:OFFSET], "Verifica di bootloader, partizioni, NVS o OTA fallita")
             check(readback[OFFSET:] == app, "Rilettura di app0 diversa dal file")
-            print(f"Aggiornamento verificato byte per byte. Controlla {version.decode('ascii')} in Impostazioni > Info.")
+            print(f"Aggiornamento verificato byte per byte. Controlla {version.decode('ascii')} in Impostazioni > Dispositivo e tasti > Info.")
         api.reset_chip(esp)
 
 

@@ -70,6 +70,8 @@ public:
 
     void standby();
     void sleep();
+    bool sleepRequested() const { return _sleeping && !_ioFailed && _busy >= 0; }
+    bool sleepBusyHigh() const { return sleepRequested() && digitalRead(_busy) == HIGH; }
 
     uint8_t random();
 
@@ -100,7 +102,10 @@ private:
     void handleLowDataRate();
 
     void handleDio0Rise();
-    bool getPacketValidity();
+    void armInterrupt();
+    void releaseInterrupt();
+    int _rxRssi = 0;
+    float _rxSnr = 0;
     static void IRAM_ATTR onDio0Rise();
 
     SPISettings _spiSettings;
@@ -134,6 +139,7 @@ private:
     bool _txFailed = false;
     bool _ioFailed = false;
     bool _sleeping = false;
+    bool _restoreRxGain = false;
     uint32_t _txStartMs = 0;
     uint32_t _txBudgetMs = 0;
 

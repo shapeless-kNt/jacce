@@ -39,7 +39,7 @@ inline string endpoint(uint32_t address,uint16_t port) {
     return std::to_string(address>>24)+"."+std::to_string((address>>16)&255)+"."+
         std::to_string((address>>8)&255)+"."+std::to_string(address&255)+":"+std::to_string(port);
 }
-// BitchX 1.2.1 transfer_struct: uint16 tag, endian flag, alignment, uint32 offset.
+// Transfer record layout uses a uint16 tag, endian flag, alignment and uint32 offset.
 // Encode explicitly so the ABI of the host running the simulator never leaks on wire.
 inline string resendHeader(uint32_t offset) {
     string b("\xab\xfe\x01\0",4);

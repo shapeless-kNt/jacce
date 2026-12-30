@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/Config.h"
+#include "FrameReader.h"
 #include <NetworkClient.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -91,9 +92,7 @@ private:
     unsigned long _hubRxCount = 0;
     unsigned long _txDropCount = 0;
 
-    bool _inFrame = false;
-    bool _escaped = false;
-    size_t _rxPos = 0;
+    handheld::FrameReader _reader;
 
     static constexpr uint8_t FRAME_START = 0x7E;
     static constexpr uint8_t FRAME_ESC   = 0x7D;

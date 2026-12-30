@@ -1,4 +1,5 @@
 #include "../I18n.h"
+#include "../ChatDrafts.h"
 #include "../Shell.h"
 #include "../Theme.h"
 #include "../Widgets.h"
@@ -26,7 +27,7 @@ using NameField = std::string model::Settings::*;
  }
  shell::model().settings.*member=value;
  shell::settingsChanged();
- owner->onBack(); // The Bluetooth override restarts discovery.
+ owner->onBack(); // Overriding the discovery radio restarts the scan.
 }
 
 // Bind the setting at compile time so the callback still fits two pointers.
@@ -70,7 +71,7 @@ protected:
   w::row(body_,TR("LXMF name"),shell::model().settings.nameFor(shell::model().settings.lxmf_name),LV_SYMBOL_RIGHT,[this]{push(1);});
  }
 };
-// Bluetooth and ESP-NOW keep a bounded, session-local transcript. Track only
+// Both local radios keep a bounded, session-local transcript. Track only
 // the ids still present in it, without retaining a second copy of the text.
 class LiveChat {
     struct Item {
@@ -193,7 +194,9 @@ public:
 
 class Nearby final:public PagedApp {
  LiveChat chat_;
- uint32_t revision_=~0u;std::string draft_;
+ uint32_t revision_=~0u;std::string draft_,draftKey_;
+ chatdraft::Snapshot snapshot_;
+ void keepDraft(){snapshot_.keep(shell::model(),draftKey_,draft_);}
  void start(){auto& s=shell::model().settings;if(s.radio_silence||!s.bluetooth_on)return;shell::backend().btSession(true);}
 public:
  const char* id()const override{return "btchat";}
@@ -206,20 +209,22 @@ public:
  void onStart(lv_obj_t* root)override{PagedApp::onStart(root);shell::defer([this]{if(isOpen())start();});}
  void onPause()override{shell::backend().btBackground();}
  void onResume()override{chat_.resume();if(isOpen())start();PagedApp::onResume();}
- void onStop()override{shell::backend().btBackground();PagedApp::onStop();}
+ void onStop()override{keepDraft();shell::backend().btBackground();PagedApp::onStop();}
  void tick(uint32_t now)override{auto s=shell::backend().btSnapshot();if(top().kind!=1&&revision_!=s.revision&&!w::modalOpen()){
    if(top().kind==2&&(s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting||s.phase==bt::Phase::Connected))
     PagedApp::onBack();
    chat_.beforeRefresh(body_);
    revision_=s.revision;invalidate();
   }PagedApp::tick(now);chat_.tick(body_);}
- bool onBack()override{if(top().kind==2)return PagedApp::onBack();if(top().kind==1){auto r=PagedApp::onBack();start();return r;}auto s=shell::backend().btSnapshot();if(s.phase==bt::Phase::Connected||s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting){shell::backend().btDisconnect();draft_.clear();return true;}return false;}
+ bool onBack()override{if(top().kind==2)return PagedApp::onBack();if(top().kind==1){auto r=PagedApp::onBack();start();return r;}auto s=shell::backend().btSnapshot();if(s.phase==bt::Phase::Connected||s.phase==bt::Phase::Pairing||s.phase==bt::Phase::Connecting){keepDraft();shell::backend().btDisconnect();draft_.clear();return true;}return false;}
 protected:
  void build(lv_obj_t* root,const Page& page)override{
   auto s=shell::backend().btSnapshot();auto* pg=w::page(root);
   revision_=s.revision;
   chat_.begin(s.phase==bt::Phase::Connected);
-  if(s.phase!=bt::Phase::Connected)draft_.clear();
+  const auto peer=s.phase==bt::Phase::Connected?chatdraft::key('2',s.peer.empty()?"BT Chat":s.peer):std::string();
+  if(peer!=draftKey_){keepDraft();draft_.clear();draftKey_=peer;}
+  else snapshot_.resume(shell::model(),draft_);
   const bool canRename=s.phase==bt::Phase::Off||s.phase==bt::Phase::Discovering;
   w::header(pg,page.kind==2?TR("Advanced"):page.kind==1?TR("Name"):TR("BT Chat"),page.kind==0&&canRename?TR("Name"):nullptr,[this]{shell::backend().btBackground();push(1);});body_=w::scrollBody(pg);
   if(page.kind==1){nameEditor<&model::Settings::bt_name>(body_,this);return;}
@@ -252,7 +257,7 @@ protected:
    auto* r=w::buttonRow(body_);w::button(r,TR("Reject"),[]{shell::backend().btConfirm(false);});w::button(r,TR("Pair"),[]{shell::backend().btConfirm(true);},true);return;
   }
   if(s.phase==bt::Phase::Connecting||s.phase==bt::Phase::Pairing){w::label(body_,TR("Connecting securely…"));w::button(w::buttonRow(body_),TR("Cancel"),[]{shell::backend().btDisconnect();});return;}
-  if(s.phase==bt::Phase::Error){w::label(body_,TR("Bluetooth unavailable"));if(s.failure==1)w::label(body_,TR("Not enough internal memory")+std::string(": ")+std::to_string(s.heapFree/1024)+" KiB / "+std::to_string(s.heapLargest/1024)+" KiB");else if(s.failure==2)w::label(body_,TR("Bluetooth stack initialization failed"));else if(s.failure==3)w::label(body_,TR("Bluetooth task allocation failed"));else if(s.failure==4)w::label(body_,TR("Bluetooth address initialization failed"));else if(s.failure==5)w::label(body_,TR("Bluetooth controller reset"));else if(s.failure==6)w::label(body_,TR("Bluetooth recovery marker could not be saved"));else if(s.failure==7)w::label(body_,TR("Memory integrity check failed"));if(s.errorCode)w::label(body_,"BLE "+std::to_string(s.errorCode));if(s.quarantined||s.recoverable){if(s.quarantined)w::label(body_,TR("An earlier Bluetooth session ended unexpectedly."));w::button(w::buttonRow(body_),TR("Restart device"),[]{w::confirm(TR("Restart device"),TR("Prepare Bluetooth before starting other services?"),TR("Restart device"),[]{if(shell::backend().btRetry())shell::backend().restart();else w::notice(TR("Unavailable"),TR("Restart the device before retrying."));});});}else w::label(body_,TR("Restart the device before retrying."));return;}
+  if(s.phase==bt::Phase::Error){w::label(body_,TR("Bluetooth unavailable"));if(s.failure==1||s.failure==3){shell::memoryPressure();w::button(w::buttonRow(body_),TR("Task manager"),[]{shell::defer(shell::taskManager);});}else if(s.failure==2)w::label(body_,TR("Bluetooth stack initialization failed"));else if(s.failure==4)w::label(body_,TR("Bluetooth address initialization failed"));else if(s.failure==5)w::label(body_,TR("Bluetooth controller reset"));else if(s.failure==6)w::label(body_,TR("Bluetooth recovery marker could not be saved"));else if(s.failure==7)w::label(body_,TR("Memory integrity check failed"));if(s.errorCode)w::label(body_,"BLE "+std::to_string(s.errorCode));if(s.quarantined||s.recoverable){if(s.quarantined)w::label(body_,TR("An earlier Bluetooth session ended unexpectedly."));w::button(w::buttonRow(body_),TR("Restart device"),[]{w::confirm(TR("Restart device"),TR("Prepare Bluetooth before starting other services?"),TR("Restart device"),[]{if(shell::backend().btRetry())shell::backend().restart();else w::notice(TR("Unavailable"),TR("Restart the device before retrying."));});});}else w::label(body_,TR("Restart the device before retrying."));return;}
   if(s.phase==bt::Phase::Off){w::button(w::buttonRow(body_),TR("Start discovery"),[this]{shell::defer([this]{if(!isOpen())return;shell::model().settings.bluetooth_on=true;shell::settingsChanged();start();});});return;}
   if(s.phase==bt::Phase::Starting){w::label(body_,TR("Starting Bluetooth…"));return;}
   w::row(body_,TR("Stop discovery"),"",LV_SYMBOL_STOP,[this]{
@@ -271,13 +276,14 @@ protected:
 class EspNow final:public PagedApp {
  LiveChat chat_;
  uint32_t rev=~0u;std::string draft;
+ chatdraft::Snapshot snapshot_;
  bool hadWifi_=false;
 public:
  const char* id()const override{return "espnow";}
  const char* name()const override{return "ESP-NOW";}
  const char* icon()const override{return LV_SYMBOL_WIFI;}
  char shortcut()const override{return 'e';}
- void onStop()override{PagedApp::onStop();}
+ void onStop()override{snapshot_.keep(shell::model(),"3 ESP-NOW",draft);PagedApp::onStop();}
 
  void onResume()override{invalidate();}
  void onChange(const Change& c) override {
@@ -295,7 +301,8 @@ protected:
  void build(lv_obj_t* root,const Page& p)override{
   auto* pg=w::page(root);auto state=shell::backend().espNowSnapshot();
   rev=state.revision;chat_.begin(state.active);
-  if(!state.active)draft.clear();
+  if(!state.active){snapshot_.keep(shell::model(),"3 ESP-NOW",draft);draft.clear();}
+  else snapshot_.resume(shell::model(),draft);
   w::header(pg,p.kind==1?TR("Name"):"ESP-NOW",p.kind==0&&!state.active?TR("Name"):nullptr,[this]{push(1);});body_=w::scrollBody(pg);
   auto& cfg=shell::model().settings;
   hadWifi_=cfg.wifiOn();
@@ -307,7 +314,7 @@ protected:
    auto* f=w::textarea(body_,TR("32 hex digits"),true);lv_textarea_set_max_length(f,32);lv_textarea_set_accepted_chars(f,"0123456789abcdefABCDEF");lv_textarea_set_password_mode(f,true);lv_textarea_set_password_show_time(f,0);
    w::button(w::buttonRow(body_),TR("Join"),[this,f]{auto key=std::string(lv_textarea_get_text(f));bool ok=shell::backend().espNowStart(key);std::fill(key.begin(),key.end(),0);lv_textarea_set_text(f,"");if(!ok)shell::toast(TR("Cannot join room"),TR("Check the key and Wi-Fi radio."));invalidate();},true);return;
   }
-  w::row(body_,TR("Encrypted room"),TR("Channel ")+std::to_string(state.channel),TR("Leave"),[this]{shell::backend().espNowStop();draft.clear();invalidate();});
+  w::row(body_,TR("Encrypted room"),TR("Channel ")+std::to_string(state.channel),TR("Leave"),[this]{snapshot_.keep(shell::model(),"3 ESP-NOW",draft);shell::backend().espNowStop();draft.clear();invalidate();});
   if(state.lines.empty())w::label(body_,TR("No messages yet."),theme::kFontSmall);
   for(const auto& line:state.lines)chat_.line(body_,line.outgoing?TR("You"):line.name,line.text,line.incoming);
   auto* f=w::textarea(pg,TR("Message"),false);lv_obj_set_height(f,49);lv_textarea_set_max_length(f,espchat::LimitText);lv_textarea_set_text(f,draft.c_str());w::on(f,LV_EVENT_VALUE_CHANGED,[this,f]{draft=lv_textarea_get_text(f);});

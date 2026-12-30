@@ -149,6 +149,26 @@ public:
         return true;
     }
 
+    // Sample connectivity only when there is a candidate. With no live
+    // interface every route has generation zero, regardless of cached paths.
+    template<class Connected, class Refresh>
+    void refreshRoutes(uint64_t now, Connected connected, Refresh refresh) {
+        bool sampled = false, online = false;
+        for (auto& node : _nodes) {
+            if (!node.used) continue;
+            if (!sampled) { online = connected(); sampled = true; }
+            if (online) refresh(node.address);
+            else if (node.routed || node.interfaceGeneration)
+                routeFacts(node, {}, 0);
+        }
+        // The manually selected relay can also exist outside the table.
+        // Keep the normal retention and eviction rules for that copy.
+        if (_settings.hasManual) {
+            if (sampled ? online : connected()) refresh(_settings.manual);
+            else routeChanged(_settings.manual, {}, 0, now);
+        }
+    }
+
     void routeChanged(const uint8_t address[16], const rs_handheld_route_t& route,
                       uint32_t generation, uint64_t now) {
         const Node* current = find(address);

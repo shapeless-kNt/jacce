@@ -544,6 +544,75 @@ void keypadStyle(lv_obj_t* pad) {
 }
 
 namespace {
+// Keep the map literal. Neither the number editor nor the modem should
+// ever see the legends printed under a key.
+void drawPhoneKey(lv_event_t* e) {
+    auto* d = lv_event_get_draw_part_dsc(e);
+    if (!d || d->part != LV_PART_ITEMS || !d->label_dsc || !d->draw_area) return;
+    auto* pad = lv_event_get_target(e);
+    const char* key = lv_btnmatrix_get_btn_text(pad, d->id);
+    if (!key || key[0] < '0' || key[0] > '9') return;
+    static constexpr const char* legends[] = {"+", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"};
+    const char* legend = legends[key[0] - '0'];
+    if (!*legend || (*key == '0' && lv_event_get_user_data(e) == nullptr)) return;
+
+    // keypadStyle has already painted the key and its pressed state.
+    // Draw both lines in the full button area before layout narrows it.
+    auto label = *d->label_dsc;
+    d->label_dsc->opa = LV_OPA_TRANSP;
+    label.align = LV_TEXT_ALIGN_CENTER;
+    auto area = *d->draw_area;
+    const int height = lv_area_get_height(&area);
+    const auto* small = theme::fontFor(0, theme::FontRole::Small, 0);
+    // These fixed faces have 13 px figures and 9 px capitals. Leave
+    // room for the tail of Q even on the shortest row of the dialler.
+    const int gap = height >= 36 ? 4 : 2;
+    const int baseline = area.y1 + (height - (13 + gap + 9)) / 2 + 13;
+    area.y1 = baseline - label.font->line_height + label.font->base_line;
+    lv_draw_label(d->draw_ctx, &label, &area, key, nullptr);
+    area.y1 = baseline + gap + 9 - small->line_height + small->base_line;
+    label.font = small;
+    label.letter_space = 1;
+    lv_draw_label(d->draw_ctx, &label, &area, legend, nullptr);
+}
+} // namespace
+
+lv_obj_t* phoneKeypad(lv_obj_t* parent, Fn plus) {
+    static const char* dial[] = {"1", "2", "3", "\n", "4", "5", "6", "\n",
+                                 "7", "8", "9", "\n", "*", "0", "#", ""};
+    auto* pad = lv_btnmatrix_create(parent);
+    lv_btnmatrix_set_map(pad, dial);
+    keypadStyle(pad);
+    lv_obj_set_size(pad, kScreenW, kPhonePadHeight);
+    lv_obj_set_style_pad_all(pad, 3, 0);
+    lv_obj_set_style_pad_gap(pad, 3, 0);
+    lv_group_remove_obj(pad);
+    lv_obj_set_style_text_font(pad, theme::fontFor(0, theme::FontRole::Title, 0), LV_PART_ITEMS);
+    lv_obj_add_event_cb(pad, drawPhoneKey, LV_EVENT_DRAW_PART_BEGIN, plus ? pad : nullptr);
+    lv_btnmatrix_set_btn_ctrl_all(pad, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
+    if (plus) {
+        on(pad, LV_EVENT_LONG_PRESSED, [pad, plus = std::move(plus)] {
+            const char* key = lv_btnmatrix_get_btn_text(pad, lv_btnmatrix_get_selected_btn(pad));
+            if (!key || *key != '0') return;
+            // Consume this contact, including any movement before release.
+            lv_indev_wait_release(lv_indev_get_act());
+            plus();
+        });
+    }
+    return pad;
+}
+
+lv_obj_t* phoneErase(lv_obj_t* parent, Fn backspace, Fn clear) {
+    auto* erase = button(parent, LV_SYMBOL_BACKSPACE, {});
+    lv_obj_set_size(erase, 42, 36);
+    lv_obj_set_style_pad_all(erase, 0, 0);
+    lv_group_remove_obj(erase);
+    on(erase, LV_EVENT_SHORT_CLICKED, std::move(backspace));
+    on(erase, LV_EVENT_LONG_PRESSED, std::move(clear));
+    return erase;
+}
+
+namespace {
 enum class InkKeys { Lower, Upper, Number, Symbols, More, Accents, AccentsUpper };
 constexpr lv_coord_t kMiniKeys = 24, kFullKeys = 156;
 static_assert(kFullKeys <= kScreenH / 2);
@@ -633,12 +702,8 @@ static const char* accentsUpper[] = {
 
 bool live(lv_obj_t* o) { return o && lv_obj_is_valid(o); }
 bool isPassword() { return live(keys.target) && lv_obj_has_flag(keys.target,LV_OBJ_FLAG_USER_2); }
-bool eligible(lv_obj_t* o) {
-    return live(o) && lv_obj_check_type(o, &lv_textarea_class) &&
-           !lv_obj_has_flag(o, LV_OBJ_FLAG_USER_1) && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
+// Callers validate the object first. lv_obj_is_valid walks the display tree.
 lv_obj_t* rootFor(lv_obj_t* o) {
-    if (!live(o)) return nullptr;
     lv_obj_t* screen = lv_obj_get_screen(o);
     while (o && lv_obj_get_parent(o) != screen) o = lv_obj_get_parent(o);
     return o;
@@ -822,14 +887,17 @@ void keyboardSync() {
 
     if (keys.panel && (!live(keys.target) || rootFor(keys.target)!=keys.root ||
         lv_obj_get_screen(keys.panel)!=(s_modal.usbField ? lv_layer_top() : lv_scr_act()))) keyboardClose();
-    if (!eligible(f)) {
-
-        if (live(f) && lv_obj_check_type(f,&lv_textarea_class)) keyboardClose();
+    // The target of a surviving panel was validated above. If closing the
+    // panel removed the focused widget, validate it again before use.
+    const bool current = keys.panel && keys.target == f;
+    if ((!current && !live(f)) || !lv_obj_check_type(f, &lv_textarea_class)) return;
+    if (lv_obj_has_flag(f, LV_OBJ_FLAG_USER_1) || lv_obj_has_flag(f, LV_OBJ_FLAG_HIDDEN)) {
+        keyboardClose();
         return;
     }
+    if (current) return;
     lv_obj_t* root=rootFor(f);
     if (!root || root==keys.panel) return;
-    if (keys.panel && keys.target==f) return;
     bool full=keys.full;
     keyboardClose();
     makeDock(f,root);
@@ -1053,13 +1121,53 @@ void notice(std::string_view title,std::string_view body){
     lv_obj_set_height(b,36);
     finishModal();
 }
-void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uint8_t volume,Fn down,Fn up,uint8_t light,Fn dim,Fn brighten){
+static lv_obj_t* fullPanel(std::string_view title){
     auto* box=modalBox(title,"");
     lv_obj_clean(box);lv_obj_set_layout(box,0);
     lv_obj_set_style_max_height(box,kScreenH,0);lv_obj_set_size(box,kScreenW,kScreenH);
     lv_obj_set_style_pad_all(box,0,0);lv_obj_set_style_border_width(box,0,0);
     lv_obj_set_style_radius(box,0,0);lv_obj_align(box,LV_ALIGN_CENTER,0,0);
     lv_obj_clear_flag(box,LV_OBJ_FLAG_SCROLLABLE);
+    return box;
+}
+static lv_obj_t* panelButton(lv_obj_t* box,int x,int y,int width,int height,const char* caption,Fn action) {
+    auto* b=button(box,caption,[action]{if(action)later([action]{closeModal();action();});});
+    lv_obj_set_size(b,width,height);
+    lv_obj_set_pos(b,x,y);
+    lv_obj_set_style_pad_all(b,0,0);
+    lv_obj_set_style_text_font(b,theme::fontFor(0,theme::FontRole::Emphasis,0),0);
+    if(!action){lv_obj_add_state(b,LV_STATE_DISABLED);lv_group_remove_obj(b);}
+    return b;
+}
+lv_obj_t* taskPanel(const char* title,const char* stats,const char* page,Fn prev,Fn next,Fn refresh){
+    auto* box=fullPanel(title);
+    auto* head=rawLabel(box,title,theme::fontFor(0,theme::FontRole::Emphasis,1));
+    lv_obj_set_pos(head,8,9);
+    auto* close=panelButton(box,164,3,70,30,TR("Close"),[]{});
+    lv_group_focus_obj(close);
+    auto* summary=rawLabel(box,stats,theme::fontFor(0,theme::FontRole::Small,0));
+    lv_obj_set_pos(summary,8,36);
+    lv_obj_set_style_text_line_space(summary,1,0);
+    if(prev)panelButton(box,6,283,45,33,LV_SYMBOL_LEFT,prev);
+    if(next)panelButton(box,189,283,45,33,LV_SYMBOL_RIGHT,next);
+    panelButton(box,56,283,128,33,page,refresh);
+    return box;
+}
+void taskRow(lv_obj_t* box,unsigned index,const char* name,const char* info,Fn open,Fn close){
+    const int y=87+49*index;
+    auto* row=panelButton(box,6,y,close?181:228,45,"",open);
+    lv_obj_clean(row);
+    for(unsigned i=0;i<2;++i){
+        auto* l=rawLabel(row,i?info:name,theme::fontFor(0,i?theme::FontRole::Small:theme::FontRole::Emphasis,0));
+        lv_obj_set_width(l,close?164:212);
+        lv_label_set_long_mode(l,LV_LABEL_LONG_DOT);
+        lv_obj_set_pos(l,6,i?23:3);
+    }
+    if(close)panelButton(box,191,y,43,45,LV_SYMBOL_CLOSE,close);
+}
+void finishTasks(){finishModal();}
+void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uint8_t volume,Fn down,Fn up,uint8_t light,Fn dim,Fn brighten){
+    auto* box=fullPanel(title);
     auto fit = [](const char* text, int width, int height, const lv_font_t* preferred) {
         for (auto* font : {preferred, theme::kFontStatus, theme::kFontKey, theme::fontFor(0,theme::FontRole::Small,0)}) {
             if (lv_font_get_line_height(font) <= height &&
@@ -1088,7 +1196,9 @@ void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,uin
     for(unsigned i=0;i<tiles.size()&&i<9;++i){
         const auto& t=tiles[i];auto* b=button(box,"",action(t.toggle),t.selected);
         lv_obj_clean(b);lv_obj_set_size(b,73,55);lv_obj_set_pos(b,6+77*(i%3),40+59*(i/3));lv_obj_set_style_pad_all(b,0,0);
-        auto* ic=icon(b,t.icon);lv_obj_align(ic,LV_ALIGN_TOP_MID,0,3);
+        auto* ic=icon(b,t.icon);
+        if(t.icon==LV_SYMBOL_LIST)lv_obj_set_style_text_font(ic,theme::kFontTitle,0);
+        lv_obj_align(ic,LV_ALIGN_TOP_MID,0,3);
         auto* label=rawLabel(b,t.label,fit(t.label.c_str(),69,15,theme::kFontStatus));lv_obj_set_size(label,69,15);
         lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);lv_label_set_long_mode(label,LV_LABEL_LONG_CLIP);
         lv_obj_align(label,LV_ALIGN_BOTTOM_MID,0,-1);
@@ -1201,10 +1311,14 @@ void fileActions(std::string_view info,std::initializer_list<Choice> actions){
     finishModal();
 }
 
-void choose(std::string_view title, std::initializer_list<Choice> options) {
+void choose(std::string_view title, const Choice* options, size_t count) {
     auto* list = beginChoices(title);
-    for (const auto& choice : options) addChoice(list, choice.text, choice.action);
+    for (size_t i = 0; i < count; ++i) addChoice(list, options[i].text, options[i].action);
     endChoices(list, title);
+}
+
+void choose(std::string_view title, std::initializer_list<Choice> options) {
+    choose(title, options.begin(), options.size());
 }
 
 [[gnu::noinline]] lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font, bool wrap) {

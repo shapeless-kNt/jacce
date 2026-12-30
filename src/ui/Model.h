@@ -2,6 +2,7 @@
 #include "../modem/SimServices.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 #include "../net/NetworkConfig.h"
@@ -64,6 +65,7 @@ struct Conversation {
     bool history_older = false;
     bool history_newer = false;
     bool history_full = false;
+    std::string draft{};
 };
 
 struct Contact {
@@ -100,6 +102,8 @@ enum class ModemState : uint8_t { Off, Booting, Registering, Idle, NoSim, Error 
 
 enum class DataLink : uint8_t { Down, Starting, Up, Failed };
 
+enum class GaugeView : uint8_t { None, Runtime, Profiles, Diagnostics };
+
 enum class WifiState : uint8_t { Off, Connecting, Connected, NoNetwork };
 
 enum class Uplink : uint8_t { None, Wifi, Lte };
@@ -125,11 +129,22 @@ struct Status {
     bool lora_ok = false;
 
     ModemState modem = ModemState::Off;
+    enum class ModemRestore : uint8_t { None, Waiting, Applying, Applied, Failed, Unavailable, Incomplete, Mismatch };
+    ModemRestore modem_restore = ModemRestore::None;
 
     uint8_t sim_lock=0,sim_result=0;
     int16_t sim_pin_left=-1,sim_puk_left=-1;
     int8_t ussd_mode=-1;
     bool sim_busy=false,ussd_busy=false;
+    // The console and scan response live only in this unlocked session.
+    uint8_t tool_id=0;
+    bool tool_busy=false,tool_ok=false,scan_rejoin_failed=false;
+    bool radio_unresponsive=false;
+    bool modem_voltage_alarm=false;
+    std::string tool_text;
+    bool operator_known=false,operator_manual=false;
+    std::string operator_plmn;
+    int8_t operator_act=-1,radio_selection=-1;
     std::string sim_provider,ussd_text;
     int16_t creg=-1,cereg=-1;
     int8_t ims_switch=-1,ims_registered=-1,smsc=-1;
@@ -151,6 +166,8 @@ struct Status {
     ImsRequest ims_request = ImsRequest::Idle;
     int16_t battery_ma = 0, battery_avg_ma = 0;
     uint16_t remaining_mah = 0;
+    uint16_t battery_minutes = UINT16_MAX;
+    uint32_t locked_minutes = 0;
     int16_t gauge_mv = -1;  // BQ27220 sample, 0 = battery absent, -1 = no reading
     std::string modem_event, sms_stage, call_stage, transport, radio_mode, sim_services;
     uint32_t incoming_calls = 0;
@@ -244,6 +261,11 @@ struct RrcTopic {
     std::string name, topic;
 };
 
+struct StoredReplies {
+    std::string owner, hub;
+    std::vector<RrcLine> replies;
+};
+
 struct Rrc {
     RrcPhase phase = RrcPhase::Off;
     std::string hub;
@@ -261,11 +283,33 @@ struct Rrc {
     std::vector<RrcLine> lines;
     // Replies belong to the current hub, never to the public room history.
     std::vector<RrcLine> replies;
+    std::vector<StoredReplies> saved_replies;
+    // Kept across page changes and explicit backups, never auto-submitted.
+    std::string split = "auto";
+    bool queued = false;
+    std::map<std::string,std::string> drafts;
     bool command_pending = false;
     std::string command_error;
     bool history_loading = false, history_error = false;
     bool history_older = false, history_newer = false;
     bool sending = false;
+
+    // Boot may discover a different hub before the saved one. Keep private
+    // replies out of the visible list until both identifiers match.
+    bool restoreReplies(const std::string& owner,uint32_t& nextId) {
+        if (owner.size()!=32 || hub.size()!=32) return false;
+        for (auto it=saved_replies.begin();it!=saved_replies.end();++it) {
+            if (owner!=it->owner || hub!=it->hub) continue;
+            auto restored=std::move(it->replies);
+            saved_replies.erase(it);
+            for (auto& line:replies) restored.push_back(std::move(line));
+            if (restored.size()>24) restored.erase(restored.begin(),restored.end()-24);
+            for (auto& line:restored) line.id=++nextId;
+            replies=std::move(restored);
+            return true;
+        }
+        return false;
+    }
 
     bool online() const { return phase == RrcPhase::Online; }
     const RrcRoom* room(const std::string& name) const {
@@ -356,7 +400,7 @@ struct Settings {
     std::vector<WifiNetwork> wifi_networks;
     UplinkPriority uplink_priority = UplinkPriority::WifiFirst;
 
-    // Reticulum has one TCP interface. Its gravity follows the active uplink.
+    // The mesh uses a single TCP interface. Its gravity follows the active uplink.
     int32_t gravity_lora = 0, gravity_wifi = 0, gravity_lte = 0;
     Ifac lora_ifac, hub_ifac;
     bool stamps_enforced = false;
@@ -376,6 +420,7 @@ struct Settings {
     std::string ntp_server = "pool.ntp.org";
     bool step_counter=true, motion_wake=true, fall_detection=false;
     EnergyProfile energy_profile = EnergyProfile::Balanced;
+    uint8_t lte_watchdog = 1; // 0: 3 s, 1: 90 s, 2: 5 min
     bool power_log = false;
     bool vibration_on = true;
     std::string emergency_lxmf;
@@ -455,6 +500,9 @@ struct Model {
     Mesh mesh;
     Call call;
     std::vector<Conversation> conversations;
+    // Inactive chat drafts are private, read-only snapshots. Display names
+    // are not stable peer IDs and must never be used to address a recipient.
+    std::map<std::string,std::string> session_drafts;
     std::vector<Contact> contacts;
     std::vector<CallLogEntry> call_log;
     std::vector<PublicWarning> warnings;

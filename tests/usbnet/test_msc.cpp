@@ -98,7 +98,7 @@ extern "C" bool usbd_open_edpt_pair(uint8_t port, const uint8_t* p, uint8_t coun
 }
 extern "C" bool usbd_edpt_xfer(uint8_t port, uint8_t ep, uint8_t* data, uint16_t size) {
     assert(!port && halted != ep && !pending.data && data && (ep == In || ep == Out));
-    // MAX full-speed bulk endpoints use a seven-bit packet count.
+    // Full-speed bulk endpoints use a seven-bit packet count.
     assert(size && (size + 63) / 64 <= 127 && size <= MaxChunk);
     if (card.active) {
         assert(size % Sector == 0 && ep == (card.write ? Out : In));

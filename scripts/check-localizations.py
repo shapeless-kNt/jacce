@@ -113,6 +113,8 @@ internal.update({"device_name","lxmf_name","rrc_name","hub_host","hub_port","rrc
 internal.update({"/who","/topic","/list","/ping","/help","nick","connect","clear","disconnect","quit","help"})
 internal.update({"A7682E","CMS 332","GPS","WiFi DHCP DNS IPv4",".htm"})
 internal.update({"int:/", "int:/extracted-file", "microSD"})
+internal.update({"%s\nRAM  %u/%u     UI  %u/%u\nPSRAM  %u/%u KiB", "%s  %u/%u", "%s   %u %s",
+                 "KiB","CMUX","IMS","APN","U22"})
 internal.update({"%u %c","BKMG","FileTree.inc","mod:/","/Modem","/Modem/","%d/%m/%Y %H:%M","C:/", " KiB ", " /Modem/", "microSD /Modem/"})
 internal.update({".mp3", ".amr"})
 internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
@@ -120,7 +122,8 @@ internal.update({"RX ","  /  TX "," kb/s"," Hz"," mV"})
 internal.update({"alarm","library","calc","calendar","tasks","player","stream","notes","files","navigation","ping","traceroute","PING","TRACEROUTE","DNS...","USB · ","ssh","rss","stepgoal","game_audio","BLE ","%.12g","DEG","RAD","AC","SCI","pi","ans","sin(","cos(","tan(","sqrt(","log(","ln(","exp(","abs(","%04d-%02d-%02d","/Voice","/Voice/voice-","/Voice/",".wav","SSH","RSS","https://","http://","/extracted-file",".copy",".pbm",".zip",".epub",".html",".xhtml",".txt",".md",".csv",".log",".bounds","%lf %lf %lf %lf","%.5f, %.5f"})
 internal.update({" A7682E", "Metro Olografix\nAbruzzo Off-Grid", "Reticulum License"})
 internal.update(re.findall(r'"([^"\n]*)"', '\n'.join(l for l in (root/'src/ui/apps/Settings.cpp').read_text(encoding='utf-8').splitlines() if 'auto* credit = line(' in l or 'std::string upstream = ' in l)))
-files=[root/'src/ui/apps/FileTree.inc']+list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
+internal.update({"AT","CellularSettings.inc","GSM / GPRS / EDGE","LTE GSM GPRS EDGE 4G 2G"})
+files=[root/'src/ui/apps/CellularSettings.inc',root/'src/ui/apps/FileTree.inc']+list((root/'src/ui').glob('*.cpp'))+list((root/'src/ui/apps').glob('*.cpp'))
 # Product identifiers, wire commands and terminal prompts stay literal.
 internal.update({"*** BitchX  /help  /quit\n/server irc.ircnet.com 6667 nick #room\n","/server host [port] [nick] [#room]","/nick <nick>","/join #room"," TLS"," TCP","/server +host 6697","/tls","/ircv3","on"," on"," off","/sasl","/pass","/sasl <user>","/nick","/nick ","/join ","/quit","/exit","/bye"})
 internal.update({"/if","/unless","/repeat","/fe","/fec","dcc","script","DCC TCP IPv4 | TLS OFF\n/dcc chat nick | /query =nick\n/dcc send nick file | /dcc get nick\n/dcc accept nick | /dcc reject\n/dcc list | /dcc close\nSD /jacce/dcc-outbox/ /jacce/dcc-inbox/","/alias hi {local x $0; if ($x) {msg $x Hi} {echo /hi nick}}\n/unless ($C == #room) {echo $C}\n/fe (a b) x {echo $x}\n/fec (abc) x {echo $x}\n/repeat 2 {echo $N}"})
@@ -153,7 +156,7 @@ internal.update({"uptime","isdisplaying","ajoinitem","banwords","getset","num_of
     "nick_completion_type","auto_response","currchans","iscurchan","winnam","winlen","winsize",
     "d ","h ","m "," <none>","ON","OFF"})
 internal.add("/list -yes | -min N -max N -public -topic -wide -users #mask*")
-# BitchX window commands and BitchR logo command syntax.
+# Window commands and logo command syntax.
 internal.update({"kill","new","new_hide","name","/window name","echo","notify","toggle",
     "/window notify on|off|toggle","/window notify on","/window notify off","/window pop",
     "stack","/window push","refresh","describe"," notify on"," notify off","back","goto",
@@ -179,10 +182,24 @@ internal.update({"Colten Edwards (panasync)\nKevin Easton (caf)","BitchX","Bitch
                  "[ /msg "," ]  /close","BitchR  /window N  /close  /query nick  /history  /whois  /mode  /op  /voice  /kick  /ban  /invite  /clear  /logo  /coda  /quit"})
 # Persistent identifiers, paths, format strings, protocol and brand labels.
 internal.update({"PG01","REC","REC  %02u:%02u","%H:%M %d/%m/%y","public","BitchX · ","\nHub ","\nHub · ","\nRRC ","\nLXMF ","\nLXMF · ","CallOptions.inc","%02u:%02u:%02u",".au","INT","int:/Voice","int:/Voice/","rss_period"})
+internal.update({"calc_mode","note_drive","ssh_port"}) # Numeric preferences in jacce_apps
 extra=[root/'src/ui/apps/CallOptions.inc',root/'src/ui/apps/CallArchive.h',root/'src/ui/apps/VoiceChoice.h',root/'src/usbnet/UsbStorage.cpp',root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
+# Exact instrument labels and printf units used in the energy diagnostic
+# readout. Keep these out of the global list so other UI text is still checked.
+meter_literals={
+ 'SX1262 BUSY','HIGH','LOW','LTE / AT','%s%u.%u','LTE / AT (RAM)','%u.%u%%',
+ '%lus / %lums','RAM / MAX','%lums / %ldmA','MAX CPU / BQ','%lu / %lu',
+ 'BQ SLEEP','%lums / %lums','CPU ms','RAM','RAM LTE','DTR + RI ms','DTR >20s ms',
+ 'PM %s ms','TOTAL','RTC timer','RTC GPIO','RTC +','RTC ?','RTC skip','RTC mix',
+ 'GPIO21 IMU','GPIO15 KB','GPIO12 TP','GPIO7 RI','GPIO5 LoRa','GPIO0','GPIO ?',
+ 'T UI','T Mesh','T KB','T LTE','KB poll','IMU FIFO','EPD','EPD ms','UI 5ms',
+ 'UI idle','Mesh','RTC UI','RTC Mesh','RTC KB','RTC LTE','RTC RTOS ?','RTC RTOS +',
+ 'RTC sub-ms','RTC UI x1','RTC Mesh x1','RTC KB x1','RTC LTE x1',
+}
 unclassified=[];missing=[];count=0
 for p in files+extra:
  s=p.read_text(encoding='utf-8');ms=list(token.finditer(s));i=0
+ meter=re.search(r'\bvoid buildEnergyAdvanced\(.*?\n    }',s,re.S) if p.name=='Settings.cpp' else None
  while i<len(ms):
   m=ms[i]
   if not literal(m.group()):i+=1;continue
@@ -196,13 +213,21 @@ for p in files+extra:
    count+=1
    if k not in d:missing.append((str(p.relative_to(root)),line,k))
   elif p in files and re.search(r'[A-Za-z]',k) and len(k.strip())>1:
-   # Validate every command in a packed IRC list with the original rules.
+   # Validate every command in a packed IRC list independently.
    if re.search(r'\bjacce::irc::oneOf\([\w.]+,\s*$',s[max(0,m.start()-64):m.start()]):
     items=k.split('\0')
     if len(items)<3 or items[-1] or not all(items[:-1]):raise ValueError((p,line,k))
     for item in items[:-1]:
      if re.search(r'[A-Za-z]',item) and len(item.strip())>1 and item not in d and item not in internal:
       unclassified.append((str(p.relative_to(root)),line,item))
+   elif p.name=='Nearby.cpp' and k=='3 ESP-NOW' and before.endswith('(shell::model(),'):
+    # Stable draft key: numeric archive channel followed by the protocol name.
+    pass
+   elif p.name=='Widgets.cpp' and k in {'ABC','DEF','GHI','JKL','MNO','PQRS','TUV','WXYZ'}:
+    # Fixed legends on telephone keys in every supported language.
+    pass
+   elif meter and meter.start() <= m.start() < meter.end() and k in meter_literals:
+    pass
    elif not (k in d or k in internal or re.fullmatch(r'[\w/.-]+\.(?:h|hpp)',k)):
     unclassified.append((str(p.relative_to(root)),line,k))
   i=j

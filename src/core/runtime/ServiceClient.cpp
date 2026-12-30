@@ -1,6 +1,7 @@
 #include "ServiceClient.h"
 #include "ServiceWake.h"
 #include "storage/MessageRecord.h"
+#include "util/JsonInput.h"
 #include <freertos/FreeRTOS.h>
 #if !defined(RSCARDPUTER)
 #include <cstring>
@@ -12,7 +13,7 @@ bool ServiceClient::initialize(const UserConfig& source) {
     if (!editable.tryAssign(source) || !committed.tryAssign(source)) return false;
     config.swap(editable); _committed.swap(committed);
     _configReady = true;
-    _mailbox.readStatus(_status);
+    _mailbox.readStatus(_status, &_statusCursor);
     return true;
 }
 
@@ -202,7 +203,7 @@ bool ServiceClient::applySettings(Completion completion, bool applyRadio) {
 
 void ServiceClient::poll() {
     const auto previousGeneration = _status.generation;
-    _mailbox.readStatus(_status);
+    _mailbox.readStatus(_status, &_statusCursor);
     if (previousGeneration != _status.generation) {
 
         nodes._nodes.clear(); nodes._revision = 0;
@@ -222,7 +223,9 @@ void ServiceClient::poll() {
         millis() - _status.heartbeat > 5000;
     if (unhealthy && !_unhealthy) tell("Device service stalled; wait or reset device");
     _unhealthy = unhealthy;
-    for (unsigned count = 0; count < 4; ++count) {
+    // Only this client submits and releases slots. A callback can submit
+    // another request, so check the live count on every iteration.
+    for (unsigned count = 0; count < 4 && _mailbox.outstanding(); ++count) {
         const auto slot = _mailbox.nextResult();
         if (slot == ServiceMailbox::NoSlot) break;
         const auto request = _mailbox.request(slot);
@@ -264,7 +267,7 @@ void ServiceClient::requestNodes() {
     _nodesPending = submit(request, nullptr, 0, 4096, [this](const Result& result, const char* data) {
         _nodesPending = false;
         JsonDocument doc;
-        if (result.outcome != Outcome::Ok || deserializeJson(doc, data)) { _nodeOffset = 0; return; }
+        if (result.outcome != Outcome::Ok || readMemoryJson(doc, data, result.length)) { _nodeOffset = 0; return; }
         for (JsonObject row : doc.as<JsonArray>()) {
             DiscoveredNode node; node.hash.assignHex(row["hash"] | ""); node.name = row["name"] | "";
             node.identityHex = row["identity"] | ""; node.rssi = row["rssi"]; node.snr = row["snr"];
@@ -395,7 +398,7 @@ void ServiceClient::requestIdentities() {
     _identitiesPending = submit(request, nullptr, 0, 4096, [this](const Result& result, const char* data) {
         _identitiesPending = false;
         JsonDocument doc;
-        if (result.outcome != Outcome::Ok || deserializeJson(doc, data)) return;
+        if (result.outcome != Outcome::Ok || readMemoryJson(doc, data, result.length)) return;
         _identities.clear();
         for (JsonObject row : doc.as<JsonArray>()) {
             IdentitySlot identity; identity.hash = row["hash"] | ""; identity.displayName = row["name"] | "";

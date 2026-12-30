@@ -1,4 +1,4 @@
-// Run TinyUSB's MAX FIFO allocator and slave IN refill loop against a
+// Run the FIFO allocator and slave IN refill loop against a
 // register model. This measures packet capacity and refill events, not time.
 #include <assert.h>
 #include <stdio.h>
@@ -130,7 +130,7 @@ int main(void) {
         assert(regs.grxfsiz == 96 && depth == 128 && _dcd_data.dfifo_top == 112);
         assert((regs.dieptxf[0] & 0xffff) == 112);
         check_out();
-        assert(send_in(4096, 16) == 63); // Previous one-packet capacity
+        assert(send_in(4096, 16) == 63); // Single-packet capacity
         assert(send_in(4096, depth) == 7);
         for (unsigned n = 1; n <= 4096; ++n) assert(send_in(n, depth) == (n - 1) / 512);
     }

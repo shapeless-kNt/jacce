@@ -1,0 +1,4 @@
+# T-Deck MAX trial. Use in a fresh ESP-IDF build after release defaults.
+# Keep RTC calibration on every sleep. No changes to wake sources or clocks.
+CONFIG_PM_SLP_IRAM_OPT=y
+CONFIG_PM_RTOS_IDLE_OPT=y

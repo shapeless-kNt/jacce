@@ -14,6 +14,7 @@ public:
     void loop() {}
     void setRetryFloor(uint32_t) {}
     bool drained() const { return true; }
+    bool allowsOfflineWait(uint32_t) const { return true; }
     void learn(const rs_handheld_announce_event_t&) {}
     Status status() const { return {}; }
     size_t hubs(HubView*, size_t) const { return 0; }

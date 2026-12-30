@@ -11,7 +11,7 @@ inline bool configureNetworkTime(const char* server) {
     esp_sntp_config_t config=ESP_NETIF_SNTP_DEFAULT_CONFIG(server);
     config.wait_for_sync=false;
     config.sync_cb=[](struct timeval* value){
-        if(value){ ClockConfidence::markSynchronized(value->tv_sec);ntpSynced.store(true); }
+        if (value && ClockConfidence::networkSyncCompleted(value->tv_sec)) ntpSynced.store(true);
     };
     ClockConfidence::networkSyncStarted();
     return esp_netif_sntp_init(&config)==ESP_OK;

@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/UtilityJobs.h"
+#include "power/EnergyPolicy.h"
 
 #include <map>
 #include <memory>
@@ -13,10 +14,13 @@
 #include <atomic>
 #include "net/DataPolicy.h"
 #include "net/LinkPolicy.h"
+#include "net/TrafficMonth.h"
 #include "app/RrcBridge.h"
+#include "app/CallVolume.h"
 #include "app/PhoneJournal.h"
 #include "app/SmsIndex.h"
 #include "modem/ModemEvents.h"
+#include "modem/SimServices.h"
 #include "app/RrcProvision.h"
 #include "voice/MemoUi.h"
 
@@ -36,6 +40,11 @@ public:
     bool unlock(const std::string& pin) override;
     bool requestPasscode(ui::PasscodeAction action,const std::string& current,const std::string& next={}) override;
     ui::PasscodeResult takePasscodeResult() override;
+    bool finalizeBackup();
+    ui::BackupResult requestBackup(bool restore,const std::string& current,
+                                   const std::string& archivePin) override;
+    ui::BackupResult backupResult() const override;
+    void cancelBackupRead() override;
     void locked() override;
     void btSession(bool) override;
     void btBackground() override;
@@ -55,6 +64,7 @@ public:
     void gameSound(uint8_t) override;
     void gameMusic(uint8_t) override;
     bool simService(modem::SimAction,const std::string&,const std::string&) override;
+    bool retryModem() override;
     games::HighScores highScores(unsigned) override;
     bool saveHighScores(unsigned,const games::HighScores&) override;
     void resetSteps() override;
@@ -73,7 +83,7 @@ public:
     bool messageHistory(uint32_t conv, HistoryAction action, uint32_t msg = 0) override;
 
     void dial(const std::string& number) override;
-    void emergencyCall() override;
+    void emergencyCall(const std::string& number="112") override;
     void emergencyContactCall() override;
     void answer() override;
     void hangUp() override;
@@ -133,7 +143,11 @@ public:
     void wifiScan() override;
     BasebandState basebandState() const override;
     std::string basebandTarget() const override;
-    bool basebandDownload() override;
+    bool basebandDownload(bool local=false) override;
+    uint32_t modemAbilities(bool) const override;
+    ui::tasks::Work taskWork(const char*,unsigned) override;
+    size_t feedBytes() override;
+    bool releaseFeed() override;
     bool basebandService(bool staged = false) override;
     UsbShare usbShareStatus() const override;
     bool usbShare(uint8_t mode) override;
@@ -156,6 +170,7 @@ public:
     bool ircSend(unsigned, const std::string&) override;
     bool sshStart(ssh::Config&) override;
     void sshStop() override;
+    void sshRelease() override;
     bool sshSend(const std::string&) override;
     ssh::Snapshot sshSnapshot() override;
     void loadAlarms() override;
@@ -215,6 +230,12 @@ public:
     void consoleData(bool up);
 
 private:
+    bool backupAvailable(bool reading=false) const;
+    void pollFieldCheck(model::Model&,uint32_t);
+    void pollBackup();
+    enum class BackupRead : uint8_t { Idle, Deriving, Cancelled, Reading };
+    BackupRead backup_read_=BackupRead::Idle;
+    uint32_t backup_read_at_=0;
 
     struct PasscodeRecord {
         uint8_t magic[4] = {'B','P','C',1};
@@ -239,9 +260,17 @@ private:
     ui::Alert active_alert_=ui::Alert::Lxmf;
     void startAlert(const notify::Profile&,ui::Alert,bool repeat=false);
     void pollAlert(uint32_t);
+    net::TrafficMonth trafficMonth_;
     utility::DataUsage usage_{};bool usageDirty_=false;uint32_t usageSavedAt_=0;
     void updateUsage(uint32_t,bool force=false);
     bool saveUsage();
+    bool checkpointForBackup(bool finalPass=false);
+    void restoreCheckpoint();
+    void refreshCheckpoint();
+    bool keepCheckpoint_=false, checkpointFailed_=false;
+    uint32_t checkpointAt_=0;
+    uint8_t checkpointDigest_[32]{};
+    model::LockPreview previewAfterUnlock_=model::LockPreview::Hidden;
     void stopAlert(bool silenceRing);
     void loadNotifications();
     void cachePasscode(const std::string& pin);
@@ -254,7 +283,8 @@ private:
     UsbShare usb_previous_=UsbShare::Off;
     void pollFallSms(model::Model& m,uint32_t now_ms,std::vector<ui::Change>& out);
     std::string emergency_number_;
-    void startEmergency(const std::string& number);
+    void startEmergency(const std::string& number,bool service);
+    bool emergency_service_ = false;
     bool emergency_pending_ = false, emergency_queued_ = false;
     uint32_t emergency_requested_at_ = 0;
     bool emergency_window_ = false;
@@ -266,9 +296,16 @@ private:
     void pollConversationList(model::Model& m, std::vector<ui::Change>& out);
     void pollHistory(std::vector<ui::Change>& out);
     void pollPhone(model::Model& m, std::vector<ui::Change>& out);
+    bool toolAllowed(bool recover=false) const;
+    void pollTool(model::Model& m,uint32_t now,std::vector<ui::Change>& out);
+    void finishTool(model::Status& st,bool ok,std::string result);
+    modem::SimAction active_tool_=modem::SimAction::Info;
+    bool tool_posted_=false;
+    std::string tool_code_,tool_next_;
     void pollBattery(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollGnss(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
-    void pollPowerLog(const model::Model& m, uint32_t now_ms);
+    power::EnergyPolicy applyEnergyPolicy(model::Model& m, uint32_t now_ms);
+    void logPower(const model::Model& m, uint32_t now_ms, bool attached, bool standby);
     uint32_t gnss_at_ = 0,sim_req_at_=0,ussd_req_at_=0;
     void pollMemo(model::Model& m, std::vector<ui::Change>& out);
     ssh::Config ssh_pending_;
@@ -292,8 +329,9 @@ private:
     void stopMedia();
     utility::SaveLocation utility_location_=utility::SaveLocation::Flash;
     void pollUtilityNetwork(model::Uplink,uint32_t);
-    void pollData(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
+    void pollData(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, power::EnergyPolicy policy);
     void loadSettings(model::Model& m);
+    bool readSettings(model::Settings& st,bool boot);
     void loadPhoneHistory();
     using SmsIndex = sms::Index<phonejournal::Locator>;
     SmsIndex sms_index_;
@@ -344,8 +382,14 @@ private:
     bool clock_set_ = false;
     struct PendingSms { uint32_t client_id, conv, msg; };
     std::vector<PendingSms> pending_sms_;
+    // Admission precedes the LXMF storage acknowledgement. Restart has
+    // priority over queued sends, so wait for all their completions.
+    uint16_t pending_lxmf_=0;
     uint32_t next_sms_client_ = 1;
     bool call_incoming_ = false;
+    CallVolume call_volume_;
+    bool normalCallVolume() const;
+    bool syncCallVolume();
     bool quiet_incoming_ = false;
     std::string quiet_number_;
     uint32_t emergency_at_ = 0;
@@ -357,7 +401,7 @@ private:
     uint32_t memo_conv_ = 0;
     bool memo_begun_ = false;
     bool battery_read_ = false;
-    bool on_usb_ = false;
+    bool charger_present_ = true, on_usb_ = true, usb_resample_ = true;
     uint32_t battery_failures_ = 0;
     bool applied_modem_power_ = true;
     uint32_t next_contact_id_ = 1;

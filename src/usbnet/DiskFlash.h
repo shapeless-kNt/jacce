@@ -1,4 +1,4 @@
-// Included by the pinned LittleFS port and by the power-cut tests.
+// Shared by the filesystem port and the power-cut tests.
 // The USB boot owns the mount exclusively. Never apply these callbacks to
 // another volume, a normal boot, an encrypted partition or a card.
 #pragma once
@@ -26,7 +26,7 @@ static int jacce_flash_erase(const struct lfs_config *c, lfs_block_t block) {
 }
 
 // The VFS syncs O_TRUNC immediately. Instead use the native atomic
-// replacement of an existing LittleFS file, with just one directory
+// replacement of an existing file, with just one directory
 // commit on close. A new file still goes through a temporary name. It
 // must never appear as an empty page after a reset during creation.
 static int jacce_disk_replace(lfs_t *fs, const char *path, const void *data, lfs_size_t size) {

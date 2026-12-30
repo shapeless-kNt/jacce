@@ -1,4 +1,5 @@
 #include "../../src/motion/MotionPolicy.h"
+#include "../../src/boards/tdeckmax/hal/MotionSchedule.h"
 #include "../../src/games/Arcade.h"
 #include "check.h"
 #include <functional>
@@ -6,6 +7,74 @@
 #include "../../src/ui/UsbConfiguration.h"
 #include "../../src/ui/EspNowChat.h"
 using namespace jacce;
+TEST(motion_gesture_fallback_and_rearm) {
+ using hal::motion::Gestures;
+ for (unsigned bits=0;bits<32;++bits) {
+  const bool primary=bits&1, pickup=bits&2, wake=bits&4, fall=bits&8, dedicated=bits&16;
+  Gestures g{primary,pickup};
+  CHECK(g.needRaw(wake,fall,dedicated)==(fall || (wake && (!primary || !dedicated))));
+  CHECK(g.ready(wake,false)==(wake && (primary || pickup)));
+  CHECK(g.ready(wake,true)==wake);
+ }
+ Gestures g{true,true};
+ unsigned motion=0,pickup=0;
+ auto arm=[&](bool isPickup){if(isPickup)++pickup;else ++motion;return isPickup;};
+ g.rearm(arm);
+ CHECK(!motion && !pickup);
+ g.rearmPickup=true;
+ g.rearm(arm);
+ CHECK(motion==0 && pickup==1 && g.motion && g.pickup);
+ g.rearmMotion=g.rearmPickup=true;
+ g.rearm(arm);
+ g.rearm(arm);
+ CHECK(motion==1 && pickup==2 && !g.motion && g.pickup);
+ CHECK(g.needRaw(true,false,true));
+ CHECK(g.ready(true,true));
+}
+
+TEST(motion_dedicated_recovery) {
+ for(uint32_t origin : {0u,UINT32_MAX-900u}) {
+  hal::motion::MotionRecovery r;
+  bool motion=false,raw=true;
+  unsigned arms=0,reads=0,stops=0,starts=0;
+  bool accept=false,verified=false,off=false;
+  auto pass=[&](uint32_t t,bool eligible=true){
+   r.service(origin+t,eligible,motion,raw,
+     [&]{++arms;return accept;},[&]{++reads;return verified;},
+     [&]{++stops;return off;},[&]{++starts;return true;});
+  };
+  pass(0);pass(1999);CHECK(!arms && raw);
+  pass(2000);CHECK(arms==1 && !reads && !motion && raw);
+  accept=true;pass(5999);CHECK(arms==1);
+  pass(6000);CHECK(arms==2 && reads==1 && !stops && raw && !motion);
+  verified=true;pass(14000);CHECK(motion && raw && stops==1);
+  off=true;pass(30000);CHECK(motion && !raw && stops==2 && arms==3 && reads==3);
+  pass(100000);CHECK(!starts && arms==3 && reads==3 && stops==2);
+  motion=false;accept=false;
+  pass(110000);pass(112000);CHECK(raw && starts==1 && !motion);
+  for(unsigned i=0;i<200;++i)pass(120000+1000*i,false);
+  CHECK(!r.wait && arms==4 && starts==1 && raw);
+  pass(320000);pass(321999);CHECK(arms==4);
+  for(unsigned i=0;i<600;++i)pass(322000+i*1000);
+  CHECK(r.wait==60000 && arms<21 && raw && starts==1);
+ }
+}
+
+TEST(motion_polling_respects_irq_fallback_and_falls) {
+ using hal::motion::fifoDue;
+ for(unsigned elapsed=0;elapsed<=1100;++elapsed){
+  CHECK(fifoDue(elapsed,500,false,true,false,false,false,false)==(elapsed>=1000));
+  CHECK(fifoDue(elapsed,500,false,true,true,false,false,false)==(elapsed>=500));
+  CHECK(fifoDue(elapsed,250,false,true,false,false,false,false)==(elapsed>=250));
+  CHECK(fifoDue(elapsed,500,false,false,false,false,false,false)==(elapsed>=1000));
+  CHECK(fifoDue(elapsed,200,true,true,true,false,false,false)==(elapsed>=250));
+  CHECK(fifoDue(elapsed,200,true,true,true,true,true,false));
+  CHECK(fifoDue(elapsed,500,false,true,false,true,false,false));
+  CHECK(fifoDue(elapsed,500,false,true,false,true,true,false)==(elapsed>=40));
+  CHECK(fifoDue(elapsed,200,true,true,true,true,true,true)==(elapsed>=250));
+ }
+}
+
 TEST(rrc_provision){
  struct Bridge{
   unsigned requests=0,saves=0;

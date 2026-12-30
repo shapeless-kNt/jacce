@@ -1,5 +1,5 @@
 if(CMAKE_BUILD_EARLY_EXPANSION)
-  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
+  idf_component_register(PRIV_REQUIRES framework-arduinoespressif32 app_update esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
   return()
 endif()
 
@@ -16,7 +16,7 @@ if(JACCE_TARGET STREQUAL "tdeckmax")
        ${src}/ui/*.cpp ${src}/ui/apps/*.cpp ${src}/ui/assets/*.c
        ${src}/epd/*.cpp ${src}/entropy/*.cpp
        ${src}/modem/*.cpp)
-  list(APPEND jacce_sources ${jacce_ui_sources})
+  list(APPEND jacce_sources ${jacce_ui_sources} "${src}/net/IrcSession.cpp")
   set(jacce_includes "${src}/boards/tdeckmax" "${src}/core" "${src}/.." "${src}" "${src}/ui" "${src}/epd" "${src}/modem")
 else()
   message(FATAL_ERROR "Unknown JACCE_TARGET '${JACCE_TARGET}'")
@@ -24,7 +24,7 @@ endif()
 
 idf_component_register(SRCS ${jacce_sources}
                        INCLUDE_DIRS ${jacce_includes} "${CMAKE_CURRENT_LIST_DIR}/../protocol/include"
-                       PRIV_REQUIRES framework-arduinoespressif32 esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
+                       PRIV_REQUIRES framework-arduinoespressif32 app_update esp_psram nvs_flash esp_wifi esp_netif mbedtls bt esp-tls esp_http_client usb lwip esp_pm fatfs)
 
 include("${src}/usbnet/network.cmake")
 
@@ -41,10 +41,15 @@ endif()
 
 if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
   target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Oz>")
+  if(JACCE_COMPACT_APP AND IDF_TARGET STREQUAL "esp32s3")
+    # Keep one linkable definition for shared inline helpers (notably IRC,
+    # strings and storage) instead of per-translation-unit argument clones.
+    target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fno-ipa-sra>")
+  endif()
   # ISR, board drivers, codecs and statically placed assets stay
   # outside LTO. The app linker enables the matching plugin in the root file.
-  if(JACCE_EXPERIMENTAL_SIZE_LINK AND IDF_TARGET STREQUAL "esp32s3")
-    file(GLOB jacce_app_lto "${src}/ui/*.cpp" "${src}/ui/apps/*.cpp" "${src}/modem/*.cpp")
+  if((JACCE_COMPACT_APP OR JACCE_EXPERIMENTAL_SIZE_LINK) AND IDF_TARGET STREQUAL "esp32s3")
+    file(GLOB jacce_app_lto "${src}/ui/*.cpp" "${src}/ui/apps/*.cpp" "${src}/modem/*.cpp" "${src}/boards/tdeckmax/app/ModemBackup.cpp")
     set_property(SOURCE ${jacce_app_lto} APPEND PROPERTY COMPILE_OPTIONS -flto=6)
   endif()
 endif()
@@ -64,7 +69,7 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3/minimp3.h")
   message(FATAL_ERROR "Run scripts/fetch-minimp3.sh")
 endif()
 # Only the serialized utility worker calls minimp3. Keep its large scratch area
-# in external BSS instead of placing it on the internal FreeRTOS stack.
+# in external BSS to preserve internal task stack space.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../third_party/minimp3/minimp3.h" mp3_header)
 if(NOT mp3_header MATCHES "mp3dec_scratch_t scratch;")
   message(FATAL_ERROR "Unexpected minimp3 scratch layout")
@@ -76,8 +81,17 @@ target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}
 # The top-level UI, display and modem have no recovery handlers. Keep the
 # normal IDF exception ABI in the core, storage and radio services.
 if(JACCE_TARGET STREQUAL "tdeckmax" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  # The utility worker uses explicit errors. Keep exceptions in FirmwareBackend.
+  # Standalone workers use explicit results and never unwind into the UI.
+  # Keep exception support in FirmwareBackend (including RSS reservation),
+  # storage and the core. Keep stack protection in every translation unit.
   set_property(SOURCE ${jacce_ui_sources}
+    "${src}/boards/tdeckmax/app/IrcWorker.cpp"
+    "${src}/boards/tdeckmax/app/SshWorker.cpp"
+    "${src}/boards/tdeckmax/app/Telephony.cpp"
+    "${src}/boards/tdeckmax/app/PhoneJournal.cpp"
+    "${src}/boards/tdeckmax/app/BasebandOta.cpp"
+    "${src}/boards/tdeckmax/app/BluetoothChat.cpp"
+    "${src}/boards/tdeckmax/app/ModemBackup.cpp"
     "${src}/boards/tdeckmax/app/UtilityWorker.cpp" APPEND PROPERTY COMPILE_OPTIONS
     "$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-unwind-tables;-fno-asynchronous-unwind-tables>")
 endif()

@@ -125,7 +125,7 @@ void onIp(void*, esp_event_base_t, int32_t id, void* data) {
                       IP2STR(&d1.ip.u_addr.ip4), IP2STR(&d2.ip.u_addr.ip4),
                       esp_netif_get_default_netif() == netif ? "PPP" : "OTHER");
     } else if (id == IP_EVENT_PPP_LOST_IP) {
-        // ESP-IDF PPPERR_CONNECT posts LOST_IP instead of a status error.
+        // PPPERR_CONNECT posts LOST_IP in place of a status error.
         ended(false);
         Serial.println("[lte] PPP lost its IP");
     }
@@ -192,7 +192,7 @@ bool stop(bool onlyIfStarting) {
         st = State::Down;
         clearAddress();
     }
-    // Never hold lifecycle across lwIP APIs. LCP termination can call transmit().
+    // Release the lifecycle lock before calling the network stack. LCP termination can call transmit().
     esp_netif_action_stop(netif, nullptr, 0, nullptr);
     return true;
 }

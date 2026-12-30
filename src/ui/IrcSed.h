@@ -2,7 +2,7 @@
 #include "Irc.h"
 
 namespace jacce::irc {
-// BitchX 1.2.1 CTCP SED compatibility only. No authentication or integrity.
+// CTCP SED compatibility only. No authentication or integrity.
 // Decrypted text never enters the CTCP, DCC or command handlers.
 struct Sed {
     struct Entry {string name,key;};

@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "FakeModem.h"
+#include "EmergencyNumbers.h"
 #include "check.h"
 
 using namespace jacce::modem;
@@ -854,6 +855,156 @@ TEST(reject_mmi_and_command_injection) {
     CHECK(r.cmdsFrom(mark).empty());
 }
 
+TEST(emergency_number_policy_is_literal_and_context_specific) {
+    for (std::string_view n : {"112", "911", "000", "08", "110", "999", "118", "119", "113", "115"}) {
+        const bool global = n == "112" || n == "911";
+        const bool local = n == "113" || n == "115" || n == "118";
+        CHECK(Modem::isEmergencyNumber(n));
+        CHECK_EQ(emergency::universal(n), global);
+        CHECK_EQ(emergency::allowed(n, false, {}), global);
+        CHECK_EQ(emergency::allowed(n, false, "22201"), global || local);
+        CHECK_EQ(emergency::allowed(n, false, "222001"), global || local);
+        CHECK_EQ(emergency::allowed(n, true, {}), n != "113" && n != "115");
+        CHECK_EQ(emergency::allowed(n, true, "22201"), n != "113" && n != "115");
+        for (auto plmn : {"222", "2221", "2220001", "22201 ", "2220X", "022201", " 22201", "46001"})
+            CHECK_EQ(emergency::allowed(n, false, plmn), global);
+    }
+    CHECK(!emergency::allowed("113", false, std::string_view("22201\0", 6)));
+    Rig r;
+    CHECK(r.bootToIdle());
+    const auto mark = r.uart.cmds.size();
+    for (auto n : {"", "0", "00", "8", "0000", "0112", "1129", "112 ", " 112", "1-12", "(911)",
+                   "+112", "+39113", "112;", "112\rAT", "112#", "*112", "123", "3331234567"}) {
+        CHECK(!Modem::isEmergencyNumber(n));
+        CHECK(!r.m->dialEmergency(n));
+    }
+    CHECK(!r.m->dialEmergency(std::string_view("112\0", 4)));
+    CHECK(!r.m->dial("1 1 2"));
+    CHECK(!r.m->dial("11-3"));
+    CHECK(r.cmdsFrom(mark).empty());
+}
+
+TEST(emergency_dial_preserves_each_digit_and_never_retries_as_a_regular_call) {
+    for (bool missing : {true, false}) {
+        for (std::string_view n : {"112", "911", "000", "08", "110", "999", "118", "119", "113", "115"}) {
+            Rig r;
+            r.resp["AT+CGMM"] = L("A7682E") + L("OK");
+            if (missing) {
+                r.resp["AT+CPIN?"] = L("+CME ERROR: 10");
+                r.m->start();
+                r.step(5000);
+                CHECK(r.m->state() == ModemState::NoSim);
+            } else {
+                // Foreign IMSI, registered on an Italian serving network.
+                r.resp["AT+COPS?"] = L("+COPS: 0,2,\"22201\",7") + L("OK");
+                CHECK(r.bootToIdle());
+            }
+            const auto mark = r.uart.cmds.size();
+            if (!emergency::allowed(n, missing, "22201")) {
+                CHECK(!r.m->dialEmergency(n));
+                CHECK(!r.m->dial(n));
+                CHECK(r.cmdsFrom(mark).empty());
+                continue;
+            }
+            const std::string cmd = "ATD" + std::string(n) + ";";
+            r.resp[cmd] = L("ERROR");
+            CHECK(r.m->dialEmergency(n));
+            r.step(5000, 50);
+            const auto commands = r.cmdsFrom(mark);
+            CHECK(!commands.empty() && commands.front() == cmd);
+            CHECK_EQ(std::count_if(commands.begin(), commands.end(),
+                     [](const std::string& c) { return c.rfind("ATD", 0) == 0; }), 1);
+            const auto events = calls(r);
+            CHECK(!events.empty() && events.back().call_phase == CallPhase::Ended &&
+                  events.back().end_reason == CallEndReason::Failed);
+            CHECK(r.m->state() == (missing ? ModemState::NoSim : ModemState::Idle));
+        }
+    }
+}
+
+TEST(emergency_dial_rejects_sim_home_network_names_and_unverified_operators) {
+    for (auto op : {"+COPS: 0,2,\"46001\",7", "+COPS: 0,0,\"22201\",7", "+COPS: 2,2,\"22201\",7",
+                    "+COPS: 0,2,\"22201X\",7", "+COPS: 0,2,\"22201\",7\r\n+COPS: 0,2,\"22202\",7",
+                    "+COPS: 0", "ERROR"}) {
+        Rig r;
+        r.resp["AT+CGMM"] = L("A7682E") + L("OK");
+        r.resp["AT+CIMI"] = L("222010222028133") + L("OK");
+        r.resp["AT+COPS?"] = L(op) + L("OK");
+        CHECK(r.bootToIdle());
+        const auto mark = r.uart.cmds.size();
+        for (auto n : {"113", "115", "118", "000", "08", "110", "999", "119"}) {
+            CHECK(!r.m->dialEmergency(n));
+            CHECK(!r.m->dial(n));
+        }
+        CHECK(r.cmdsFrom(mark).empty());
+    }
+}
+
+TEST(emergency_dial_refreshes_numeric_operator_when_gsm_remains_registered) {
+    Rig r;
+    r.resp["AT+CGMM"] = L("A7682E") + L("OK");
+    r.resp["AT+COPS?"] = L(std::string("+COPS: 0,2,\"22201") + '\0' + "X\",7") + L("OK");
+    CHECK(r.bootToIdle());
+    CHECK(!r.m->dialEmergency("113"));
+    r.resp["AT+COPS?"] = L("+COPS: 0,2,\"22201\",0") + L("OK");
+    r.feed(L("+CEREG: 0"));
+    CHECK(r.m->state() == ModemState::Idle);
+    CHECK(!r.m->dialEmergency("113"));
+    r.step(300);
+    CHECK(r.m->dialEmergency("113"));
+    CHECK_EQ(r.uart.cmds.back(), std::string("ATD113;"));
+}
+
+TEST(emergency_dial_rechecks_serving_network_at_transmission) {
+    for (auto change : {"+CREG: 0\r\n+CEREG: 0", "+CEREG: 5"}) {
+        Rig r;
+        r.resp["AT+CGMM"] = L("A7682E") + L("OK");
+        r.resp["AT+COPS?"] = L("+COPS: 1,2,\"222001\",7") + L("OK");
+        CHECK(r.bootToIdle());
+        CHECK(r.m->setVolume(1));
+        const auto mark = r.uart.cmds.size();
+        CHECK(r.m->dialEmergency("115"));
+        CHECK(r.cmdsFrom(mark).empty());
+        r.resp["AT+COPS?"] = L("+COPS: 0,2,\"46001\",7") + L("OK");
+        r.feed(L(change));
+        r.step(300);
+        const auto commands = r.cmdsFrom(mark);
+        CHECK(std::none_of(commands.begin(), commands.end(),
+                          [](const std::string& c) { return c.rfind("ATD", 0) == 0; }));
+        const auto events = calls(r);
+        CHECK(!events.empty() && events.back().call_phase == CallPhase::Ended &&
+              events.back().end_reason == CallEndReason::Failed);
+        CHECK(!r.m->dialEmergency("115"));
+    }
+}
+
+TEST(emergency_dial_distinguishes_pin_locked_inserted_and_absent_sim) {
+    Rig locked;
+    locked.resp["AT+CPIN?"] = L("+CPIN: SIM PIN") + L("OK");
+    locked.m->start();
+    locked.step(5000);
+    CHECK(!locked.m->dialEmergency("08"));
+    CHECK(!locked.m->dialEmergency("118"));
+    CHECK(locked.m->dialEmergency("911"));
+    for (bool inserted : {false, true}) {
+        Rig r;
+        r.resp["AT+CPIN?"] = L("+CME ERROR: 10");
+        r.m->start();
+        r.step(5000);
+        CHECK(r.m->state() == ModemState::NoSim);
+        r.resp["AT+CPIN?"] = "";
+        const auto mark = r.uart.cmds.size();
+        for (int i = 0; i < 1000 && r.uart.cmds.size() == mark; ++i) r.step(10);
+        CHECK(r.uart.cmds.size() > mark && r.uart.cmds.back() == "AT+CPIN?");
+        CHECK(r.m->dialEmergency("08"));
+        r.feed(inserted ? L("+CPIN: READY") + L("OK") : L("+CME ERROR: 10"));
+        r.step(100);
+        const auto commands = r.cmdsFrom(mark);
+        CHECK_EQ(std::count(commands.begin(), commands.end(), "ATD08;"), inserted ? 0 : 1);
+        if (inserted) CHECK(!r.m->dialEmergency("08"));
+    }
+}
+
 TEST(emergency_112_refusal_is_reported_without_redial) {
     Rig r;
     CHECK(r.bootToIdle());
@@ -1390,3 +1541,309 @@ TEST(next_work_estimate) {
 }
 
 int main() { return jacce_test::runAll(); }
+
+TEST(max_ri_sleep_requires_modem_confirmation_and_wakes_for_calls) {
+    for (auto refused : {"AT+CNMI=2,1,2,0,0", "AT+CFGRI=1", "AT+CURCD=100,1", "AT+CSCLK=1", ""}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        Rig r(nullptr, cfg);
+        if (*refused) r.resp[refused] = L("ERROR");
+        CHECK(r.bootToIdle());
+        r.step(500);
+        CHECK(!r.uart.dtr);
+        r.m->setStandby(true);
+        r.step(700);
+        if (*refused) { CHECK(!r.uart.dtr); continue; }
+        CHECK(r.uart.dtr);
+        r.m->onRingIndicator();
+        CHECK(!r.uart.dtr);
+        r.feed(L("RING"));
+        r.step(100);
+        CHECK(r.m->state() == ModemState::Incoming);
+    }
+}
+
+TEST(max_ri_sleep_recovers_sms_with_and_without_cmti) {
+    for (bool indicated : {false,true}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        Rig r(nullptr, cfg);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true);
+        r.step(700);
+        CHECK(r.uart.dtr);
+        r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L(kHello) + L("OK");
+        r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+        r.m->onRingIndicator();
+        CHECK(!r.uart.dtr);
+        r.step(100);
+        if (indicated) r.feed(L("+CMTI: \"SM\",3"));
+        r.step(2000);
+        CHECK_EQ(r.sms.stored.size(), 1u);
+        CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(), 1u);
+    }
+}
+
+TEST(max_ri_sleep_wakes_on_unlock_and_polls_when_ri_is_missing) {
+    ModemConfig cfg;
+    cfg.managed_standby = cfg.ri_sleep = true;
+    cfg.idle_before_sleep_ms = 250;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.m->setStandby(true);
+    r.step(700);
+    CHECK(r.uart.dtr);
+    auto mark = r.uart.cmds.size();
+    r.step(6200);
+    auto commands = r.cmdsFrom(mark);
+    CHECK(std::count(commands.begin(), commands.end(), "AT+CLCC") >= 2);
+    r.m->setStandby(false);
+    CHECK(!r.uart.dtr);
+    r.step(6500);
+    CHECK(!r.uart.dtr);
+}
+
+TEST(max_uart_activity_without_ri_wakes_and_checks_sim) {
+    ModemConfig cfg;
+    cfg.managed_standby = cfg.ri_sleep = true;
+    cfg.idle_before_sleep_ms = 250;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.m->setStandby(true);
+    r.step(700);
+    CHECK(r.uart.dtr);
+    r.resp["AT+CMGL=4"] = L("+CMGL: 3,0,,28") + L(kHello) + L("OK");
+    r.feed(L("fragment"));
+    CHECK(!r.uart.dtr);
+    r.step(2000);
+    CHECK_EQ(r.sms.stored.size(), 1u);
+    CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(), 1u);
+}
+
+TEST(max_invalid_watchdog_uses_the_same_schedule_as_three_seconds) {
+    for(bool enabled : {false,true}) {
+        for(uint32_t invalid : {0u,1u,2999u,3001u,90001u,UINT32_MAX}) {
+            ModemConfig cfg;
+            cfg.managed_standby = cfg.ri_sleep = true;
+            cfg.idle_before_sleep_ms = 250;
+            cfg.idle_clcc_ms = 3000;
+            Rig r(nullptr,cfg);
+            CHECK(r.bootToIdle());
+            r.m->setStandby(enabled,90000,true);
+            r.step(6000);
+            auto first=r.uart.cmds.size();
+            for(unsigned k=0;k<120;++k){
+                r.m->setStandby(enabled,invalid,true);
+                r.step(100);
+            }
+            auto cmds=r.cmdsFrom(first);
+            auto count=std::count(cmds.begin(),cmds.end(),"AT+CLCC");
+            if(invalid==0)std::printf("invalid LTE interval, standby %d, CLCC in 12s: %d\n",int(enabled),int(count));
+            CHECK_EQ(count,4);
+            CHECK_EQ(r.uart.dtr,enabled);
+        }
+    }
+}
+
+TEST(max_ri_watchdog_waits_for_sleep_then_reconciles_calls_and_sms) {
+    for (uint32_t interval : {30000u, 60000u, 90000u, 300000u}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        cfg.csq_poll_ms = 600000;
+        Rig r(nullptr, cfg);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true, interval);
+        r.step(6000);
+        CHECK(r.uart.dtr);
+        const auto mark = r.uart.cmds.size();
+        r.step(interval-8000,50);
+        auto cmds = r.cmdsFrom(mark);
+        CHECK_EQ(std::count(cmds.begin(),cmds.end(),"AT+CLCC"),0);
+        r.step(9000);
+        cmds=r.cmdsFrom(mark);
+        CHECK(std::count(cmds.begin(),cmds.end(),"AT+CLCC")>=1);
+        CHECK(std::count(cmds.begin(),cmds.end(),"AT+CMGL=4")>=1);
+        r.m->setStandby(false,interval);
+        CHECK(!r.uart.dtr);
+    }
+}
+
+TEST(max_modem_ringer_bounded_and_independent_of_call_signalling) {
+    for (int mode=0; mode<6; ++mode) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        Rig r(nullptr, cfg);
+        if (mode!=4) r.resp["AT+CGMM"] = L("A7682E") + L("OK");
+        r.resp["AT+CRTSWITCH?"] = mode==0 ? L("ERROR") : mode==1 ?
+           L("+CRTSWITCH: 0")+L("OK") : L("+CRTSWITCH: 1")+L("OK");
+        if (mode==3) r.resp["AT+CRTSWITCH=0"] = L("ERROR");
+        if (mode==5) r.hook=[&r](const std::string& cmd)->std::optional<std::string>{
+            if (cmd=="AT+CRTSWITCH=0") r.resp["AT+CRTSWITCH?"]=L("+CRTSWITCH: 0")+L("OK");
+            return {};
+        };
+        CHECK(r.bootToIdle());
+        r.step(1000);
+        unsigned writes=0, reads=0;
+        for (const auto& cmd : r.uart.cmds) {
+            if (cmd=="AT+CRTSWITCH?") ++reads;
+            if (cmd=="AT+CRTSWITCH=0") ++writes;
+            CHECK(cmd.find("AT+CRINGSET")==std::string::npos);
+        }
+        CHECK_EQ(reads, mode==4 ? 0u : (mode==2 || mode==5) ? 2u : 1u);
+        CHECK_EQ(writes, mode==2 || mode==3 || mode==5 ? 1u : 0u);
+        r.feed(L("RING"));
+        CHECK(r.m->state()==ModemState::Incoming);
+    }
+}
+
+TEST(max_standby_registration_shares_the_call_and_sms_wake) {
+    for (uint32_t interval : {30000u,60000u,90000u,300000u}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        cfg.csq_poll_ms = 300000;
+        Rig r(nullptr, cfg);
+        CHECK(r.bootToIdle());
+        // Offset the start from the network timer phase.
+        r.step(84000, 25);
+        r.m->setStandby(true, interval);
+        r.step(6000, 25);
+        CHECK(r.uart.dtr);
+        const auto mark = r.uart.cmds.size();
+        r.tr.ev.clear();
+        r.step(900000, 25);
+        auto cmds = r.cmdsFrom(mark);
+        const auto count = [&](const char* s) { return std::count(cmds.begin(),cmds.end(),s); };
+        const auto wakes = std::count(r.tr.ev.begin(),r.tr.ev.end(),"DTR LOW");
+        CHECK_EQ(count("AT+CLCC"), 900000u/interval);
+        CHECK_EQ(count("AT+CMGL=4"), count("AT+CLCC"));
+        CHECK(count("AT+CREG?") >= 3);
+        CHECK_EQ(count("AT+CEREG?"), count("AT+CREG?"));
+        CHECK_EQ(wakes, count("AT+CLCC"));
+        CHECK(r.uart.dtr);
+        r.m->onRingIndicator();
+        CHECK(!r.uart.dtr);
+        r.feed(L("RING"));
+        CHECK(r.m->state()==ModemState::Incoming);
+    }
+}
+
+TEST(max_standby_call_during_batched_registration) {
+    for (const char* command : {"AT+CREG?", "AT+CEREG?"}) {
+        ModemConfig cfg;
+        cfg.managed_standby = cfg.ri_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        Rig r(nullptr, cfg);
+        CHECK(r.bootToIdle());
+        r.step(84000,25);
+        r.m->setStandby(true,300000u);
+        r.step(6000,25);
+        CHECK(r.uart.dtr);
+        bool fired=false;
+        r.hook=[&](const std::string& cmd)->std::optional<std::string>{
+            if (!fired && cmd==command) {
+                fired=true;
+                r.m->onRingIndicator();
+                return L("RING")+r.resp[cmd];
+            }
+            if (fired && cmd=="AT+CLCC") return L("+CLCC: 1,1,4,0,0")+L("OK");
+            return {};
+        };
+        r.step(300000,25);
+        CHECK(fired);
+        CHECK(!r.uart.dtr);
+        CHECK(r.m->state()==ModemState::Incoming);
+    }
+}
+
+TEST(max_standby_sms_during_old_registration_slot) {
+    ModemConfig cfg;
+    cfg.managed_standby = cfg.ri_sleep = true;
+    cfg.idle_before_sleep_ms = 250;
+    Rig r(nullptr, cfg);
+    CHECK(r.bootToIdle());
+    r.step(84000,25);
+    r.m->setStandby(true,300000u);
+    r.step(216000,25);
+    CHECK(r.uart.dtr);
+    r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L(kHello) + L("OK");
+    r.m->onRingIndicator();
+    CHECK(!r.uart.dtr);
+    r.step(100);
+    r.feed(L("+CMTI: \"SM\",3"));
+    r.step(2000);
+    CHECK_EQ(r.sms.stored.size(),1u);
+    CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(),1u);
+}
+
+TEST(periodic_requests_wait_for_pending_at_instead_of_spinning) {
+    for (int i=0; i<4; ++i) {
+        ModemConfig cfg;
+        cfg.allow_sleep=false;
+        if (i==0) cfg.clcc_poll_ms=200;
+        if (i==1) cfg.csq_poll_ms=200;
+        if (i==2) cfg.reg_poll_ms=200;
+        if (i==3) cfg.nosim_poll_ms=200;
+        Rig r(nullptr,cfg);
+        const std::string cmd[]={"AT+CLCC","AT+CSQ","AT+CREG?","AT+CPIN?"};
+        if (i<2) {
+            CHECK(r.bootToIdle());
+            if (!i) r.feed(L("RING"));
+        } else {
+            if (i==2) {
+                r.resp["AT+CREG?"]=L("+CREG: 0,2")+L("OK");
+                r.resp["AT+CEREG?"]=L("+CEREG: 0,2")+L("OK");
+            } else r.resp["AT+CPIN?"]=L("+CME ERROR: 10");
+            r.m->start();
+            auto state=i==2?ModemState::Registering:ModemState::NoSim;
+            for(int j=0;j<2000&&r.m->state()!=state;++j)r.step(10);
+            CHECK(r.m->state()==state);
+        }
+        const auto reply=r.resp[cmd[i]];
+        r.resp[cmd[i]]="";
+        const auto count=[&](){return std::count(r.uart.cmds.begin(),r.uart.cmds.end(),cmd[i]);};
+        const auto prior=count();
+        for(int j=0;j<500&&count()==prior;++j)r.step(10);
+        CHECK_EQ(count(),prior+1);
+        r.step(500);
+        unsigned immediate=0;
+        for(int j=0;j<100;++j){
+            if(!r.m->msUntilNextWork())++immediate;
+            r.step(1,1);
+        }
+        std::printf("pending %s immediate %u/100\n",cmd[i].c_str(),immediate);
+        CHECK_EQ(immediate,0u);
+        CHECK_EQ(count(),prior+1);
+        r.resp[cmd[i]]=reply;
+        r.feed(i==0?L("+CLCC: 1,1,4,0,0,\"3331234567\",129")+L("OK"):reply);
+        r.step(200);
+        CHECK(count()>prior+1);
+    }
+}
+
+TEST(clock_retry_is_once_only_and_requires_idle_standby_and_sms_route) {
+    for (int scenario=0; scenario<4; ++scenario) {
+        ModemConfig cfg;
+        cfg.managed_standby=cfg.ri_sleep=true;
+        cfg.idle_clcc_ms=3000;
+        cfg.idle_before_sleep_ms=250;
+        Rig r(nullptr,cfg);
+        const auto cmd="AT+CSCLK=1";
+        auto attempts=[&](){return std::count(r.uart.cmds.begin(), r.uart.cmds.end(),cmd);};
+        r.resp[cmd]=L(scenario==3 ? "+CME ERROR: 3" : "ERROR");
+        if (scenario==2) r.resp["AT+CNMI=2,1,2,0,0"]=L("ERROR");
+        CHECK(r.bootToIdle());
+        if (!scenario) r.resp[cmd]=L("OK");
+        r.step(20000);
+        CHECK_EQ(attempts(),1);
+        CHECK(!r.m->sleepConfigured());
+        r.m->setStandby(true,90000);
+        r.step(120000);
+        CHECK_EQ(attempts(),scenario<2 ? 2 : 1);
+        CHECK_EQ(r.m->sleepConfigured(),scenario==0);
+        if (scenario) CHECK(!r.m->dtrHigh());
+    }
+}

@@ -32,7 +32,7 @@ static void jacce_prepare_init(lfs_t *fs) {
     ahead.stop = fs->lookahead.size;
 }
 
-// Block numbers returned by LittleFS are never taken from USB. The
+// Block numbers come from the filesystem, never from USB. The
 // callback records every allocation, even on a failed or skipped erase.
 static bool jacce_disk_claim(lfs_block_t block) {
     if (!ahead.stop || block >= ahead.stop) return false;

@@ -4,6 +4,7 @@
 #include "FrameDiff.h"
 #include "../EpdPanelSim.h"
 #include "../../src/ui/PointerQueue.h"
+#include "../../src/ui/UnlockSlide.h"
 
 using namespace jacce::epd;
 
@@ -186,6 +187,70 @@ static void hourAndTransitionRequired(uint32_t start) {
     p.transition(now+3604000);
     CHECK(dispatch(p,now+3604000)==RefreshKind::Full);
 }
+static void swipeToPin() {
+    using Slide=jacce::ui::UnlockSlide;
+    using R=Slide::Result;
+    Slide slider;
+    uint32_t t=UINT32_MAX-180;
+    auto sample=[&](int x,int y,bool down,bool face=true){
+        return slider.sample(x,y,down,216,46,t,face);
+    };
+    // Two reports can represent an entire stroke, including the final
+    // coordinate on finger lift. The controller also sends empty lifts.
+    CHECK(sample(24,22,true)==R::Consume);
+    CHECK(sample(144,22,false)==R::Consume); // previous two-thirds threshold
+    CHECK(sample(24,22,true)==R::Consume);
+    CHECK(sample(161,22,false)==R::Consume);
+    CHECK(sample(24,22,true)==R::Consume);
+    CHECK(sample(162,22,false)==R::OpenPin);
+    CHECK(sample(20,22,true)==R::Consume);
+    CHECK(sample(-12,-269,false)==R::Consume);
+    CHECK(sample(190,22,true)==R::Pass);
+    CHECK(sample(20,22,true)==R::Pass);
+    CHECK(sample(160,22,false)==R::Pass);
+    // Both the three-quarter mark and 112 pixels of travel are required.
+    CHECK(sample(56,50,true)==R::Consume);
+    CHECK(sample(167,63,true)==R::Consume);
+    CHECK(sample(168,63,true)==R::OpenPin);
+    CHECK(sample(192,22,true,false)==R::Consume);
+    CHECK(sample(8,12,false,false)==R::Consume);
+    CHECK(sample(8,12,true,false)==R::Pass);
+    CHECK(sample(8,12,false,false)==R::Pass);
+    CHECK(sample(-6,-5,true)==R::Consume);
+    CHECK(sample(227,-18,false)==R::OpenPin);
+    auto missedStart=[&](int x,int y){
+        CHECK(sample(x,y,true)==R::Pass);
+        CHECK(sample(210,22,false)==R::Pass);
+    };
+    missedStart(-7,22);
+    missedStart(57,22);
+    missedStart(20,-6);
+    missedStart(20,51);
+    for(int y:{-19,64}){
+        CHECK(sample(12,10,true)==R::Consume);
+        CHECK(sample(100,y,true)==R::Consume);
+        CHECK(sample(225,18,false)==R::Consume);
+    }
+    CHECK(sample(14,32,true)==R::Consume);
+    CHECK(sample(90,32,true,false)==R::Consume);
+    CHECK(sample(213,32,false)==R::Consume);
+    // A continuous stroke must never schedule a partial progress refresh.
+    for(int x=20;x<162;x++){
+        t+=6;
+        CHECK(sample(x,22,true)==R::Consume);
+        CHECK(!slider.showPreview(t));
+    }
+    CHECK(sample(227,-8,true)==R::OpenPin);
+    CHECK(sample(0,0,false)==R::Consume);
+    t=UINT32_MAX-230;
+    CHECK(sample(18,30,true)==R::Consume);
+    CHECK(sample(112,30,true)==R::Consume);
+    CHECK(!slider.showPreview(t+399));
+    CHECK(slider.showPreview(t+400));
+    CHECK(!slider.showPreview(t+1200));
+    CHECK(sample(112,30,false)==R::Consume);
+}
+
 static void pointerEdgesAndDrag() {
     jacce::ui::PointerQueue q;bool more;
     q.push(12,34,true);q.push(0,0,false);
@@ -195,6 +260,10 @@ static void pointerEdgesAndDrag() {
     a=q.read(more);CHECK(a.down&&a.x==20&&more);
     a=q.read(more);CHECK(a.down&&a.x==22&&more);
     a=q.read(more);CHECK(!a.down&&a.x==22&&!more);
+    for(auto x:{35,110,210}) q.push(x,290,true,true);
+    q.push(0,0,false,true);
+    for(auto x:{35,110,210}) {a=q.read(more);CHECK(a.down&&a.x==x&&more);}
+    a=q.read(more);CHECK(!a.down&&!more&&a.x==210);
     for(size_t i=0;i<80;i++){q.push(10,20,true);q.push(10,20,false);}
     size_t read=0;do {a=q.read(more);++read;CHECK(read<40);}while(more);
     CHECK(!a.down);
@@ -273,6 +342,7 @@ int main() {
     hourAndTransitionRequired(UINT32_MAX-2000000);
     arcadeEventOnly();
     pointerEdgesAndDrag();
+    swipeToPin();
     std::puts("test_refresh_policy: all passed");
     return 0;
 }

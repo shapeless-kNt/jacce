@@ -25,7 +25,7 @@ static void check_configuration(bool ecm) {
     assert(cfg[0] == 9 && cfg[1] == 2 && cfg[4] == 2 && cfg[5] == 1);
     assert((cfg[7] & 0x80) && cfg[8] <= 250);
     const uint8_t *p = cfg + 9;
-    // Decode the wire layout independently of TinyUSB's descriptor macros.
+    // Decode the wire layout independently of descriptor macros.
     const uint8_t cls = ecm ? 0x02 : 0xe0, sub = ecm ? 6 : 1, proto = ecm ? 0 : 3;
 #define EXPECT_DESC(...) do { \
     const uint8_t expected[] = {__VA_ARGS__}; \
@@ -54,7 +54,7 @@ static void check_configuration(bool ecm) {
     assert(p == cfg + size);
 }
 
-// Only the EP0 transfer itself is emulated. TinyUSB limits the data stage to wLength.
+// Emulate only the EP0 transfer. The device stack caps the data stage at wLength.
 static unsigned transfers;
 static bool ep0_ok;
 static uint8_t response[40];

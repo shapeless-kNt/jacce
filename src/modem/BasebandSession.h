@@ -21,6 +21,7 @@ bool query(Device& d, Query q, Identity& id) {
     char buf[192];
     size_t len = 0;
     bool model = false;
+    fota::detail::Build build;
     std::string rev;
     while (uint32_t(d.now()-started) < (q == Query::Probe ? 600u : 3000u)) {
         int c = d.read();
@@ -37,8 +38,14 @@ bool query(Device& d, Query q, Identity& id) {
             if (q == Query::Model) return model;
             if (q == Query::Revision || q == Query::Short) {
                 if (rev.empty()) return false;
-                id.rev = rev;
-                id.verified = q == Query::Revision && model;
+                View resolved;
+                if (q == Query::Revision && model) {
+                    fota::detail::Link<Device> link(d);
+                    resolved = link.resolve(rev,build);
+                }
+                package::Revision revision{};
+                id.verified = revision.parse(resolved);
+                id.rev = id.verified ? std::string(resolved) : rev;
             }
             return true;
         }
@@ -53,6 +60,10 @@ bool query(Device& d, Query q, Identity& id) {
             model = true;
         }
         if (q != Query::Revision && q != Query::Short) continue;
+        if (q == Query::Revision && fota::detail::Build::record(v)) {
+            if (!build.add(v)) return false;
+            continue;
+        }
         if (v.substr(0,9) == "Revision:") v.remove_prefix(9);
         else if (q == Query::Short && v.substr(0,6) == "+CGMR:") v.remove_prefix(6);
         else if (q != Query::Short || v[0] != 'A') continue;
@@ -67,6 +78,7 @@ bool query(Device& d, Query q, Identity& id) {
 
 template<class Device>
 bool identify(Device& d, Identity& id) {
+    id = {};
     if (!query(d, Query::Model, id)) return false;
     if (!query(d, Query::Revision, id) && !query(d, Query::Short, id)) id.rev = "?";
     return d.ok();
@@ -74,17 +86,19 @@ bool identify(Device& d, Identity& id) {
 
 // USB and SD share the same confirmation, revalidation and recovery path.
 template<class Device>
-const char* applyChecked(Device& d, const Identity& id, const package::Upload& upload, uint8_t* data) {
-    if (!data || upload.used != upload.size || !upload.complete(data,d.hash(data,upload.size))) return "digest";
+const char* applyChecked(Device& d, const Identity& id, const package::Upload& upload, const package::Pages& data) {
+    if (!id.verified || upload.source!=id.rev ||
+        package::operation(id.rev,upload.target)!=upload.action) return "identity";
+    if (upload.used != upload.size || !upload.complete(data,d.hash(data))) return "digest";
     d.reply("CONFIRM");
     if (!d.confirm(upload)) return "cancelled";
     if (!d.power()) return "power";
     Identity fresh;
     if (!d.clean() || !identify(d,fresh) || !fresh.verified || fresh.rev != id.rev ||
         !query(d, Query::Calls, fresh) || !fota::supports(d)) return "recheck";
-    if (!upload.complete(data,d.hash(data,upload.size))) return "digest";
+    if (!upload.complete(data,d.hash(data))) return "digest";
     if (!d.power() || !d.ok() || !d.lock()) return "interlock";
-    if (auto error = fota::transfer(d,data,upload.size,upload.target.c_str())) return error;
+    if (auto error = fota::transfer(d,data,upload.target.c_str())) return error;
     if (!d.unlock()) return "lock";
     d.reply("DONE " + upload.target);
     return nullptr;
@@ -100,13 +114,13 @@ const char* stagedSession(Device& d, Source& source) {
     if (!source.prepare(id.rev,upload)) return "manifest";
     auto* data = d.allocate(upload.size);
     if (!data) return "memory";
-    if (!source.read(data,upload.size)) return "storage";
+    if (!source.read(*data)) return "storage";
     upload.used = upload.size;
-    return applyChecked(d,id,upload,data);
+    return applyChecked(d,id,upload,*data);
 }
 
-// Device supplies a reserved UART, a separate USB endpoint and a single
-// PSRAM allocation private to this operation. An error after lock() is
+// Device supplies a reserved UART, a separate USB endpoint and private
+// PSRAM pages reserved upfront. An error after lock() is
 // terminal: caller must leave the rail and UART undisturbed.
 template<class Device>
 const char* session(Device& d) {
@@ -116,11 +130,12 @@ const char* session(Device& d) {
     const auto report = std::string("INFO A7682E ") + id.rev + (lfota ? " 1" : " 0");
     package::Line line;
     package::Upload upload;
-    uint8_t* data = nullptr;
+    package::Pages* data = nullptr;
     bool informed = false;
     const auto start = d.now();
     uint32_t last = start;
     while (uint32_t(d.now()-last)<150000u && uint32_t(d.now()-start)<2700000u) {
+        if (!d.ok()) return "link";
         const int c = d.hostRead();
         if (c < 0) { d.pause(2); continue; }
         View frame;
@@ -141,9 +156,9 @@ const char* session(Device& d) {
             if (!data) return "memory";
             d.reply("READY");
         } else if (frame == "JACCE7 APPLY") {
-            return applyChecked(d,id,upload,data);
+            return applyChecked(d,id,upload,*data);
         } else {
-            if (!upload.append(frame,data)) return "block";
+            if (!upload.append(frame,*data)) return "block";
             d.reply("ACK " + std::to_string(upload.used));
         }
         last = d.now();

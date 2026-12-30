@@ -34,7 +34,7 @@ esp_pm_lock_handle_t noSleep=nullptr;
 usb_phy_handle_t phy=nullptr;
 struct Frame { uint16_t n; uint8_t bytes[CFG_TUD_NET_MTU]; };
 
-// lwIP must never wait for the USB task, including while the host is suspended.
+// The network stack must never wait for the USB task, including during host suspend.
 esp_err_t send(void*, void* p, size_t n) {
     if (!enabled || !permitted || n<14 || n>CFG_TUD_NET_MTU) return ESP_FAIL;
     auto* f=static_cast<Frame*>(malloc(sizeof(Frame)));
@@ -186,7 +186,7 @@ void observe(bool onLte,bool cable) { if (!onLte || !cable) stop(); }
 } // namespace jacce::fw::usbnet
 
 using namespace jacce::fw::usbnet;
-// Both hooks run on lwIP's serialized input path. Remember the address before
+// Both hooks run on the serialized input path. Remember the address before
 // reverse NAT so unsolicited WAN packets cannot be routed to the USB peer.
 static const pbuf* inputPacket;
 static int inputId;
@@ -210,7 +210,7 @@ extern "C" int jacce_ipv4_forward(pbuf* p) {
     auto dest=ip4_current_dest_addr()->addr;
     bool accept=canRoute(true,lanId,wanId,netif_get_index(netif_default),inputId,
         netif_get_index(out),ntohl(ip4_current_src_addr()->addr),ntohl(dest),before==wanIp && dest!=before);
-    return accept ? -1 : 0; // keep lwIP multicast/broadcast restrictions
+    return accept ? -1 : 0; // Preserve multicast and broadcast restrictions.
 }
 extern "C" bool tud_network_recv_cb(const uint8_t* data,uint16_t n) {
     if (enabled && permitted && lan && n>=14 && n<=CFG_TUD_NET_MTU &&
@@ -221,7 +221,7 @@ extern "C" bool tud_network_recv_cb(const uint8_t* data,uint16_t n) {
             esp_netif_receive(lan,copy,n,copy); // ethernetif owns the copy, including on failure
         }
     }
-    return false; // have TinyUSB immediately rearm its receive buffer
+    return false; // Rearm the receive buffer immediately.
 }
 extern "C" uint16_t tud_network_xmit_cb(uint8_t* dst,void* src,uint16_t len) {
     if (len>CFG_TUD_NET_MTU) return 0;

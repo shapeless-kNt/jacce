@@ -5,8 +5,8 @@
 
 namespace jacce::fw::phone {
 
-// Some A76xx PDP configurations alternate IPCP Configure-Reject and
-// Configure-Nak indefinitely. Observe only the opening PPP handshake.
+// Check for alternating IPCP Configure-Reject and Configure-Nak
+// replies only during the opening PPP handshake.
 // Validate the RFC 1662 FCS across arbitrary DLCI 2 fragments, retaining
 // just the header. Never inspect or modify negotiated addresses or DNS.
 class IpcpGuard {

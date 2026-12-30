@@ -7,7 +7,10 @@
 
 namespace jacce::modem {
 
-enum class SimAction : uint8_t { Info, Pin, Puk, Ussd, Cancel, AutoNetwork, EnableIms, SetApn, AutoApn, PppIpv4 };
+enum class SimAction : uint8_t {
+    Info, Pin, Puk, Ussd, Cancel, AutoNetwork, EnableIms, SetApn, AutoApn, PppIpv4,
+    RadioMode, ScanOperators, SelectOperator, AtCommand, RecoverNetwork
+};
 
 inline bool simDigits(std::string_view s, size_t lo, size_t hi) {
     return s.size() >= lo && s.size() <= hi && s.find_first_not_of("0123456789") == s.npos;

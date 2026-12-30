@@ -1,4 +1,5 @@
 #include "../IrcMatch.h"
+#include "../ChatDrafts.h"
 #include "Apps.h"
 #include "../RetryWindow.h"
 #include "Banner.h"
@@ -28,6 +29,7 @@ class BitchX final : public PagedApp {
         irc::Display::Window display;
         unsigned unread=0, network=0;
         int scroll=-1;
+        chatdraft::Snapshot snapshot;
     };
     irc::Roster roster[irc::networks];
     irc::Jobs jobs[irc::networks];
@@ -141,7 +143,18 @@ class BitchX final : public PagedApp {
     irc::Config resume[irc::networks];
     RetryWindow retry[irc::networks];
     bool wanted[irc::networks]{};
+    void privateDrafts(unsigned id,bool keep) {
+        if(servers[id].empty()) return;
+        for(unsigned i=0;i<windows.size();++i) {
+            auto& w=windows[i];
+            if(w.network!=id || w.detached || !w.question.empty() || w.oneChar ||
+               (i==current && passwordField) || !chatdraft::ircMessage(w.target,w.draft)) continue;
+            if(keep) w.snapshot.keep(shell::model(),chatdraft::key('1',servers[id]+":"+std::to_string(serverPort[id])+" "+w.target),w.draft);
+            else w.snapshot.resume(shell::model(),w.draft);
+        }
+    }
     void forget(unsigned id){
+        privateDrafts(id,true);
         wanted[id]=false;retry[id].reset();resume[id].forget();resume[id]={};
     }
     std::vector<Window> windows;
@@ -1202,23 +1215,36 @@ class BitchX final : public PagedApp {
     void stop() {
         composeKey=0;
         shell::backend().ircStop();
+        for(unsigned i=0;i<irc::networks;++i) forget(i);
         passwordField=0;
         cfg.forget(); cfg.account.clear();
         windows.clear(); windowStack.clear();previous=0; completion={};
         for(unsigned i=0;i<irc::networks;++i) {
             roster[i]={}; recalls[i]={}; display[i]={};hooks[i]={};channels[i]={};
             jobs[i].rows.clear(); history[i].clear(); stack[i].clear();vars[i]={};
-            forget(i);closed[i]=false; servers[i].clear(); autoRoom[i].clear(); library[i]={};profile[i]={};
+            closed[i]=false; servers[i].clear(); autoRoom[i].clear(); library[i]={};profile[i]={};
             macros[i].clear(); lastSender[i].clear();
         }
     }
 public:
     const char* id() const override { return "bitchx"; }
+    bool taskRunning() const override { return wanted[0] || wanted[1]; }
+    size_t cacheSize() const override {
+        size_t n=windows.capacity()*sizeof(Window);
+        for(const auto& w:windows) n+=tasks::bytes(w.log)+tasks::bytes(w.draft);
+        return n;
+    }
+    void endTask() override {
+        stop();
+        std::vector<Window>().swap(windows);
+        current=0;
+    }
     const char* name() const override { return "BitchX"; }
     const char* icon() const override { return LV_SYMBOL_RIGHT; }
     char shortcut() const override { return 'x'; }
     void onStop() override {
         if(input&&!passwordField&&!windows.empty())windows[current].draft=lv_textarea_get_text(input);
+        for(unsigned i=0;i<irc::networks;++i) privateDrafts(i,true);
         input=output=jump=status=bannerImage=nullptr;
         passwordField=0;cfg.forget();
         if(!wanted[0]&&!wanted[1])stop();
@@ -1429,6 +1455,7 @@ public:
 protected:
     void build(lv_obj_t* root,const Page&) override {
         if(windows.empty()) { welcome(); started=lv_tick_get(); }
+        else for(unsigned i=0;i<irc::networks;++i) privateDrafts(i,false);
         auto* pg=w::page(root);
         body_=w::scrollBody(pg);
         showBanner(body_);

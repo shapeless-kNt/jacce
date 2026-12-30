@@ -2,7 +2,7 @@
 #include "Volumes.h"
 #include "tusb.h"
 
-// Define the TinyUSB callbacks in exactly one translation unit. Hardware
+// Define USB callbacks in exactly one translation unit. Hardware
 // and host tests provide the same two independent block interfaces.
 namespace jacce::fw::drives {
 namespace {
@@ -101,7 +101,7 @@ int32_t transfer(bool write,uint8_t lun,uint32_t lba,uint32_t offset,uint8_t* da
             std::memcpy(current+used*Sector,data,bytes);
             if (used+n==run) {
                 // Only complete runs can overlap USB. The final one always
-                // finishes synchronously before TinyUSB can send success.
+                // finishes synchronously before the USB stack can send success.
                 ok=c.finish();
                 if (ok && c.pipeline && left>run) {
                     worker.start(true,c.start,current,run);
@@ -156,7 +156,7 @@ extern "C" bool jacce_msc_begin(uint8_t lun,bool write,uint32_t lba,uint16_t blo
     if (batch) command={lba,lba,blocks,limit,lun,write,pipeline};
     return true;
 }
-extern "C" uint8_t tud_msc_get_maxlun_cb() { return unitCount; } // TinyUSB subtracts one
+extern "C" uint8_t tud_msc_get_maxlun_cb() { return unitCount; } // The device stack subtracts one
 extern "C" void tud_msc_inquiry_cb(uint8_t lun,uint8_t vendor[8],uint8_t product[16],uint8_t rev[4]) {
     memcpy(vendor,"jacce   ",8);
     memcpy(product,internalFirst && lun==0?"Internal        ":"microSD         ",16);
@@ -193,7 +193,7 @@ extern "C" bool tud_msc_start_stop_cb(uint8_t lun,uint8_t,bool start,bool eject)
 }
 extern "C" void tud_msc_scsi_complete_cb(uint8_t lun,const uint8_t cmd[16]) {
     // BOT serializes commands. Only commit the matching START STOP UNIT
-    // (LoEj=1, Start=0) once TinyUSB confirms delivery of its success CSW.
+    // (LoEj=1, Start=0) once the stack confirms delivery of the success CSW.
     if (lun < unitCount && lun == pendingEject &&
         cmd[0] == SCSI_CMD_START_STOP_UNIT && (cmd[4] & 3) == 2)
         units[lun].ejected = true;

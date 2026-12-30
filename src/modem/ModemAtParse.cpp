@@ -14,7 +14,7 @@ std::string_view trim(std::string_view s) {
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
-// A7682E may give the same CMS result as a number or a verbose final.
+// Accept a numeric CMS result or a verbose final response.
 // Match the entire ASCII description so unrelated errors stay unknown.
 bool isCmsNetworkTimeout(std::string_view text) {
     constexpr std::string_view name = "network timeout";
@@ -188,7 +188,7 @@ bool parseClcc(std::string_view line, Clcc& out) {
         if (!copyField(f[5], c.number, sizeof c.number)) return false;
     }
     if (n >= 7 && !f[6].empty() && !parseIntRange(f[6], 0, 255, c.type)) return false;
-    // A76XX section 7.2.6. Optional CLI validity follows alpha and priority on GSM.
+    // Optional CLI validity follows alpha and priority on GSM (section 7.2.6).
     if (c.dir == 1 && n >= 10 && !f[9].empty())
         parseIntRange(f[9], 0, 4, c.validity);
     out = c;
@@ -272,8 +272,11 @@ bool parseCpsi(std::string_view line, ServingCell& out) {
     out = {};
     Field f[kLimitFields];
     size_t n;
-    if (!fieldsAfter(line, "+CPSI:", f, n) || n < 2 || f[0].quoted ||
-        f[1].quoted || f[1].text != "Online") return false;
+    if (!fieldsAfter(line, "+CPSI:", f, n) || n < 2 || f[0].quoted || f[1].quoted) return false;
+    // An explicit absence of coverage is a valid observation, distinct
+    // from a timeout, an unsupported query or malformed metrics.
+    if (f[0].text=="NO SERVICE" && n==2 && !f[1].text.empty()) return true;
+    if (f[1].text != "Online") return false;
     if (f[0].text == "GSM" && n == 9) {
         out.tech = "GSM";
         return true;
@@ -284,7 +287,7 @@ bool parseCpsi(std::string_view line, ServingCell& out) {
         if (f[6].quoted || !afterPrefix(f[6].text, "EUTRAN-BAND", band) ||
             band.empty() || !isDigit(band.front()) ||
             !parseIntRange(Field{band}, 1, 88, out.lte_band)) return false;
-        // SIMCom A76XX manual V2.04 §4.2.9. These are encoded reports,
+        // AT command manual V2.04 section 4.2.9. These are encoded reports,
         // not signed dBm/dB or RSSI. Ignore placeholders such as 255.
         int32_t value;
         if (parseIntRange(f[10], 0, 34, value)) out.rsrq_x2 = value - 40;

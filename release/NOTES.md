@@ -1,48 +1,47 @@
-# jacceOS 0.5c-2 · LILYGO T-Deck MAX
+[Italiano](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#italiano) · [English](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#english) · [Español](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#español)
 
 ## Italiano
 
-La revisione grafica **r1** aggiorna il logo in Avvio e Info. La versione indicata dal dispositivo resta 0.5c-2.
+jacceOS 0.5d per T-Deck MAX con modem A7682E.
 
-- **File** · Tocca per aprire, tieni premuto per le proprietà. Puoi copiare o spostare più file in background. Il modem richiede il PIN.
-- **Audio e RSS** · Ascolta la radio mentre leggi le notizie. Scegli un intervallo per ogni feed e il microfono per le note vocali.
-- **Telefono** · Salva un numero dal tastierino. La registrazione facoltativa richiede PIN e microSD. Prima dell’uso leggi l’avvertenza e verifica entrambe le voci con una prova autorizzata.
-- **RRC** · Tocca un nickname per vedere i dati disponibili. Se il mittente ha un indirizzo LXMF puoi aggiungerlo ai contatti.
+**Se usi già jacceOS, scegli Aggiornamento app.** Conserva una copia privata dei tuoi dati. L’installazione completa è destinata a un dispositivo da inizializzare e può cancellare i dati interni.
 
-Per aggiornare un MAX compatibile scegli **App** a `0x10000`. **Full** a `0x0` è per la prima installazione. Fai prima un backup. La registrazione è disattivata all’installazione. Ottieni tutti i consensi richiesti. Il modem può conservare audio temporaneo in chiaro dopo un reset. Le esportazioni sulla scheda sono leggibili da chi ha accesso alla microSD.
+- **Backup su microSD.** In Impostazioni → Sicurezza e privacy salva impostazioni, identità, chiavi, messaggi e archivi gestiti in `/jacce.txt`. Il file di testo è cifrato con il codice di sblocco. Include i profili per SIM, l’APN manuale e il volume di chiamata. Il ripristino sostituisce i dati di destinazione e richiede il codice originale della copia.
+- **Rete mobile.** Scegli i servizi, la tecnologia radio e l’operatore in pagine separate. La barra di stato indica la tecnologia in uso. La ricerca manuale sospende temporaneamente il servizio, comprese le chiamate di emergenza. La disponibilità dipende da modem, SIM e copertura.
+- **Telefono.** Scorri per sbloccare e inizia a inserire il codice entro cinque secondi. Il tastierino 3 × 4 è disponibile anche durante la chiamata. Dalla schermata del codice, Emergency apre il tastierino dedicato.
+- **Attività.** Apri i controlli rapidi per vedere la memoria disponibile, tornare a un’app o confermarne la chiusura. RSS conserva fino a tre feed in memoria.
+- **USB e modem.** La seriale autorizzata può riprendere dopo il riavvio a cavo collegato. Il dispositivo resta bloccato. La manutenzione del modem è separata e richiede un pacchetto differenziale compatibile e una conferma locale.
 
-[Guida](https://github.com/shapeless-kNt/jacce/blob/0.5c-2-r1/docs/guide.it.md) · [USB](https://shapeless-knt.github.io/jacce/#it)
+[Guida illustrata](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.it.md) · [Backup e ripristino](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/backup.md) · [Installazione USB](https://shapeless-knt.github.io/jacce/)
 
 ## English
 
-The **r1** artwork revision updates the logo on the boot and About screens. The device still reports version 0.5c-2.
+jacceOS 0.5d for T-Deck MAX with the A7682E modem.
 
-- **Files** · Tap to open or hold for properties. Copy or move multiple files in the background. Modem access requires your PIN.
-- **Audio and RSS** · Listen to the radio while reading the news. Choose a refresh interval for each feed and a microphone for voice notes.
-- **Phone** · Save a number from the dialer. Optional call recording requires a PIN and microSD. Read the notice and verify both voices on an authorized test call first.
-- **RRC** · Tap a nickname for sender details. Add the sender to Contacts when an LXMF address is available.
+**Already using jacceOS? Choose App update.** Keep a private copy of your data. Full installation is for setting up a device from scratch and can erase internal data.
 
-Update a compatible MAX with **App** at `0x10000`. Use **Full** at `0x0` for a fresh install. Back up first. Recording is off on first install. Obtain all required consents. A reset can leave unencrypted temporary audio on the modem. Anyone with the microSD can read exported files.
+- **microSD backup.** In Settings → Security & privacy, save settings, identities, keys, messages and managed files to `/jacce.txt`. Your passcode protects this encrypted text file. It includes per-SIM profiles, the manual APN and call volume. Restoring replaces the destination data and requires the original backup passcode.
+- **Mobile network.** Choose services, radio technology and operator on separate pages. The status bar shows the technology in use. A manual search temporarily interrupts service, including emergency calls. Availability depends on the modem, SIM and coverage.
+- **Phone.** Slide to unlock and start entering your passcode within five seconds. The 3 × 4 keypad is also available during calls. On the passcode screen, Emergency opens a dedicated keypad.
+- **Tasks.** Open Quick Controls to see available memory, return to an app or confirm that you want to close it. RSS keeps up to three feeds in memory.
+- **USB and modem.** An authorized serial session can resume after a restart while the cable stays connected. The device remains locked. Modem maintenance is separate and requires a compatible delta package and local confirmation.
 
-[Guide](https://github.com/shapeless-kNt/jacce/blob/0.5c-2-r1/docs/guide.en.md) · [USB](https://shapeless-knt.github.io/jacce/#en)
+[Illustrated guide](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.en.md) · [USB installation](https://shapeless-knt.github.io/jacce/)
 
 ## Español
 
-La revisión gráfica **r1** actualiza el logotipo de inicio e información. El dispositivo sigue mostrando la versión 0.5c-2.
+jacceOS 0.5d para T-Deck MAX con módem A7682E.
 
-- **Archivos** · Toca para abrir o mantén pulsado para ver las propiedades. Copia o mueve varios archivos en segundo plano. El módem requiere PIN.
-- **Audio y RSS** · Escucha la radio mientras lees las noticias. Elige un intervalo por fuente y un micrófono para las notas de voz.
-- **Teléfono** · Guarda un número desde el teclado. La grabación opcional requiere PIN y microSD. Lee el aviso y verifica ambas voces en una prueba autorizada.
-- **RRC** · Toca un apodo para ver los datos del remitente. Si tiene dirección LXMF, puedes añadirlo a tus contactos.
+**Si ya utilizas jacceOS, elige Actualización de la aplicación.** Conserva una copia privada de tus datos. La instalación completa está pensada para configurar el dispositivo desde cero y puede borrar los datos internos.
 
-Para actualizar un MAX compatible usa **App** en `0x10000`. **Full** en `0x0` sirve para una instalación limpia. Haz antes una copia de seguridad. La grabación está desactivada al instalar. Obtén todos los consentimientos necesarios. Un reinicio puede dejar audio temporal sin cifrar en el módem. Quien tenga acceso a la microSD puede leer los archivos exportados.
+- **Copia en microSD.** En Ajustes → Seguridad y privacidad, guarda ajustes, identidades, claves, mensajes y archivos gestionados en `/jacce.txt`. El archivo de texto se cifra con el código de desbloqueo. Incluye los perfiles de cada SIM, el APN manual y el volumen de llamadas. La restauración sustituye los datos de destino y requiere el código original de la copia.
+- **Red móvil.** Elige los servicios, la tecnología de radio y el operador en páginas separadas. La barra de estado indica la tecnología en uso. La búsqueda manual interrumpe temporalmente el servicio, incluidas las llamadas de emergencia. La disponibilidad depende del módem, la SIM y la cobertura.
+- **Teléfono.** Desliza para desbloquear y empieza a introducir el código en cinco segundos. El teclado de 3 × 4 también está disponible durante las llamadas. En la pantalla del código, Emergency abre un teclado específico.
+- **Tareas.** Abre los controles rápidos para consultar la memoria disponible, volver a una aplicación o confirmar su cierre. RSS conserva hasta tres canales en memoria.
+- **USB y módem.** La sesión serie autorizada puede reanudarse tras reiniciar si el cable sigue conectado. El dispositivo permanece bloqueado. El mantenimiento del módem se realiza por separado y requiere un paquete diferencial compatible y confirmación local.
 
-[Guía](https://github.com/shapeless-kNt/jacce/blob/0.5c-2-r1/docs/guide.es.md) · [USB](https://shapeless-knt.github.io/jacce/#es)
+[Guía ilustrada](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.es.md) · [Instalación USB](https://shapeless-knt.github.io/jacce/)
 
-## SHA-256
+---
 
-```text
-bd4de57aaf0ef9f4d195321adc59f27bc1fac2de4cd384dc15373f1b43a2ce3e  jacce-0.5c-2-library-sources.tar.xz
-12eafbf228b518247c0e8b326a10ce384e88abebd249eb70adb1fe208f3e72aa  jacce-0.5c-2-T-Deck-MAX-app.bin
-bdd41c046302f7c46b89f4f08c2ef104b9be201c0d59cc6f8ac8bca35efd809b  jacce-0.5c-2-T-Deck-MAX-full.bin
-```
+[App · 0.5d](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d-T-Deck-MAX-app.bin) · [Full · 0.5d](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d-T-Deck-MAX-full.bin) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d.zip) · [SHA-256](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/SHA256SUMS)

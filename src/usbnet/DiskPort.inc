@@ -59,7 +59,7 @@ void jacce_disk_prepare(void) {
     if (!e || !jacce_disk_scratch) return;
     sem_take(e);
     if (!e->fd_count) {
-        // Populate LittleFS's own allocation window without compacting
+        // Populate the filesystem allocation window without compacting
         // directories. The snapshot can only veto an allocation.
         lfs_size_t saved = e->cfg.compact_thresh;
         e->cfg.compact_thresh = (lfs_size_t)-1;
@@ -88,7 +88,7 @@ bool jacce_disk_commit(const char *path, const void *data, size_t size) {
         jacce_prepare_one(e->fs, jacce_goal);
     int err = jacce_disk_replace(e->fs, path + sizeof("/littlefs") - 1, data, size);
     // Small initial reserve. Only expand after sustained writes, up to
-    // 192 sectors of physical flash (<10% of the MAX data partition).
+    // 192 sectors of physical flash (under 10% of the board data partition).
     // No work is queued once the current allocation window runs out.
     if (!err && ahead.stop && size >= 4096 && jacce_goal < 192) {
         jacce_goal += 2*(size/JACCE_BLOCK);

@@ -1,48 +1,100 @@
 [**Italiano**](README.md) · [English](README.en.md) · [Español](README.es.md) &nbsp; · &nbsp; [Guida illustrata](#guida-illustrata) · [Installazione e configurazione USB](#aggiornamento-da-usb) · [Scarica jacceOS](#scarica-jacceos) · [Compilazione](#compilazione)
 
-![jacceOS 0.5c-2 per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos-0.5c.svg)
+![jacceOS 0.5d per T-Deck MAX · shapeless-kNt/jacce](docs/jacceos-0.5d.svg)
 
-**jacceOS** è un sistema operativo per **LILYGO T-Deck MAX** che permette di comunicare anche dove non arriva il segnale cellulare. Con LoRa e [Reticulum](https://reticulum.network/) puoi scambiare messaggi privati via LXMF e partecipare alle stanze RRC quando la rete radio raggiunge l’hub. Con una SIM puoi anche telefonare, inviare SMS e usare i dati LTE.
-
-Le radici del progetto sono in Abruzzo. A Pescara, l’associazione di cultura hacker [Metro Olografix](https://olografix.org/), fondata nel 1994, ha avviato [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) per tenere in contatto le comunità anche quando le reti tradizionali si interrompono. Su questa rete Michelangelo ha sviluppato [Bothy](https://github.com/Metro-Olografix/bothy). **jacce** ne è un fork indipendente.
-
-Il nome unisce due tradizioni di montagna. Nelle Highlands scozzesi, un *bothy* è un rifugio spartano. A Scanno, sull’Appennino abruzzese, *iaccë* significa «stazzo», il luogo dove i pastori si fermavano per la notte con il gregge. [La storia di jacce](docs/guide.it.md#da-pescara-allappennino)
+**jacceOS 0.5d** porta messaggi radio, telefonia e mappe su **T-Deck MAX**. Dove manca il segnale cellulare, puoi inviare messaggi privati LXMF su LoRa e [Reticulum](https://reticulum.network/) o entrare in una stanza RRC se la rete raggiunge l’hub. Con una SIM e copertura compatibili puoi telefonare, inviare SMS e usare i dati mobili.
 
 [![Installa e configura jacce via USB](web/configure-it.svg)](https://shapeless-knt.github.io/jacce/#it)
 
-[Novità della 0.5c-2](release/NOTES.md#italiano) · [Apri la guida in un’unica pagina](docs/guide.it.md) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip) · [SHA-256](release/SHA256SUMS)
+[Novità della 0.5d](release/NOTES.md#italiano) · [Apri la guida in un’unica pagina](docs/guide.it.md) · [Firmware](release/) · [SHA-256](release/SHA256SUMS)
 
-| Home | Applicazioni | File | Note vocali |
+[Primi passi](#da-dove-cominciare) · [Impostazioni](#impostazioni-a-colpo-docchio) · [Rete cellulare](#rete-cellulare) · [Attività e RSS](#attività-e-lettore-rss) · [Backup](#backup-e-ripristino)
+
+| Home | Chat RRC | Mappa GPS | Note vocali |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screens/it/home.png" width="172" alt="Home"> | <img src="docs/screens/it/apps.png" width="172" alt="Applicazioni"> | <img src="docs/screens/it/files.png" width="172" alt="File"> | <img src="docs/screens/it/voice-controls.png" width="172" alt="Note vocali"> |
-
-| Chat RRC | Strumenti | Mappa GPS | Controlli rapidi |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screens/it/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/it/tools.png" width="172" alt="Strumenti"> | <img src="docs/screens/it/gps-map.png" width="172" alt="Mappa GPS"> | <img src="docs/screens/it/quick-controls.png" width="172" alt="Controlli rapidi"> |
-
-> [!CAUTION]
-> **In emergenza non affidarti soltanto a jacceOS.** Tieni a portata di mano un telefono funzionante. Le chiamate di emergenza e gli avvisi SOS non sono stati verificati dall’inizio alla fine su hardware reale. In modalità Archivio la telefonia è sospesa. **Non fare chiamate di prova al [112](https://digital-strategy.ec.europa.eu/it/policies/112).**
-
-## Novità della 0.5c-2
-
-- **File** · Tocca per aprire, tieni premuto per le proprietà. Puoi copiare o spostare più file in background. Il modem richiede il PIN.
-- **Audio e RSS** · Ascolta la radio mentre leggi le notizie. Scegli un intervallo per ogni feed e il microfono per le note vocali.
-- **Telefono** · Salva un numero dal tastierino. La registrazione facoltativa richiede PIN e microSD. Prima dell’uso leggi l’avvertenza e verifica entrambe le voci con una prova autorizzata.
-- **RRC** · Tocca un nickname per vedere i dati disponibili. Se il mittente ha un indirizzo LXMF puoi aggiungerlo ai contatti.
+| <img src="docs/screens/it/home.png" width="172" alt="Home"> | <img src="docs/screens/it/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/it/gps-map.png" width="172" alt="Mappa GPS"> | <img src="docs/screens/it/voice-controls.png" width="172" alt="Note vocali"> |
 
 ## Da dove cominciare
 
-Al primo avvio crea il tuo codice di sblocco. Sulla Home tocca **Apri app**. Dalla barra di stato puoi scegliere le radio da usare.
+1. **Crea il codice di sblocco.** Al primo avvio scegli un PIN di sei cifre o una frase più lunga. È distinto dal PIN della SIM. Per sbloccare, trascina la freccia verso destra e rilascia dopo almeno tre quarti della barra. Inizia a digitare entro 5 secondi. Poi il tastierino si chiude dopo 20 secondi di inattività.
+2. **Scegli come comunicare.** Tocca la barra di stato per aprire i controlli rapidi. Attiva le radio che ti servono e regola separatamente luce dello schermo, tastiera e volume. In **Messaggi → LoRa** scegli **LXMF diretto** per scrivere a una persona oppure **Chat RRC** per scegliere un hub e una stanza.
+3. **Apri le app dalla Home.** Premi `S` per le impostazioni, `U` per le utilità o `E` per i media. Le mappe offline, le note, le sveglie e l’agenda restano disponibili anche senza rete.
 
-| Attività | Da dove iniziare |
+### Blocco, telefono e SOS
+
+**Chiamate e messaggi.** La rubrica è condivisa tra Telefono e SMS. Apri **Recenti** per richiamare un numero e **Messaggi → SMS** per riprendere una conversazione. Le opzioni di registrazione richiedono il supporto del modem e il consenso previsto per la chiamata.
+
+Con il MAX bloccato, una pressione di **BOOT** mette lo schermo a riposo. Cinque pressioni rapide aprono il pannello SOS. Anche qui i cursori confermano l’azione al rilascio, da tre quarti della corsa in poi.
+
+**[Emergency](docs/guide.it.md#emergency)** apre dal PIN un tastierino vuoto, senza rubrica o cronologia. Puoi comporre solo i numeri consentiti in base alla SIM e alla rete. Il tastierino 3×4 conserva la stessa disposizione in Telefono, in emergenza e durante le chiamate. Le lettere aiutano a trovare le cifre, con `*`, `0` e `#` nell’ultima riga. Durante la chiamata mostra i tasti per inviare toni DTMF e nascondili per tornare ai controlli audio.
+
+> [!CAUTION]
+> **In emergenza non affidarti soltanto a jacceOS.** Tieni a portata di mano un telefono funzionante. Le chiamate di emergenza, incluso il 112, e gli avvisi SOS non sono stati verificati dall’inizio alla fine su hardware reale. In modalità Archivio la telefonia è sospesa. **Non fare chiamate di prova ai numeri di emergenza.**
+
+## Impostazioni a colpo d’occhio
+
+Le otto sezioni sono tutte nella prima schermata. Tocca **Cerca** per raggiungere una voce per nome o **?** per l’aiuto della pagina, quando disponibile.
+
+| Sezione | Cosa puoi regolare |
 | --- | --- |
-| [Primo avvio](docs/guide.it.md#1-primo-accesso-home-e-tastiere) | Crea il codice personale. Non esiste un PIN di fabbrica. |
-| [Chiamate e SMS](docs/guide.it.md#lte-dai-controlli-rapidi) | Tocca la barra di stato e scegli **LTE voce** o **LTE v+d**. |
-| [Messaggi diretti](docs/guide.it.md#3-messaggi-privati-e-nodo-lxmf) | Apri **Messaggi → LoRa → LXMF diretto**. |
-| [Stanze RRC](docs/guide.it.md#collegarsi-a-chat-rrc) | Apri **Messaggi → LoRa → Chat RRC**, scegli l’hub ed entra in una stanza. |
-| [Autonomia](docs/guide.it.md#profili-energetici) | Scegli **Impostazioni → Gestione energia → Profilo energetico → Massimo risparmio**. |
+| [Rete cellulare](#rete-cellulare) | Servizi, tecnologia radio, operatore, dati, SIM e diagnostica |
+| Connessioni | Wi-Fi, collegamenti di prossimità, LoRa e Reticulum |
+| Telefono | Chiamate, audio e regole di registrazione |
+| Avvisi e SOS | Notifiche, suonerie, vibrazioni, destinatari di emergenza e allarme caduta |
+| [Sicurezza e privacy](#backup-e-ripristino) | Codice di sblocco, blocco schermo, dati visibili e backup su microSD |
+| Gestione energia | Profili di consumo, sensori e attività in background |
+| Schermo e font | Illuminazione, caratteri, dimensioni del testo e sfondo |
+| Dispositivo e tasti | Lingua, ora, tasti, USB, informazioni e registri |
+
+### Messaggi e percorsi radio
+
+In **Connessioni → LoRa** controlla regione, frequenza, larghezza di banda, fattore di espansione, codifica, potenza e antenna. Ricezione e trasmissione sono indipendenti. I nodi devono usare parametri compatibili. Per le note vocali e i messaggi diretti apri [LXMF](docs/guide.it.md#3-messaggi-privati-e-nodo-lxmf).
+
+In **Connessioni → Reticulum** puoi aggiungere un nodo TCP, impostare i codici di accesso IFAC e regolare la preferenza dei percorsi con **Gravity**. Il collegamento TCP può usare Wi-Fi o LTE. Le [stanze RRC](docs/guide.it.md#4-stanze-rrc-e-chat-di-prossimità) richiedono anche un hub raggiungibile. La chat sperimentale via BLE permette di abbinare dispositivi vicini. Per le stanze locali su Wi-Fi usa lo stesso canale e la stessa chiave.
+
+### Rete cellulare
+
+Il primo pulsante dei controlli rapidi apre i servizi cellulari e, a modem acceso, la tecnologia radio. In **Impostazioni → Rete cellulare** trovi anche le opzioni per la SIM e l’operatore.
+
+| Per scegliere… | Apri | Opzioni |
+| --- | --- | --- |
+| I servizi | **Voce e dati** | Spento · Solo dati · Voce e SMS · Voce, SMS e dati |
+| Le reti ammesse | **Tecnologia radio** | Automatico, Solo LTE 4G o Solo GSM 2G |
+| L’operatore | **Selezione rete** | Automatico oppure **Cerca reti**. Confronta nome, codice, tecnologia e disponibilità. Conferma la rete da associare alla SIM. |
+| La connessione dati | **Dati cellulare** | APN automatico o manuale, connessione su richiesta o sempre attiva, consumo dati e tethering USB |
+| L’accesso e la voce | **SIM** e **IMS e chiamate** | PIN, PUK, gestore, stato IMS e VoLTE |
+
+**Leggere le tacche.** La spunta indica la tua preferenza. In alto a sinistra delle tacche compare la tecnologia confermata dalla rete. **4G** indica LTE, **2G** GSM, **G** GPRS ed **E** EDGE. La rete negozia GPRS ed EDGE. La sigla resta nascosta finché manca una conferma. In modalità solo LTE le chiamate richiedono VoLTE.
+
+La ricerca interrompe il servizio per alcuni minuti e può ritardare anche una chiamata SOS. Al termine il MAX verifica la riconnessione. Vedere una rete nell’elenco non garantisce di potersi registrare. La disponibilità del 2G dipende da modem, SIM, operatore e copertura. Per tornare alla scelta automatica controlla sia **Tecnologia radio** sia **Selezione rete**.
+
+**Diagnostica modem** mostra segnale, registrazione, eventi, versione e funzioni rilevate. In **Console AT** scegli una delle 30 interrogazioni in cinque gruppi o inserisci un comando supportato di massimo 160 caratteri ASCII. Per leggere il segnale invia `AT+CSQ`.
+
+### Attività e lettore RSS
+
+- **Barra di stato → Attività** mostra le app in uso e la memoria stimata per funzione. Tocca il nome per tornare all’app o **×** per chiuderla dopo conferma. Salva prima le modifiche. Termina registrazioni e copie nell’app di origine. Quando serve memoria jacceOS può proporre la stessa schermata.
+- **[Memoria](docs/tasks.md)** mostra per RAM, PSRAM e area grafica i KiB liberi e il blocco contiguo più grande. La grafica dispone di un’area dedicata e il lettore RSS di uno spazio di lavoro riservato.
+- **Media → RSS** legge feed RSS e Atom tramite Wi-Fi o dati mobili. Salva fino a 16 preferiti, scegli gli intervalli e apri un titolo per leggerne la sintesi. La cache conserva fino a tre feed. Chiudendo il lettore da Attività sospendi gli aggiornamenti fino alla riapertura e conservi gli abbonamenti.
+
+| Tastierino in chiamata | Selezione rete | Feed RSS | Backup su microSD |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/it/dtmf.png" width="172" alt="Tastierino in chiamata"> | <img src="docs/screens/it/operator-scan.png" width="172" alt="Selezione rete"> | <img src="docs/screens/it/rss.png" width="172" alt="Feed RSS"> | <img src="docs/screens/it/backup-menu.png" width="172" alt="Backup su microSD"> |
+
+## Backup e ripristino
+
+**Impostazioni → Sicurezza e privacy → Backup su microSD** salva in `/jacce.txt` un unico file di testo cifrato con il codice di sblocco in uso. Il formato **JBK5** raccoglie preferenze, luci e tasti, profili radio, identità e chiavi, rubriche, conversazioni, bozze, registrazioni e file gestiti da jacce. Il firmware e lo spazio libero restano esclusi. Restano separati i dati conservati solo sulla SIM, i file privati del modem e gli altri file personali della scheda.
+
+1. **Salva.** Inserisci la scheda prima dell’avvio, lascia la SIM originale nel MAX e collega l’alimentazione. Salva le modifiche aperte e termina le chiamate. Con **Crea backup** il MAX legge a riposo APN e volume di chiamata, senza dover telefonare. Può accendere brevemente il modem. In silenzio radio usa solo valori già verificati.
+2. **Conserva una seconda copia.** Attendi la verifica e duplica `jacce.txt` su un altro supporto. Ogni salvataggio riuscito sostituisce il precedente. I profili di un massimo di otto SIM conservano APN, famiglia IP, stato IMS, tecnologia e selezione dell’operatore. I comandi AT esterni al profilo gestito non vengono ripetuti.
+3. **Ripristina.** Scegli **Ripristina backup**, inserisci il codice attuale e quello della copia. La conferma sostituisce dati e chiavi del MAX e le cartelle `/jacce`, `/Voice` e `/.jacce051`. Ripristina anche le regole autorizzate di registrazione automatica. Lascia alimentazione e scheda collegate fino al blocco. Usa il codice della copia e verifica separatamente l’esito del profilo modem con la SIM corrispondente.
+
+**Migrazione da 4 a 8 MiB.** La dimensione riguarda lo spazio dell’app. Il trasferimento richiede un firmware di destinazione compatibile con JBK5 e la procedura dedicata alle sue partizioni. Per il primo avvio prepara una scheda con il solo `jacce.txt`. Se il file manca, la 0.5d riconosce anche gli archivi binari `/jacce.jbk`.
+
+[Procedura e limiti](docs/backup.md) · [Dati inclusi](docs/backup-audit.md) · [Formato del file](docs/backup-format.md)
 
 ## Guida illustrata
+
+[Leggi la guida completa](docs/guide.it.md) oppure apri direttamente un capitolo.
 
 <!-- guide:start -->
 
@@ -80,9 +132,7 @@ Se jacceOS è già installato, sblocca il dispositivo e scegli **Seriale**. Apri
 <details>
 <summary><strong>Aggiornare l’app o installare da zero</strong></summary>
 
-Usa questo firmware solo su **LILYGO T-Deck MAX con modem SIMCom A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello della scheda](src/boards/tdeckmax/config/BoardConfig.h). La porta USB identifica solo il chip.
-
-> Per conservare file, chiavi e impostazioni scegli **Aggiornamento app** su un MAX compatibile. **Installazione completa** cancella tutti i 16 MiB della flash. Senza le chiavi originali potresti perdere l’accesso agli archivi cifrati sulla microSD.
+Usa questo firmware solo su **T-Deck MAX con modem A7682E**, ESP32-S3, 16 MiB di flash e 8 MiB di PSRAM. Verifica il [modello della scheda](src/boards/tdeckmax/config/BoardConfig.h). La porta USB identifica solo il chip.
 
 1. Fai una copia separata dei dati della microSD, lascia collegata la batteria e chiudi i monitor seriali. Collega un solo MAX con un cavo dati. Se appare la scelta USB, sbloccalo e scegli **Seriale**.
 2. Apri la [pagina USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato con un browser compatibile con Web Serial. Premi **Installa o aggiorna**, scegli l’operazione, conferma il modello e premi **Connetti e verifica**. Il MAX si riavvia e la telefonia si interrompe.
@@ -93,7 +143,11 @@ Usa questo firmware solo su **LILYGO T-Deck MAX con modem SIMCom A7682E**, ESP32
 
 </details>
 
+La copia USB della memoria flash serve a conservare lo stato del dispositivo. Per trasferire le impostazioni tra firmware compatibili usa [il file cifrato su microSD](#backup-e-ripristino).
+
 ### Configurazione USB
+
+Una sessione **Seriale** autorizzata può riprendere dopo un riavvio software o un reset USB se il cavo resta collegato e alimentato. Il MAX riparte bloccato. Scollegando il cavo o togliendo alimentazione alla porta chiudi la sessione. Anche una sospensione USB prolungata può revocarla.
 
 <details>
 <summary><strong>Configurare il dispositivo e scegliere la modalità USB</strong></summary>
@@ -106,7 +160,7 @@ Per cambiare solo le impostazioni apri **Configura** nella [pagina USB](https://
 
 ### Modalità USB predefinita
 
-Dopo 10 secondi il MAX passa a **Solo ricarica** per impostazione predefinita. Con il dispositivo bloccato, **Seriale** e **Archivio** richiedono lo sblocco anche allo scadere dell’attesa. Il blocco chiude la configurazione dal browser. La modalità USB scelta resta attiva fino a quando scolleghi il cavo o viene a mancare l’alimentazione USB.
+Dopo 10 secondi il MAX passa a **Solo ricarica** per impostazione predefinita. Una nuova sessione Seriale o Archivio richiede lo sblocco. Il blocco interrompe la configurazione dal browser.
 
 Per cambiare modalità a cavo inserito, apri **Configurazione USB → Scegli modalità USB**. Nel menu USB puoi regolare l’attesa e proteggere l’accesso ai file con un codice. Il codice non cifra i file. Se confermi Seriale o Archivio come modalità predefinita, un computer potrebbe accedere automaticamente al MAX sbloccato.
 
@@ -127,28 +181,34 @@ Se il MAX rimane in Archivio, scollega il cavo solo dopo che il computer ha conf
 
 </details>
 
+### Manutenzione del modem
+
+L’aggiornamento di jacceOS lascia invariato il firmware del modem. In **Diagnostica modem** puoi consultare le funzioni rilevate. Il MAX confronta i dati della revisione anche quando il modem restituisce un identificativo breve. Verifica separatamente le funzioni audio, di registrazione e di accesso ai file.
+
+Per [aggiornare il modem, tornare a una revisione precedente o cambiare ramo](docs/baseband-cli.md) tramite **microSD** o **Seriale** occorre un pacchetto differenziale LFOTA ufficiale per la coppia esatta di revisioni. Il pacchetto va procurato separatamente. Verifica variante e impronta SHA-256, salva i file del modem e conferma sul dispositivo. Durante la manutenzione la telefonia è sospesa. Il modem può riavviarsi mentre il MAX mantiene la sessione seriale autorizzata.
+
 ## Scarica jacceOS
 
-[Pacchetto 0.5c-2](https://github.com/shapeless-kNt/jacce/releases/tag/0.5c-2-r1) · [Tutte le versioni](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Sorgenti LGPL](release/jacce-0.5c-2-library-sources.tar.xz)
+[Pacchetto 0.5d](release/) · [Tutte le versioni](https://github.com/shapeless-kNt/jacce/releases) · [SHA-256](release/SHA256SUMS) · [Sorgenti LGPL](release/jacce-0.5d-library-sources.tar.xz)
 
 | Immagine | Indirizzo | Uso |
 | --- | --- | --- |
-| [Applicazione](release/jacce-0.5c-2-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot `app0` attivo e stabile. |
-| [Firmware completo](release/jacce-0.5c-2-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. Sovrascrive le impostazioni NVS e l’applicazione. |
+| [Applicazione](release/jacce-0.5d-T-Deck-MAX-app.bin) | `0x10000` | Aggiornamento con bootloader compatibile, [partizioni corrispondenti](partitions/jacce-16mb.csv) e slot `app0` attivo e stabile. |
+| [Firmware completo](release/jacce-0.5d-T-Deck-MAX-full.bin) | `0x0` | Prima installazione. Sovrascrive le impostazioni NVS e l’applicazione. |
 
 <details>
 <summary>Aggiornare solo l’app da terminale</summary>
 
-Estrai il [pacchetto completo del progetto](https://github.com/shapeless-kNt/jacce/releases/download/0.5c-2-r1/jacce-0.5c-2-r1.zip). Usa lo script e l’immagine dello stesso pacchetto.
+Estrai il pacchetto completo del progetto **jacce-0.5d.zip**. Usa lo script e l’immagine dello stesso pacchetto.
 
-Salva i dati della microSD, chiudi il monitor seriale e collega un solo MAX con un cavo dati. Se compare la scelta USB, sblocca il MAX e scegli **Seriale**. Da PowerShell nella cartella del progetto sostituisci `COM5` con la tua porta.
+Salva i dati della microSD, chiudi il monitor seriale e collega un solo MAX con un cavo dati. Se compare la scelta USB, sblocca il MAX e scegli **Seriale**. Nel terminale, dalla cartella del progetto, sostituisci `COM5` con la tua porta.
 
-```powershell
-py -m pip install esptool==5.7.0
-py .\scripts\update-app.py --port COM5 --write
+```sh
+python3 -m pip install esptool==5.7.0
+python3 scripts/update-app.py --port COM5 --write
 ```
 
-Lo [script](scripts/update-app.py) verifica chip, partizioni, versione e slot attivo. Crea una copia privata in `%USERPROFILE%\jacce-backups` e scrive solo l’applicazione. Ometti `--write` per eseguire esclusivamente la verifica e la copia. Per una prima installazione salva prima la flash e usa il firmware completo. La [manutenzione del modem](docs/baseband-cli.md) è separata.
+Lo [script](scripts/update-app.py) verifica chip, partizioni, versione e slot attivo. Crea una copia privata in `~/jacce-backups` e scrive solo l’applicazione. Ometti `--write` per eseguire esclusivamente la verifica e la copia. Per una prima installazione salva prima la flash e usa il firmware completo. La [manutenzione del modem](docs/baseband-cli.md) è separata.
 
 </details>
 
@@ -159,7 +219,7 @@ Lo [script](scripts/update-app.py) verifica chip, partizioni, versione e slot at
 <details>
 <summary>Compilare il firmware, preparare il sito ed eseguire i test</summary>
 
-Su Linux x86-64, anche in WSL, usa Python 3.12 con `venv` e `pip`, un compilatore C/C++, Git, Bash, curl e coreutils. Scegli cartelle di lavoro esterne alla repo. Il primo comando recupera il firmware Bosch, il secondo verifica i pacchetti, installa gli strumenti e compila per ESP32-S3.
+Usa un ambiente x86-64 compatibile con gli strumenti di compilazione del progetto, Python 3.12 con `venv` e `pip`, un compilatore C/C++, Git, Bash, curl e coreutils. Scegli cartelle di lavoro esterne al progetto. Il primo comando recupera il firmware del sensore di movimento. Il secondo verifica i pacchetti, installa gli strumenti e compila per ESP32-S3.
 
 Esempio di compilazione con data fissata per le dipendenze che leggono `SOURCE_DATE_EPOCH`.
 
@@ -168,7 +228,7 @@ bash scripts/fetch-bhi260ap.sh
 SOURCE_DATE_EPOCH=1797985672 python3 scripts/setup-idf.py --deps ../jacce-deps --build ../jacce-build --jobs 4
 ```
 
-Trovi l’immagine completa in `../jacce-build/jacce-0.5c-2-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
+Trovi l’immagine completa in `../jacce-build/jacce-0.5d-T-Deck-MAX-full.bin` e l’applicazione in `../jacce-build/build/jacce.bin`. Puoi riutilizzare le dipendenze scegliendo una nuova cartella di compilazione vuota. Il [nucleo del protocollo](protocol/) comprende l’archivio Xtensa e i relativi sorgenti. Per ricostruirlo con la toolchain indicata nella [scheda di provenienza](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) usa `bash scripts/fetch-core-sources.sh` e poi `bash protocol/build-xtensa-jacce.sh` con le dipendenze Cargo già in cache.
 
 Per preparare la pagina USB completa con il firmware verificato e le librerie locali, esegui `python3 scripts/prepare-web.py ../jacce-web` scegliendo una cartella di destinazione nuova. Servi la cartella tramite HTTPS.
 
@@ -193,6 +253,12 @@ ctest --test-dir build/host --output-on-failure
 ```
 
 </details>
+
+## Origini del progetto
+
+Le radici del progetto sono in Abruzzo. A Pescara, l’associazione di cultura hacker [Metro Olografix](https://olografix.org/), fondata nel 1994, ha avviato [Abruzzo Off-Grid](https://olografix.org/progetti/abruzzo-off-grid/) per tenere in contatto le comunità anche quando le reti tradizionali si interrompono. Su questa rete Michelangelo ha sviluppato [Bothy](https://github.com/Metro-Olografix/bothy). **jacce** ne è un fork indipendente.
+
+Il nome unisce due tradizioni di montagna. Nelle Highlands scozzesi, un *bothy* è un rifugio spartano. A Scanno, sull’Appennino abruzzese, *iaccë* significa «stazzo», il luogo dove i pastori si fermavano per la notte con il gregge. [La storia di jacce](docs/guide.it.md#da-pescara-allappennino)
 
 ## Registrazione delle chiamate · Avvertenza legale
 

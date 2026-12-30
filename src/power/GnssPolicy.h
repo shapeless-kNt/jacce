@@ -10,6 +10,7 @@ struct GnssInputs {
     bool clock_synced = false;
     uint32_t gnss_syncs = 0;
     bool conserve = false;
+    uint32_t network_syncs = 0;
 };
 
 class GnssPolicy {
@@ -27,11 +28,26 @@ public:
         holding_ = true;
     }
 
-    bool step(const GnssInputs& in, uint32_t now) {
+    bool step(const GnssInputs& in, uint32_t now, bool allowed = true) {
         if (holding_ && int32_t(now - hold_until_) >= 0) holding_ = false;
         if (!started_) {
             started_ = true;
             next_at_ = now;
+        }
+        // Observe successful SNTP callbacks even while the rail is disabled.
+        // Never extend a refresh deadline just because the clock is still valid.
+        if (in.network_syncs != network_syncs_) {
+            network_syncs_ = in.network_syncs;
+            if (in.clock_synced) closeWindow(in, now, true);
+        }
+        // Keep expired deadlines current during long periods with GNSS off.
+        if (!allowed || !in.time_enabled) {
+            if (int32_t(now - next_at_) >= 0) next_at_ = now;
+            if (!allowed) {
+                window_ = false;
+                why_ = Why::Off;
+                return false;
+            }
         }
         if (window_) {
             const bool done = purpose_ == Why::Sync ? in.clock_synced : in.gnss_syncs != syncs_at_open_;
@@ -57,6 +73,14 @@ public:
     }
 
     Why why() const { return why_; }
+
+    // Only batch confirmed clock-only traffic. Keep at least one full
+    // extra nominal period of headroom within a 192-byte slice at low rates.
+    uint32_t serviceMs(uint32_t normal, bool alone, uint32_t detectedBaud, bool full) const {
+        if (full) return 1;
+        if (!alone || holding_ || (why_ != Why::Sync && why_ != Why::Refresh)) return normal;
+        return detectedBaud == 9600 ? 50 : detectedBaud == 38400 ? 20 : normal;
+    }
 
     uint32_t msUntilNextWindow(uint32_t now) const {
         if (window_ || int32_t(now - next_at_) >= 0) return 0;
@@ -96,7 +120,7 @@ private:
     uint32_t next_at_ = 0;
     uint32_t hold_until_ = 0;
     uint32_t retry_ms_ = kFirstRetryMs;
-    uint32_t syncs_at_open_ = 0;
+    uint32_t syncs_at_open_ = 0, network_syncs_ = 0;
 };
 
 }

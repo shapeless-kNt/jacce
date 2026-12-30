@@ -168,8 +168,17 @@ private:
         w::header(pg, TR("Phone"), recent.c_str(), [this] { openRecent(); });
         contactName_ = w::label(pg, "", theme::kFontSmall, false);
         lv_obj_set_style_text_align(contactName_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_height(contactName_, theme::kFontSmall->line_height + 4);
-        number_ = w::textarea(pg, TR("Number"), true);
+        lv_obj_set_style_pad_ver(contactName_, 0, 0);
+        lv_obj_set_height(contactName_, 18);
+        lv_obj_set_style_text_font(contactName_, theme::kFontStatus, 0);
+        auto* entry = w::buttonRow(pg);
+        lv_obj_set_flex_flow(entry, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_ver(entry, 0, 0);
+        lv_obj_set_height(entry, 36);
+        number_ = w::textarea(entry, TR("Number"), true);
+        lv_obj_set_size(number_, 0, 36);
+        lv_obj_set_style_pad_ver(number_, (34 - theme::kFontTitle->line_height) / 2, 0);
+        lv_obj_set_flex_grow(number_, 1);
         lv_obj_set_style_text_font(number_, theme::kFontTitle, 0);
         lv_obj_set_style_text_align(number_, LV_TEXT_ALIGN_CENTER, 0);
         lv_textarea_set_accepted_chars(number_, "+0123456789*# ");
@@ -177,31 +186,22 @@ private:
         lv_textarea_set_max_length(number_, 24);
         lv_textarea_set_text(number_, draft_.c_str());
 
-        static const char* kPad[] = {"1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n",
-                                     "*", "0", "#", "\n", "+", LV_SYMBOL_BACKSPACE, ""};
-        lv_obj_t* pad = lv_btnmatrix_create(pg);
-        lv_btnmatrix_set_map(pad, kPad);
-        w::keypadStyle(pad);
-        lv_obj_set_width(pad, LV_PCT(100));
-        lv_obj_set_flex_grow(pad, 1);
-        lv_obj_set_style_pad_all(pad, 3, 0);
-        lv_obj_set_style_pad_gap(pad, 3, 0);
-        lv_obj_set_style_text_font(pad, theme::kFontTitle, 0);
-        lv_group_remove_obj(pad);
+        w::phoneErase(entry, [this] { lv_textarea_del_char(number_); },
+                      [this] { lv_textarea_set_text(number_, ""); });
+        auto* pad = w::phoneKeypad(pg, [this] { lv_textarea_add_char(number_, '+'); });
         w::on(pad, LV_EVENT_VALUE_CHANGED, [this, pad] {
             const char* t = lv_btnmatrix_get_btn_text(pad, lv_btnmatrix_get_selected_btn(pad));
-            if (!t || !number_) return;
-            if (std::string(t) == LV_SYMBOL_BACKSPACE) lv_textarea_del_char(number_);
-            else lv_textarea_add_text(number_, t);
+            if (t && number_) lv_textarea_add_char(number_, *t);
         });
 
         lv_obj_t* r = w::buttonRow(pg);
         lv_obj_t* b = w::button(r, TR(LV_SYMBOL_CALL " Call"), [this] { call(); }, true);
-        lv_obj_set_width(b, 150);
+        lv_obj_set_style_pad_ver(r, 2, 0);
+        lv_obj_set_size(b, 150, 36);
+        lv_obj_set_style_pad_ver(b, 0, 0);
         lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
         auto* action = w::button(r, "", [this] { showContact(); });
-        lv_obj_update_layout(b);
-        lv_obj_set_height(action, lv_obj_get_height(b));
+        lv_obj_set_height(action, 36);
         lv_obj_set_width(action, 0);
         lv_obj_set_flex_grow(action, 1);
         lv_obj_set_style_pad_hor(action, 1, 0);
@@ -210,6 +210,7 @@ private:
         w::on(number_, LV_EVENT_VALUE_CHANGED, [this] { refreshContact(); });
         refreshContact();
         status_ = w::label(pg, statusLine(), theme::kFontStatus, false);
+        lv_obj_set_height(status_, w::kScreenH - w::kPhonePadTop - w::kPhonePadHeight - 40);
         lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_CENTER, 0);
         lv_group_focus_obj(number_);
     }

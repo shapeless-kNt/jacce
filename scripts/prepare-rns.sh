@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Accept only the pinned tree plus the exact MAX routing patch.
+# Accept only the pinned tree plus the exact board routing patch.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd -P)"
 patch="$repo/protocol/patches/rns-interface-routing.patch"

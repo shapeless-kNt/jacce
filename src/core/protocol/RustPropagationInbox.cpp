@@ -166,6 +166,10 @@ void RustPropagationInbox::poll() {
     }
     if (_stage == Stage::Idle) {
         if (now < _next || _engine->_deleting || d.resources->activeTransfers() || d.links->requestPending()) return;
+        // An automatic sync cannot discover a route offline. Keep it due
+        // without occupying the propagation owner or starting a retry cycle.
+        // Explicit requests and sessions already in progress keep their rules.
+        if (!d.pump || (!_requested && !d.pump->anyInterfaceOnline())) return;
         _owner = d.propagation->claim();
         if (!_owner) { _status = Status::Waiting; return; }
         _journal = {};

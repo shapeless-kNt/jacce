@@ -235,6 +235,7 @@ bool ProtocolRuntime::loadOrCreateIdentity(IdentityManager* idMgr) {
     _destHashStr = toColonHash(_destHashHex);
     _publicKeyHex = toHex(_publicKey, 64);
     _identityLoaded = true;
+    ++_displayRevision;
     return true;
 }
 
@@ -384,6 +385,7 @@ void ProtocolRuntime::end() {
     }
     _nodeOpen = false;
     _identityLoaded = false;
+    ++_displayRevision;
     _normalAnnouncePendingUntil = 0;
     _normalAnnouncePendingLen = 0;
     _announceTiming = 0;
@@ -638,10 +640,7 @@ void ProtocolRuntime::pollPropagation() {
         const auto generation = _pump.interfaceOnline(route.interface_id) ? _pump.interfaceGeneration(route.interface_id) : 0;
         _propagationNodes.routeChanged(key, route, generation, now);
     };
-    for (size_t i = 0; i < handheld::propagation::Nodes::Capacity; ++i)
-        if (const auto* node = _propagationNodes.at(i)) refresh(node->address);
-    const auto& settings = _propagationNodes.settings();
-    if (settings.hasManual) refresh(settings.manual);
+    _propagationNodes.refreshRoutes(now, [&] { return _pump.anyInterfaceOnline(); }, refresh);
     _propagationNodes.select(now, _resources.activeTransfers() == 0 && !_lxmf.propagationBusy() && !_links.requestPending());
 }
 

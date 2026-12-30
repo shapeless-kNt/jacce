@@ -42,6 +42,7 @@ struct NetSettings {
 };
 const char* posixTimezone();
 NetSettings netSettings();
+bool networkSaved();
 void setNetSettings(const NetSettings& ns);
 bool hubConfigured();
 

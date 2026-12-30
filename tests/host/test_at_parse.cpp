@@ -283,9 +283,11 @@ TEST(cpsi_encoded_reports_are_not_signed_dbm_or_rssi) {
     CHECK(s.rsrp==-999 && s.rsrq_x2==-999);
     CHECK(parseCpsi("+CPSI: GSM,Online,001-01,0x0123,1,42,37,0,5", s));
     CHECK(std::string(s.tech)=="GSM" && s.lte_band==-1 && s.rsrp==-999 && s.rsrq_x2==-999);
+    CHECK(parseCpsi("+CPSI: NO SERVICE, Low Power Mode", s));
+    CHECK(!*s.tech && s.lte_band==-1 && s.rsrp==-999 && s.rsrq_x2==-999);
     for (auto line : {"+CPSI: LTE,Offline", "+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND3",
                       "+CPSI: LTE,Online,001-01,0x0010,321,78,EUTRAN-BAND999,1,1,2,22,55,33,1",
-                      "+CPSI: NO SERVICE, Low Power Mode"})
+                      "+CPSI: NO SERVICE, Low Power Mode,unexpected", "+CPSI: NO SERVICE,"})
         CHECK(!parseCpsi(line, s));
 }
 

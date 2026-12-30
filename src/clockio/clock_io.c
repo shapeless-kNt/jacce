@@ -1,4 +1,4 @@
-// Private adapters for the three exact newlib objects selected by clock.cmake.
+// Private adapters for the three runtime objects selected by clock.cmake.
 // They never receive application format strings. strftime itself still parses
 // the user's format and locale. No replacement of any public stdio symbol.
 #include <ctype.h>

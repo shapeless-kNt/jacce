@@ -1,5 +1,5 @@
 #pragma once
-// Executed on the lwIP thread. Default is deny even when no USB session exists.
+// Runs on the network thread. Deny by default, including outside a USB session.
 struct netif;
 struct pbuf;
 #ifdef __cplusplus

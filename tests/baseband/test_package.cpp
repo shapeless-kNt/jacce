@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,14 @@ std::string dataLine(size_t offset, size_t count) {
 
 void revisions() {
     assert(madlRevision == target && maxSize == 5242880);
+    for (const auto& r : splitRevisions) {
+        assert(r.matches(r.brief) && r.matches(r.canonical.substr(0,17)));
+        assert(!r.matches(r.canonical) && !r.matches(r.brief.substr(0,13)));
+        assert(r.canonical.substr(4,6) == r.build.substr(8,6));
+        assert(!upgrade(r.brief,target) && !upgrade(r.canonical.substr(0,17),target));
+        for (const auto& other : splitRevisions)
+            assert(r.matches(other.brief) == (r.canonical == other.canonical));
+    }
     assert(madlCandidate(source) && !madlCandidate(target));
     assert(!upgrade(target, source) && !upgrade(source, source));
     assert(!upgrade("A011B18A7682M7_A7682E_V102210927", target));
@@ -68,6 +77,40 @@ void revisions() {
         Revision r{};
         assert(!r.parse(bad) && !upgrade(bad, target) && !upgrade(source, bad));
     }
+}
+
+void approvedChanges() {
+    const std::string variant = "A011B17V04A7682M7_A7682E_V102210927";
+    const std::string branch = "A124B17V02A7682M7_A7682E_V102210927";
+    const std::string ref = "SIMCOM-CASE123";
+    auto tryChange = [&](const std::string& command,const std::string& from,const std::string& to) {
+        Upload u;
+        bool ok = u.begin("JACCE7 "+command+" "+from+" "+to+" 1024 "+sha,from);
+        if (ok) {
+            assert(u.action==operation(from,to) && u.source==from && u.target==to);
+            assert(u.approval==(u.action=="UPGRADE" ? "" : ref));
+        } else assert(!u.size && u.approval.empty() && u.action.empty());
+        return ok;
+    };
+    assert(tryChange("BEGIN",source,target));
+    assert(tryChange("DOWNGRADE "+ref,target,source));
+    assert(tryChange("CROSSGRADE "+ref,source,variant));
+    assert(tryChange("CROSSGRADE "+ref,variant,source));
+    assert(tryChange("CROSSGRADE "+ref,source,branch));
+    assert(tryChange("CROSSGRADE "+ref,branch,target));
+    for (const auto& cmd : {std::string("BEGIN"), "DOWNGRADE "+ref, "CROSSGRADE "+ref}) {
+        for (const std::string bad : {"A110B18V03A7682M6_A7682E_V102210927",
+            "A124B18V03A7682M7_A7682E_V102210928", "A011B17A7682M7_A7682E_V102210927",
+            "A011B11A7682M7_A7682E_V102210927", "A011B17V02A7682M7_A7682E_V102210927"})
+            assert(!tryChange(cmd,source,bad));
+    }
+    assert(!tryChange("DOWNGRADE "+ref,source,target));
+    assert(!tryChange("DOWNGRADE "+ref,source,branch));
+    assert(!tryChange("CROSSGRADE "+ref,target,source));
+    for (const std::string bad : {"BEGIN","DOWNGRADE","DOWNGRADE SIMCOM-AAA",
+        "DOWNGRADE SIMCOM-abcd","DOWNGRADE SIMCOM-ABCD/EF","DOWNGRADE SIMCOM-0123456789ABCDEFG",
+        "DOWNGRADE  SIMCOM-CASE123","DOWNGRADE UNKNOWN-CASE123"})
+        assert(!tryChange(bad,target,source));
 }
 
 void framing() {
@@ -187,6 +230,49 @@ void malformedData() {
     assert(!u.complete(bytes.data(),sha));
 }
 
+size_t failedAt=0, attempts=0, outstanding=0;
+void* fragmentedHeap(size_t bytes) {
+    assert(bytes && bytes<=Pages::width);
+    if (++attempts==failedAt) return nullptr;
+    ++outstanding;
+    return std::malloc(bytes);
+}
+void returnBlock(void* address) {
+    assert(address && outstanding);
+    --outstanding;
+    std::free(address);
+}
+
+void pageFailures() {
+    // Fail at the directory, each full page and the final one-byte page.
+    constexpr size_t n=3*Pages::width+1;
+    for (size_t i=1; i<=5; ++i) {
+        Pages data;
+        attempts=0;
+        failedAt=i;
+        assert(!data.reserve(n,fragmentedHeap,returnBlock));
+        assert(!data.size() && !outstanding && attempts==i && !data.at(0,1));
+        assert(!data.reserve(1023,fragmentedHeap,returnBlock));
+        assert(!data.reserve(maxSize+1,fragmentedHeap,returnBlock));
+        assert(data.reserve(n,fragmentedHeap,returnBlock));
+        assert(!data.reserve(n,fragmentedHeap,returnBlock));
+        assert(!data.at(SIZE_MAX,1) && !data.at(0,SIZE_MAX) && !data.at(0,0));
+        assert(!data.at(n,1) && !data.at(n-1,2) && !data.at(Pages::width-1,2));
+        assert(data.at(n-1,1) && data.at(0,Pages::width));
+        unsigned count=0;
+        assert(!data.visit([&](const uint8_t*,size_t){return ++count!=2;}));
+        assert(count==2);
+    }
+    assert(!outstanding);
+    {
+        Pages data;
+        assert(data.reserve(maxSize,fragmentedHeap,returnBlock));
+        assert(outstanding==1+maxSize/Pages::width);
+        assert(data.at(maxSize-256,256));
+    }
+    assert(!outstanding);
+}
+
 void fullUpload(size_t count) {
     // The device supplies its independently computed digest to complete().
     // Here a synthetic token isolates the framing/length/digest comparison.
@@ -215,6 +301,8 @@ void fullUpload(size_t count) {
 
 int main() {
     revisions();
+    approvedChanges();
+    pageFailures();
     framing();
     metadata();
     payloads();

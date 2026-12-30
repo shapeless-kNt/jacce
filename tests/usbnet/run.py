@@ -39,7 +39,7 @@ def main():
             tests / "test_disks.cpp", "-o", disks,
         ], check=True)
         subprocess.run([disks], check=True)
-        # Keep the actual TinyUSB class and MAX descriptors as C translation units.
+        # Compile the USB class and board descriptors as C translation units.
         # The C++ harness links the firmware callbacks and emulates only bus and media.
         includes = ["-isystem", src / "tinyusb/src", "-isystem", src / "tinyusb/lib/networking"]
         fifo = Path(build) / "dwc2"

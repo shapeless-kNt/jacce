@@ -3,6 +3,10 @@ namespace {
 constexpr unsigned channels=5;
 std::mutex queueLock;
 std::string pendingLog[channels];
+// Writers publish under queueLock. The UI can skip an empty slot without
+// touching the filesystem or acquiring the producer mutex.
+std::atomic<bool> logReady[channels]{};
+uint32_t logTrimmed[channels]{}; // Bytes discarded under queueLock.
 constexpr char logRoot[]="/.jacce051";
 struct Segment {std::string path;bool local;};
 bool validSegment(const std::string& name){
@@ -40,7 +44,10 @@ bool putBlob(const Segment& seg,const std::string& blob){
 }
 bool earlier(const Segment& a,const Segment& b){return a.path<b.path;}
 bool roomForLog(const Key& k,bool card){
- if(LittleFS.totalBytes()>LittleFS.usedBytes()+262144)return true;
+ size_t total=0,used=0;
+ // An unreadable volume is not evidence that an old log must be evicted.
+ if(!flash::space(total,&used)||used>total)return false;
+ if(total-used>262144)return true;
  std::vector<Segment> list;scanLogs(true,channels,list);
  if(list.empty())return false;
  auto seg=*std::min_element(list.begin(),list.end(),earlier);
@@ -69,20 +76,22 @@ void logLine(unsigned channel,const std::string& value){
  auto& q=pendingLog[channel];
  if(q.size()+value.size()>32768){
   const auto cut=q.find('\n',4096);
-  q.erase(0,cut==q.npos?4096:cut+1);
+  const size_t drop=std::min(q.size(),cut==q.npos?4096:cut+1);
+  q.erase(0,drop);
+  logTrimmed[channel]+=uint32_t(drop);
   q+="\n[...]\n";
  }
  q+=value;
  if(channel!=0)q+='\n';
+ logReady[channel].store(true,std::memory_order_release);
 }
-void flushLogs(unsigned now){
- static unsigned last=0,next=0;
- if(now-last<1000||!flash::mountedLabel())return;
- last=now;
- unsigned channel=next++%channels;
+static void flushChunk(unsigned now,unsigned channel,bool backup){
+ if(!logReady[channel].load(std::memory_order_acquire)||!flash::mountedLabel())return;
  std::string data;
+ uint32_t trimmed;
  {
   std::lock_guard<std::mutex> lock(queueLock);
+  trimmed=logTrimmed[channel];
   data=pendingLog[channel].substr(0,4096);
  }
  if(data.empty())return;
@@ -98,12 +107,40 @@ void flushLogs(unsigned now){
  wipe(raw);
  SharedSPILock bus(pdMS_TO_TICKS(40));if(!bus.locked())return;
  const bool card=SD.cardType()!=CARD_NONE;
- bool ok=roomForLog(k,card)&&putBlob({name,true},blob);
+ // A backup must never evict existing history to store its last pages.
+ bool ok=!backup&&roomForLog(k,card)&&putBlob({name,true},blob);
  if(!ok&&card)ok=putBlob({name,false},blob);
  if(ok){
-  std::lock_guard<std::mutex> guard(queueLock);pendingLog[channel].erase(0,data.size());
+  std::lock_guard<std::mutex> guard(queueLock);
+  auto& q=pendingLog[channel];
+  // An enqueue can trim the oldest bytes while storage is busy.
+  const uint32_t lost=logTrimmed[channel]-trimmed;
+  if(lost<data.size())q.erase(0,data.size()-lost);
+  logReady[channel].store(!q.empty(),std::memory_order_release);
  }
  wipe(data);
+}
+void flushLogs(unsigned now){
+ static unsigned last=0,next=0;
+ if(now-last<1000)return;
+ last=now;
+ flushChunk(now,next++%channels,false);
+}
+bool flushForBackup(unsigned now){
+ // Called from the sole consumer, after stopping the radio/terminal producers.
+ // Bound the loop even if a producer unexpectedly continues publishing.
+ for(unsigned channel=0;channel<channels;++channel){
+  for(unsigned n=0;n<16 && logReady[channel].load(std::memory_order_acquire);++n){
+   size_t before;
+   {std::lock_guard<std::mutex> lock(queueLock);before=pendingLog[channel].size();}
+   flushChunk(now++,channel,true);
+   std::lock_guard<std::mutex> lock(queueLock);
+   if(pendingLog[channel].size()>=before)return false;
+  }
+ }
+ std::lock_guard<std::mutex> lock(queueLock);
+ for(const auto& log:pendingLog)if(!log.empty())return false;
+ return true;
 }
 std::string logPage(unsigned channel,unsigned index){
  if(channel>=channels)return {};
@@ -235,7 +272,7 @@ bool pageCache(const char* app,std::string& data,bool save){
   std::string blob;auto* rng=entropy::global();uint8_t nonce[kNonce];
   if(!rng||rng->fill(nonce,sizeof nonce)!=entropy::Entropy::Status::Ok||
      !seal(k.value,nonce,path,data,blob))return false;
-  const bool local=LittleFS.totalBytes()>LittleFS.usedBytes()+262144;
+  const bool local=flash::aboveReserve(262144);
   if(!local&&!card)return false;
   auto& v=volume(local);
   if(v.exists(path.c_str())&&!v.remove(path.c_str()))return false;

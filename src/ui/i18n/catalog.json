@@ -227,6 +227,14 @@
     "es": " min",
     "it": " min"
   },
+  " min  LTE OFF": {
+    "es": " min  LTE no",
+    "it": " min  LTE no"
+  },
+  " min  LTE ON": {
+    "es": " min  LTE sí",
+    "it": " min  LTE sì"
+  },
   " missed": {
     "es": " perdidas",
     "it": " perse"
@@ -339,6 +347,10 @@
     "es": "+ Nuevo",
     "it": "+ Nuovo"
   },
+  "+ available   - unavailable   ? untested": {
+    "es": "+ disponible   - ausente   ? sin probar",
+    "it": "+ disponibile   - assente   ? da verificare"
+  },
   "+1 year": {
     "es": "+1 año",
     "it": "+1 anno"
@@ -403,6 +415,14 @@
     "es": "22 dBm (predet.)",
     "it": "22 dBm (predef.)"
   },
+  "2G GSM only": {
+    "es": "Solo GSM 2G",
+    "it": "Solo GSM 2G"
+  },
+  "3 s": {
+    "es": "3 s",
+    "it": "3 s"
+  },
   "30 hops max.  * Timeout  ! Unreachable": {
     "es": "Máx. 30 saltos.  * Sin respuesta  ! Inaccesible",
     "it": "Max 30 salti.  * Timeout  ! Irraggiungibile"
@@ -431,6 +451,14 @@
     "es": "32 dígitos hex",
     "it": "32 cifre hex"
   },
+  "4G LTE / 2G GSM": {
+    "es": "4G LTE / 2G GSM",
+    "it": "4G LTE / 2G GSM"
+  },
+  "4G LTE only": {
+    "es": "Solo LTE 4G",
+    "it": "Solo LTE 4G"
+  },
   "5 min": {
     "es": "5 min",
     "it": "5 min"
@@ -447,9 +475,17 @@
     "es": "6 h",
     "it": "6 h"
   },
+  "90 s": {
+    "es": "90 s",
+    "it": "90 s"
+  },
   ": sending waits": {
     "es": ": envío en espera",
     "it": ": invio in attesa"
+  },
+  "< 1 h": {
+    "es": "< 1 h",
+    "it": "< 1 h"
   },
   "A / D move | M sound": {
     "es": "A / D mueve | M sonido",
@@ -503,6 +539,14 @@
     "es": "APN verificado. Comprueba también el registro IMS.",
     "it": "APN verificato. Controlla anche la registrazione IMS."
   },
+  "AT command": {
+    "es": "Comando AT",
+    "it": "Comando AT"
+  },
+  "AT console": {
+    "es": "Consola AT",
+    "it": "Console AT"
+  },
   "Aa  01IlO  LoRa": {
     "es": "Aa  01IlO  LoRa",
     "it": "Aa  01IlO  LoRa"
@@ -523,9 +567,25 @@
     "es": "Acceso denegado",
     "it": "Accesso negato"
   },
+  "Access point": {
+    "es": "Punto de acceso",
+    "it": "Punto di accesso"
+  },
+  "Access points": {
+    "es": "Puntos de acceso",
+    "it": "Punti di accesso"
+  },
   "Active IMS profile": {
     "es": "Perfil IMS activo",
     "it": "Profilo IMS attivo"
+  },
+  "Active calls": {
+    "es": "Llamadas activas",
+    "it": "Chiamate attive"
+  },
+  "Active contexts": {
+    "es": "Contextos activos",
+    "it": "Contesti attivi"
   },
   "Add a contact or tap a name to see available actions. Save the phone number for calls and SMS, or the LXMF address for mesh messages.": {
     "es": "Añade un contacto o toca un nombre para ver las acciones. Guarda el número para llamadas y SMS o la dirección LXMF para mensajes de malla.",
@@ -606,6 +666,10 @@
   "All authorized calls": {
     "es": "Todas las llamadas autorizadas",
     "it": "Tutte le chiamate autorizzate"
+  },
+  "All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Advanced if RI is unreliable.": {
+    "es": "Todos permiten el reposo de CPU y LTE si es posible. Llamadas y SMS usan RI. Ahorro máximo agrupa muestras de movimiento. Si RI falla, elige 3 s en Avanzado.",
+    "it": "Tutti i profili consentono il riposo di CPU e LTE se possibile. Chiamate e SMS usano il segnale RI. Massimo risparmio raggruppa i campioni di movimento. Se RI è incerto, imposta 3 s in Avanzate."
   },
   "All rooms": {
     "es": "Todas las salas",
@@ -715,6 +779,10 @@
     "es": "Aplicar",
     "it": "Applica"
   },
+  "Applying modem profile…": {
+    "es": "Aplicando el perfil del módem…",
+    "it": "Ripristino del profilo modem in corso…"
+  },
   "Apps, syncs and messages still queued after 15 seconds can start a mobile data session. The data link closes after use. This leaves your modem setting unchanged.": {
     "es": "Las aplicaciones, las sincronizaciones y los mensajes en cola tras 15 segundos pueden activar los datos móviles. La conexión de datos se cierra tras su uso sin cambiar el estado del módem.",
     "it": "Le app, le sincronizzazioni e i messaggi ancora in coda dopo 15 secondi possono attivare i dati mobili. La connessione dati si chiude dopo l’uso senza modificare lo stato del modem."
@@ -746,6 +814,10 @@
   "Asking the hub...": {
     "es": "Consultando al hub...",
     "it": "Richiesta all'hub..."
+  },
+  "At current load": {
+    "es": "Uso actual",
+    "it": "Uso attuale"
   },
   "Atkinson": {
     "es": "Atkinson",
@@ -827,6 +899,10 @@
     "es": "NTP automático",
     "it": "NTP automatico"
   },
+  "Automatic lets your SIM choose. Scan to select a network manually. Unavailable networks cannot be selected.": {
+    "es": "En automático elige la SIM. Para elegir una red, toca Buscar redes. Solo puedes seleccionar redes disponibles.",
+    "it": "In automatico sceglie la SIM. Per scegliere una rete, tocca Cerca reti. Le reti non disponibili non sono selezionabili."
+  },
   "Automatic network": {
     "es": "Red automática",
     "it": "Rete automatica"
@@ -855,6 +931,10 @@
     "es": "Solo BLE. El chip no admite auriculares ni micrófonos Bluetooth.",
     "it": "Solo BLE. Il chip non supporta cuffie o microfoni Bluetooth."
   },
+  "BOOT uses your chosen action when unlocked. On the lock screen it toggles sleep. It closes the PIN pad if open. Press five times quickly for SOS.": {
+    "es": "Con la pantalla desbloqueada BOOT ejecuta la acción elegida. En el bloqueo activa o desactiva el reposo. Cierra el teclado del PIN si está abierto. Pulsa cinco veces seguidas para SOS.",
+    "it": "A schermo sbloccato BOOT esegue l'azione scelta. Sul blocco attiva o disattiva il riposo. Chiude il tastierino del PIN se aperto. Premi cinque volte di seguito per SOS."
+  },
   "BT Chat": {
     "es": "Chat BT",
     "it": "Chat BT"
@@ -866,6 +946,22 @@
   "Background activity": {
     "es": "Actividad en segundo plano",
     "it": "Attività in background"
+  },
+  "Backup code": {
+    "es": "Código de la copia",
+    "it": "Codice del backup"
+  },
+  "Backup restored. Unlock with the backup passcode.": {
+    "es": "Copia restaurada. Desbloquea con el código de la copia.",
+    "it": "Backup ripristinato. Sblocca con il codice del backup."
+  },
+  "Backup saved to /jacce.txt.": {
+    "es": "Copia guardada en /jacce.txt.",
+    "it": "Backup salvato in /jacce.txt."
+  },
+  "Backup stopped. Check the modem and original SIM, then retry.": {
+    "es": "Copia detenida. Comprueba el módem y la SIM original y vuelve a intentarlo.",
+    "it": "Backup interrotto. Controlla il modem e la SIM originale, poi riprova."
   },
   "Balanced": {
     "es": "Equilibrado",
@@ -927,10 +1023,6 @@
     "es": "Falló el inicio de Bluetooth",
     "it": "Avvio dello stack Bluetooth fallito"
   },
-  "Bluetooth task allocation failed": {
-    "es": "Memoria insuficiente para la tarea Bluetooth",
-    "it": "Memoria insufficiente per il task Bluetooth"
-  },
   "Bluetooth unavailable": {
     "es": "Bluetooth no disponible",
     "it": "Bluetooth non disponibile"
@@ -938,6 +1030,10 @@
   "Build a pattern in order, preview it and save the result. Keep the sequence within the displayed limits.": {
     "es": "Crea la secuencia en orden, pruébala y guarda el resultado. Respeta los límites indicados.",
     "it": "Crea la sequenza in ordine, provala e salva il risultato. Rispetta i limiti indicati."
+  },
+  "Busy": {
+    "es": "En uso",
+    "it": "In uso"
   },
   "Busy: some hub messages were not saved": {
     "es": "Ocupado: algunos mensajes del hub no se guardaron",
@@ -951,6 +1047,10 @@
     "es": "VERIFICANDO",
     "it": "VERIFICA IN CORSO"
   },
+  "CPU light sleep": {
+    "es": "CPU en reposo",
+    "it": "CPU a riposo"
+  },
   "CREG / CEREG": {
     "es": "CREG / CEREG",
     "it": "CREG / CEREG"
@@ -962,6 +1062,10 @@
   "CSFB not preferred": {
     "es": "CSFB no preferido",
     "it": "CSFB non preferito"
+  },
+  "Cached": {
+    "es": "En memoria",
+    "it": "In memoria"
   },
   "Calculator": {
     "es": "Calculadora",
@@ -991,6 +1095,10 @@
     "es": "Historial de llamadas no guardado",
     "it": "Cronologia chiamate non salvata"
   },
+  "Call interrupted the scan. Retry after the call.": {
+    "es": "Una llamada interrumpió la búsqueda. Reintenta al terminar.",
+    "it": "Ricerca interrotta da una chiamata. Riprova alla fine."
+  },
   "Call not connected": {
     "es": "Llamada sin conexión",
     "it": "Chiamata non connessa"
@@ -1011,6 +1119,14 @@
     "es": "Estado de llamada",
     "it": "Stato chiamata"
   },
+  "Call volume": {
+    "es": "Volumen de llamadas",
+    "it": "Volume chiamate"
+  },
+  "Caller ID": {
+    "es": "ID de llamada",
+    "it": "ID chiamante"
+  },
   "Calling...": {
     "es": "Llamando...",
     "it": "Chiamata..."
@@ -1023,6 +1139,10 @@
     "es": "Llamadas y SMS usan el módem. Datos móviles independientes; llamadas por altavoz.",
     "it": "Chiamate e SMS usano il modem. Dati mobili indipendenti; chiamate in vivavoce."
   },
+  "Calls and audio": {
+    "es": "Llamadas y audio",
+    "it": "Chiamate e audio"
+  },
   "Calls and messages go over Reticulum. The modem is a data link; it still calls 112, also without ": {
     "es": "Las llamadas y mensajes van por Reticulum. El módem transporta datos; también llama al 112 sin ",
     "it": "Chiamate e messaggi passano per Reticulum. Il modem trasporta dati; può chiamare il 112 anche senza "
@@ -1030,6 +1150,10 @@
   "Calls and messages go over Reticulum. The modem is a data link; it still calls 112, also without a SIM where the network allows it.": {
     "es": "Las llamadas y mensajes van por Reticulum. El módem transporta datos; también llama al 112 sin SIM cuando la red lo permite.",
     "it": "Chiamate e messaggi passano per Reticulum. Il modem trasporta dati; può chiamare il 112 anche senza SIM, se la rete lo permette."
+  },
+  "Calls require VoLTE.": {
+    "es": "Las llamadas requieren VoLTE.",
+    "it": "Le chiamate richiedono VoLTE."
   },
   "Calls, SMS and data are unavailable until you turn it on again.": {
     "es": "Llamadas, SMS y datos no disponibles hasta reactivarlos.",
@@ -1102,6 +1226,10 @@
   "Cannot start call": {
     "es": "No se puede iniciar la llamada",
     "it": "Impossibile avviare chiamata"
+  },
+  "Capabilities": {
+    "es": "Funciones compatibles",
+    "it": "Funzioni supportate"
   },
   "Cell broadcast, id %u": {
     "es": "Difusión celular, ID %u",
@@ -1179,6 +1307,10 @@
     "es": "Carga pronto",
     "it": "Ricarica presto"
   },
+  "Charge the device before continuing.": {
+    "es": "Carga el dispositivo antes de continuar.",
+    "it": "Carica il dispositivo prima di continuare."
+  },
   "Charger power-on control. Not connected to a readable ESP32 input.": {
     "es": "Control de encendido del cargador. No conectado a una entrada ESP32 legible.",
     "it": "Comando accensione del caricatore. Non collegato a un ingresso ESP32 leggibile."
@@ -1199,6 +1331,10 @@
     "es": "Revisa /jacce/lfota.txt y la revisión exacta del módem.",
     "it": "Controlla /jacce/lfota.txt e la revisione esatta del modem."
   },
+  "Check IMS and network mode on the new modem.": {
+    "es": "Revisa IMS y la red en el nuevo módem.",
+    "it": "Controlla IMS e rete sul nuovo modem."
+  },
   "Check SD card or existing filename.": {
     "es": "Comprueba la SD o si el archivo existe.",
     "it": "Verifica la SD o se il file esiste."
@@ -1210,6 +1346,10 @@
   "Check address, mask, gateway and DNS.": {
     "es": "Revisa dirección, máscara, puerta de enlace y DNS.",
     "it": "Controlla indirizzo, mask, gateway e DNS."
+  },
+  "Check battery and power, then try again.": {
+    "es": "Revisa la batería y la alimentación e inténtalo de nuevo.",
+    "it": "Controlla batteria e alimentazione, poi riprova."
   },
   "Check battery connection": {
     "es": "Revisa la batería",
@@ -1231,6 +1371,10 @@
     "es": "Revisa formato, calendario y cambio de hora.",
     "it": "Controlla formato, calendario e cambio ora legale."
   },
+  "Check microSD delta": {
+    "es": "Verificar delta de microSD",
+    "it": "Verifica delta su microSD"
+  },
   "Check modem storage": {
     "es": "Revisa el almacenamiento del módem",
     "it": "Verifica la memoria del modem"
@@ -1247,9 +1391,17 @@
     "es": "Confirma el APN de Internet con tu operador.",
     "it": "Verifica l'APN Internet con l'operatore."
   },
+  "Check the SD delta? Calls will pause. Keep USB connected and battery at 60% or more. Verify SHA-256 before holding BOOT.": {
+    "es": "¿Verificar el delta de la SD? Llamadas en pausa. Mantén USB y batería al 60% o más. Comprueba SHA-256 antes de pulsar BOOT.",
+    "it": "Verificare il delta su SD? Chiamate sospese. Servono USB e batteria almeno al 60%. Verifica SHA-256 prima di premere BOOT."
+  },
   "Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.": {
     "es": "Comprueba la SIM y la red antes de activar los datos. La conexión compartida usa datos móviles por USB. El operador puede cobrar por el tráfico.",
     "it": "Verifica SIM e rete prima di attivare i dati. Il tethering condivide i dati mobili via USB. Il traffico può avere un costo."
+  },
+  "Check the battery and power first. Restart just the modem?": {
+    "es": "Comprueba antes la batería y la alimentación. ¿Reiniciar solo el módem?",
+    "it": "Verifica prima batteria e alimentazione. Riavviare solo il modem?"
   },
   "Check the call.": {
     "es": "Comprueba la llamada.",
@@ -1287,6 +1439,10 @@
     "es": "Comprueba la microSD y el espacio disponible.",
     "it": "Controlla la microSD e lo spazio libero."
   },
+  "Check the microSD card and modem. Stop USB sharing.": {
+    "es": "Revisa la microSD y el módem. Desactiva el uso compartido USB.",
+    "it": "Controlla microSD e modem. Interrompi la condivisione USB."
+  },
   "Check the mobile network.": {
     "es": "Comprueba la red móvil.",
     "it": "Controlla la rete mobile."
@@ -1307,6 +1463,10 @@
     "es": "Comprueba la contraseña USB.",
     "it": "Controlla la password USB."
   },
+  "Check your current device passcode.": {
+    "es": "Comprueba el código actual del dispositivo.",
+    "it": "Verifica il codice di sblocco attuale."
+  },
   "Checking SMS history...": {
     "es": "Comprobando historial de SMS...",
     "it": "Controllo cronologia SMS..."
@@ -1318,6 +1478,10 @@
   "Checking code… The first unlock after restart may take a few seconds.": {
     "es": "Verificando código… El primer desbloqueo tras reiniciar puede tardar unos segundos.",
     "it": "Verifica codice… Il primo sblocco dopo il riavvio può richiedere alcuni secondi."
+  },
+  "Checking the delta. Leave microSD inserted.": {
+    "es": "Verificando el delta. Mantén la microSD insertada.",
+    "it": "Verifica del delta. Lascia inserita la microSD."
   },
   "Choose 1 to 120 seconds or 0 to wait for your choice.": {
     "es": "Elige de 1 a 120 segundos o 0 para esperar tu elección.",
@@ -1342,6 +1506,10 @@
   "Choose USB mode": {
     "es": "Elegir modo USB",
     "it": "Scegli modalità USB"
+  },
+  "Choose a command or type one. Check the command before sending. The response may contain private data.": {
+    "es": "Elige o escribe un comando. Revísalo antes de enviarlo. La respuesta puede contener datos privados.",
+    "it": "Scegli un comando o scrivilo. Controllalo prima di inviarlo. La risposta può contenere dati privati."
   },
   "Choose a contact or enter an LXMF address. Scroll through the conversation for earlier or later messages. Tap Full message to read long texts.": {
     "es": "Elige un contacto o introduce una dirección LXMF. Desplázate por la conversación para leer los mensajes anteriores o posteriores. Toca Mensaje completo para los textos largos.",
@@ -1459,6 +1627,14 @@
     "es": "Cerrar",
     "it": "Chiudi"
   },
+  "Close a task and retry.": {
+    "es": "Cierra una tarea y vuelve a intentarlo.",
+    "it": "Chiudi un’attività e riprova."
+  },
+  "Close this task? Unsaved changes and active connections may be lost.": {
+    "es": "¿Cerrar esta tarea? Puedes perder cambios sin guardar y conexiones activas.",
+    "it": "Chiudere questa attività? Potresti perdere modifiche non salvate e connessioni attive."
+  },
   "Code not accepted.": {
     "es": "Código no aceptado.",
     "it": "Codice non accettato."
@@ -1470,6 +1646,10 @@
   "Command": {
     "es": "Comando",
     "it": "Comando"
+  },
+  "Command list": {
+    "es": "Lista de comandos",
+    "it": "Elenco comandi"
   },
   "Command transmission timed out": {
     "es": "Tiempo de transmisión del comando agotado",
@@ -1530,6 +1710,10 @@
   "Confirm each call": {
     "es": "Confirmar cada llamada",
     "it": "Conferma per chiamata"
+  },
+  "Confirmed": {
+    "es": "Confirmado",
+    "it": "Confermato"
   },
   "Connect": {
     "es": "Conectar",
@@ -1599,6 +1783,10 @@
     "es": "Error de conexión o formato",
     "it": "Errore di connessione o formato"
   },
+  "Connection test": {
+    "es": "Prueba de conexión",
+    "it": "Prova connessione"
+  },
   "Connections": {
     "es": "Conexiones",
     "it": "Connessioni"
@@ -1623,6 +1811,10 @@
     "es": "Continuar",
     "it": "Continua"
   },
+  "Controls": {
+    "es": "Controles",
+    "it": "Comandi"
+  },
   "Conversation closed": {
     "es": "Conversación cerrada",
     "it": "Conversazione chiusa"
@@ -1630,6 +1822,10 @@
   "Conversation not found.": {
     "es": "Conversación no encontrada.",
     "it": "Conversazione non trovata."
+  },
+  "Conversations open at the first unread SMS. Unread messages stay unread after restart. Insert the original card to see saved messages. Enable voice to send SMS.": {
+    "es": "Las conversaciones se abren en el primer SMS sin leer. Los mensajes sin leer siguen así al reiniciar. Inserta la tarjeta original para ver los mensajes guardados. Activa la voz para enviar SMS.",
+    "it": "Le conversazioni si aprono al primo SMS non letto. I messaggi non letti restano tali dopo il riavvio. Inserisci la scheda originale per vedere i messaggi salvati. Per inviare SMS attiva la voce."
   },
   "Copy": {
     "es": "Copiar",
@@ -1671,6 +1867,14 @@
     "es": "No se pudo guardar; reintenta",
     "it": "Salvataggio non riuscito; riprova"
   },
+  "Could not start scanning. Check SIM and registration.": {
+    "es": "No se inició la búsqueda. Comprueba la SIM y el registro en la red.",
+    "it": "Ricerca non avviata. Controlla la SIM e la registrazione in rete."
+  },
+  "Could not verify modem power controls.": {
+    "es": "No se pudo verificar el control de alimentación del módem.",
+    "it": "Impossibile verificare i comandi di alimentazione del modem."
+  },
   "Could not write to internal flash or microSD. Check storage.": {
     "es": "No se pudo escribir en flash interna ni microSD. Comprueba el almacenamiento.",
     "it": "Scrittura su flash interna o microSD fallita. Controlla la memoria."
@@ -1699,6 +1903,10 @@
     "es": "Crear",
     "it": "Crea"
   },
+  "Create backup": {
+    "es": "Crear copia",
+    "it": "Crea backup"
+  },
   "Create or edit a note and save before leaving. For voice notes, enable the microphone and use the recording controls.": {
     "es": "Crea o edita una nota y guarda antes de salir. Para notas de voz, activa el micrófono y usa los controles de grabación.",
     "it": "Crea o modifica una nota e salva prima di uscire. Per le note vocali attiva il microfono e usa i comandi di registrazione."
@@ -1722,6 +1930,10 @@
   "Current month": {
     "es": "Mes actual",
     "it": "Mese corrente"
+  },
+  "Current network": {
+    "es": "Red actual",
+    "it": "Rete attuale"
   },
   "Current now": {
     "es": "Corriente actual",
@@ -1762,6 +1974,14 @@
   "Data": {
     "es": "Datos",
     "it": "Dati"
+  },
+  "Data and SMS": {
+    "es": "Datos y SMS",
+    "it": "Dati e SMS"
+  },
+  "Data attached": {
+    "es": "Registro de datos",
+    "it": "Registrazione dati"
   },
   "Data link": {
     "es": "Enlace de datos",
@@ -1899,6 +2119,10 @@
     "es": "Alertas del dispositivo",
     "it": "Avvisi dispositivo"
   },
+  "Device busy. Finish calls and transfers first.": {
+    "es": "Dispositivo ocupado. Finaliza las llamadas y transferencias.",
+    "it": "Dispositivo occupato. Termina prima le chiamate e i trasferimenti."
+  },
   "Device busy. Try again.": {
     "es": "Dispositivo ocupado. Inténtalo de nuevo.",
     "it": "Dispositivo occupato. Riprova."
@@ -1963,10 +2187,6 @@
     "es": "Descargar delta",
     "it": "Scarica delta"
   },
-  "Downloading and verifying the delta. Leave microSD inserted.": {
-    "es": "Descargando y verificando el delta. No retires la microSD.",
-    "it": "Download e verifica del delta in corso. Lascia inserita la microSD."
-  },
   "Drive": {
     "es": "Unidad",
     "it": "Unità"
@@ -1995,6 +2215,10 @@
     "es": "EUR",
     "it": "EUR"
   },
+  "Eco quick": {
+    "es": "Eco rápido",
+    "it": "Eco rapido"
+  },
   "Edit": {
     "es": "Editar",
     "it": "Modifica"
@@ -2019,10 +2243,6 @@
     "es": "Emergencia",
     "it": "Emergenza"
   },
-  "Emergency 112": {
-    "es": "Emergencia 112",
-    "it": "Emergenza 112"
-  },
   "Emergency call": {
     "es": "Llamada de emergencia",
     "it": "Chiamata di emergenza"
@@ -2034,6 +2254,10 @@
   "Emergency contact": {
     "es": "Contacto de emergencia",
     "it": "Contatto di emergenza"
+  },
+  "Emergency numbers only": {
+    "es": "Solo emergencias",
+    "it": "Solo numeri di emergenza"
   },
   "Emergency only": {
     "es": "Solo emergencias",
@@ -2091,6 +2315,10 @@
     "es": "Activa el módem en Ajustes > Conexiones.",
     "it": "Attiva il modem in Impostazioni > Connessioni."
   },
+  "Enable voice in Quick controls.": {
+    "es": "Activa la voz en los controles rápidos.",
+    "it": "Attiva la voce nei controlli rapidi."
+  },
   "Enable voice notes in Settings > Privacy.": {
     "es": "Activa las notas de voz en Ajustes > Privacidad.",
     "it": "Attiva le note vocali in Impostazioni > Privacy."
@@ -2098,6 +2326,10 @@
   "Encrypted room": {
     "es": "Sala cifrada",
     "it": "Stanza cifrata"
+  },
+  "Encrypted text file /jacce.txt": {
+    "es": "Archivo de texto cifrado /jacce.txt",
+    "it": "File di testo cifrato /jacce.txt"
   },
   "Encryption": {
     "es": "Cifrado",
@@ -2159,6 +2391,10 @@
     "es": "Escribe una expresión y pulsa = o Intro. SCI abre las funciones científicas. DEG y RAD cambian la unidad angular. AC borra el cálculo.",
     "it": "Inserisci un'espressione e premi = o Invio. SCI apre le funzioni scientifiche. DEG e RAD cambiano l'unità angolare. AC cancella il calcolo."
   },
+  "Enter both codes, even if they match.": {
+    "es": "Introduce ambos códigos aunque sean iguales.",
+    "it": "Inserisci entrambi i codici anche se sono uguali."
+  },
   "Enter destination hash instead.": {
     "es": "Introduce el hash de destino.",
     "it": "Inserisci invece l'hash destinazione."
@@ -2174,6 +2410,10 @@
   "Enter hours 00–23 and minutes 00–59.": {
     "es": "Introduce horas 00–23 y minutos 00–59.",
     "it": "Inserisci ore 00–23 e minuti 00–59."
+  },
+  "Enter one supported AT command. Use the dedicated menus for network, SIM and calls.": {
+    "es": "Escribe un solo comando AT compatible. Para red, SIM y llamadas usa sus menús.",
+    "it": "Inserisci un solo comando AT supportato. Per rete, SIM e chiamate usa i menu dedicati."
   },
   "Enter part of a setting name or a related word. Tap a result to open the corresponding page.": {
     "es": "Escribe parte del nombre de un ajuste o una palabra relacionada. Toca un resultado para abrir la página correspondiente.",
@@ -2194,6 +2434,10 @@
   "Enter the number and tap Call. Recent shows your call history. Ordinary calls need LTE voice or LTE v+d and network service.": {
     "es": "Introduce el número y toca Llamar. Recientes muestra el historial. Para las llamadas normales necesitas LTE voz o LTE v+d y servicio de red.",
     "it": "Digita il numero e tocca Chiama. In Recenti trovi la cronologia. Per le chiamate ordinarie servono LTE voce o LTE v+d e il servizio di rete."
+  },
+  "Enter the number and tap Call. Recent shows your call history. Ordinary calls require voice service and network coverage.": {
+    "es": "Introduce el número y toca Llamar. Recientes muestra el historial. Las llamadas normales requieren voz activa y cobertura.",
+    "it": "Inserisci il numero e tocca Chiama. Recenti mostra la cronologia. Per le chiamate normali servono voce attiva e copertura di rete."
   },
   "Enter the same random room key on both devices. No Internet required.": {
     "es": "Introduce la misma clave aleatoria en ambos dispositivos. No se necesita Internet.",
@@ -2218,6 +2462,10 @@
   "Español": {
     "es": "Español",
     "it": "Español"
+  },
+  "Estimates on battery. Lock for 10 min with the same radios for a standby estimate.": {
+    "es": "Estimaciones con batería. Para la segunda, bloquea el dispositivo 10 min con las mismas radios.",
+    "it": "Stime a batteria. Per la seconda, lascia il dispositivo bloccato 10 min con le stesse radio."
   },
   "Event": {
     "es": "Evento",
@@ -2343,6 +2591,10 @@
     "es": "Buscar un ajuste",
     "it": "Cerca impostazione"
   },
+  "Finish calls and modem operations, then retry.": {
+    "es": "Termina las llamadas y las operaciones del módem e inténtalo de nuevo.",
+    "it": "Termina le chiamate e le operazioni del modem, poi riprova."
+  },
   "Firmware": {
     "es": "Firmware",
     "it": "Firmware"
@@ -2391,6 +2643,10 @@
     "es": "Formato",
     "it": "Formato"
   },
+  "Free / largest block": {
+    "es": "Libre / bloque mayor",
+    "it": "Libera / blocco più grande"
+  },
   "Frequency, bandwidth, spreading factor and coding rate come from the network and must match every node ": {
     "es": "Frecuencia, ancho de banda, factor de dispersión y tasa de código dependen de la red y deben coincidir en cada nodo ",
     "it": "Frequenza, larghezza di banda, spreading factor e coding rate dipendono dalla rete e devono coincidere in ogni nodo "
@@ -2431,6 +2687,10 @@
     "es": "GNSS y la hora de red pueden corregir el reloj. Tras perder toda la alimentación, ajústalo si no hay fuente horaria.",
     "it": "GNSS e ora di rete possono correggere l'orologio. Dopo una perdita totale di alimentazione, reimpostalo se manca una fonte oraria."
   },
+  "GPRS registration": {
+    "es": "Registro GPRS",
+    "it": "Registrazione GPRS"
+  },
   "GSM": {
     "es": "GSM",
     "it": "GSM"
@@ -2439,9 +2699,21 @@
     "es": "Registro GSM / CS",
     "it": "Registrazione GSM / CS"
   },
+  "GSM data": {
+    "es": "GSM datos",
+    "it": "GSM dati"
+  },
   "GSM fallback": {
     "es": "Cambio a GSM",
     "it": "Passaggio a GSM"
+  },
+  "GSM v+d": {
+    "es": "GSM v+d",
+    "it": "GSM v+d"
+  },
+  "GSM voice": {
+    "es": "GSM voz",
+    "it": "GSM voce"
   },
   "Game audio": {
     "es": "Audio de los juegos",
@@ -2486,10 +2758,6 @@
   "Gravity, IFAC, stamps, ratchets": {
     "es": "Gravity, IFAC, sellos, ratchets",
     "it": "Gravity, IFAC, stamp, ratchet"
-  },
-  "Group background tasks and space out Wi-Fi retries when locked.": {
-    "es": "Al bloquear, agrupa tareas y espacia los reintentos de Wi-Fi.",
-    "it": "In blocco raggruppa le attività e dirada i tentativi Wi-Fi."
   },
   "Grow a signal trail": {
     "es": "Alarga el rastro de señal",
@@ -2703,6 +2971,10 @@
     "es": "Dirección IP",
     "it": "Indirizzo IP"
   },
+  "IP addresses": {
+    "es": "Direcciones IP",
+    "it": "Indirizzi IP"
+  },
   "IP settings": {
     "es": "Ajustes IP",
     "it": "Impostazioni IP"
@@ -2742,6 +3014,18 @@
   "IRC connection still busy. Try again shortly.": {
     "es": "Conexión IRC ocupada. Inténtalo en un momento.",
     "it": "Connessione IRC ancora occupata. Riprova tra poco."
+  },
+  "Identification": {
+    "es": "Identificación",
+    "it": "Identificazione"
+  },
+  "If RI fails, longer checks may miss short calls.": {
+    "es": "Si falla RI, los intervalos largos pueden hacer que pierdas llamadas breves.",
+    "it": "Con 3 s il modem può restare sveglio. Se manca RI, con intervalli lunghi puoi perdere chiamate brevi."
+  },
+  "If locked": {
+    "es": "En bloqueo",
+    "it": "In blocco"
   },
   "If this screen stays open after ejection, unplug USB.": {
     "es": "Si tras la expulsión sigues viendo esta pantalla, desconecta el USB.",
@@ -2787,6 +3071,10 @@
     "es": "Incompleto",
     "it": "Incompleto"
   },
+  "Incomplete network list. Scan again.": {
+    "es": "Lista incompleta. Repite la búsqueda.",
+    "it": "Elenco reti incompleto. Ripeti la ricerca."
+  },
   "Independent port of the original BitchR by NeURo. Choose an RRC hub and room. /window N changes rooms, /query nick starts private replies, /close closes the query or leaves the room. /queue shows pending messages. /help lists commands. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Space (Tab).": {
     "es": "Port independiente del BitchR original de NeURo. Elige un hub RRC y una sala. /window N cambia de sala, /query nick activa los mensajes privados, /close cierra el privado o sale de la sala. /queue muestra los mensajes pendientes. /help muestra los comandos. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Espacio (Tab).",
     "it": "Porting indipendente del vero BitchR di NeURo. Scegli un hub RRC e una stanza. /window N cambia stanza, /query nick attiva i messaggi privati, /close chiude il privato o lascia la stanza. /queue mostra i messaggi in attesa. /help elenca i comandi. /window 1 = hub. /logo list, /logo save, /split auto|always|off. Alt+Sym+N/P/I/O/L/1-9, Alt+Sym+Spazio (Tab)."
@@ -2803,9 +3091,17 @@
     "es": "Inserta una microSD para grabar notas de voz.",
     "it": "Inserisci una microSD per registrare note vocali."
   },
+  "Insert a writable microSD and restart.": {
+    "es": "Inserta una microSD que permita escribir y reinicia.",
+    "it": "Inserisci una microSD scrivibile e riavvia."
+  },
   "Insert the microSD containing the latest favorites.": {
     "es": "Inserta la microSD con los favoritos más recientes.",
     "it": "Inserisci la microSD con i preferiti più recenti."
+  },
+  "Insert the original SIM to read the modem profile before backup.": {
+    "es": "Inserta la SIM original para leer el perfil del módem antes de la copia.",
+    "it": "Inserisci la SIM originale per leggere il profilo del modem prima del backup."
   },
   "Install delta": {
     "es": "Instalar delta",
@@ -3019,13 +3315,17 @@
     "es": "Conservar",
     "it": "Conservazione"
   },
-  "Keep checking the network frequently when locked.": {
-    "es": "Comprueba la red a menudo incluso con el equipo bloqueado.",
-    "it": "Mantiene frequenti i controlli di rete anche in blocco."
-  },
   "Keep power connected. Wait 20 minutes.": {
     "es": "Mantén la alimentación. Espera 20 minutos.",
     "it": "Lascia collegata l’alimentazione. Attendi 20 minuti."
+  },
+  "Keep the device on and the microSD inserted.": {
+    "es": "Mantén el dispositivo encendido y la microSD insertada.",
+    "it": "Lascia il dispositivo acceso e la microSD inserita."
+  },
+  "Keep this code. Changing it later will not update the backup.": {
+    "es": "Guarda este código. Si lo cambias, la copia seguirá pidiendo el código actual.",
+    "it": "Conserva questo codice. Se lo cambi, il backup richiederà ancora quello attuale."
   },
   "Key feedback": {
     "es": "Respuesta de teclas",
@@ -3079,6 +3379,10 @@
     "es": "LTE + IMS",
     "it": "LTE + IMS"
   },
+  "LTE GSM GPRS EDGE 4G 2G": {
+    "es": "LTE GSM GPRS EDGE 4G 2G",
+    "it": "LTE GSM GPRS EDGE 4G 2G"
+  },
   "LTE IMS VoLTE SMSC CREG CEREG": {
     "es": "LTE IMS VoLTE SMSC CREG CEREG",
     "it": "LTE IMS VoLTE SMSC CREG CEREG"
@@ -3094,6 +3398,10 @@
   "LTE can carry Reticulum over IP. Check the Internet APN in Modem diagnostics.": {
     "es": "Puedes usar Reticulum sobre IP por LTE. Revisa el APN de Internet en Diagnóstico del módem.",
     "it": "Puoi usare Reticulum su IP tramite LTE. Verifica l'APN Internet in Diagnostica modem."
+  },
+  "LTE check limit": {
+    "es": "Límite LTE",
+    "it": "Limite LTE"
   },
   "LTE data": {
     "es": "LTE datos",
@@ -3114,6 +3422,18 @@
   "LTE registration": {
     "es": "Registro LTE",
     "it": "Registrazione LTE"
+  },
+  "LTE sleep. Backup check up to 1 min.": {
+    "es": "Reposo LTE. Control en 1 min o menos.",
+    "it": "Riposo LTE. Controllo entro 1 min."
+  },
+  "LTE sleep. Backup check up to 30 s.": {
+    "es": "Reposo LTE. Control en 30 s o menos.",
+    "it": "Riposo LTE. Controllo entro 30 s."
+  },
+  "LTE sleep. Check at 90 s or 5 min. Lights off sooner.": {
+    "es": "Reposo LTE. Control a 90 s o 5 min. Luz apagada antes.",
+    "it": "Riposo LTE. Controllo a 90 s o 5 min. Luci spente prima."
   },
   "LTE to GSM": {
     "es": "De LTE a GSM",
@@ -3259,6 +3579,10 @@
     "es": "Aviso legal",
     "it": "Avvertenza legale"
   },
+  "Let the SIM choose the network? Service may pause.": {
+    "es": "¿Dejar que la SIM elija la red? Puede interrumpirse el servicio.",
+    "it": "Lasciare che la SIM scelga la rete? Il servizio potrebbe interrompersi brevemente."
+  },
   "Library": {
     "es": "Biblioteca",
     "it": "Biblioteca"
@@ -3323,6 +3647,10 @@
     "es": "GPS local",
     "it": "GPS locale"
   },
+  "Local connections": {
+    "es": "Conexiones locales",
+    "it": "Connessioni locali"
+  },
   "Local tone": {
     "es": "Aviso acústico local",
     "it": "Avviso acustico locale"
@@ -3383,6 +3711,10 @@
     "es": "APN manual",
     "it": "APN manuale"
   },
+  "Manufacturer": {
+    "es": "Fabricante",
+    "it": "Produttore"
+  },
   "Mar": {
     "es": "Mar",
     "it": "Mar"
@@ -3414,6 +3746,10 @@
   "Memory integrity check failed": {
     "es": "Falló la comprobación de memoria",
     "it": "Controllo integrità memoria fallito"
+  },
+  "Mesh": {
+    "es": "Malla",
+    "it": "Mesh"
   },
   "Mesh (LoRa, Reticulum)": {
     "es": "Malla (LoRa, Reticulum)",
@@ -3475,6 +3811,10 @@
     "es": "Micrófono desactivado en Privacidad.",
     "it": "Microfono disattivato in Privacy."
   },
+  "Microphone gain": {
+    "es": "Ganancia del micrófono",
+    "it": "Guadagno microfono"
+  },
   "Microphone unavailable": {
     "es": "Micrófono no disponible",
     "it": "Microfono non disponibile"
@@ -3482,6 +3822,10 @@
   "Microphone unchanged": {
     "es": "Micrófono sin cambios",
     "it": "Microfono invariato"
+  },
+  "Migration stopped. Check internal capacity and microSD space.": {
+    "es": "Migración detenida. Revisa la capacidad interna y el espacio en la microSD.",
+    "it": "Migrazione interrotta. Verifica la capacità interna e lo spazio sulla microSD."
   },
   "Minute": {
     "es": "Minuto",
@@ -3497,7 +3841,7 @@
   },
   "Mobile data": {
     "es": "Datos móviles",
-    "it": "Dati mobili"
+    "it": "Dati cellulare"
   },
   "Mobile data is off. Calls, SMS and 112 depend on the modem and network service.": {
     "es": "Datos móviles desactivados. Las llamadas, los SMS y el 112 dependen del módem y del servicio de red.",
@@ -3505,7 +3849,7 @@
   },
   "Mobile network": {
     "es": "Red móvil",
-    "it": "Rete mobile"
+    "it": "Rete cellulare"
   },
   "Mock queued": {
     "es": "SOS simulado en cola",
@@ -3519,9 +3863,17 @@
     "es": "El modo 3 solicita ambas voces. AMR ahorra espacio. WAV usa audio sin comprimir. La pausa guarda otro archivo. R inicia o detiene, P pausa.",
     "it": "La modalità 3 richiede entrambe le voci. AMR occupa meno spazio. WAV è senza compressione. La pausa salva un file separato. R avvia o ferma, P mette in pausa."
   },
+  "Model": {
+    "es": "Modelo",
+    "it": "Modello"
+  },
   "Modem": {
     "es": "Módem",
     "it": "Modem"
+  },
+  "Modem capabilities": {
+    "es": "Funciones del módem",
+    "it": "Funzioni del modem"
   },
   "Modem diagnostics": {
     "es": "Diagnóstico del módem",
@@ -3539,6 +3891,10 @@
     "es": "Enlace del módem",
     "it": "Collegamento modem"
   },
+  "Modem link lost. Wait for reconnection.": {
+    "es": "Se perdió la conexión con el módem. Espera a que se restablezca.",
+    "it": "Collegamento al modem perso. Attendi la riconnessione."
+  },
   "Modem not changed": {
     "es": "Módem sin cambios",
     "it": "Modem non modificato"
@@ -3551,6 +3907,18 @@
     "es": "El módem no responde",
     "it": "Il modem non risponde"
   },
+  "Modem off": {
+    "es": "Apagado",
+    "it": "Spento"
+  },
+  "Modem profile not applied. Restart the modem with the original SIM to retry.": {
+    "es": "No se aplicó el perfil del módem. Reinicia el módem con la SIM original para reintentarlo.",
+    "it": "Profilo modem non applicato. Per riprovare, riavvia il modem con la SIM originale."
+  },
+  "Modem profile restored and verified.": {
+    "es": "Perfil del módem restaurado y verificado.",
+    "it": "Profilo modem ripristinato e verificato."
+  },
   "Modem queue busy. Try again.": {
     "es": "Cola del módem ocupada. Reintenta.",
     "it": "Coda modem occupata. Riprova."
@@ -3558,6 +3926,10 @@
   "Modem setup failed": {
     "es": "Error al iniciar el módem",
     "it": "Inizializzazione modem fallita"
+  },
+  "Modem software": {
+    "es": "Software del módem",
+    "it": "Software modem"
   },
   "Modem start or registration timed out. Use another working phone.": {
     "es": "Inicio o registro del módem agotado. Usa otro teléfono operativo.",
@@ -3574,6 +3946,10 @@
   "Modem unavailable. Retry or use another phone.": {
     "es": "Módem no disponible. Reintenta o usa otro teléfono.",
     "it": "Modem non disponibile. Riprova o usa un altro telefono."
+  },
+  "Modem voltage alert. Check battery and power.": {
+    "es": "Alerta de tensión del módem. Revisa la batería y la alimentación.",
+    "it": "Allarme tensione modem. Controlla batteria e alimentazione."
   },
   "Modified": {
     "es": "Modificado",
@@ -3679,6 +4055,18 @@
     "es": "Nombre de red (SSID)",
     "it": "Nome rete (SSID)"
   },
+  "Network search interrupted.": {
+    "es": "Búsqueda de redes interrumpida.",
+    "it": "Ricerca reti interrotta."
+  },
+  "Network search timed out. Wait for the modem before retrying.": {
+    "es": "Se agotó el tiempo de búsqueda. Espera al módem antes de reintentar.",
+    "it": "Tempo di ricerca scaduto. Attendi che il modem sia pronto e riprova."
+  },
+  "Network selection": {
+    "es": "Selección de red",
+    "it": "Selezione rete"
+  },
   "Network time": {
     "es": "Hora de red",
     "it": "Ora di rete"
@@ -3759,6 +4147,10 @@
     "es": "No",
     "it": "No"
   },
+  "No /jacce.txt or /jacce.jbk on this microSD.": {
+    "es": "Esta microSD no contiene /jacce.txt ni /jacce.jbk.",
+    "it": "Su questa microSD mancano /jacce.txt e /jacce.jbk."
+  },
   "No LXMF contacts": {
     "es": "Sin contactos LXMF",
     "it": "Nessun contatto LXMF"
@@ -3778,6 +4170,10 @@
   "No WAV files": {
     "es": "No hay archivos WAV",
     "it": "Nessun file WAV"
+  },
+  "No active tasks": {
+    "es": "Ninguna tarea activa",
+    "it": "Nessuna attività aperta"
   },
   "No alarms": {
     "es": "Sin alarmas",
@@ -3854,6 +4250,10 @@
   "No microSD card": {
     "es": "Sin tarjeta microSD",
     "it": "Nessuna microSD"
+  },
+  "No networks found.": {
+    "es": "No se han encontrado redes.",
+    "it": "Nessuna rete trovata."
   },
   "No networks found. Scan again, or type the name.": {
     "es": "No se encontraron redes. Busca de nuevo o escribe el nombre.",
@@ -3939,22 +4339,6 @@
     "es": "Espacio libre insuficiente en la microSD.",
     "it": "Spazio libero insufficiente sulla microSD."
   },
-  "Not enough internal memory": {
-    "es": "Memoria interna insuficiente",
-    "it": "Memoria interna insufficiente"
-  },
-  "Not enough memory": {
-    "es": "Memoria insuficiente",
-    "it": "Memoria insufficiente"
-  },
-  "Not enough memory to download the delta.": {
-    "es": "Memoria insuficiente para descargar el delta.",
-    "it": "Memoria insufficiente per scaricare il delta."
-  },
-  "Not enough memory to start this operation.": {
-    "es": "Memoria insuficiente para iniciar la operación.",
-    "it": "Memoria insufficiente per avviare l'operazione."
-  },
   "Not joined": {
     "es": "No unido",
     "it": "Non entrato"
@@ -4027,6 +4411,10 @@
     "es": "Número",
     "it": "Numero"
   },
+  "Number not allowed": {
+    "es": "Número no permitido",
+    "it": "Numero non consentito"
+  },
   "OK": {
     "es": "OK",
     "it": "OK"
@@ -4063,6 +4451,10 @@
     "es": "Sí",
     "it": "Sì"
   },
+  "On 2G the modem may shut down or stop responding. If so, the phone will try to switch back to Automatic.": {
+    "es": "Con 2G el módem puede apagarse o dejar de responder. Si ocurre, el teléfono intentará volver a Automático.",
+    "it": "In 2G il modem può spegnersi o smettere di rispondere. In tal caso il telefono prova a tornare su Automatico."
+  },
   "On call · ": {
     "es": "En llamada · ",
     "it": "In chiamata · "
@@ -4071,6 +4463,10 @@
     "es": "Bajo demanda",
     "it": "Su richiesta"
   },
+  "On demand and fewer syncs save battery. Choose Voice and SMS to keep calls and turn off data.": {
+    "es": "Bajo demanda y sincronizaciones menos frecuentes ahorran batería. Elige Voz y SMS para desactivar solo los datos.",
+    "it": "Su richiesta e sincronizzazioni meno frequenti riducono i consumi. Scegli Voce e SMS per disattivare solo i dati."
+  },
   "On every interface that is up": {
     "es": "En cada interfaz activa",
     "it": "Su ogni interfaccia attiva"
@@ -4078,6 +4474,10 @@
   "On microSD, put a file up to 4 KB in /jacce/bt-outbox. Select it to send it to the paired device.": {
     "es": "En la microSD, guarda un archivo de hasta 4 KB en /jacce/bt-outbox. Selecciónalo para enviarlo al dispositivo vinculado.",
     "it": "Sulla microSD metti un file fino a 4 KB in /jacce/bt-outbox. Selezionalo per inviarlo al dispositivo associato."
+  },
+  "On screen": {
+    "es": "En pantalla",
+    "it": "In primo piano"
   },
   "On: announces and path requests without a valid RNS 1.6 stamp are dropped. jacceOS's own are ": {
     "es": "Sí: anuncios y solicitudes de ruta sin sello RNS 1.6 válido se descartan. Los de jacceOS ",
@@ -4099,9 +4499,9 @@
     "es": "Una vez",
     "it": "Una volta"
   },
-  "One press: configured action when unlocked; lock face / PIN toggle when locked. Five quick presses: emergency controls, regardless of lock or mapping.": {
-    "es": "Una pulsación: acción configurada al desbloquear; alterna bloqueo y PIN si está bloqueado. Cinco pulsaciones rápidas: emergencia, sin importar bloqueo o acción.",
-    "it": "Un tocco: azione configurata quando sbloccato; alterna blocco e PIN altrimenti. Cinque tocchi rapidi: emergenza, a prescindere dal blocco o dall'azione."
+  "One line, up to 160 ASCII characters. Review before sending. Data may pause.": {
+    "es": "Una línea de hasta 160 caracteres ASCII. Revisa antes de enviar. Pueden pausarse los datos.",
+    "it": "Una riga, massimo 160 caratteri ASCII. Controlla prima di inviare. I dati possono interrompersi."
   },
   "Only in mesh (LXMF) conversations": {
     "es": "Solo en conversaciones de malla (LXMF)",
@@ -4127,6 +4527,10 @@
     "es": "Abre una carpeta o elige un archivo. En Avanzado están las operaciones con archivos. Comprueba el destino antes de copiar o cambiar el nombre.",
     "it": "Apri una cartella o seleziona un file. In Avanzate trovi le operazioni sui file. Controlla la destinazione prima di copiare o rinominare."
   },
+  "Open an app to see it here.": {
+    "es": "Abre una app para verla aquí.",
+    "it": "Apri un’app per vederla qui."
+  },
   "Open an audio file and tap Play. Stop ends playback. Adjust the volume from the status bar.": {
     "es": "Abre un archivo de audio y pulsa Reproducir. Detener finaliza la reproducción. Ajusta el volumen desde la barra superior.",
     "it": "Apri un file audio e avvia la riproduzione. Stop la interrompe. Regola il volume dalla barra in alto."
@@ -4138,6 +4542,10 @@
   "Open network: anyone nearby can see the traffic. Reticulum's own encryption still protects messages.": {
     "es": "Red abierta: cualquiera cerca puede ver el tráfico. El cifrado Reticulum sigue protegiendo los mensajes.",
     "it": "Rete aperta: chiunque nelle vicinanze può vedere il traffico. La cifratura Reticulum protegge comunque i messaggi."
+  },
+  "Operation interrupted. Keep the microSD inserted.": {
+    "es": "Operación interrumpida. Deja la microSD insertada.",
+    "it": "Operazione interrotta. Lascia la microSD inserita."
   },
   "Operator": {
     "es": "Operador",
@@ -4166,6 +4574,10 @@
   "PDP 1": {
     "es": "PDP 1",
     "it": "PDP 1"
+  },
+  "PIN attempts": {
+    "es": "Intentos de PIN",
+    "it": "Tentativi PIN"
   },
   "PIN attempts left": {
     "es": "Intentos PIN restantes",
@@ -4254,14 +4666,6 @@
   "Peer": {
     "es": "Interlocutor",
     "it": "Interlocutore"
-  },
-  "Performance": {
-    "es": "Rendimiento",
-    "it": "Prestazioni"
-  },
-  "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. All profiles keep your LTE mode. Calls and SMS depend on the network.": {
-    "es": "Rendimiento comprueba con más frecuencia. Equilibrado agrupa tareas. Ahorro máximo reduce la actividad en segundo plano y las comprobaciones opcionales. Todos conservan el modo LTE. Las llamadas y los SMS dependen de la red.",
-    "it": "Prestazioni controlla più spesso. Bilanciato raggruppa le attività. Massimo risparmio riduce le attività in background e i controlli facoltativi. Ogni profilo mantiene la modalità LTE scelta. Chiamate e SMS dipendono dalla rete."
   },
   "Performance checks more often. Balanced groups tasks. Maximum savings reduces background work and optional checks. With the modem on, all profiles keep listening for calls and SMS. Service depends on the network.": {
     "es": "Rendimiento realiza controles más frecuentes. Equilibrado agrupa las tareas. Ahorro máximo reduce la actividad en segundo plano y los controles opcionales. Con el módem encendido, todos los perfiles mantienen activa la recepción de llamadas y SMS. El servicio depende de la red.",
@@ -4362,6 +4766,10 @@
   "Preferences were not saved": {
     "es": "Preferencias no guardadas",
     "it": "Preferenze non salvate"
+  },
+  "Preferred mode": {
+    "es": "Modo preferido",
+    "it": "Modalità preferita"
   },
   "Prepare Bluetooth before starting other services?": {
     "es": "¿Preparar Bluetooth antes de los demás servicios?",
@@ -4475,6 +4883,10 @@
     "es": "Pon un archivo de hasta 4 KB en /jacce/bt-outbox.",
     "it": "Metti un file fino a 4 KB in /jacce/bt-outbox."
   },
+  "Q (start - end)": {
+    "es": "Carga usada",
+    "it": "Carica usata"
+  },
   "Quality (RSRQ)": {
     "es": "Calidad (RSRQ)",
     "it": "Qualità (RSRQ)"
@@ -4547,6 +4959,10 @@
     "es": "Antena parabólica",
     "it": "Parabola"
   },
+  "Radio power": {
+    "es": "Estado de radio",
+    "it": "Stato radio"
+  },
   "Radio profile": {
     "es": "Perfil de radio",
     "it": "Profilo radio"
@@ -4563,6 +4979,10 @@
     "es": "Silencio de radio activo. Cámbialo en Privacidad.",
     "it": "Silenzio radio attivo. Modificalo in Privacy."
   },
+  "Radio silence keeps the modem off. Only verified settings can be saved.": {
+    "es": "El silencio de radio mantiene el módem apagado. Solo se guardan ajustes verificados.",
+    "it": "Con il silenzio radio il modem resta spento. Si salvano solo le impostazioni verificate."
+  },
   "Radio technology": {
     "es": "Tecnología de radio",
     "it": "Tecnologia radio"
@@ -4578,6 +4998,10 @@
   "Reading logs…": {
     "es": "Leyendo registros…",
     "it": "Lettura registri…"
+  },
+  "Reading modem profile and call volume. Keep the device unlocked.": {
+    "es": "Leyendo perfil del módem y volumen de llamadas. Mantén el dispositivo desbloqueado.",
+    "it": "Lettura del profilo modem e del volume chiamate. Tieni il dispositivo sbloccato."
   },
   "Ready": {
     "es": "Listo",
@@ -4618,6 +5042,10 @@
   "Recheck APN": {
     "es": "Revisar APN",
     "it": "Ricontrolla APN"
+  },
+  "Reconnection failed. Check coverage or choose Automatic.": {
+    "es": "No se pudo reconectar. Comprueba la cobertura o elige Automático.",
+    "it": "Riconnessione fallita. Controlla la copertura o scegli Automatico."
   },
   "Record": {
     "es": "Grabar",
@@ -4663,9 +5091,9 @@
     "es": "Recuperar",
     "it": "Recupera"
   },
-  "Reduce background activity and optional checks when locked.": {
-    "es": "Al bloquear, reduce tareas y controles opcionales.",
-    "it": "In blocco riduce attività e controlli facoltativi."
+  "Recover mobile service": {
+    "es": "Recuperar red móvil",
+    "it": "Recupera rete cellulare"
   },
   "Refresh": {
     "es": "Actualizar",
@@ -4755,6 +5183,14 @@
     "es": "Repite el código nuevo.",
     "it": "Ripeti il nuovo codice."
   },
+  "Replace PIN, data,\n/.jacce051, /jacce, /Voice? Keep SD in.\nRestore automatic call recording rules. Same SIM for APN, IPv4/IPv6, IMS and network. Radio may restart.": {
+    "es": "¿Sustituir PIN, datos,\n/.jacce051, /jacce y /Voice? Deja la SD.\nRestaura reglas de grabación automática de llamadas. Misma SIM para APN, IPv4/IPv6, IMS y red. La radio puede reiniciarse.",
+    "it": "Sostituire PIN, dati,\n/.jacce051, /jacce e /Voice? Lascia la SD.\nRipristina regole di registrazione automatica chiamate. Stessa SIM per APN, IPv4/IPv6, IMS e rete. La radio può riavviarsi."
+  },
+  "Replace data and the device passcode.": {
+    "es": "Sustituye los datos y el código del dispositivo.",
+    "it": "Sostituisci i dati e il codice di sblocco."
+  },
   "Request accepted. Refresh to verify the mode.": {
     "es": "Petición aceptada. Actualiza para comprobar el modo.",
     "it": "Richiesta accettata. Aggiorna per verificare la modalità."
@@ -4799,9 +5235,17 @@
     "es": "Reinicia el procesador. No programable; mantén BOOT al reiniciar para el modo descarga.",
     "it": "Riavvia il processore. Non programmabile; tieni BOOT premuto durante il reset per la modalità download."
   },
+  "Response": {
+    "es": "Respuesta",
+    "it": "Risposta"
+  },
   "Restart": {
     "es": "Reiniciar",
     "it": "Riavvia"
+  },
+  "Restart and replace /jacce.txt? Leave the SD inserted.": {
+    "es": "¿Reiniciar y sustituir /jacce.txt? Deja la SD insertada.",
+    "it": "Riavviare e sostituire /jacce.txt? Lascia la SD inserita."
   },
   "Restart device": {
     "es": "Reiniciar dispositivo",
@@ -4811,9 +5255,9 @@
     "es": "¿Reiniciar para usar el programa del PC? Se requiere USB y batería al 60% o más. Pulsa BOOT solo tras comprobar SHA-256.",
     "it": "Riavviare per usare il programma PC? Servono USB e batteria almeno al 60%. Premi BOOT solo dopo la verifica di SHA-256."
   },
-  "Restart for the SIMCom PC tool? Keep USB connected and battery at 60% or more. Check SHA-256 before holding BOOT for 3 s.": {
-    "es": "¿Reiniciar para la herramienta SIMCom? Mantén USB y batería al 60% o más. Comprueba SHA-256 antes de pulsar BOOT 3 s.",
-    "it": "Riavviare per il programma PC SIMCom? Mantieni USB e batteria almeno al 60%. Verifica SHA-256 prima di tenere BOOT per 3 s."
+  "Restart modem": {
+    "es": "Reiniciar módem",
+    "it": "Riavvia modem"
   },
   "Restart reloads the system. Power off shuts the device down. Save your work first.": {
     "es": "Reiniciar vuelve a cargar el sistema. Apagar desconecta el dispositivo. Guarda antes tu trabajo.",
@@ -4822,10 +5266,6 @@
   "Restart the device before retrying.": {
     "es": "Reinicia el dispositivo antes de reintentar.",
     "it": "Riavvia il dispositivo prima di riprovare."
-  },
-  "Restart to check the SD delta? Keep USB connected and battery at 60% or more. Check SHA-256 before holding BOOT.": {
-    "es": "¿Reiniciar para verificar el delta de la SD? Mantén el USB conectado y la batería al 60% o más. Comprueba SHA-256 antes de pulsar BOOT.",
-    "it": "Riavviare per verificare il delta su SD? Servono USB e batteria almeno al 60%. Verifica SHA-256 prima di premere BOOT."
   },
   "Restart without USB sharing to service the modem.": {
     "es": "Reinicia sin compartir la conexión por USB para realizar el mantenimiento del módem.",
@@ -4839,9 +5279,17 @@
     "es": "¿Restaurar IPv4 e IPv6 en el APN guardado? La radio se reinicia.",
     "it": "Ripristinare IPv4 e IPv6 sull’APN salvato? La radio si riavvia."
   },
+  "Restore backup": {
+    "es": "Restaurar copia",
+    "it": "Ripristina backup"
+  },
   "Restore defaults": {
     "es": "Restaurar valores",
     "it": "Ripristina predefiniti"
+  },
+  "Restore incomplete. Restart to reload drafts and call history.": {
+    "es": "Restauración incompleta. Reinicia para cargar borradores y llamadas.",
+    "it": "Ripristino parziale. Riavvia per ricaricare bozze e registro chiamate."
   },
   "Resume": {
     "es": "Reanudar",
@@ -4959,6 +5407,10 @@
     "es": "Partida terminada",
     "it": "Partita finita"
   },
+  "Running": {
+    "es": "En ejecución",
+    "it": "In esecuzione"
+  },
   "S Down": {
     "es": "S Abajo",
     "it": "S Giù"
@@ -4999,9 +5451,21 @@
     "es": "Se requiere PUK SIM",
     "it": "Serve il PUK SIM"
   },
+  "SIM and registration": {
+    "es": "SIM y registro",
+    "it": "SIM e registrazione"
+  },
+  "SIM changed. Wait for registration before scanning.": {
+    "es": "SIM cambiada. Espera al registro antes de buscar.",
+    "it": "SIM cambiata. Attendi la registrazione prima della ricerca."
+  },
   "SIM error": {
     "es": "Error de SIM",
     "it": "Errore SIM"
+  },
+  "SIM lock": {
+    "es": "Bloqueo de SIM",
+    "it": "Blocco SIM"
   },
   "SIM provider": {
     "es": "Operador SIM",
@@ -5035,6 +5499,10 @@
     "es": "SMS ",
     "it": "SMS "
   },
+  "SMS centre": {
+    "es": "Centro de SMS",
+    "it": "Centro SMS"
+  },
   "SMS history not saved": {
     "es": "Historial SMS no guardado",
     "it": "Cronologia SMS non salvata"
@@ -5067,6 +5535,10 @@
     "es": "Estado de SMS",
     "it": "Stato SMS"
   },
+  "SMS storage": {
+    "es": "Almacenamiento de SMS",
+    "it": "Memoria SMS"
+  },
   "SMS to a number": {
     "es": "SMS a un número",
     "it": "SMS a un numero"
@@ -5086,6 +5558,10 @@
   "SMSC present": {
     "es": "SMSC presente",
     "it": "SMSC presente"
+  },
+  "SOS": {
+    "es": "SOS",
+    "it": "SOS"
   },
   "SOS SMS failed": {
     "es": "SOS SMS falló",
@@ -5207,6 +5683,10 @@
     "es": "Busca una red o introduce su nombre manualmente. Guarda los datos y comprueba que el dispositivo se conecta.",
     "it": "Cerca una rete o inserisci il nome a mano. Salva i dati e controlla che il dispositivo si connetta."
   },
+  "Scan networks": {
+    "es": "Buscar redes",
+    "it": "Cerca reti"
+  },
   "Scanning...": {
     "es": "Buscando...",
     "it": "Scansione..."
@@ -5231,6 +5711,10 @@
     "es": "Buscar ajustes",
     "it": "Cerca impostazioni"
   },
+  "Searching for networks…": {
+    "es": "Buscando redes…",
+    "it": "Ricerca reti in corso…"
+  },
   "Searching…": {
     "es": "Buscando…",
     "it": "Ricerca…"
@@ -5246,6 +5730,10 @@
   "Select": {
     "es": "Seleccionar",
     "it": "Seleziona"
+  },
+  "Select Serial first. Calls will pause. Keep USB connected and battery at 60% or more. Check SHA-256 with SIMCom before holding BOOT for 3 s.": {
+    "es": "Elige Serie primero. Llamadas en pausa. Mantén USB y batería al 60% o más. Comprueba SHA-256 con SIMCom antes de pulsar BOOT 3 s.",
+    "it": "Prima scegli Seriale. Chiamate sospese. Mantieni USB e batteria almeno al 60%. Verifica SHA-256 con SIMCom prima di tenere BOOT per 3 s."
   },
   "Select WAV from SD": {
     "es": "WAV de microSD",
@@ -5279,6 +5767,10 @@
     "es": "Contactos seleccionados",
     "it": "Contatti selezionati"
   },
+  "Selection": {
+    "es": "Selección",
+    "it": "Selezione"
+  },
   "Send": {
     "es": "Enviar",
     "it": "Invia"
@@ -5294,6 +5786,10 @@
   "Send SMS": {
     "es": "Enviar SMS",
     "it": "Invia SMS"
+  },
+  "Send command?": {
+    "es": "¿Enviar comando?",
+    "it": "Inviare il comando?"
   },
   "Send file": {
     "es": "Enviar archivo",
@@ -5326,6 +5822,10 @@
   "Serial": {
     "es": "Serie",
     "it": "Seriale"
+  },
+  "Serving cell": {
+    "es": "Celda actual",
+    "it": "Cella in uso"
   },
   "Session expired. No changes made.": {
     "es": "Sesión caducada. Sin cambios.",
@@ -5462,6 +5962,18 @@
   "Slide right to act.\nCalls may enable LTE.": {
     "es": "Desliza a la derecha.\nLTE puede activarse.",
     "it": "Scorri a destra.\nLTE può attivarsi."
+  },
+  "Slide to read": {
+    "es": "Desliza para leer",
+    "it": "Scorri per leggere"
+  },
+  "Slide to unlock": {
+    "es": "Desliza para desbloquear",
+    "it": "Scorri per sbloccare"
+  },
+  "Slide to view": {
+    "es": "Desliza para ver",
+    "it": "Scorri per vedere"
   },
   "Snooze · 9 min": {
     "es": "Posponer · 9 min",
@@ -5639,6 +6151,10 @@
     "es": "Almacenamiento ocupado: mensaje no guardado",
     "it": "Memoria occupata: messaggio non salvato"
   },
+  "Storage error. Check the microSD and try again.": {
+    "es": "Error de almacenamiento. Revisa la microSD e inténtalo de nuevo.",
+    "it": "Errore di memoria. Controlla la microSD e riprova."
+  },
   "Storage failed; draft retained": {
     "es": "Error de almacenamiento; borrador conservado",
     "it": "Errore archivio; bozza conservata"
@@ -5731,6 +6247,10 @@
     "es": "Batería en TX (BQ27220)",
     "it": "Batteria in TX (BQ27220)"
   },
+  "Talk+data": {
+    "es": "Voz+datos",
+    "it": "Voce+dati"
+  },
   "Tap LTE to cycle through off, data only, voice with SMS, then voice with SMS and data (v+d). Data only blocks outgoing calls and SMS except for emergencies. Incoming calls stay silent and may be missed. SMS are saved quietly. SD shows card status. Adjust volume and light below.": {
     "es": "Toca LTE para pasar de apagado a solo datos, voz con SMS y, por último, voz con SMS y datos (v+d). Solo datos bloquea llamadas y SMS salientes, salvo emergencias. Se silencian las llamadas entrantes y podrías perderlas. Los SMS se guardan sin avisos. SD indica el estado de la tarjeta. Abajo ajustas el volumen y la luz.",
     "it": "Tocca LTE per passare da spento a solo dati, voce con SMS e infine voce con SMS e dati (v+d). Solo dati blocca chiamate e SMS in uscita, salvo emergenze. Le chiamate in arrivo sono silenziose e potresti perderle. Gli SMS si salvano senza avvisi. SD indica lo stato della scheda. In basso regoli volume e luce."
@@ -5759,6 +6279,10 @@
     "es": "Toca para ver detalles",
     "it": "Tocca per i dettagli"
   },
+  "Tap the first tile to choose voice, SMS, data or radio technology. The bars show 2G for GSM, G for GPRS, E for EDGE and 4G for LTE. Data only blocks ordinary outgoing calls and SMS. Incoming calls and SMS stay silent. Open Tasks to manage memory.": {
+    "es": "Toca el primer botón para elegir voz, SMS, datos o tecnología de radio. Las barras indican 2G para GSM, G para GPRS, E para EDGE y 4G para LTE. Solo datos bloquea llamadas y SMS salientes salvo emergencias. Las llamadas y SMS entrantes quedan en silencio. Abre Tareas para gestionar la memoria.",
+    "it": "Tocca il primo tasto per scegliere voce, SMS, dati o tecnologia radio. Le tacche indicano 2G per GSM, G per GPRS, E per EDGE e 4G per LTE. Solo dati blocca chiamate e SMS in uscita salvo emergenze. Chiamate e SMS in arrivo sono silenziosi. Apri Attività per gestire la memoria."
+  },
   "Tap to open. Hold for details and actions.": {
     "es": "Toca para abrir. Mantén pulsado para ver detalles y acciones.",
     "it": "Tocca per aprire. Tieni premuto per dettagli e azioni."
@@ -5766,6 +6290,10 @@
   "Task": {
     "es": "Tarea",
     "it": "Attività"
+  },
+  "Task manager": {
+    "es": "Gestor de tareas",
+    "it": "Gestione attività"
   },
   "Tasks": {
     "es": "Tareas",
@@ -5807,9 +6335,17 @@
     "es": "El icono Wi-Fi aparece tachado si está apagado, gris sin señal útil y parpadea al conectarse. Cuanto más fuerte es la señal, más se llena el icono.",
     "it": "Il simbolo Wi-Fi è barrato se spento, grigio senza segnale utile e lampeggia durante la connessione. Più il segnale è forte, più il simbolo si riempie."
   },
+  "The backup includes settings, messages, credentials, identities, internal files and /jacce, /Voice and /.jacce051 on microSD. Your device passcode encrypts the text file /jacce.txt. Choose a long code and keep it for restore. Only if /jacce.txt is missing will the device read /jacce.jbk. Calls pause during restart.": {
+    "es": "La copia incluye ajustes, mensajes, credenciales, identidades, archivos internos y las carpetas /jacce, /Voice y /.jacce051 de la microSD. El código de desbloqueo cifra el archivo de texto /jacce.txt. Elige un código largo y guárdalo para restaurar la copia. El dispositivo solo lee /jacce.jbk si falta /jacce.txt. Durante el reinicio se suspenden las llamadas.",
+    "it": "Il backup include impostazioni, messaggi, credenziali, identità, file interni e le cartelle /jacce, /Voice e /.jacce051 sulla microSD. Il codice di sblocco cifra il file di testo /jacce.txt. Scegli un codice lungo e conservalo per il ripristino. Il dispositivo legge /jacce.jbk solo se manca /jacce.txt. Durante il riavvio le chiamate sono sospese."
+  },
   "The call did not connect.": {
     "es": "La llamada no se conectó.",
     "it": "La chiamata non si è connessa."
+  },
+  "The check mark shows your preference. The bars show the current network. On GSM (2G), the network negotiates GPRS (G) or EDGE (E). LTE appears as 4G.": {
+    "es": "La marca indica tu preferencia. Las barras muestran la red actual. En GSM (2G), la red negocia GPRS (G) o EDGE (E). LTE aparece como 4G.",
+    "it": "La spunta indica la preferenza. Le tacche mostrano la rete attiva. Su GSM (2G) la rete negozia GPRS (G) o EDGE (E). LTE appare come 4G."
   },
   "The clock service refused this value.": {
     "es": "El servicio de reloj rechazó el valor.",
@@ -5843,13 +6379,33 @@
     "es": "El aviso local depende del módem. No garantiza el consentimiento.",
     "it": "L'avviso locale dipende dal modem. Non garantisce il consenso."
   },
+  "The modem could not complete the network search.": {
+    "es": "El módem no completó la búsqueda de redes.",
+    "it": "Il modem non ha completato la ricerca reti."
+  },
   "The modem is not registered": {
     "es": "El módem no está registrado",
     "it": "Il modem non è registrato"
   },
+  "The modem is off. Your service settings are unchanged.": {
+    "es": "Módem apagado. Se conservan los ajustes de voz y datos.",
+    "it": "Modem spento. Le preferenze di voce e dati sono invariate."
+  },
   "The modem keeps temporary unencrypted audio. A reset can leave a copy. Both voices must be checked on a test call.": {
     "es": "El módem guarda temporalmente el audio sin cifrar. Un reinicio puede dejar una copia. Comprueba ambas voces con una llamada de prueba.",
     "it": "Il modem conserva temporaneamente l'audio in chiaro. Un riavvio può lasciare una copia. Verifica entrambe le voci con una chiamata di prova."
+  },
+  "The modem may turn on briefly and connect to the network. No calls will be made.": {
+    "es": "El módem puede encenderse brevemente y conectarse a la red. No se harán llamadas.",
+    "it": "Il modem può accendersi per poco e collegarsi alla rete. Nessuna chiamata in uscita."
+  },
+  "The modem powered down during the scan.": {
+    "es": "El módem se apagó durante la búsqueda.",
+    "it": "Il modem si è spento durante la ricerca."
+  },
+  "The modem stopped responding. Choose Automatic or LTE to reconnect at startup.": {
+    "es": "El módem no responde. Elige Automático o LTE para reconectar al arrancar.",
+    "it": "Il modem non risponde. Scegli Automatico o LTE per riconnetterti all’avvio."
   },
   "The motion sensor can turn off when all three functions are off. Touch still wakes the screen.": {
     "es": "Desactiva las tres funciones para apagar el sensor de movimiento. Puedes despertar la pantalla con un toque.",
@@ -5899,6 +6455,10 @@
     "es": "Estas opciones corresponden a la sección que acabas de abrir. Revisa los valores actuales antes de cambiarlos.",
     "it": "Queste opzioni riguardano la sezione che hai appena aperto. Controlla i valori attuali prima di modificarli."
   },
+  "This can take over a minute. Data may pause and calls, including SOS, may be delayed.": {
+    "es": "Puede tardar más de un minuto, pausar los datos y retrasar llamadas, incluso SOS.",
+    "it": "Può durare oltre un minuto, interrompere i dati e ritardare le chiamate, anche SOS."
+  },
   "This cannot be undone.": {
     "es": "Esta acción es irreversible.",
     "it": "L'eliminazione è irreversibile."
@@ -5915,9 +6475,21 @@
     "es": "La eliminación es irreversible. Borrar archivos del sistema puede desactivar funciones del módem.",
     "it": "L'eliminazione è irreversibile. Rimuovere file di sistema può disabilitare funzioni del modem."
   },
+  "This may change persistent modem settings or interrupt service.": {
+    "es": "Puede cambiar ajustes permanentes del módem o interrumpir el servicio.",
+    "it": "Può modificare impostazioni permanenti del modem o interrompere il servizio."
+  },
   "This message is long and goes out as ": {
     "es": "El texto es largo y se enviará como ",
     "it": "Il testo è lungo e verrà inviato come "
+  },
+  "This older backup has no modem profile.": {
+    "es": "Esta copia anterior no incluye el perfil del módem.",
+    "it": "Questo vecchio backup non include il profilo modem."
+  },
+  "This search disconnects the network for up to several minutes. Calls, including SOS, may be delayed.": {
+    "es": "La búsqueda desconecta la red hasta varios minutos. Puede retrasar llamadas, incluso SOS.",
+    "it": "La ricerca disconnette la rete anche per alcuni minuti. Può ritardare le chiamate, anche SOS."
   },
   "Three initials": {
     "es": "Tres iniciales",
@@ -5958,6 +6530,10 @@
   "Tokyo": {
     "es": "Tokio",
     "it": "Tokyo"
+  },
+  "Tone": {
+    "es": "Tono",
+    "it": "Tono"
   },
   "Tone not sent": {
     "es": "Tono no enviado",
@@ -6079,6 +6655,10 @@
     "es": "¿Apagar el módem?",
     "it": "Spegnere il modem?"
   },
+  "Turn the modem on first.": {
+    "es": "Primero enciende el módem.",
+    "it": "Prima accendi il modem."
+  },
   "Type in the message field": {
     "es": "Escribe en el mensaje",
     "it": "Scrivi nel messaggio"
@@ -6131,7 +6711,7 @@
     "es": "USB no disponible",
     "it": "USB non disponibile"
   },
-  "USSD availability depends on your carrier and modem. SIM Toolkit applets are not supported.": {
+  "USSD availability depends on your carrier and modem. SIM Toolkit applications are not supported.": {
     "es": "USSD depende del operador y módem. Las aplicaciones SIM Toolkit no son compatibles.",
     "it": "USSD dipende da operatore e modem. Le app SIM Toolkit non sono supportate."
   },
@@ -6327,6 +6907,10 @@
     "es": "Usa solo el PIN, PUK o códigos de servicio de esta SIM. Comprueba los intentos restantes antes de enviar el código.",
     "it": "Usa solo PIN, PUK o codici di servizio forniti per questa SIM. Controlla i tentativi rimasti prima di inviare un codice."
   },
+  "Use only this technology? Calls, SMS and data may stop where it is unavailable.": {
+    "es": "¿Usar solo esta tecnología? Sin cobertura podrías perder llamadas, SMS y datos.",
+    "it": "Usare solo questa tecnologia? Dove manca la copertura potresti perdere chiamate, SMS e dati."
+  },
   "Use passcode": {
     "es": "Código de desbloqueo",
     "it": "Codice di sblocco"
@@ -6350,6 +6934,10 @@
   "Use the same network name and passphrase as the other participants. Mismatched settings can stop communication.": {
     "es": "Usa el mismo nombre de red y la misma contraseña que los demás participantes. Las diferencias pueden impedir la comunicación.",
     "it": "Usa lo stesso nome di rete e la stessa frase segreta degli altri partecipanti. Valori diversi possono bloccare le comunicazioni."
+  },
+  "Use this network only? You may lose service or pay roaming fees.": {
+    "es": "¿Solo esta red? Puedes perder cobertura y pagar itinerancia.",
+    "it": "Solo questa rete? Rischi disservizi e costi di roaming."
   },
   "Use up to 16 characters.": {
     "es": "Usa hasta 16 caracteres.",
@@ -6435,6 +7023,14 @@
     "es": "VoLTE en la última llamada",
     "it": "VoLTE ultima chiamata"
   },
+  "Voice": {
+    "es": "Voz",
+    "it": "Voce"
+  },
+  "Voice & data": {
+    "es": "Voz y datos",
+    "it": "Voce e dati"
+  },
   "Voice and SMS": {
     "es": "Voz y SMS",
     "it": "Voce e SMS"
@@ -6446,6 +7042,10 @@
   "Voice clip": {
     "es": "Clip de voz",
     "it": "Clip vocale"
+  },
+  "Voice includes SMS. Choose the radio and operator separately. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.": {
+    "es": "La voz incluye SMS. Elige la tecnología y el operador por separado. Solo datos bloquea llamadas y SMS salientes salvo emergencias. Puedes intentar SOS y 112. Las llamadas y SMS entrantes se silencian. Se recuerda el modo de datos. Pueden aplicarse cargos.",
+    "it": "La voce include gli SMS. Scegli tecnologia e operatore separatamente. Solo dati blocca chiamate e SMS in uscita salvo emergenze. Puoi provare SOS e 112. Chiamate e SMS in arrivo restano silenziosi. Il telefono ricorda la modalità dati. Possibili costi."
   },
   "Voice includes SMS. LTE v+d adds data. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.": {
     "es": "Voz incluye SMS. LTE v+d añade datos. Solo datos bloquea llamadas normales y SMS salientes. El teléfono silencia las llamadas sin rechazarlas y podrías perderlas. Los SMS se guardan sin avisos. Puedes seguir intentando usar SOS y 112. Se recuerda la opción de datos Bajo demanda o Siempre activo. Puede haber cargos.",
@@ -6571,6 +7171,10 @@
     "es": "Esperando servidor",
     "it": "Attesa server"
   },
+  "Waiting for the modem and the original SIM.": {
+    "es": "Esperando al módem y a la SIM original.",
+    "it": "In attesa del modem e della SIM originale."
+  },
   "Waiting for valid date": {
     "es": "Esperando fecha válida",
     "it": "In attesa di una data valida"
@@ -6595,6 +7199,10 @@
     "es": "Miércoles",
     "it": "Mercoledì"
   },
+  "When power is stable, turn the modem off and on in Voice & data.": {
+    "es": "Cuando la alimentación sea estable, apaga y enciende el módem en Voz y datos.",
+    "it": "Quando l’alimentazione è stabile, spegni e riaccendi il modem in Voce e dati."
+  },
   "Wi-Fi": {
     "es": "Wi-Fi",
     "it": "Wi-Fi"
@@ -6614,6 +7222,10 @@
   "Wi-Fi, then LTE": {
     "es": "Wi-Fi, luego LTE",
     "it": "Wi-Fi, poi LTE"
+  },
+  "Wrong backup passcode or damaged file.": {
+    "es": "Código de copia incorrecto o archivo dañado.",
+    "it": "Codice del backup errato o file danneggiato."
   },
   "XL9555 not found": {
     "es": "XL9555 no encontrado",
@@ -6722,6 +7334,10 @@
   "automatic announcements timed sync mobile data network time": {
     "es": "anuncios automáticos sincronización periódica datos móviles hora red ntp",
     "it": "annunci automatici sincronizzazione periodica dati mobili ora rete ntp"
+  },
+  "backup restore settings messages encrypted sd": {
+    "es": "backup restaurar ajustes mensajes cifrados sd",
+    "it": "backup ripristina ripristino impostazioni messaggi cifrati sd"
   },
   "battery current energy log storage sd": {
     "es": "batería corriente consumo energía registro memoria sd",
@@ -6894,6 +7510,10 @@
   "mesh not running": {
     "es": "malla no activa",
     "it": "mesh non attiva"
+  },
+  "microSD backup": {
+    "es": "Copia en microSD",
+    "it": "Backup su microSD"
   },
   "microSD unavailable": {
     "es": "microSD no disponible",

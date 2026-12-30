@@ -1,17 +1,8 @@
+#include "app/BackupState.h"
+
 namespace jacce::fw::rec {
-using N=modem::NativeAudio;
 using phonejournal::wipe;
 using namespace jacce::calls;
-static auto& at=phone::nativeAudio;
-std::atomic<Phase> phase{Phase::Idle};
-std::atomic<uint32_t> duration{0};
-std::atomic<bool> managing{false},privatePlay{false},nativeNote{false};
-static std::atomic<bool> failure{false},residual{false};
-static std::mutex guard;
-static std::vector<Item> list;
-static uint64_t available=0;
-static constexpr char root[]="/jacce/recordings/calls";
-static std::string path(const std::string& id){return std::string(root)+"/"+id+".jcr";}
 static bool randomBytes(uint8_t* b,size_t n){
  auto* r=entropy::global();return r&&r->fill(b,n)==entropy::Entropy::Status::Ok;
 }
@@ -24,25 +15,168 @@ struct Key{
   return create&&!p.isKey("policy")&&randomBytes(bytes,32)&&p.putBytes("key",bytes,32)==32;
  }
 };
-bool settings(Policy& policy,bool write){
- Key k;
- if(!k.load(write))return false;
- Preferences p;if(!p.begin("jacce_rec",!write))return false;
- std::string plain,line;
- // A new application image must not inherit an active recording mode.
- std::string aad="call-policy/1";
- aad.append(reinterpret_cast<const char*>(esp_app_get_description()->app_elf_sha256),32);
- bool ok=false;
- if(write){
-  uint8_t nonce[12];plain=policy.encode();
-  ok=!plain.empty()&&randomBytes(nonce,12)&&phonejournal::seal(k.bytes,nonce,aad,plain,line)&&
-    line.size()<=3900&&p.putString("policy",line.c_str())==line.size();
- }else{
-  line=p.getString("policy","").c_str();
-  if(phonejournal::open(k.bytes,aad,line,plain)){policy=Policy::decode(plain);ok=policy.accepted;}
- }
- wipe(plain);return ok;
+static std::string currentBuild(){
+ return {reinterpret_cast<const char*>(esp_app_get_description()->app_elf_sha256),32};
 }
+static std::string policyContext(const std::string& build,bool suspended){
+ // Keep the original AAD for grants made by this exact application image.
+ return (suspended?"call-policy/suspended/1":"call-policy/1")+build;
+}
+static bool readPolicy(const Key& key,const std::string& line,backupstate::Recording& record,bool& suspended){
+ suspended=!phonejournal::open(key.bytes,policyContext(record.build,false),line,record.policy);
+ if(suspended&&!phonejournal::open(key.bytes,policyContext(record.build,true),line,record.policy))return false;
+ return record.valid();
+}
+static bool storePolicy(Preferences& p,const Key& key,const backupstate::Recording& record,bool suspended){
+ uint8_t nonce[12];
+ std::string line;
+ return record.valid()&&randomBytes(nonce,sizeof nonce)&&
+  phonejournal::seal(key.bytes,nonce,policyContext(record.build,suspended),record.policy,line)&&
+  line.size()<=3900&&p.putString("policy",line.c_str())==line.size()&&
+  line==p.getString("policy","").c_str();
+}
+static bool loadPolicy(Policy& policy,backupstate::Recording& record){
+ Key k;
+ Preferences p;
+ if(!k.load(false)||!p.begin("jacce_rec",true))return false;
+ record.build=currentBuild();
+ bool suspended;
+ if(!readPolicy(k,p.getString("policy","").c_str(),record,suspended))return false;
+ policy=Policy::decode(record.policy);
+ // Keep migrated policies suspended across subsequent imports,
+ // even if the embedded CR1 settings are complete.
+ if(suspended){policy.mode=0;policy.accepted=false;policy.confirm=true;}
+ return true;
+}
+bool settings(Policy& policy,bool write){
+ backupstate::Recording record;
+ if(!write)return loadPolicy(policy,record);
+ Key k;
+ Preferences p;
+ if(!policy.accepted||!k.load(true)||!p.begin("jacce_rec",false))return false;
+ record.build=currentBuild();
+ record.policy=policy.encode();
+ return storePolicy(p,k,record,false);
+}
+// For records without a source build ID, use only the exact
+// app_elf_sha256 descriptors of the released images. Reject
+// version strings. This check is separate from ordinary unlock.
+static bool historicalPolicy(backupstate::Recording& record){
+ static constexpr char builds[][33]={
+  // Order matches ORIGINALS followed by VARIANTS in scripts/update-app.py.
+  "\xe4\x67\xfa\x06\xc2\x29\xb8\x4a\x7f\x52\x9b\x81\x16\x6c\x34\xb9\xec\x75\x8a\x1f\xd9\x22\x60\xf0\xa1\x1e\x44\x40\x72\xdf\xcf\x03",
+  "\x78\xa8\xf6\x1d\xf8\xc9\x27\xd5\xa3\xdd\xe5\xa3\xa1\x15\x47\xec\x9e\x47\x21\xfb\x06\xe2\x5b\xd9\xc4\xdc\x67\xa7\x82\xdc\x54\x9b",
+  "\xd0\x7f\x80\xc0\xb3\xad\x79\x23\x10\xa4\x4c\xcb\x23\x55\x1a\x4d\x4d\x03\xd5\x40\xa4\xbb\x89\x6f\x0a\xa4\x14\x73\x59\x87\xa3\x7b",
+  "\x18\x89\xc2\xa9\xb8\xf2\x63\x18\x40\x3b\xb2\xd6\x63\x61\xa0\x6e\x1b\x06\xea\x86\xdc\xf5\xf4\x25\x86\xdf\x12\xc4\x2c\x9b\x6f\xbf",
+  "\xb3\xe4\xc9\x34\x5f\x9e\xb0\xb5\xf0\x3f\xf6\x8f\xa2\x8a\xbf\x8e\x82\x04\x57\x15\xf6\x82\xaa\x6c\x4d\x1f\x79\x17\x03\x69\x75\x88",
+  // app SHA-256 460c0c29ef0e6521cd9bad3f4cb7b7923f6227fe62e5b409e678241f14b3d81a.
+  "\x11\xe2\xe1\x57\xa5\x15\x0c\x08\xaf\x90\x0f\x44\x15\xb2\x97\x01\x87\x2d\x39\x1f\xb6\xe4\x25\xd0\xe8\xd7\x6f\x78\x0b\xaa\x20\xb8",
+  // app SHA-256 62a5fc9066bf74bbdc0a8c0d739d8f001cfdf809b5e2e563ab91d13708d0906d.
+  "\x9a\x0f\xb8\x58\x59\x2f\xa3\xa8\x6d\xf0\xa1\x3d\xfa\x9b\x0b\x1c\x7d\x1d\xb0\x23\x06\x95\x83\x04\x95\x16\x1e\xde\xf4\xd6\xb4\x2b",
+  // app SHA-256 8db867a11819fa5c15abe6f8a0c3f403cfe38a43cd0ad5fa3c477e21c1d5d017.
+  "\x30\xe2\x43\xcc\xe9\xf2\xf6\x84\xce\x61\x78\x24\x10\x13\x1b\xbf\x93\x6f\xd5\xde\x6a\x79\x3a\xb5\x32\x21\x7f\xb5\xd6\x52\x29\x33",
+  // app SHA-256 296c2e7a06620475e8d2d17bbeaf336ebbd99910f4f1071247ddc71a138b4895.
+  "\xff\x01\x3d\x7f\x6e\x42\xbf\x54\x34\x16\x2d\xa2\x59\x72\xeb\xd2\x34\xa6\x7d\xc2\xe0\x0c\x07\xb6\x37\xdd\xc6\x5e\x16\xe6\xe7\x3e",
+  // app SHA-256 65ca0afd045f4fab75af744ddea0125f0cc2610e0ea71fca78849473cb703093.
+  "\xf1\x29\x29\x98\x27\x8c\x15\xf2\x8a\x29\x4b\xda\x9d\xa2\x44\x83\x16\x22\x3d\x3c\x4b\x60\xfd\x53\x2a\xa1\xcc\xfb\x74\x09\xbd\x1d",
+  // app SHA-256 ce0632bcbb64cc5d0decdacb836e05956a05024e100c89cd247d0fb9d13071be.
+  "\x5c\xae\x6d\xdf\x20\xdd\xeb\xfc\xc8\xd7\xcd\xff\xbf\x03\xea\x4d\x31\xd6\x83\x03\x95\x32\x1c\xa2\x4a\xfa\x52\x0f\x5e\x5d\xbe\xc3",
+  // app SHA-256 cadf9082bc8671266d23f8dc1b5f3c18ec7f0888e98e15ef3b9123f665d20a11.
+  "\xd3\xe3\xaf\x22\xb8\x80\x0a\xa0\xd1\xfc\x0c\x0a\x40\xc8\x51\x20\xb1\x42\x5c\x77\x77\xd2\xdb\xc0\x0b\x9c\x9f\xbe\x84\x69\x5e\x3c",
+  // app SHA-256 3d87ef25701bdf0235c3fabb9c5a04f7724d4a0f3fda83dd630bf11b54fd1034.
+  "\x2f\x7d\x77\x98\xbc\x55\xb9\x45\x78\xbd\x56\xac\x10\xd4\x87\x1f\x22\x22\x4e\x93\x5c\xce\xf1\xe1\x34\x25\x42\x79\xe5\xf1\xb5\x8f",
+  // app SHA-256 c74d7ef6c73e7696739cf7d180f798298646699ab6ffa4a66b9bdb1c5d841468.
+  "\xc0\x04\x4e\x1a\xbb\x82\xa0\xdc\x87\x97\x86\x7e\xc4\xfc\xe8\x7c\xc5\x8e\x73\x7f\xb1\x1b\x60\xb5\x17\xea\xd4\xc2\xd0\x38\x29\xe8",
+  // app SHA-256 17cb895b3ed00f27090dc321737d2a26ab81ad855d1663f81e38b3c7e65d580c.
+  "\x3f\x69\xbc\xad\x3d\x79\xa6\xff\x62\xda\x39\xd5\xb7\x49\x53\xd2\x43\xbd\x10\x47\x25\xa9\x16\xe5\xe3\x22\x41\xc9\x28\x95\x37\x16",
+  // app SHA-256 8d155cda59c36858c4360dae8c9a6ed88b7c0e80c087d661c16977987d908b4a.
+  "\xdb\xa3\x90\x9e\x95\xb2\x28\x2d\xa5\xd9\x52\x27\x84\xc6\x9c\x46\x5c\xf9\xc2\x87\xfd\x8c\x64\x6c\xf4\xb8\x6d\xa2\xfb\xb3\x26\x67",
+  // app SHA-256 cd7fa0edae5bdcaeba89f5464ef4accfdbe2ede2c665bb63a96a62528b81feb0.
+  "\x2d\xb6\x4f\x74\x79\x00\x84\xeb\x65\xfd\x97\x6d\xfd\x66\x92\x49\x92\x3d\x41\x09\xa8\x75\x82\x31\x8c\x0c\x57\x2b\xc7\x85\xee\x09",
+  // app SHA-256 88401f1929a22839d0d22ded6be3296004518b09bcc68b52888da9ada379477f.
+  "\xcf\x97\xa6\x11\x30\x69\x16\xd3\x05\x1c\xa9\xa1\xd5\xa5\x1b\xf6\x2f\x7d\xf1\x64\xe2\x04\xcb\xdf\xfd\x6f\xbc\x9c\x7f\xd4\x83\x0e",
+  // app SHA-256 47d03780523bb08d3251ca6afda74432bbbbd3430ff032ef10a001d7a6af8bdf.
+  "\x2d\x3a\x4b\xb2\xd0\xf5\x57\xac\x31\x30\x2e\x86\xe8\x1d\x4d\x5f\x80\x55\xe9\x55\xd6\x3c\x42\x24\x87\x26\x6f\xdb\x67\x5d\xbe\xbb",
+  // app SHA-256 3b4cf2324fea0e2319bc7e35fbb1f19e0369a5eeb4bf71937383c30cce09eadc.
+  "\x2c\xbf\x50\xac\xb8\x82\x97\x98\x94\x3d\x6e\x60\x9c\xb9\x01\xd8\x1a\x66\x73\xe6\x72\x51\xab\x5a\x98\xd2\xd6\x03\xd0\x63\xf3\x84",
+  // app SHA-256 11433cf499b92b3cc69f8564e8f01b17ad0f5bffbd6aba7030b388cd24be9c37.
+  "\x2a\x9a\x39\xda\xf6\x1f\xa5\x51\x0a\xa1\xa2\x3e\x2f\x44\xfc\x11\xbd\xb5\x3f\x10\x94\x80\xf9\xd5\x61\xc5\x7b\x17\x41\x8d\x7f\xd7",
+  // app SHA-256 6577b94fcdf4bc3cd8faef8c34db69959e9dd9f517a83b79ba9322fe9e337c03.
+  "\xb2\x0b\xa4\x71\x9e\x4b\x03\x4e\x51\xda\x0c\x73\x9a\x13\xb6\xeb\x41\x90\xff\x2a\x24\x04\xb5\x40\x49\x47\xc7\xd1\xa6\x59\xba\x87",
+  // app SHA-256 db843ead2af690c7c411ed599cb3fb55155e583b55d00479bad6d833c49f5262.
+  "\x72\x39\x6a\xd9\x95\x36\xa8\xe9\x96\x61\xd7\x6f\xf4\xc1\xd4\xaf\xeb\xbe\x16\x4b\xc0\x98\x56\xb2\x64\x94\x22\xf7\xf7\x7e\xd3\xd5",
+  // app SHA-256 1dd5ffe2a98e20bf8c41a4a8ae109dee6cd1e3382562d581629db8332311d742.
+  "\x34\xe4\xea\x8f\x73\x34\x5d\x26\xf1\x1f\xe9\x07\xd1\xe1\xef\xb1\xa5\xeb\x20\xe5\xe0\xf4\xeb\x84\xce\x6c\x26\x19\xe4\xa2\x13\xe0",
+  // app SHA-256 bf78e466245d72f480f4555e629ff41b4c00c1435cedcbe9277d66784558a63c.
+  "\x07\x95\x30\x29\x03\x41\x52\x02\x9b\x40\x4c\x7b\xf0\x74\x26\x9f\xd2\x1b\x31\xd2\xbb\xde\x80\x35\xa2\x0f\xd9\x48\x68\x65\xdb\x6a",
+  // app SHA-256 5e8252a9db76246c4c12a69f0ac1fffc2e398f5c9db24b2ca9e241bb603b3cfb.
+  "\x75\xa2\x4a\x88\x58\xc2\xf2\x24\xd7\xa5\x27\xf3\x16\xd9\xfa\xd0\xb2\xf1\xbf\x19\xb6\x6a\x86\x46\xa2\xc8\x91\xb7\xe2\x67\x2d\x84",
+  // app SHA-256 463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1.
+  "\xac\x92\xbb\x7b\xf1\x93\xd5\xc9\x28\x4b\x69\xdb\x30\x48\x40\x3e\xe5\xee\xfa\xd6\xd8\x7d\x46\x77\xee\xb6\x1c\x8b\x63\xd4\xdf\xb1",
+  // app SHA-256 5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe.
+  "\x84\x4d\xca\xeb\x3e\x28\x95\xda\xc9\x5b\x6c\x07\xf2\x49\x0a\xcf\x55\xaf\xb7\x61\x1c\xcc\x7c\x61\x4c\xd1\x4c\xeb\xa4\x57\x4b\xac"
+ };
+ Key k;
+ Preferences p;
+ if(!k.load(false)||!p.begin("jacce_rec",true))return false;
+ const std::string line=p.getString("policy","").c_str();
+ if(line.empty()||line.size()>3900)return false;
+ const std::string current=currentBuild();
+ for(const auto& id:builds){
+  record.build.assign(id,32);
+  bool suspended;
+  if(record.build!=current&&readPolicy(k,line,record,suspended))return true;
+ }
+ return false;
+}
+bool capturePolicy(const Policy& live,backupstate::Recording& out){
+ Policy loaded;
+ backupstate::Recording record;
+ const bool found=loadPolicy(loaded,record);
+ if(live.encode()!=loaded.encode())return false;
+ // Do not alter the source NVS on backup. Unknown profiles still travel
+ // as opaque NVS records, without being treated as consent.
+ if(found||historicalPolicy(record))out=std::move(record);
+ return true;
+}
+bool restorePolicy(const backupstate::Recording& checkpoint){
+ const bool legacy=checkpoint.build.empty()&&checkpoint.policy.empty();
+ backupstate::Recording recovered;
+ if(legacy&&!historicalPolicy(recovered))return true;
+ const auto& source=legacy?recovered:checkpoint;
+ if(!source.valid())return false;
+ Key k;
+ Preferences p;
+ if(!k.load(false)||!p.begin("jacce_rec",false))return false;
+ const std::string line=p.getString("policy","").c_str();
+ backupstate::Recording record;
+ record.build=currentBuild();
+ bool suspended;
+ // No rewrite on the original image, or when retrying after a reset
+ // between the NVS commit and consumption of the checkpoint.
+ if(readPolicy(k,line,record,suspended))
+  return record.policy==source.policy;
+ if(record.build==source.build)return false;
+ record.build=source.build;
+ if(!readPolicy(k,line,record,suspended)||record.policy!=source.policy)return false;
+ record.build=currentBuild();
+ // Only the explicit, owner-confirmed restore reaches this point. Preserve
+ // the authenticated source state, including any previous suspension.
+ return storePolicy(p,k,record,suspended);
+}
+
+#ifndef JACCE_TEST_CALL_POLICY_ONLY
+using N=modem::NativeAudio;
+static auto& at=phone::nativeAudio;
+std::atomic<Phase> phase{Phase::Idle};
+std::atomic<uint32_t> duration{0};
+std::atomic<bool> managing{false},privatePlay{false},nativeNote{false};
+static std::atomic<bool> failure{false},residual{false};
+static std::mutex guard;
+static std::vector<Item> list;
+static uint64_t available=0;
+static constexpr char root[]="/jacce/recordings/calls";
+static std::string path(const std::string& id){return std::string(root)+"/"+id+".jcr";}
 Status status(){
  Status s;s.phase=phase;s.seconds=duration;s.leg=at.leg;s.supported=at.supported;
  s.busy=managing;s.failed=failure;s.playing=privatePlay;
@@ -186,7 +320,8 @@ static ModemDrive modemView;
 ModemDrive drive(){std::lock_guard<std::mutex> l(guard);return modemView;}
 static ModemDrive::State browseModem(const std::string& path,bool erase){
  using D=ModemDrive;
- if(!at.supported||at.leg||at.status!=N::Free||!command(N::Check))return D::Failed;
+ if(!at.available(N::Drive)||at.leg||at.status!=N::Free||
+    (at.available(N::Note)&&!command(N::Check)))return D::Failed;
  const auto slash=path.rfind('/')+1;
  at.folder=path.substr(0,slash);
  const std::string file=path.substr(slash);
@@ -409,7 +544,7 @@ bool capture(std::atomic<bool>& cancel,bool call,const std::string& target,char 
  bool mixedFailed=false;
  auto run=[&](){
   vTaskPrioritySet(nullptr,1);
-  if(!at.supported||at.status!=N::Free||!phone::running()||managing)return false;
+  if(!(call?at.supported.load():at.available(N::Note))||at.status!=N::Free||!phone::running()||managing)return false;
   at.interrupted=false;at.token=call?job.leg:0;
   residual=false;
   uint64_t limit=0;
@@ -423,7 +558,7 @@ bool capture(std::atomic<bool>& cancel,bool call,const std::string& target,char 
    if(dest!='2')limit=drives::recordingBytes(true);
    if(dest!='1'){SharedSPILock bus;limit=std::max(limit,drives::recordingBytes(false));}
   }
-  if(cancel||!command(N::Check))return false;
+  if(cancel||!command(N::Check)||!command(N::Root))return false;
   if(call&&!command(N::MixedSupport)){mixedFailed=true;return false;}
   // Check space before opening a file. Avoid recording if
   // there is not enough room for both the file and modem housekeeping.
@@ -446,7 +581,7 @@ bool capture(std::atomic<bool>& cancel,bool call,const std::string& target,char 
   if(ok){
    phase=Phase::Recording;
    uint32_t check=0;
-   while(!cancel&&!at.interrupted&&at.supported&&at.leg==at.token){
+   while(!cancel&&!at.interrupted&&(call?at.supported.load():at.available(N::Note))&&at.leg==at.token){
     duration=(millis()-started)/1000;
     if((duration.load()+3)*speed>=limit)break;
     if(duration>=check){
@@ -482,4 +617,5 @@ bool begin(const Policy& p,uint32_t token,bool incoming,const std::string& numbe
  if(utilityworker::start(utilityworker::Mode::Record,"/call","C"))return true;
  phase=Phase::Failed;return false;
 }
+#endif
 }

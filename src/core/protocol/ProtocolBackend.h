@@ -24,6 +24,12 @@ public:
     virtual bool pollRadioBeforeBlockingWork() { return true; }
     virtual bool persistData() = 0;
 
+    // Owner task only. The pointers refer to already formatted public
+    // fields. Copy them immediately, before the next backend operation.
+    struct IdentityDisplay {
+        const char *label, *hex, *destination, *publicKey;
+    };
+    virtual bool readIdentityDisplay(uint32_t& cursor, IdentityDisplay& out) const = 0;
     virtual String identityHash() const = 0;
     virtual String identityHashHex() const = 0;
     virtual String destinationHashHex() const = 0;

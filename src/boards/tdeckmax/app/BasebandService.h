@@ -1,10 +1,9 @@
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
-#include <atomic>
+#include "Telephony.h"
+#include "usbnet/SerialSession.h"
 #include <esp_heap_caps.h>
-#include <esp_system.h>
-#include <mbedtls/sha256.h>
 #include "config/BoardConfig.h"
 #include "hal/FuelGauge.h"
 #include "hal/Xl9555.h"
@@ -14,29 +13,9 @@
 #include "ui/Theme.h"
 
 int jacceUsbStatus(bool diag);
+bool jacceServiceLink();
 
 namespace jacce::fw::baseband {
-// One-shot RTC flag is consumed before any modem initialization. No service
-// entry through USB, external reset, watchdog, power-up or firmware update.
-static RTC_NOINIT_ATTR volatile uint32_t ticket[2];
-constexpr uint32_t magic = 0x7acceb07u;
-constexpr uint32_t otaMagic = 0x7acceb10u;
-static RTC_NOINIT_ATTR char manifestPin[64];
-static bool fromCard = false;
-inline void arm() {
-    const auto pin = ota::takePin();
-    const auto mode = pin.size()==sizeof manifestPin ? otaMagic : magic;
-    if (mode == otaMagic) memcpy(manifestPin,pin.data(),sizeof manifestPin);
-    ticket[0] = mode;
-    ticket[1] = ~mode;
-}
-inline bool consume() {
-    const uint32_t mode = ticket[0];
-    bool start = esp_reset_reason() == ESP_RST_SW && (mode == magic || mode == otaMagic) && ticket[1] == ~mode;
-    fromCard = start && mode == otaMagic;
-    ticket[0] = 0; ticket[1] = 0;
-    return start;
-}
 inline bool marker(bool busy) {
     Preferences prefs;
     if (!prefs.begin("jacce_bb",false)) return false;
@@ -52,17 +31,25 @@ inline void protect(bool force = false) {
         prefs.end();
     }
     if (!busy) return;
+    if (!force) usbserial::session.stop(usbserial::retained);
     // Do not change the XL9555 outputs or probe the modem during recovery.
     Serial.println("[LFOTA] hold power 20 min");
-    for (unsigned i=0;i<1200;++i) delay(1000);
-    if (!marker(false)) Serial.println("[LFOTA] persistent hold");
+    const uint32_t start=millis();
+    while (millis()-start<1200000u) {
+        if (force) jacceServiceLink();
+        delay(force ? 100 : 1000);
+    }
+    if (!force && !marker(false)) Serial.println("[LFOTA] persistent hold");
 }
-static std::atomic<bool> badUart{false};
+
 
 class Device {
     using Upload = modem::package::Upload;
+    using Pages = modem::package::Pages;
     bool (*pump_)();
+    lv_obj_t* previous_ = lv_scr_act();
     lv_obj_t* label_;
+    Pages payload_;
     uint32_t lastCheck_ = 0;
     bool powerOk_ = true;
 public:
@@ -75,7 +62,11 @@ public:
         lv_obj_set_style_text_align(label_,LV_TEXT_ALIGN_CENTER,0);
         lv_obj_set_style_text_font(label_,ui::theme::fontFor(2,ui::theme::FontRole::Small,0),0);
         lv_label_set_long_mode(label_,LV_LABEL_LONG_WRAP);
-        pinMode(BOOT_BUTTON, INPUT_PULLUP);
+    }
+    ~Device() {
+        auto* screen = lv_obj_get_screen(label_);
+        lv_scr_load(previous_);
+        lv_obj_del(screen);
     }
     bool show(const std::string& msg) {
         lv_label_set_text(label_,msg.c_str());
@@ -85,15 +76,26 @@ public:
         return pump_() && lv_obj_get_height(label_) <= 310;
     }
     uint32_t now() { return millis(); }
-    void pause(uint32_t ms) { delay(ms); }
+    void pause(uint32_t ms) {
+        while (ms > 100) {
+            delay(100);
+            jacceServiceLink();
+            ms -= 100;
+        }
+        delay(ms);
+        jacceServiceLink();
+    }
+    void rebooting(bool on) { phone::modemResetWindow(on); }
     int read() { return Serial1.read(); }
     int hostRead() { return Serial.read(); }
-    void reply(const std::string& msg) { Serial.printf("JACCE7 %s\n",msg.c_str()); }
-    void progress(size_t bytes) { reply("PROGRESS " + std::to_string(bytes)); }
+    void reply(const std::string& msg) {
+        Serial.printf("JACCE7 %s%s\n",msg.c_str(),msg.compare(0,5,"INFO ")==0 ? " LIVE" : "");
+    }
+    void progress(size_t bytes) { Serial.printf("JACCE7 PROGRESS %u\n",unsigned(bytes)); }
     bool write(const uint8_t* d, size_t n) {
-        if (badUart.load() || Serial1.write(d,n) != n) return false;
+        if (phone::modemUartFault() || Serial1.write(d,n) != n) return false;
         Serial1.flush(true); // wait for TX, never discard an early RX result
-        return !badUart.load();
+        return !phone::modemUartFault();
     }
     bool clean() {
         // Consume complete network notifications queued during the upload.
@@ -115,36 +117,32 @@ public:
             if (hal::FuelGauge{}.read(r) && (!r.present || r.voltage_mv<3500 || r.temp_dc>500))
                 powerOk_=false;
         }
-        return !badUart.load() && powerOk_;
+        const bool present = jacceServiceLink();
+        return !phone::modemUartFault() && powerOk_ && (locked || present);
     }
-    bool lock() { return locked = marker(true); }
+    bool lock() { locked = ok() && marker(true); return locked; }
     bool unlock() {
         if (!marker(false)) return false;
         locked = false;
         return true;
     }
-    uint8_t* allocate(size_t n) {
-        // Single allocation, reclaimed by the mandatory ESP restart.
-        return static_cast<uint8_t*>(heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    Pages* allocate(size_t n) {
+        auto alloc=[](size_t size) { return heap_caps_malloc(size,MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); };
+        return payload_.reserve(n,alloc,heap_caps_free) ? &payload_ : nullptr;
     }
-    std::string hash(const uint8_t* bytes, size_t size) {
-        uint8_t digest[32];
-        if (mbedtls_sha256(bytes,size,digest,0)) return {};
-        const char* hex="0123456789abcdef";
-        std::string out;
-        out.reserve(64);
-        for (auto v : digest) { out += hex[v>>4]; out += hex[v&15]; }
-        return out;
-    }
+    std::string hash(const Pages& data) { return ota::hashPages(data); }
     bool confirm(const Upload& u) {
-        std::string msg = "A7682E / LFOTA\n" + u.target + "\nSHA-256\n";
+        std::string msg(u.action);
+        msg += " " + u.source.substr(0,u.source.size()==35 ? 10 : 7) + "\n";
+        if (!u.approval.empty()) msg += u.approval + "\n";
+        msg += u.target + "\nSHA-256\n";
         for (size_t i=0;i<u.sha.size();i+=16) msg += u.sha.substr(i,16) + "\n";
         msg += TR("Verify hash. Hold BOOT 3 s.");
         if (!show(msg)) return false;
         const auto start = now();
         bool released = false;
         uint32_t up = start;
-        while (now()-start < 90000) {
+        while (now()-start < 90000 && ok()) {
             if (digitalRead(BOOT_BUTTON) == HIGH) { released = true; up=now(); }
             else if (released && now()-up >= 3000)
                 return show(TR("Updating modem. Keep USB connected."));
@@ -156,53 +154,68 @@ public:
 
 inline bool boot(Device& d, hal::Xl9555& io) {
     using namespace modem::maintenance;
-    Serial1.setRxBufferSize(8192);
-    Serial1.begin(MODEM_BAUD,SERIAL_8N1,MODEM_UART_RX,MODEM_UART_TX);
-    Serial1.onReceiveError([](hardwareSerial_error_t e){ if (e!=UART_NO_ERROR) badUart.store(true); });
-    pinMode(MODEM_DTR, OUTPUT);
+    // The phone task has released the configured UART and confirmed EN low.
+    // Keep both UART buffers and the USB endpoint in place.
+    d.pause(2300);
+    if (!d.ok()) return false;
     digitalWrite(MODEM_DTR, LOW);
     if (!io.set(XL9555_MODEM_PWRKEY,false) || !io.set(XL9555_MODEM_EN,true)) return false;
-    delay(1500);
+    d.pause(1500);
     Identity probe;
     if (query(d,Query::Probe,probe)) return true;
-    delay(300);
+    d.pause(300);
     if (query(d,Query::Probe,probe)) return true;
     if (!io.set(XL9555_MODEM_PWRKEY,true)) return false;
     delay(50);
     if (!io.set(XL9555_MODEM_PWRKEY,false)) return false;
     for (unsigned i=0;i<25 && d.ok();++i) {
-        delay(500);
-        if (query(d,Query::Probe,probe)) { delay(1000); return true; }
+        d.pause(500);
+        if (query(d,Query::Probe,probe)) { d.pause(1000); return true; }
     }
     return false;
 }
 
-inline void run(hal::Xl9555& io, bool (*pump)()) {
+inline void run(hal::Xl9555& io, bool (*pump)(), bool fromCard) {
     Device d(pump);
+    ota::Staged stage{ota::takePin()};
     const bool screen = fromCard ? d.show("jacceOS / LFOTA\nA7682E\nSD / SHA-256") :
                         d.show(std::string("jacceOS / Baseband USB\nA7682E\n\n") +
                                TR("Start jacce-baseband.py on the PC."));
-    const bool ready = screen && boot(d,io);
+    const bool leased = screen && (!fromCard || stage.pin.size()==64) &&
+                        jacceServiceLink() && phone::acquireModem(jacceServiceLink);
+    const bool ready = leased && boot(d,io);
+    if (leased) d.rebooting(false);
     const char* error = "startup";
-    if (ready && fromCard) {
-        ota::Staged stage{std::string(manifestPin,sizeof manifestPin)};
-        error = modem::maintenance::stagedSession(d,stage);
-    } else if (ready) error = modem::maintenance::session(d);
+    if (ready && fromCard) error = modem::maintenance::stagedSession(d,stage);
+    else if (ready) error = modem::maintenance::session(d);
     if (error) {
         d.reply(std::string("ERROR ") + error);
         d.show(std::string("LFOTA / ") + error + "\n\n" + (d.locked ?
-            TR("Keep power connected. Wait 20 minutes.") : TR("Restarting")));
+            TR("Keep power connected. Wait 20 minutes.") : TR("Restart modem")));
     }
     if (d.locked) {
-        // Includes unconfirmed reboot and all interrupted binary transfers.
+        // Never feed ordinary AT commands into a possible binary stream.
+        // Leave the UART isolated if the rail cannot be verified low.
         protect(true);
-    } else if (ready) {
-        if (!error) d.show(fromCard ? std::string("LFOTA OK\n") + TR("Restarting") : TR("Restarting"));
-        Serial1.print("AT+CPOF\r");
-        Serial1.flush(true);
-        delay(4500);
-    } else delay(3000);
-    Serial.flush();
-    esp_restart();
+        bool safe = false;
+        for (int attempt=0;attempt<5 && !safe;++attempt) {
+            if (attempt) d.pause(500);
+            safe=io.set(XL9555_MODEM_PWRKEY,false) && io.confirmModemOff(true);
+        }
+        if (!safe || !d.unlock()) {
+            d.reply("ERROR isolated");
+            d.show(std::string(TR("Compatible modem unavailable"))+"\n\n"+
+                   TR("Restart the device before retrying."));
+            d.pause(10000);
+            return;
+        }
+        d.pause(2300);
+        for (int n=Serial1.available();n>0;--n) Serial1.read();
+    } else if (error) d.pause(2500);
+    else if (fromCard) { d.show("LFOTA OK"); d.pause(2000); }
+    // Normal startup probes AT on a powered rail before considering PWRKEY.
+    // Keep a responsive module running after a read or a confirmed update.
+    if (leased) phone::releaseModem();
+    if (jacceServiceLink()) d.reply("CLOSED");
 }
 } // namespace jacce::fw::baseband

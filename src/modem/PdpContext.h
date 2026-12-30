@@ -179,7 +179,7 @@ inline bool addressField(View s, bool dynamic) {
 }
 } // namespace detail
 
-// SIMCom A76XX AT manual V2.04 5.2.5. Only CID 1 can be considered for
+// AT command manual V2.04 section 5.2.5. Only CID 1 can be considered for
 // changing between IP and IPV4V6. Allocated and static addresses may look
 // identical on some builds. Neither is safe to overwrite automatically.
 inline bool parseContext(std::string_view line, Context& out) {

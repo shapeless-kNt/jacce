@@ -2,19 +2,67 @@
 
 #include "../modem/ModemEvents.h"
 #include "../modem/PdpContext.h"
+#include "CellDiagnostics.h"
 #include "Model.h"
 #include "Text.h"
 
 namespace jacce::ui::cellular {
 
-inline const char* modeLabel(model::LteMode mode) {
-    switch (mode) {
-        case model::LteMode::Data: return TR("LTE data");
-        case model::LteMode::Voice: return TR("LTE voice");
-        case model::LteMode::Both: return TR("LTE v+d");
-        case model::LteMode::Off: return TR("LTE off");
+// CNMP preferences. GPRS and EDGE are negotiated on a GSM cell.
+inline constexpr int technologies[] = {2,38,13};
+
+inline bool circuitRegistered(int state) {
+    return state==1 || state==5 || state==9 || state==10;
+}
+
+inline bool epsRegistered(int state) {
+    return state==1 || state==5 || state==6 || state==7;
+}
+
+inline bool serving(const model::Status& st) {
+    // Access reports and registration arrive independently. During a
+    // handover keep the early report but suppress contradictory badges.
+    if (!st.onNetwork() || st.registration!=1 || st.radio_tech.empty()) return false;
+    if (gsmFamily(st) || st.radio_tech=="2G")
+        return circuitRegistered(st.creg) && !epsRegistered(st.cereg);
+    if (st.radio_tech=="LTE" || st.radio_tech=="4G") return epsRegistered(st.cereg);
+    return true;
+}
+
+inline int technology(const model::Status& st) {
+    // The compact diagnostic format is "<serving> / <CNMP> / <voltage>".
+    if (st.radio_selection>0) return st.radio_selection;
+    if (st.radio_mode.find(" / LTE only / ")!=std::string::npos) return 38;
+    if (st.radio_mode.find(" / GSM only / ")!=std::string::npos) return 13;
+    return st.radio_mode.find(" / AUTO / ")!=std::string::npos ? 2 : -1;
+}
+
+inline bool offerRecovery(const model::Status& st) {
+    using M = model::ModemState;
+    return st.radio_unresponsive && !st.sim_lock && !st.modem_voltage_alarm &&
+           (st.modem==M::Error || st.modem==M::Booting || st.modem==M::Registering);
+}
+
+inline const char* gsmWarning() {
+    return TR("On 2G the modem may shut down or stop responding. If so, the phone will try to switch back to Automatic.");
+}
+
+inline const char* technologyLabel(int code) {
+    switch (code) {
+        case 2: return TR("Automatic");
+        case 38: return TR("4G LTE only");
+        case 13: return TR("2G GSM only");
+        default: return TR("Unknown");
     }
-    return TR("LTE off");
+}
+
+inline const char* serviceLabel(model::LteMode mode) {
+    switch (mode) {
+        case model::LteMode::Voice: return TR("Voice and SMS");
+        case model::LteMode::Data: return TR("Data only");
+        case model::LteMode::Both: return TR("Voice, SMS and data");
+        default: return TR("Modem off");
+    }
 }
 
 inline model::ModemState uiState(modem::ModemState s) {
@@ -39,8 +87,8 @@ inline int8_t bars(int32_t csq) {
     return csq < 2 ? 0 : csq < 10 ? 1 : csq < 15 ? 2 : csq < 20 ? 3 : 4;
 }
 
-inline void clearServingCell(model::Status& st) {
-    st.radio_tech.clear();
+inline void clearServingCell(model::Status& st, bool keepTechnology=false) {
+    if (!keepTechnology) st.radio_tech.clear();
     st.lte_band = st.csq = st.signal_bars = st.volte_available = -1;
     st.rsrp = st.rsrq_x2 = -999;
 }
@@ -69,6 +117,13 @@ inline void state(model::Status& st, const modem::ModemEvent& e) {
     using M = model::ModemState;
     using R = modem::ErrorReason;
     st.modem = uiState(e.state);
+    // Retain the recovery choice through repeated startup attempts. A
+    // successful registration or a deliberate power cycle ends this episode.
+    if (st.modem==M::Error) {
+        st.radio_unresponsive=e.error==R::Unresponsive || e.error==R::BootTimeout;
+        st.radio_mode.clear();
+        st.radio_selection=-1;
+    } else if (st.modem!=M::Booting && st.modem!=M::Registering) st.radio_unresponsive=false;
     if (e.state == modem::ModemState::Idle) st.registration = 1;
     else if (st.modem != M::Idle) st.registration = 0;
     st.sim_lock = e.error == R::SimPinRequired ? 1 : e.error == R::SimPukRequired ? 2 : e.error == R::SimFailure ? 3 : 0;
@@ -98,6 +153,16 @@ inline void state(model::Status& st, const modem::ModemEvent& e) {
             st.call_volte = -1;
             st.last_call_csfb = false;
         }
+        if (st.modem==M::Booting && !radioRestart) {
+            st.modem_voltage_alarm=false;
+            // Do not offer networks discovered with a previous SIM/session.
+            if (st.tool_id==12 && !st.tool_busy) {
+                st.tool_id=0;
+                st.tool_ok=false;
+                st.scan_rejoin_failed=false;
+                st.tool_text.clear();
+            }
+        }
         if (!radioRestart) st.internet_apn.clear();
         st.ims_request = model::Status::ImsRequest::Idle;
         st.voice_diag.clear();
@@ -118,6 +183,7 @@ inline void state(model::Status& st, const modem::ModemEvent& e) {
         st.operator_name.clear();
         st.rat.clear();
         st.radio_mode.clear();
+        st.radio_selection=-1;
         st.sim_services.clear();
         st.auto_network = model::Status::AutoNetwork::Idle;
         st.auto_network_error.clear();
@@ -134,10 +200,15 @@ inline void registration(model::Status& st, const modem::ModemEvent& e) {
         auto code = [](int v) { return v < 0 ? std::string("?") : std::to_string(v); };
         st.last_detach = code(e.value) + " / " + code(e.value2);
     }
-    // CS can keep the modem Idle when the LTE attachment changes. Never
-    // present the old LTE band's measurements as current for that case.
-    if (!e.registered || (st.cereg != e.value2 && (st.cereg == 1 || st.cereg == 5))) {
-        clearServingCell(st);
+    // At LTE fallback, the packet indication can precede EPS detach in
+    // the same event batch. Subsequent queries may report only generic
+    // GSM. Keep the specific bearer while discarding all LTE measurements.
+    const bool oldEps=epsRegistered(st.cereg);
+    const bool newEps=epsRegistered(e.value2);
+    const bool cs=circuitRegistered(e.value);
+    if (!e.registered || (oldEps && st.cereg!=e.value2) ||
+        (!oldEps && newEps && gsmFamily(st))) {
+        clearServingCell(st,e.registered && cs && !newEps && gsmFamily(st));
         st.ims_registered = st.ims_voice = st.ims_sms = -1;
     }
     st.registration = e.registered;
@@ -165,22 +236,29 @@ inline bool searching(const model::Status& st) {
            (st.modem == M::Registering && st.creg < 0 && st.cereg < 0);
 }
 
-inline int radioBadge(const std::string& rat) {
-    if (rat == "GSM") return 0;
-    if (rat == "GPRS" || rat == "EDGE" || rat == "2G") return 1;
-    if (rat == "3G" || rat == "UMTS" || rat == "WCDMA" || rat == "HSPA") return 2;
-    if (rat == "LTE" || rat == "4G") return 3;
-    if (rat == "NR" || rat == "NR5G" || rat == "5G") return 4;
-    return -1;
+// First glyph in the five-level run for each observed access technology.
+// The card indicator occupies U+E169, immediately before the EDGE run.
+inline unsigned radioBadge(const std::string& rat) {
+    if (rat == "LTE" || rat == "4G") return 0xe15f;
+    if (rat == "GSM" || rat == "2G") return 0xe155;
+    if (rat == "GPRS") return 0xe150;
+    if (rat == "EDGE") return 0xe16a;
+    if (rat == "3G" || rat == "UMTS" || rat == "WCDMA" || rat == "HSPA") return 0xe15a;
+    if (rat == "NR" || rat == "NR5G" || rat == "5G") return 0xe164;
+    return 0;
 }
 
 inline int measuredBars(const model::Status& st) {
     // LTE reference signal power is more informative than wide-band RSSI.
     // These are display thresholds in dBm, independent of registration.
     const int dbm = st.rsrp;
-    if (st.radio_tech == "LTE" && dbm >= -140 && dbm <= -43)
+    if (st.radio_tech == "LTE" && epsRegistered(st.cereg) && dbm >= -140 && dbm <= -43)
         return dbm >= -90 ? 4 : dbm >= -100 ? 3 : dbm >= -110 ? 2 : 1;
     return st.signal_bars >= 1 && st.signal_bars <= 4 ? st.signal_bars : 0;
+}
+
+inline unsigned servingBadge(const model::Status& st) {
+    return serving(st) ? radioBadge(st.radio_tech) : 0;
 }
 
 inline unsigned signalIcon(const model::Status& st, bool blinkOff = false) {
@@ -189,15 +267,18 @@ inline unsigned signalIcon(const model::Status& st, bool blinkOff = false) {
     if (!st.onNetwork()) return 0xe134;
     const int n = measuredBars(st);
     // Registration and preferred mode alone cannot identify the serving RAT.
-    const int badge = radioBadge(st.radio_tech);
-    if (badge >= 0) return 0xe150 + 5 * badge + n;
+    const unsigned badge=servingBadge(st);
+    if (badge) return badge + n;
     return n == 4 ? 0xe120 : n == 0 ? 0xe134 : 0xe130 + n;
 }
 
 inline void diagnostics(model::Status& st, const modem::ModemEvent& e) {
     const auto detail = text::modemDetail(e.text);
     switch (e.id) {
-        case 0: st.modem_event = detail; break;
+        case 0:
+            st.modem_event=detail;
+            if (e.text.compare(0,5,"VBAT ")==0) st.modem_voltage_alarm=true;
+            break;
         case 1: st.sms_stage = detail; break;
         case 2: st.call_stage = detail; break;
         case 3: st.transport = detail; break;

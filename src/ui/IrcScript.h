@@ -39,7 +39,7 @@ struct Script {
         view.values=locals.values;
         view.values.insert(view.values.end(),globals.values.begin(),globals.values.end());
     }
-    // BitchX alias.c: glob searches one level, pmatch includes descendants.
+    // Glob searches one level. A pattern match includes descendants.
     // The command registry belongs to the caller. A script may inspect it
     // but cannot replace definitions using data expanded from an IRC event.
     string aliasControl(string input,Variables& view) {

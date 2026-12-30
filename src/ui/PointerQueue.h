@@ -13,13 +13,15 @@ struct PointerSample {
 class PointerQueue {
 public:
     static constexpr size_t capacity=32;
-    void push(uint16_t x,uint16_t y,bool down) {
+    void push(uint16_t x,uint16_t y,bool down,bool preservePath=false) {
         if(!down){x=latest_.x;y=latest_.y;}
         PointerSample s{x,y,down};
         if(s==latest_) return;
         latest_=s;
         if(overflow_)return;
-        if(count_>1 && down) {
+        // The SOS sliders require a middle sample. Coalescing it with
+        // the endpoint makes fast swipes look like a tap and a jump.
+        if(!preservePath && count_>1 && down) {
             const size_t tail=(head_+count_-1)%capacity,prev=(head_+count_-2)%capacity;
             if(q_[tail].down&&q_[prev].down) {q_[tail]=s;return;}
         }

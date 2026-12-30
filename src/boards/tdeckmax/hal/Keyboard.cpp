@@ -1,4 +1,6 @@
 #include "hal/Keyboard.h"
+#include "hal/KeyboardRecovery.h"
+#include "power/WakeStats.h"
 #include "hal/KeyboardMap.h"
 
 #include <Adafruit_TCA8418.h>
@@ -24,13 +26,33 @@ using namespace keymap;
 
 Adafruit_TCA8418 tca;
 
-int eventCount() {
+int keyRegister(uint8_t reg) {
     const jacce::hal::I2cGuard i2c;
     Wire.beginTransmission(KB_I2C_ADDR);
-    Wire.write(uint8_t(0x03));
+    Wire.write(reg);
     if (Wire.endTransmission(false) != 0) return -1;
     if (Wire.requestFrom(uint8_t(KB_I2C_ADDR), uint8_t(1)) != 1) return -1;
-    return Wire.read() & 0x0F;
+    return Wire.read();
+}
+
+int eventCount() {
+    const int value = keyRegister(0x03);
+    return value < 0 ? -1 : value & 0x0F;
+}
+
+bool keyIrqConfigured(bool repair = false) {
+    const jacce::hal::I2cGuard i2c;
+    const int cfg = keyRegister(TCA8418_REG_CFG);
+    if (cfg < 0) return false;
+    if (cfg & TCA8418_REG_CFG_KE_IEN) return true;
+    if (!repair) return false;
+
+    // Preserve all other CFG bits. Never clear INT or consume a queued
+    // event here. Only trust the new configuration after readback.
+    const uint8_t expected = uint8_t(cfg | TCA8418_REG_CFG_KE_IEN);
+    Wire.beginTransmission(KB_I2C_ADDR);
+    const bool sent = Wire.write(uint8_t(TCA8418_REG_CFG)) == 1 && Wire.write(expected) == 1;
+    return Wire.endTransmission(true) == 0 && sent && keyRegister(TCA8418_REG_CFG) == expected;
 }
 
 int readKeyEvent(){
@@ -68,7 +90,7 @@ bool Keyboard::begin() {
     for(unsigned i=0;i<16;++i){const int n=eventCount();if(n<=0)break;if(readKeyEvent()<0)break;}
     tca.writeRegister(TCA8418_REG_INT_STAT,0x1F);
 
-    tca.writeRegister(TCA8418_REG_CFG, tca.readRegister(TCA8418_REG_CFG) | TCA8418_REG_CFG_KE_IEN);
+    keyIrqConfigured(true);
     pinMode(KB_INT, INPUT_PULLUP);
 
     auto q = xQueueCreateWithCaps(kQueueLen, sizeof(uint32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -87,26 +109,39 @@ void Keyboard::taskMain(void* self) {
     auto q = static_cast<QueueHandle_t>(kb->queue_);
 
     uint32_t failSince = 0, failReads = 0;
-    bool attached = false, proven = false, byInt = false;
+    bool attached = false, byInt = false, configured = false;
+    KeyboardRecovery recovery;
     int lowPasses = 0;
+    unsigned emptyLow = 0;
     kbdWake = xSemaphoreCreateBinary();
-    bool useInt = kbdWake != nullptr;
+    if (!kbdWake) recovery.fault(millis());
     for (;;) {
         kb->bus_ok_ = true;
-        bool any = false;
-        while (const uint32_t k = kb->readChip()) {
+        const auto before = kb->pressSequence();
+        bool any = false, drained = false;
+        while (const uint32_t k = kb->readChip(&drained)) {
             any = true;
             if (xQueueSend(q, &k, 0) != pdTRUE) break;
         }
-        if (any && kb->wake_) kb->wake_();
-        if (any && byInt && !proven) {
-            proven = true;
+        const bool activity = any || before != kb->pressSequence();
+        // Publish the queued keys and modifier state before waking the UI.
+        if (activity && kb->wake_) kb->wake_();
+        if (activity && byInt && kb->bus_ok_ && !recovery.proven) {
+            recovery.proven = true;
             Serial.println("[kbd] keys arrive through INT");
         }
         byInt = false;
         if (!kb->bus_ok_) {
+            emptyLow = 0;
+            recovery.proven = false;
+            // The TCA can hold INT low until the bus is usable again.
+            // Masking the ISR alone leaves light-sleep wake armed.
+            if (attached) {
+                jacce::fw::pm::wakeDetach(KB_INT);
+                attached = false;
+            }
             if (!failReads++) failSince = millis();
-            vTaskDelay(pdMS_TO_TICKS(100));
+            vTaskDelay(pdMS_TO_TICKS(failReads < 5 ? 100 : 250));
             continue;
         }
         if (failReads) {
@@ -114,9 +149,31 @@ void Keyboard::taskMain(void* self) {
                           KB_I2C_ADDR, (unsigned long)(millis() - failSince), (unsigned long)failReads);
             failReads = 0;
         }
-        if (!useInt) {
-            vTaskDelay(pdMS_TO_TICKS(kPollMs));
-            continue;
+        const bool retrying = recovery.polling;
+        if (retrying) {
+            power::wakeCounters.add(power::KeyFallback);
+            // Even with the MCU interrupt detached, the controller
+            // latches INT until acknowledged after draining its FIFO.
+            // After repeated empty clears on a stuck line, keep checking
+            // the FIFO at full rate but retry the clear every eighth poll.
+            // A release-only batch also needs an immediate acknowledgement.
+            bool high = digitalRead(KB_INT) != LOW;
+            if (drained || high) emptyLow = 0;
+            if (!high && (emptyLow < 8 || emptyLow % 8 == 0)) {
+                const jacce::hal::I2cGuard i2c;
+                tca.writeRegister(TCA8418_REG_INT_STAT, 0x1F);
+                high = digitalRead(KB_INT) != LOW;
+            }
+            if (!high && !drained) ++emptyLow;
+            else emptyLow = 0;
+            const auto ms = recovery.pollMs(millis(), activity, high, kbdWake != nullptr);
+            if (ms) {
+                vTaskDelay(pdMS_TO_TICKS(ms));
+                continue;
+            }
+            // Discard a token left by a previous attachment, never a FIFO event.
+            xSemaphoreTake(kbdWake, 0);
+            lowPasses = 0;
         }
         {
 
@@ -125,9 +182,10 @@ void Keyboard::taskMain(void* self) {
         }
         if (digitalRead(KB_INT) == LOW) {
             if (++lowPasses >= kStuckPasses) {
-                useInt = false;
+                recovery.fault(millis());
                 if (attached) jacce::fw::pm::wakeDetach(KB_INT);
-                Serial.println("[kbd] INT stays low with an empty FIFO: polling every 10 ms instead");
+                attached = false;
+                Serial.println("[kbd] INT held low, polling");
             }
             vTaskDelay(pdMS_TO_TICKS(kPollMs));
             continue;
@@ -136,19 +194,83 @@ void Keyboard::taskMain(void* self) {
         // Drain retained events and clear INT before arming the level.
         // A held line takes the polling path without ever attaching an ISR.
         if (!attached) {
-            jacce::fw::pm::wakeAttach(KB_INT, false, onKbdInt);
-            attached = true;
-        } else {
-            jacce::fw::pm::rearm(KB_INT);
-        }
-        if (xSemaphoreTake(kbdWake, pdMS_TO_TICKS(proven ? kProvenMs : kSafetyMs)) == pdTRUE) {
-            byInt = true;
+            configured = keyIrqConfigured();
+            attached = jacce::fw::pm::wakeAttach(KB_INT, false, onKbdInt);
+            if (!attached) {
+                jacce::fw::pm::wakeDetach(KB_INT);
+                recovery.fault(millis(), retrying);
+                continue;
+            }
+        } else if (!jacce::fw::pm::rearm(KB_INT, false)) {
+            jacce::fw::pm::wakeDetach(KB_INT);
+            attached = false;
+            recovery.fault(millis());
             continue;
         }
-        if (digitalRead(KB_INT) == HIGH && eventCount() > 0) {
-            useInt = false;
+        // A key can arrive after the final empty FIFO read but before
+        // clearing INT. Recheck once with the level armed. Do not mark
+        // this as IRQ delivery. Yield even if a faulty count persists.
+        const int retained = eventCount();
+        if (retained > 0) {
+            vTaskDelay(pdMS_TO_TICKS(kPollMs));
+            continue;
+        }
+        if (retained < 0) configured = recovery.proven = false;
+        unsigned probesUntilVerify = 8, clean = 0;
+        // An empty safety probe does not need another FIFO read, a
+        // write-one-to-clear or IRQ rearming. Keep the semaphore armed.
+        for (;;) {
+            const auto tick = xTaskGetTickCount();
+            const auto grid = kb->share_.load(std::memory_order_relaxed);
+            const bool idle = grid != 0;
+            const bool canExtend = configured && grid == 1000 && !recovery.proven;
+            if (!canExtend) clean = 0;
+            const uint32_t period = recovery.proven ? kProvenMs :
+                clean == 8 ? 1000u : configured && idle ? 500u : kSafetyMs;
+            const auto timeout = power::idleTicks(tick, pdMS_TO_TICKS(period));
+            power::deadlines.arm(power::DueKey, tick, timeout);
+            byInt = xSemaphoreTake(kbdWake, timeout) == pdTRUE;
+            power::deadlines.clear(power::DueKey);
+            if (byInt) break;
+            power::wakeCounters.add(power::KeyTimeout);
+            const bool low = digitalRead(KB_INT) == LOW;
+            const int count = low ? 0 : eventCount();
+            if (count < 0) {
+                configured = recovery.proven = false;
+                break;
+            }
+            if (!low && !count) {
+                // A level ISR masks itself before posting. Preserve a racing
+                // token, otherwise rearm through the normal outer loop.
+                if (!jacce::fw::pm::wakeArmed(KB_INT, false)) {
+                    byInt = xSemaphoreTake(kbdWake, 0) == pdTRUE;
+                    if (!byInt) recovery.proven = false;
+                    break;
+                }
+                // Recheck the controller once before extending a quiet wait.
+                // This does not count as a key delivered through the ISR.
+                if (canExtend && clean < 8 && ++clean == 8 && !keyIrqConfigured()) {
+                    configured = false;
+                    probesUntilVerify = 8;
+                    continue;
+                }
+                // A transient I2C error must not pin the idle task at
+                // 250 ms until the next key. Only reuse existing wakes.
+                if (idle && !configured && !recovery.proven && --probesUntilVerify == 0) {
+                    configured = keyIrqConfigured(true);
+                    probesUntilVerify = 64;
+                }
+                continue;
+            }
+            // Accept an IRQ coincident with timeout. A low level alone
+            // cannot prove delivery and must not preserve a long wait.
+            byInt = xSemaphoreTake(kbdWake, 0) == pdTRUE;
+            if (byInt) break;
+            recovery.fault(millis());
             jacce::fw::pm::wakeDetach(KB_INT);
-            Serial.println("[kbd] key events without INT: polling every 10 ms instead");
+            attached = false;
+            Serial.println("[kbd] missed INT, polling");
+            break;
         }
     }
 }
@@ -160,14 +282,15 @@ uint32_t Keyboard::poll() {
     return xQueueReceive(static_cast<QueueHandle_t>(queue_), &k, 0) == pdTRUE ? k : 0;
 }
 
-uint32_t Keyboard::readChip() {
+uint32_t Keyboard::readChip(bool* drained) {
     const jacce::hal::I2cGuard i2c;
     for (unsigned attempt=0;attempt<16;++attempt) {
         const int n = eventCount();
         if (n < 0) bus_ok_ = false;
         if (n <= 0) break;
         const int event=readKeyEvent();if(event<0){bus_ok_=false;break;}const auto raw=uint8_t(event);
-        if(raw&0x80){++presses_;if(wake_)wake_();}
+        if (drained) *drained = true;
+        if(raw&0x80)++presses_;
         const char c=decoder_.feed(raw);
         held_.store(decoder_.heldMask(),std::memory_order_relaxed);
         switch(c) {

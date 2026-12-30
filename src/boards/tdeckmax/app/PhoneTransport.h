@@ -6,6 +6,24 @@
 
 namespace jacce::fw::phone {
 
+// Keep the full post-RI guard. A stuck low line cannot signal a
+// second falling edge, so UART notifications and CLCC stay armed.
+// Only slow the GPIO release check after three continuous seconds.
+class RingWindow {
+public:
+    void edge(uint32_t now) { at_ = now; seen_ = recent_ = true; }
+    bool recent(uint32_t now) {
+        if (recent_ && now - at_ >= 3000u) recent_ = false;
+        return recent_;
+    }
+    uint32_t releasePollMs(uint32_t now, bool idleRx) {
+        return idleRx && seen_ && !recent(now) ? 80u : 20u;
+    }
+private:
+    uint32_t at_ = 0;
+    bool seen_ = false, recent_ = false;
+};
+
 // A pending UART notification can make a timed wait return immediately.
 // Limit continuous work without adding a periodic wakeup when idle.
 class ModemWorkSlice {
@@ -23,7 +41,7 @@ private:
     uint32_t started_;
 };
 
-// ESP32-S3 MAX, GPIO7 (RI) and GPIO11 (RX). Only change the two weak
+// GPIO7 (RI) and GPIO11 (RX). Only change the two weak
 // bias bits on pads already configured as inputs with pull-ups. The board
 // adapter supplies the volatile IO_MUX registers and a single GPIO snapshot.
 struct MaxModemInputs {
@@ -54,7 +72,7 @@ struct MaxModemInputs {
     }
 };
 
-// An ESP32 reset can leave the A7682E in CMUX. Only try framed AT on
+// A host reset can leave the modem in CMUX. Only try framed AT on
 // a retained rail and within the first plain AT timeout. A regular AT
 // reply, boot text or a new power-key pulse disarms the probe.
 class RetainedProbe {
@@ -231,6 +249,7 @@ public:
 
     bool closedData(uint8_t dlci) {
         if (dlci != data || !closing_) return false;
+        confirmed_ = !orphan_;
         closing_ = false;
         return true;
     }
@@ -245,6 +264,7 @@ public:
 
     bool resumeData() {
         if (!parked_ || closing_) return false;
+        confirmed_ = false;
         parked_ = false;
         return true;
     }
@@ -257,6 +277,7 @@ public:
         parked_ = true;
     }
     bool parked() const { return parked_; }
+    bool confirmedPark() const { return parked_ && !closing_ && !orphan_ && confirmed_; }
     bool closing() const { return closing_; }
 
     bool acknowledge(uint8_t dlci) {
@@ -273,6 +294,7 @@ public:
 
 private:
     uint32_t sentAt_ = 0, idleAt_ = 0;
+    bool confirmed_ = false;
     bool timingIdle_ = false, parked_ = false, closing_ = false, orphan_ = false;
     uint8_t channel_ = 0, attempts_ = 0;
     bool failed_ = false;
@@ -311,10 +333,14 @@ public:
         apn_ = value;
     }
     bool wantsUp() const { return dial_; }
+    bool readOnly() const { return configure_ && !dial_; }
     bool pending() const { return configure_ || dial_; }
     const std::string& apn() const { return apn_; }
     void cancelUp() {
         dial_ = false;
+        // A pending diagnostic can still use plain AT if the unsent
+        // CMUX command is withdrawn. In-flight changes gate next() via settingUp.
+        requestedMux_ = false;
         if (!configure_) clear();
     }
     void clear() { *this = DeferredData{}; }

@@ -63,6 +63,13 @@ public:
 
     bool persistData() override;
 
+    bool readIdentityDisplay(uint32_t& cursor, IdentityDisplay& out) const override {
+        if (cursor == _displayRevision) return false;
+        out = {_identityHashStr.c_str(), _identityLoaded ? _identityHashHex.c_str() : "",
+               _destHashHex.c_str(), _publicKeyHex.c_str()};
+        cursor = _displayRevision;
+        return true;
+    }
     String identityHash() const override { return _identityHashStr; }
     String identityHashHex() const override { return _identityLoaded ? _identityHashHex : String(); }
     String destinationHashHex() const override { return _destHashHex; }
@@ -86,6 +93,7 @@ public:
     size_t propagationNodes(handheld::propagation::NodeView*, size_t) const override;
     handheld::propagation::SyncView propagationStatus() const override;
     bool propagationSync() override;
+    bool rrcAllowsOfflineWait(uint32_t ms) const { return _rrc.allowsOfflineWait(ms); }
     void setRrcRetryFloor(uint32_t ms) { _rrc.setRetryFloor(ms); }
     handheld::rrc::Status rrcStatus() const override { return _rrc.status(); }
     void rrcStopAdmissions() override { _rrc.stop(); }
@@ -167,6 +175,7 @@ private:
     uint8_t* _nodeBuf = nullptr;
     size_t _nodeBufLen = 0;
     int32_t _profile = RS_HANDHELD_PROFILE_SMALL;
+    uint32_t _displayRevision = 1;
     bool _identityLoaded = false;
     bool _nodeOpen = false;
     bool _enginesUp = false;

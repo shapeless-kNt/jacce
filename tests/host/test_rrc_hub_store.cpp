@@ -146,7 +146,7 @@ TEST(rrc_prefers_the_tcp_socket_and_tracks_wifi_lte_replacements) {
     CHECK(!paths.any() && !paths.ip());
     CHECK_EQ(paths.next(0, false), SessionRoutes::None);
     CHECK(paths.observe(radio, 7));
-    CHECK(paths.observe(tcp, 10)); // Wi-Fi
+    CHECK(paths.observe(tcp, 10)); // Wireless LAN
     CHECK(!paths.observe(tcp, 10));
     CHECK(paths.waitForIp(0));
     CHECK_EQ(paths.next(0, false), tcp);
@@ -164,7 +164,7 @@ TEST(rrc_prefers_the_tcp_socket_and_tracks_wifi_lte_replacements) {
     CHECK_EQ(paths.next(2001, false), radio);
     paths.attempted(radio, 2001, true);
     CHECK_EQ(paths.next(5000, true), SessionRoutes::None);
-    CHECK(paths.observe(tcp, 12)); // Wi-Fi back while LoRa remains live
+    CHECK(paths.observe(tcp, 12)); // Wireless LAN restored while the radio path remains live
     CHECK_EQ(paths.next(5000, true), tcp);
     CHECK(paths.usable(radio));
     paths.attempted(tcp, 5000, true);
@@ -241,7 +241,7 @@ TEST(rrc_authenticated_upgrade_requires_an_idle_session_and_the_same_socket) {
     CHECK_EQ(paths.takeProbe(), 1);
     CHECK_EQ(paths.takeProbe(), SessionRoutes::None);
     paths.startProbe(1, start + 5000);
-    CHECK(paths.observe(1, 22)); // Wi-Fi to LTE even if socket index is unchanged.
+    CHECK(paths.observe(1, 22)); // Switch from wireless LAN to LTE without changing the socket index.
     CHECK(paths.probeState(start + 5100, true, true) == Probe::Cancel);
     CHECK_EQ(paths.takeProbe(), SessionRoutes::None);
     CHECK(paths.usable(0) && paths.usable(1));
@@ -270,7 +270,7 @@ TEST(rrc_dead_tcp_gateway_does_not_hide_radio_or_another_live_uplink) {
     CHECK(!paths.deferred(1, 31000));
     CHECK_EQ(paths.next(31000, false), 1);
     paths.failedIp(1, 32000, true);
-    CHECK(paths.observe(0, 0)); // Never wait on an unavailable LoRa link.
+    CHECK(paths.observe(0, 0)); // Never wait on an unavailable radio link.
     CHECK_EQ(paths.next(32001, false), 1);
     CHECK(paths.observe(0, 10));
     CHECK_EQ(paths.next(32002, false), 2);

@@ -1,4 +1,5 @@
 #include "LoRaInterface.h"
+#include "SplitPolicy.h"
 #include "Ifac.h"
 #include "runtime/ResourceBudget.h"
 #include "config/BoardConfig.h"
@@ -410,6 +411,7 @@ void LoRaInterface::loop() {
 
     int packetSize = _radio->parsePacket();
     if (packetSize <= RNODE_HEADER_L) {
+        if (_radio->packetAvailable) return; // a newer frame is already waiting
         if (packetSize > 0) {
             Serial.printf("[LORA_IF] RX runt packet (%d bytes), discarding\n", packetSize);
         }
@@ -429,59 +431,39 @@ void LoRaInterface::loop() {
     uint8_t seq = header & RNODE_NIBBLE_SEQ;
     bool isSplit = (header & RNODE_FLAG_SPLIT) != 0;
 
-    if (_reconfigurePending && isSplit && (!_splitRxPending || seq != _splitRxSeq)) {
-        if (!drainTx() && !_txPending) _radio->receive();
-        return;
-    }
-
+    // SX1262 is in continuous RX. Restarting it here would clear a new
+    // RX_DONE, stall the SPI bus and briefly make the receiver deaf.
+    auto resume = [this]() {
+        if (!_online || _txPending) return;
+#if defined(RSM9)
+        _radio->receive();
+#else
+        _radio->irqService();
+#endif
+    };
     if (isSplit) {
-
-        if (!_splitRxPending) {
-
+        const auto part = handheld::fragment(_splitRxPending, seq == _splitRxSeq,
+                                               _reconfigurePending, payloadSize, RNODE_SINGLE_MTU);
+        if (part == handheld::Fragment::First) {
             _splitRxPending = true;
             _splitRxSeq = seq;
-            memcpy(_splitRxBuffer.data(), raw + RNODE_HEADER_L, payloadSize);
             _splitRxLength = payloadSize;
             _splitRxTimestamp = millis();
-
-            Serial.printf("[LORA_IF] RX SPLIT frame 1: %d bytes (seq=0x%02X), RSSI=%d, SNR=%.1f, timeout=%lums\n",
-                payloadSize, seq, _lastRxRssi, _lastRxSnr, _splitRxTimeoutMs);
-            _radio->receive();
-            return;
-        } else if (seq == _splitRxSeq) {
-
-            Serial.printf("[LORA_IF] RX SPLIT frame 2: %d bytes (seq=0x%02X), RSSI=%d, SNR=%.1f, age=%lums\n",
-                payloadSize, seq, _lastRxRssi, _lastRxSnr, millis() - _splitRxTimestamp);
-
-            const size_t totalSize = _splitRxLength + payloadSize;
+            memcpy(_splitRxBuffer.data(), raw + RNODE_HEADER_L, payloadSize);
+            Serial.printf("[LORA_IF] RX SPLIT first seq=0x%02X timeout=%lums\n", seq, _splitRxTimeoutMs);
+        } else if (part == handheld::Fragment::Last) {
+            const size_t total = _splitRxLength + payloadSize;
             _splitRxPending = false;
-
-            Serial.printf("[LORA_IF] RX SPLIT reassembled: %d bytes total\n", (int)totalSize);
-
-            if (totalSize > ON_AIR_MTU) {
-                Serial.printf("[LORA_IF] RX SPLIT over MTU (%d) — dropped\n", (int)totalSize);
-                _splitRxLength = 0;
-                if (!drainTx() && !_txPending) _radio->receive();
-                return;
+            if (total <= _splitRxBuffer.size()) {
+                memcpy(_splitRxBuffer.data() + _splitRxLength, raw + RNODE_HEADER_L, payloadSize);
+                Serial.printf("[LORA_IF] RX SPLIT %u bytes in %lums\n", unsigned(total), millis() - _splitRxTimestamp);
+                deliver(_splitRxBuffer.data(), total);
             }
-            memcpy(_splitRxBuffer.data() + _splitRxLength, raw + RNODE_HEADER_L, payloadSize);
-
-            deliver(_splitRxBuffer.data(), totalSize);
             _splitRxLength = 0;
-
-            if (!drainTx() && !_txPending) _radio->receive();
-            return;
-        } else {
-
-            Serial.printf("[LORA_IF] RX SPLIT new seq (had 0x%02X, got 0x%02X), previous frame 2 lost\n",
-                _splitRxSeq, seq);
-            _splitRxSeq = seq;
-            memcpy(_splitRxBuffer.data(), raw + RNODE_HEADER_L, payloadSize);
-            _splitRxLength = payloadSize;
-            _splitRxTimestamp = millis();
-            _radio->receive();
-            return;
         }
+        if (!_splitRxPending && !_radio->packetAvailable) drainTx();
+        resume();
+        return;
     }
 
     if (_splitRxPending) {
@@ -494,9 +476,7 @@ void LoRaInterface::loop() {
 
     deliver(raw + RNODE_HEADER_L, payloadSize);
 
-    if (!_txPending) {
-        _radio->receive();
-    }
+    resume();
 }
 
 float LoRaInterface::airtimeUtilization() const {

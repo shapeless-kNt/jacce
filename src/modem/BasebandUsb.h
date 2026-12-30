@@ -1,5 +1,5 @@
 #pragma once
-#include "BasebandPackage.h"
+#include "BasebandPages.h"
 #include <cstring>
 #include <string>
 
@@ -44,7 +44,7 @@ inline int nibble(char c) {
     return -1;
 }
 inline bool isMadl(View hash) {
-    // All files in the LILYGO download that fit inside the staging buffer.
+    // Component names that fit inside the staging buffer.
     constexpr View blocked[] = {
         "f566c1b65be1dfd0c1d980bcaeb509e9297bfbdc0edb095b563bf59eed5bdc77", // ReliableData.bin
         "87eb321257d770857b426bdb439995dc315d11798974e60792e41a5056d9c36b", // apn.bin
@@ -79,22 +79,36 @@ inline bool container(const uint8_t* d, size_t n) {
 }
 
 struct Upload {
-    std::string target, sha;
+    std::string source, target, sha, approval;
+    View action;
     size_t size = 0, used = 0;
     bool begin(View line, View original) {
-        if (size || word(line) != "JACCE7" || word(line) != "BEGIN") return false;
+        if (size || word(line) != "JACCE7") return false;
+        const View command = word(line);
+        const bool legacy = command == "BEGIN";
+        const View ref = legacy ? View{} : word(line);
+        // The owner checks the case reference and digest with the vendor.
+        // This reference is shown at confirmation and is not a signature.
+        if (!legacy && (ref.size()<11 || ref.size()>23 || ref.substr(0,7)!="SIMCOM-" ||
+            ref.substr(7).find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=View::npos)) return false;
         View src = word(line);
         View dst = word(line);
         size_t count = decimal(word(line));
-        if (src != original || !upgrade(src,dst) || count < 1024 || count > maxSize ||
+        const View op = operation(src,dst);
+        if (src != original || op.empty() || (legacy ? op!="UPGRADE" : op!=command || op=="UPGRADE") ||
+            count < 1024 || count > maxSize ||
             line.size() != 64 || line.find_first_not_of("0123456789abcdef") != View::npos ||
             isMadl(line)) return false;
+        action = op;
+        if (!legacy) approval.assign(ref.data(),ref.size());
         size = count;
+        source.assign(src.data(),src.size());
         target.assign(dst.data(), dst.size());
         sha.assign(line.data(), line.size());
         return true;
     }
-    bool append(View line, uint8_t* buffer) {
+private:
+    bool appendBlock(View line, uint8_t* buffer) {
         if (!buffer || used >= size || word(line) != "JACCE7" || word(line) != "DATA" ||
             decimal(word(line)) != used) return false;
         size_t n = size - used;
@@ -103,13 +117,25 @@ struct Upload {
         for (size_t i = 0; i < n; ++i) {
             const int a = nibble(line[2*i]), b = nibble(line[2*i+1]);
             if (a < 0 || b < 0) return false;
-            buffer[used+i] = uint8_t(16*a + b);
+            buffer[i] = uint8_t(16*a + b);
         }
         used += n;
         return true;
     }
+public:
+    bool append(View line, uint8_t* buffer) {
+        return buffer && used<size && appendBlock(line,buffer+used);
+    }
+    bool append(View line, Pages& data) {
+        const size_t n=size-used<256 ? size-used : 256;
+        return size==data.size() && appendBlock(line,data.at(used,n));
+    }
     bool complete(const uint8_t* buffer, View digest) const {
         return size && size == used && sha == digest && !container(buffer, size);
+    }
+    bool complete(const Pages& data, View digest) const {
+        // All recognized container signatures lie within the first KiB.
+        return size==data.size() && size==used && sha==digest && !container(data.at(0,1024),1024);
     }
 };
 } // namespace jacce::modem::package

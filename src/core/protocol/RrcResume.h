@@ -4,7 +4,7 @@
 
 namespace handheld::rrc {
 
-// Local to this Reticulum identity. Bookmarks and channel history do not
+// Local to this mesh identity. Bookmarks and channel history do not
 // imply membership. Keys stay in the existing sealed room preferences.
 class Resume {
     struct Record {

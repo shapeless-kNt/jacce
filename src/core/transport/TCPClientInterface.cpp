@@ -24,8 +24,7 @@ bool TCPClientInterface::retarget(const char* host, uint16_t port) {
     if (_valid) memcpy(_host, host, length + 1);
     _port = port;
     _hubTransportIdKnown = false;
-    _inFrame = _escaped = false;
-    _rxPos = 0;
+    _reader.reset();
     _reconnectBackoff = 1000;
     _lastAttempt = 0;
     return true;
@@ -145,9 +144,7 @@ void TCPClientInterface::loop(unsigned long budgetMs, size_t byteBudget) {
     if (_connectState == CS_CONNECTED) {
         _connectState = CS_IDLE;
 
-        _inFrame = false;
-        _escaped = false;
-        _rxPos = 0;
+        _reader.reset();
         _hubTransportIdKnown = false;
         _lastRxTime = millis();
         _reconnectBackoff = 1000;
@@ -177,7 +174,7 @@ void TCPClientInterface::loop(unsigned long budgetMs, size_t byteBudget) {
         return;
     }
 
-    for (int i = 0; i < 15 && byteBudget && _client.available() &&
+    for (int i = 0; i < 15 && byteBudget &&
          (millis() - tcpStart < budgetMs); i++) {
         unsigned long rxStart = millis();
         int len = readFrame(tcpStart, budgetMs, byteBudget);
@@ -346,50 +343,16 @@ bool TCPClientInterface::sendFrame(const uint8_t* data, size_t len) {
 }
 
 int TCPClientInterface::readFrame(unsigned long start, unsigned long budgetMs, size_t& bytesLeft) {
-    if (!_client.available()) return 0;
-
-    while (bytesLeft && millis() - start < budgetMs && _client.available()) {
+    // One availability snapshot per burst. Do not consume any byte
+    // belonging to the next dispatch or exceed the radio service budget.
+    int ready = 0;
+    while (bytesLeft && millis() - start < budgetMs) {
+        if (!ready && (ready = _client.available()) <= 0) break;
         const int value = _client.read();
         if (value < 0) break;
-        const uint8_t b = (uint8_t)value;
+        --ready;
         --bytesLeft;
-
-        if (b == FRAME_START) {
-            if (_inFrame && _rxPos > 0) {
-
-                size_t frameLen = _rxPos;
-                _inFrame = false;
-                _escaped = false;
-                _rxPos = 0;
-                return frameLen;
-            }
-            _inFrame = true;
-            _rxPos = 0;
-            _escaped = false;
-            continue;
-        }
-
-        if (!_inFrame) continue;
-
-        if (b == FRAME_ESC) {
-            _escaped = true;
-            continue;
-        }
-
-        if (_rxPos == RX_BUFFER_SIZE) {
-
-            _inFrame = false;
-            _escaped = false;
-            _rxPos = 0;
-            continue;
-        }
-        if (_escaped) {
-            _rxBuffer[_rxPos++] = b ^ FRAME_XOR;
-            _escaped = false;
-        } else {
-            _rxBuffer[_rxPos++] = b;
-        }
+        if (size_t n = _reader.consume(uint8_t(value), _rxBuffer)) return int(n);
     }
-
     return 0;
 }

@@ -23,13 +23,14 @@ def make_entry(seq, state=2):
     return struct.pack("<I20sII", seq, b"\xff" * 20, state, crc)
 
 
-def simulated_app(revision=None, hide=()):
+def simulated_app(revision=None, hide=(), *, version=None):
     # Modifica in RAM i metadati mantenendo validi checksum e digest IDF.
     # Le immagini risultanti sono usate solo sul simulatore della flash.
     app = bytearray(APP)
     if revision is not None:
-        # Azzerare tutti i byte residui di esp_app_desc_t.version.
         version = b"0.5a-e" + revision
+    if version is not None:
+        # Azzerare tutti i byte residui di esp_app_desc_t.version.
         assert len(version) < 32
         for i, value in enumerate(version.ljust(32, b"\0"), start=48):
             app[-33] ^= app[i] ^ value
@@ -78,7 +79,7 @@ class UpdateTest(unittest.TestCase):
 
     def run_update(self, write=True, app=APP):
         with redirect_stdout(io.StringIO()):
-            u["update"](self.api, app, "COM21", self.folder, write)
+            u["update"](self.api, app, "COM7", self.folder, write)
 
     def install_previous_fixture(self, revision=b"2"):
         candidate = simulated_old(revision)
@@ -105,10 +106,71 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(len(list(self.folder.glob("*.bin"))), 2)
         self.assertEqual(self.api.reset_chip.call_count, 2)
 
+    def daily_setup(self):
+        self.rom.read_mac.return_value = (1, 2, 3, 4, 5, 6)
+        self.initial = self.folder / "jacce-backup-original.bin"
+        self.initial.write_bytes(self.flash)
+        self.slot = self.folder / "jacce-daily-010203040506.bin"
+        self.slot.write_bytes(self.flash)
+
+    def test_daily_rotation(self):
+        self.daily_setup()
+        original = self.initial.read_bytes()
+        with patch("os.replace", wraps=u["os"].replace) as replace:
+            self.run_update(False)
+            replace.assert_not_called()
+            for i in range(3):
+                self.flash[0x9000] = i
+                self.run_update(False)
+                self.assertEqual(self.slot.read_bytes(), self.flash)
+            self.assertEqual(replace.call_count, 3)
+        self.assertEqual(self.initial.read_bytes(), original)
+        self.assertEqual(set(self.folder.iterdir()), {self.slot, self.initial})
+
+    def test_daily_failed_replace(self):
+        self.daily_setup()
+        self.flash[0x9000] = 123
+        with patch("os.replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                self.run_update()
+        self.api.write_flash.assert_not_called()
+        self.assertEqual(self.slot.read_bytes(), self.initial.read_bytes())
+        self.assertEqual(set(self.folder.iterdir()), {self.slot, self.initial})
+
+    def test_daily_temporary(self):
+        self.daily_setup()
+        other = bytearray(self.flash)
+        other[0x9000] = 3
+        with self.assertRaises(ValueError):
+            u["save_before_update"](self.folder, self.rom, other, u["TARGET"], APP)
+        self.slot.write_bytes(self.installable_daily_fixture())
+        saved = self.slot.read_bytes()
+        u["save_before_update"](self.folder, self.rom, other, u["TARGET"], APP)
+        self.assertEqual(self.slot.read_bytes(), saved)
+        self.assertEqual(set(self.folder.iterdir()), {self.slot, self.initial})
+
+    def installable_daily_fixture(self):
+        self.install_previous_fixture()
+        return bytes(self.flash)
+
+    def test_daily_reject_invalid(self):
+        self.daily_setup()
+        self.slot.write_bytes(b"short")
+        self.rejected()
+        self.assertEqual(self.slot.read_bytes(), b"short")
+
+    def test_daily_other_board(self):
+        self.daily_setup()
+        self.rom.read_mac.return_value = (1, 2, 3, 4, 5, 7)
+        self.flash[0x9000] = 64
+        self.run_update(False)
+        self.assertEqual(self.slot.read_bytes(), self.initial.read_bytes())
+        self.assertEqual(len(list(self.folder.glob("*.bin"))), 3)
+
     def test_same_app(self):
         self.run_update()
         self.api.write_flash.assert_not_called()
-        [saved] = self.folder.glob("jacce-backup-0.5c-2-*.bin")
+        [saved] = self.folder.glob("jacce-backup-0.5d-*.bin")
         self.assertEqual(saved.stat().st_size, u["FLASH"])
 
     def upgrade_fixture(self, revision):
@@ -136,7 +198,7 @@ class UpdateTest(unittest.TestCase):
             21: (3946656, "ace6120a8408259c89d704329f363bf152135d75b8620987028f4c90b4ce8080"),
             22: (3948880, "1be2706575a41f467dab1ea43bf3227443ac7f69375c238b230122e3d7585f9c"),
         }
-        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1", b"0.5b-2", b"0.5b-3", b"0.5b-4", b"0.5b-5", b"0.5b-6", b"0.5b-7", b"0.5b-8", b"0.5b-9", b"0.5b-10", b"0.5b-11", b"0.5b-12", b"0.5b-13", b"0.5b-14", b"0.5b-15", b"0.5b-29", b"0.5c", b"0.5c-1", b"0.5c-2")
+        versions = tuple(f"0.5a-e{n}".encode("ascii") for n in range(2, 23)) + (b"0.5b", b"0.5b-1", b"0.5b-2", b"0.5b-3", b"0.5b-4", b"0.5b-5", b"0.5b-6", b"0.5b-7", b"0.5b-8", b"0.5b-9", b"0.5b-10", b"0.5b-11", b"0.5b-12", b"0.5b-13", b"0.5b-14", b"0.5b-15", b"0.5b-29", b"0.5c", b"0.5c-1", b"0.5c-2", b"0.5d")
         self.assertEqual(u["VERSIONS"], versions)
         self.assertEqual(u["ORIGINALS"][b"0.5b-14"],
                          (4135504, "6d4f5443bc9f2842d282f9f1b06e97e63ed13ab15034ffffc873cbe8e02d80bd"))
@@ -157,6 +219,24 @@ class UpdateTest(unittest.TestCase):
                 self.assertEqual(u["RESTORE_FROM"][version], versions[i + 1:])
                 if i + 2 in identities:
                     self.assertEqual(u["ORIGINALS"][version], identities[i + 2])
+
+    def test_05c2_variant_requires_exact_length_and_hash(self):
+        version = b"0.5c-2"
+        identities = u["supported_images"](version)
+        self.assertEqual(len(set(identities)), 5)
+        candidate = simulated_app(version=version)
+        self.flash[OFFSET:OFFSET + len(APP)] = candidate
+        self.rejected()
+        sha = u["digest"](candidate)
+        for variant in ((len(candidate) - 16, sha), (len(candidate), "0" * 64)):
+            with patch.dict(u["VARIANTS"], {version: (variant,)}):
+                self.rejected()
+        with patch.dict(u["VARIANTS"], {version: ((len(candidate), sha),)}):
+            self.run_update()
+            [saved] = self.folder.glob("jacce-backup-0.5c-2-*.bin")
+            self.assertEqual(u["previous_app"](saved, version), candidate)
+        with self.assertRaises(ValueError):
+            u["previous_app"](saved, version)
 
     def test_reject_unknown_two_digit_revision(self):
         with self.assertRaisesRegex(ValueError, "non supportata"):
@@ -210,7 +290,7 @@ class UpdateTest(unittest.TestCase):
             from esptool import cmds
         except ImportError:
             self.skipTest("Installa esptool==5.7.0 per il test di integrazione")
-        # Esegue davvero le operazioni esptool sulla memoria simulata.
+        # Esegue le operazioni di scrittura sulla memoria simulata.
         self.install_previous_fixture()
         esp = self.rom
         esp.IS_STUB, esp.IMAGE_CHIP_ID, esp.BOOTLOADER_FLASH_OFFSET = True, 9, 0
@@ -230,7 +310,7 @@ class UpdateTest(unittest.TestCase):
         esp.flash_defl_finish.side_effect = finish
         with patch.object(cmds, "detect_chip", return_value=nullcontext(esp)), \
                 patch.object(cmds, "run_stub", return_value=esp), redirect_stdout(io.StringIO()):
-            u["update"](cmds, APP, "COM21", self.folder, True)
+            u["update"](cmds, APP, "COM7", self.folder, True)
         self.assertEqual(esp.flash_defl_begin.call_args.args[2], OFFSET)
         self.assertEqual(self.flash[OFFSET:OFFSET + len(APP)], APP)
         esp.hard_reset.assert_called_once()

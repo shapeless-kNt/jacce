@@ -15,14 +15,14 @@ bool radioSettingsMatch(Radio& radio, const UserSettings& settings) {
 }
 
 template<class Radio>
-void writeRadioSettings(Radio& radio, const UserSettings& settings) {
+void writeRadioSettings(Radio& radio, const UserSettings& settings, bool enterRx = true) {
     radio.setFrequency(settings.loraFrequency);
     radio.setSpreadingFactor(settings.loraSF);
     radio.setSignalBandwidth(settings.loraBW);
     radio.setCodingRate4(settings.loraCR);
     radio.setTxPower(settings.loraTxPower);
     radio.setPreambleLength(settings.loraPreamble);
-    radio.receive();
+    if (enterRx) radio.receive();
 }
 
 template<class Radio>

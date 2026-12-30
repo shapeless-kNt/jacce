@@ -16,11 +16,16 @@ struct GaugeReading {
     bool discharging = false;
     bool full = false;
     bool present = false;
+    bool sleepFlag = false;
 };
 
 class FuelGauge {
 public:
-    bool read(GaugeReading& out);
+    // Display omits design capacity (design_mah = 0). All live fields are fresh.
+    enum class Mode : uint8_t { Fresh, Display };
+    // Optional discharge runtime in minutes. Unavailable values are UINT16_MAX.
+    bool read(GaugeReading& out, Mode mode = Mode::Fresh, uint16_t* runtime = nullptr);
+    uint16_t timeToEmpty();
     bool batteryVoltage(uint16_t& mv, bool& detected);
 
     uint8_t failedCmd() const { return failed_cmd_; }
@@ -31,7 +36,7 @@ private:
     uint8_t failed_cmd_ = 0;
     const char* failed_step_ = "";
     int failed_code_ = 0;
-    bool word(uint8_t cmd, uint16_t& v);
+    bool words(uint8_t cmd, uint16_t* out, uint8_t count);
 };
 
 }

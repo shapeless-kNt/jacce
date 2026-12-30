@@ -2,6 +2,9 @@
 #include "app/Archive.h"
 
 #include "app/PowerManager.h"
+#include "hal/ClockConfidence.h"
+
+uint32_t jacceEpdRefreshes();
 
 #include <Arduino.h>
 #include <SD.h>
@@ -20,6 +23,10 @@ namespace {
 constexpr uint32_t kRowMs = 60000;
 constexpr uint32_t kMinRowMs = 5000;
 constexpr uint32_t kFlushMs = 5 * 60000;
+// A full buffer remains full after an SD failure. Avoid retrying the
+// SPI lock on every UI frame. Keep the ordinary timer for small batches.
+constexpr uint32_t kRetryPresentMs = 5000;
+constexpr uint32_t kRetryAbsentMs = 30000;
 constexpr size_t kFlushBytes = 3 * 1024;
 constexpr size_t kKeepBytes = 8 * 1024;
 constexpr size_t kRotateBytes = 4u << 20;
@@ -42,7 +49,10 @@ std::string pending;
 uint32_t rowsWritten = 0, rowsDropped = 0, writeFails = 0;
 bool lastWriteOk = true;
 
-void addRow(uint32_t now_ms, int64_t utc, char why, const power::PowerState& s, uint32_t epd_total) {
+void addRow(uint32_t now_ms, char why, const power::PowerState& s) {
+    const int64_t utc = handheld::ClockConfidence::synchronized() ? int64_t(time(nullptr)) : 0;
+    const auto epd_total = jacceEpdRefreshes();
+    if (why == 'b') epdAtRow = epd_total;
     power::PowerSample b;
     stats.fill(b);
     stats.reset();
@@ -139,28 +149,32 @@ void sample(const hal::GaugeReading* r) {
     stats.add(r->current_ma);
 }
 
-void tick(uint32_t now_ms, int64_t utc, const power::PowerState& s, uint32_t epd_total) {
+void tick(uint32_t now_ms, const power::PowerState& s) {
     if (!enabled) return;
     if (!booted) {
         booted = true;
+        lastWriteOk = true;
         pending.reserve(kKeepBytes + 256);
-        epdAtRow = epd_total;
         rowAt = flushAt = periodAt = now_ms;
         sleptAtRow = pm::sleptMs();
         lastState = s;
-        addRow(now_ms, utc, 'b', s, epd_total);
+        addRow(now_ms, 'b', s);
         return;
     }
 
-    if (s != lastState && now_ms - rowAt >= kMinRowMs) {
-        addRow(now_ms, utc, 's', lastState, epd_total);
+    if (now_ms - rowAt >= kMinRowMs && s != lastState) {
+        addRow(now_ms, 's', lastState);
         lastState = s;
         rowAt = now_ms;
     } else if (now_ms - rowAt >= kRowMs) {
-        addRow(now_ms, utc, 't', s, epd_total);
+        addRow(now_ms, 't', s);
         rowAt = now_ms;
     }
-    if (!pending.empty() && (now_ms - flushAt >= kFlushMs || pending.size() >= kFlushBytes)) {
+    const uint32_t elapsed = now_ms - flushAt;
+    const bool due = elapsed >= kFlushMs ||
+        (pending.size() >= kFlushBytes &&
+         (lastWriteOk || elapsed >= (s.sd ? kRetryPresentMs : kRetryAbsentMs)));
+    if (!pending.empty() && due) {
         flushAt = now_ms;
         const bool ok = write();
         if (!ok) ++writeFails;
@@ -171,6 +185,11 @@ void tick(uint32_t now_ms, int64_t utc, const power::PowerState& s, uint32_t epd
 
 void flush() {
     if (booted && !write()) ++writeFails;
+}
+
+bool flushForBackup() {
+    flush();
+    return pending.empty();
 }
 
 void print() {

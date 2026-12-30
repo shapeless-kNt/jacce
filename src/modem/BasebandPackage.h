@@ -6,6 +6,18 @@
 namespace jacce::modem::package {
 using View = std::string_view;
 constexpr View madlRevision = "A011B18V03A7682M7_A7682E_V102210927";
+// Technical identifiers only. A matching build does not identify a
+// commercial part number or authorize an image for this hardware.
+struct SplitRevision {
+    View brief, build, canonical;
+    bool matches(View report) const {
+        return report == brief || report == canonical.substr(0,17);
+    }
+};
+inline constexpr SplitRevision splitRevisions[] = {
+    {"A011B15A7682M7", "A7682M7_B15V01_241119", "A011B15V01A7682M7_A7682E_V102210927"},
+    {"A011B18A7682M7", "A7682M7_B18V03_260630", madlRevision}
+};
 constexpr size_t maxSize = 5 * 1024 * 1024;
 inline bool digits(View s) { return !s.empty() && s.find_first_not_of("0123456789") == View::npos; }
 
@@ -30,10 +42,14 @@ struct Revision {
     }
 };
 // A revision match is necessary, never sufficient to establish delta provenance.
-inline bool upgrade(View from, View to) {
+// The Vxx suffix distinguishes builds without defining their order.
+inline View operation(View from, View to) {
     Revision a{}, b{};
-    return a.parse(from) && b.parse(to) && a.family == b.family &&
-           a.sku == b.sku && a.build < b.build;
+    if (!a.parse(from) || !b.parse(to) || a.sku != b.sku || from == to) return {};
+    if (a.family == b.family && a.build < b.build) return "UPGRADE";
+    if (from.size()!=35 || to.size()!=35) return {};
+    return a.family == b.family && a.build > b.build ? "DOWNGRADE" : "CROSSGRADE";
 }
+inline bool upgrade(View from, View to) { return operation(from,to)=="UPGRADE"; }
 inline bool madlCandidate(View from) { return upgrade(from, madlRevision); }
 } // namespace jacce::modem::package

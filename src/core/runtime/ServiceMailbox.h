@@ -142,6 +142,9 @@ public:
     }
 
     uint8_t takeLifecycle() {
+        // Avoid a read-modify-write on every idle service pass. A concurrent
+        // publication also wakes the service. Only the CAS claims the slot.
+        if (_slots[NormalSlots].state.load(std::memory_order_acquire) != State::Ready) return NoSlot;
         auto expected = State::Ready;
         if (!_slots[NormalSlots].state.compare_exchange_strong(expected, State::Running,
                 std::memory_order_acq_rel, std::memory_order_acquire)) return NoSlot;
@@ -238,12 +241,20 @@ public:
     bool publishStatus(const Status& status) {
         if (_statusLock.test_and_set(std::memory_order_acquire)) return false;
         _status = status;
+        // Writers are serialized by _statusLock. Count every publication,
+        // including heartbeats and changes within the same millisecond.
+        _published.store(_published.load(std::memory_order_relaxed) + 1u,
+                         std::memory_order_release);
         _statusLock.clear(std::memory_order_release);
         return true;
     }
-    bool readStatus(Status& status) {
+    // Keep a separate cursor per retained snapshot. A busy writer leaves
+    // both untouched so the next pass retries. No cursor forces a copy.
+    bool readStatus(Status& status, uint32_t* cursor = nullptr) {
+        if (cursor && *cursor == _published.load(std::memory_order_acquire)) return false;
         if (_statusLock.test_and_set(std::memory_order_acquire)) return false;
         status = _status;
+        if (cursor) *cursor = _published.load(std::memory_order_relaxed);
         _statusLock.clear(std::memory_order_release);
         return true;
     }
@@ -282,6 +293,7 @@ private:
     uint8_t _outstanding = 0;
     uint8_t _peak = 0;
     std::atomic_flag _statusLock = ATOMIC_FLAG_INIT;
+    std::atomic<uint32_t> _published{1};
     Status _status;
 };
 

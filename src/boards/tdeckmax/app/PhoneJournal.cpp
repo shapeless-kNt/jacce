@@ -13,6 +13,8 @@
 #include "entropy/Entropy.h"
 #include "hal/SharedSPIBus.h"
 #include "storage/FlashVolume.h"
+#include "util/JsonInput.h"
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <algorithm>
@@ -156,7 +158,7 @@ bool decode(const Key& k, const Paths& p, const std::string& line, JsonDocument&
         if(!cold::unpack(plain,raw,kLimitPlain)){wipe(plain);return false;}
         wipe(plain);plain.swap(raw);
     }
-    const bool ok = !deserializeJson(out,plain) && out.is<JsonObject>();
+    const bool ok = !handheld::readMemoryJson(out,plain) && out.is<JsonObject>();
     wipe(plain);
     return ok;
 }
@@ -188,7 +190,7 @@ bool loadAt(Kind kind, Locator loc, JsonDocument& out) {
 
 // On return the record has been flushed, closed and compared byte-for-byte
 // with its encoded form. Delimiters isolate a torn last record from the next
-// append. Only the calls journal retains its historical rotation policy.
+// append. Only the calls journal rotates on its own schedule.
 bool writeRecord(const Paths& p, const Key& k, bool local, bool calls, const JsonDocument& doc, Locator& loc) {
     if (doc.overflowed()) return false;
     const size_t n = measureJson(doc);
@@ -331,7 +333,7 @@ bool append(Kind kind, const JsonDocument& doc, const char* dedup, bool* interna
         }
     }
     Locator stored;
-    const bool local=flash::mountedLabel()&&LittleFS.totalBytes()>LittleFS.usedBytes()+262144;
+    const bool local=flash::aboveReserve(262144);
     if (!store(kind,doc,false,local,stored) && (!local||!store(kind,doc,false,false,stored))) return false;
     if (internal) *internal=stored.source==kFlashFile;
     if (loc) *loc=stored;
@@ -479,4 +481,5 @@ void read(Kind kind, const std::function<void(const JsonDocument&)>& visit) {
 }
 
 #include "Archive.inc"
+#include "BackupCheckpoint.inc"
 }

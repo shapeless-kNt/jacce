@@ -14,13 +14,24 @@ static void restart() {
     allocations.clear();
 }
 
+// Keep the large-record and paging assertions meaningful after compression.
+static std::string sampleText(uint64_t id,size_t length) {
+    std::string text;
+    uint32_t v=uint32_t(id);
+    while (length--) {
+        v=1664525u*v+1013904223u;
+        text.push_back(char(48+((v>>24)%42)));
+    }
+    return text;
+}
+
 static bool save(uint64_t id, Locator& where, bool unread=true, size_t length=512) {
     char key[17];
     std::snprintf(key,sizeof key,"%016llx",static_cast<unsigned long long>(id));
     JsonDocument doc;
     doc["k"] = key;
     doc["from"] = "Example";
-    doc["text"] = std::string(length,'z');
+    doc["text"] = sampleText(id,length);
     if (unread) doc["unread"] = true;
     bool internal = false;
     bool ok = append(Kind::Inbox,doc,key,&internal,&where);
@@ -58,7 +69,14 @@ int main() {
     constexpr auto previous = SD_PATH_SMS "/in.old";
     constexpr auto readlog = SD_PATH_SMS "/read.v1";
     Locator loc;
+    // Fill flash to its reserve so the first phase exercises the card.
+    handheld::storage::flash::freeBytes=256*1024;
+    namespace vol = handheld::storage::flash;
+    vol::walks=0;
+    for(unsigned now=1000;now<=60000;now+=1000)flushLogs(now);
+    assert(vol::walks==0 && SD.files.empty() && LittleFS.files.empty());
     assert(save(1,loc,false));
+    assert(vol::walks==1 && loc.source==kSdFile);
     assert(SD.rename(inbox,previous));
     const auto oldBytes = SD.files.at(previous);
     restart();
@@ -99,7 +117,7 @@ int main() {
     JsonDocument restored;
     assert(lookup(Kind::Inbox,171,loc) && !(loc.flags & 2));
     assert(readAt(Kind::Inbox,loc,restored));
-    assert(restored["text"].as<std::string>()==std::string(6500,'z'));
+    assert(restored["text"].as<std::string>()==sampleText(171,6500));
     assert(!readAt(Kind::Outbox,loc,restored));
     Locator broken = loc;
     ++broken.offset;
@@ -108,8 +126,19 @@ int main() {
     assert(save(171,loc));
     assert(bytesRead-start == size_t(loc.length)+1);
 
+    handheld::storage::flash::freeBytes=2*1024*1024;
     SD.mounted=false;
+    vol::walks=0;
     for (uint64_t id=200;id<240;++id) assert(save(id,loc) && loc.source==kFlashFile);
+    // One choice of volume and one independent final capacity check.
+    assert(vol::walks==80);
+    vol::failSpace=true;
+    const auto files=LittleFS.files;
+    assert(!save(241,loc) && files==LittleFS.files);
+    Key testKey;
+    assert(!roomForLog(testKey,false) && files==LittleFS.files);
+    vol::failSpace=false;
+    std::puts("PASS 60 empty polls, 1 SD selection walk, 80 walks for 40 local records, capacity errors");
     assert(LittleFS.files.at("/.phone-in.v1").size()>32*1024);
     const uint64_t local[] = {201,202};
     assert(markRead(local,2));

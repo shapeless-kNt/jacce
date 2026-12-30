@@ -13,6 +13,10 @@ struct Transport {
 EXT_RAM_BSS_ATTR uint8_t sampleQueues[4][depth*sizeof(AudioFrame)];
 enum class PortState : uint8_t { Idle,Opening,Live,Closing,Failed };
 TaskHandle_t mixerTask=nullptr;
+// Only the player task can park. Protect its transient handle and the
+// utility hold count with lifecycle. Never wait with the mutex held.
+TaskHandle_t parkedPlayer=nullptr;
+void wakePlayer(){if(parkedPlayer)xTaskNotifyGive(parkedPlayer);}
 struct AudioPort{
  StaticQueue_t control{};
  QueueHandle_t queue=nullptr;
@@ -23,20 +27,34 @@ struct AudioPort{
  handheld::voice::Code error()const{return handheld::voice::Code::AudioUnavailable;}
  bool player=false;
  bool prepare(unsigned,bool);
+ bool ready(){
+  while(player && transport.paused && running()){
+   std::unique_lock<std::mutex> lock(lifecycle);
+   if(!transport.paused || !running())break;
+   parkedPlayer=xTaskGetCurrentTaskHandle();
+   releaseJob();
+   lock.unlock();
+   ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+   lock.lock();
+   acquireJob();
+   parkedPlayer=nullptr;
+  }
+  return running();
+ }
  size_t read(uint8_t* dst,size_t count){
   while(running())if(xQueueReceive(queue,dst,pdMS_TO_TICKS(40))==pdTRUE)return count;
   // Preserve frames already buffered during a slow storage write at Stop.
   return xQueueReceive(queue,dst,0)==pdTRUE?count:0;
  }
  size_t write(const int16_t* src,size_t count){
-  while(running()){
+  while(ready()){
    if(player&&transport.seek!=UINT32_MAX)return count;
    if(xQueueSend(queue,src,pdMS_TO_TICKS(20))==pdTRUE)return count;
   }
   return 0;
  }
  void drain(){
-  while(running()&&uxQueueMessagesWaiting(queue))vTaskDelay(1);
+  while(ready()&&uxQueueMessagesWaiting(queue))vTaskDelay(1);
   if(running())vTaskDelay(pdMS_TO_TICKS(90));
  }
  void end(){
@@ -66,7 +84,7 @@ void mixLoop(void*){
    }else if(phase==PortState::Opening||phase==PortState::Live){
     if(*port.cancelled){
      if(phase==PortState::Opening)port.state.compare_exchange_strong(phase,PortState::Failed);
-    }else live[i]=true;
+    }else live[i]=i!=0 || phase==PortState::Opening || !transport.paused;
    }
   }
   bool input=live[2],output=live[0]||live[1]||live[3];

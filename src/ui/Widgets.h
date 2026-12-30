@@ -42,7 +42,7 @@ lv_obj_t* row(lv_obj_t* parent, std::string_view title, std::string_view sub, st
 lv_obj_t* iconRow(lv_obj_t* parent, unsigned glyph, std::string_view title, std::string_view sub,
                   std::string_view right, Fn fn, uint32_t unread = 0);
 
-// LVGL measures NUL-terminated strings. Only borrow full strings or C
+// The renderer measures NUL-terminated strings. Only borrow full strings or C
 // strings during the call, never arbitrary substrings. Preserve the actual
 // length for row rendering even if an input string contains embedded NULs.
 class RowText {
@@ -66,6 +66,12 @@ lv_obj_t* tag(lv_obj_t* parent, const char* text);
 lv_obj_t* textarea(lv_obj_t* parent, const char* placeholder, bool one_line);
 
 void keypadStyle(lv_obj_t* pad);
+// Shared screen coordinates in Phone, the emergency dialler and active calls.
+constexpr lv_coord_t kPhonePadTop = 114, kPhonePadHeight = 144;
+// An empty plus action selects DTMF (no international prefix).
+lv_obj_t* phoneKeypad(lv_obj_t* parent, Fn plus);
+lv_obj_t* phoneErase(lv_obj_t* parent, Fn backspace, Fn clear);
+
 
 void keyboardSync();
 void keyboardClose();
@@ -75,6 +81,9 @@ void keyboardDedicated(lv_obj_t* field);
 void confirm(std::string_view title, std::string_view body, const char* ok, Fn on_ok,
              const char* cancel = "Cancel");
 struct QuickTile {std::string icon,label;Fn toggle;bool selected=false;};
+lv_obj_t* taskPanel(const char* title,const char* stats,const char* page,Fn prev,Fn next,Fn refresh);
+void taskRow(lv_obj_t* box,unsigned row,const char* name,const char* info,Fn open,Fn close);
+void finishTasks();
 void notice(std::string_view title,std::string_view body);
 void quickPanel(const std::string& title,const std::vector<QuickTile>& tiles,
                 uint8_t volume,Fn down,Fn up,uint8_t light,Fn dim,Fn brighten);
@@ -84,6 +93,7 @@ void choose(std::string_view title, const std::vector<std::pair<std::string, Fn>
 struct Choice { std::string_view text; Fn action; };
 lv_obj_t* compact(lv_obj_t*,std::string_view,Fn,int width);
 void fileActions(std::string_view info,std::initializer_list<Choice>);
+void choose(std::string_view title, const Choice* options, size_t count);
 void choose(std::string_view title, std::initializer_list<Choice> options);
 enum class UsbChoice : uint8_t { Closed, Waiting, ChargeOnly, SerialPort, Storage };
 void usbPrompt(const std::string& title, const char* hint, UsbChoice preferred);

@@ -3,12 +3,16 @@
 #include "LockNotice.h"
 #include "Cellular.h"
 #include "WifiSignal.h"
+#include "../power/SdActivity.h"
 #include "CellDiagnostics.h"
 #include "DisplayPolarity.h"
 #include "MasterVolume.h"
 #include <cstring>
 #include "PasscodePolicy.h"
 #include "EmergencyGesture.h"
+#include "UnlockSlide.h"
+#include "../modem/EmergencyNumbers.h"
+#include "../modem/NativeAudio.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,7 +33,7 @@ namespace {
 
 using namespace jacce::model;
 
-enum class Screen : uint8_t { None, Face, Pin, Menu, App, Call, Warning, Emergency, Sleep, Fall, Alarm };
+enum class Screen : uint8_t { None, Face, Pin, Menu, App, Call, Warning, Emergency, EmergencyDial, Sleep, Fall, Alarm };
 
 struct UsbPrompt {
     enum Step : uint8_t { Idle, Pending, Choice, Unlock, Authorized, Secret } step = Idle;
@@ -41,6 +45,10 @@ struct UsbPrompt {
 struct State {
     UsbPrompt usb;
     bool running = false;
+    bool quickTechnologyPending = false;
+    bool pressure=false;
+    unsigned taskOffset=0;
+    uint32_t pressureAt=0,failures=0;
     bool off = false;
     lv_obj_t* off_scr = nullptr;
     Backend* be = nullptr;
@@ -57,12 +65,17 @@ struct State {
     lv_obj_t* menu_scr = nullptr;
     lv_obj_t* app_scr = nullptr;
     lv_obj_t* pin_scr = nullptr;
+    lv_obj_t* emergency_scr = nullptr;
+    lv_obj_t* emergency_display = nullptr;
+    bool emergency_open=false, emergency_invalid=false;
+    std::string emergency_digits;
     lv_obj_t* call_scr = nullptr;
     lv_obj_t* warn_scr = nullptr;
     lv_obj_t* sos_scr=nullptr;
     bool sos_open=false;
-    lv_obj_t* power_track=nullptr;
-    bool power_down=false,power_armed=false,power_reached=false;
+    lv_obj_t* sos_tracks[3]{};
+    int sos_row=-1,sos_start=0;
+    bool sos_armed=false,sos_reached=false;
     lv_obj_t* sleep_scr=nullptr;
     lv_obj_t* fall_scr=nullptr;
     lv_obj_t* alarm_scr=nullptr;
@@ -84,7 +97,13 @@ struct State {
     bool locked = false;
     bool lighting_valid = false, lighting_awake = false;
     bool pin_visible = false;
+    bool awaiting_first_char = false;
+    uint32_t pin_opened_at = 0;
     locknotice::Target notice;
+    locknotice::Target selected_notice;
+    UnlockSlide unlock;
+    lv_obj_t* unlock_track=nullptr;
+    lv_area_t unlock_area{};
     locknotice::Target awaiting_history;
     uint32_t history_requested_at = 0;
     bool menu_open = false;
@@ -100,8 +119,12 @@ struct State {
     lv_obj_t* bar_time = nullptr;
     lv_obj_t* bar_right = nullptr;
     lv_obj_t* face_radios = nullptr;
+    lv_obj_t* face_date = nullptr;
+    lv_obj_t* face_clock = nullptr;
+    lv_obj_t* face_batt = nullptr;
     uint32_t search_edge = 0;
     bool searching = false, blink_off = false;
+    power::sd::Indicator sdIndicator;
     lv_obj_t* bar_batt = nullptr;
 
     lv_obj_t* toast = nullptr;
@@ -114,6 +137,7 @@ struct State {
     PasscodeAction auth_action=PasscodeAction::Unlock;
 
     bool dtmf_pad = false;
+    lv_obj_t* tone_display = nullptr;
     std::string dtmf;
     CallState prev_call = CallState::Idle;
 
@@ -122,6 +146,7 @@ struct State {
 } s;
 
 constexpr uint32_t kToastMs = 5000;
+constexpr uint32_t kPinStartMs = 5000;
 constexpr uint32_t kPinIdleMs = 20000;
 
 lv_obj_t* content(lv_obj_t* scr, bool below_bar = true) {
@@ -198,7 +223,7 @@ std::string radioGlyphs(){
     r+=statusGlyph(m.settings.gnss_on&&st.gnss_fix?0xe126:0xe127);
     const auto bp=s.be->btPhase();
     r+=statusGlyph(bp==bt::Phase::Discovering||bp==bt::Phase::Connected||bp==bt::Phase::Pairing||bp==bt::Phase::Connecting?0xe128:0xe129);
-    r+=statusGlyph(st.storage_ok?0xe12a:0xe12b);
+    r+=statusGlyph(s.sdIndicator.glyph(st.storage_ok));
     r+=statusGlyph(m.settings.mute_audio?0xe12d:0xe12c);
     return r;
 }
@@ -208,6 +233,8 @@ void updateRadioIndicators() {
     lv_obj_t* row = s.shown == Screen::Face ? s.face_radios :
                     s.shown == Screen::Menu || s.shown == Screen::App || s.shown == Screen::Call
                     ? s.bar_right : nullptr;
+    const bool sdChanged = s.sdIndicator.update(s.now_ms,
+        row && !s.sleeping && !s.off && s.m.status.storage_ok);
     if (!row || s.sleeping || s.off) {
         s.searching = s.blink_off = false;
         return;
@@ -224,7 +251,7 @@ void updateRadioIndicators() {
     }
     const char* text = lv_label_get_text(row);
     uint32_t pos = 0;
-    if (text && _lv_txt_encoded_next(text,&pos) == cellular::signalIcon(s.m.status,s.blink_off) &&
+    if (!sdChanged && text && _lv_txt_encoded_next(text,&pos) == cellular::signalIcon(s.m.status,s.blink_off) &&
         _lv_txt_encoded_next(text,&pos) == wifiSignal::icon(s.m.status,s.blink_off)) return;
     lv_label_set_text(row,radioGlyphs().c_str());
 }
@@ -232,6 +259,17 @@ std::string batteryText(){
     const auto& st=s.m.status;int p=st.battery_pct;
     const char* sym=p<0?LV_SYMBOL_BATTERY_EMPTY:p>80?LV_SYMBOL_BATTERY_FULL:p>60?LV_SYMBOL_BATTERY_3:p>35?LV_SYMBOL_BATTERY_2:p>10?LV_SYMBOL_BATTERY_1:LV_SYMBOL_BATTERY_EMPTY;
     return std::string(st.charging?LV_SYMBOL_CHARGE:"")+sym+(p<0?std::string("--"):std::to_string(p)+"%");
+}
+static const char* serviceTile(LteMode mode,const Status& st){
+    if(mode==LteMode::Off)return TR("Modem off");
+    // A selected preference does not identify the network serving the SIM.
+    if(cellular::serving(st)){
+        if(cellular::gsmFamily(st))
+            return mode==LteMode::Voice ? TR("GSM voice") : mode==LteMode::Both ? TR("GSM v+d") : TR("GSM data");
+        if(st.radio_tech=="LTE")
+            return mode==LteMode::Voice ? TR("LTE voice") : mode==LteMode::Both ? TR("LTE v+d") : TR("LTE data");
+    }
+    return mode==LteMode::Voice ? TR("Voice") : mode==LteMode::Both ? TR("Talk+data") : TR("Data");
 }
 void quickRadios(){
     if(!s.running||s.off||s.locked||s.m.call.state!=CallState::Idle||s.sos_open||s.fall_countdown.active)return;
@@ -244,16 +282,7 @@ void quickRadios(){
     const auto mode = cellUnavailable ? LteMode::Off : c.lteMode();
     const auto cellIcon = cellUnavailable || st.modem == ModemState::NoSim ? 0xe140 :
                           mode == LteMode::Off ? 0xe121 : 0xe120;
-    add(cellIcon, cellular::modeLabel(mode), cellUnavailable ? w::Fn{} : w::Fn([] {
-        // A call or an SOS can preempt this deferred button action.
-        if (s.locked || s.off || s.sos_open || s.fall_countdown.active ||
-            s.m.call.state != CallState::Idle || s.m.settings.radio_silence) return;
-        auto& settings = s.m.settings;
-        if (s.m.features.cellular) settings.cycleLteMode();
-        else settings.setLteMode(settings.modem_power ? LteMode::Off : LteMode::Data);
-        settingsChanged();
-        quickRadios();
-    }));
+    add(cellIcon,serviceTile(mode,st),cellUnavailable ? w::Fn{} : w::Fn([] { mobileMenu(true); }));
     add(c.wifiOn()?0xe122:0xe123,"Wi-Fi",c.radio_silence?w::Fn{}:toggle(&Settings::wifi_on));
     add(c.lora_power?0xe124:0xe125,"LoRa",toggle(&Settings::lora_power));
     add(c.gnss_on?0xe126:0xe127,"GNSS",toggle(&Settings::gnss_on));
@@ -261,7 +290,7 @@ void quickRadios(){
         s.m.settings.bluetooth_on=!s.m.settings.bluetooth_on;settingsChanged();
         s.be->btSession(s.m.settings.bluetooth_on);quickRadios();
     }));
-    add(st.storage_ok?0xe12a:0xe12b,"SD",{});
+    tiles.push_back({LV_SYMBOL_LIST,TR("Tasks"),[]{taskManager();}});
     add(c.mute_audio?0xe12d:0xe12c,c.mute_audio?TR("Unmute"):TR("Mute"),toggle(&Settings::mute_audio));
     add(0xe145,TR("Keyboard"),toggle(&Settings::kbd_backlight));
     tiles.back().selected=c.kbd_backlight;
@@ -293,16 +322,27 @@ void buildBar() {
 void updateBar() {
     if(!s.bar)return;
     const bool visible=s.shown==Screen::Menu||s.shown==Screen::App||s.shown==Screen::Call;
-    if(!visible){lv_obj_add_flag(s.bar,LV_OBJ_FLAG_HIDDEN);return;}
-    lv_obj_clear_flag(s.bar,LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s.bar_time,s.be->recording()?"REC":clockText().c_str());lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
-    lv_label_set_text(s.bar_right,radioGlyphs().c_str());lv_obj_align(s.bar_right,LV_ALIGN_CENTER,-3,0);
-    lv_label_set_text(s.bar_batt,batteryText().c_str());lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-1,0);
+    const bool hidden = lv_obj_has_flag(s.bar, LV_OBJ_FLAG_HIDDEN);
+    if (!visible) {
+        if (!hidden) lv_obj_add_flag(s.bar, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    const auto time = s.be->recording() ? "REC" : clockText();
+    const auto glyphs = radioGlyphs();
+    const auto battery = batteryText();
+    // buildBar uses fixed fonts and dimensions, independent of the selected
+    // app font pack. Compare the live labels because radio activity and
+    // blinking can update the middle label between status notifications.
+    if (!hidden && time == lv_label_get_text(s.bar_time) &&
+        glyphs == lv_label_get_text(s.bar_right) && battery == lv_label_get_text(s.bar_batt)) return;
+    if (hidden) lv_obj_clear_flag(s.bar, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(s.bar_time,time.c_str());lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
+    lv_label_set_text(s.bar_right,glyphs.c_str());lv_obj_align(s.bar_right,LV_ALIGN_CENTER,-3,0);
+    lv_label_set_text(s.bar_batt,battery.c_str());lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-1,0);
 
     lv_obj_update_layout(s.bar);
     const int left=lv_obj_get_x(s.bar_time)+lv_obj_get_width(s.bar_time)+3;
     const int right=lv_obj_get_x(s.bar_batt)-3;
-    const auto glyphs=radioGlyphs();
     const int nativeWidth=lv_txt_get_width(glyphs.c_str(),glyphs.size(),theme::kFontStatusIcons,0,LV_TEXT_FLAG_NONE);
     const int spacing=std::clamp((right-left-nativeWidth)/6,0,6);
     lv_obj_set_style_text_letter_space(s.bar_right,spacing,0);
@@ -417,11 +457,13 @@ void buildStatusRow(lv_obj_t* parent, bool inverse=false) {
     auto* radios=lv_label_create(parent);lv_obj_remove_style_all(radios);
     s.face_radios=radios;
     lv_obj_add_event_cb(radios, [](lv_event_t* e) {
-        if (s.face_radios == lv_event_get_target(e)) s.face_radios = nullptr;
+        if (s.face_radios == lv_event_get_target(e))
+            s.face_radios = s.face_date = s.face_clock = s.face_batt = nullptr;
     }, LV_EVENT_DELETE, nullptr);
     lv_obj_set_style_text_font(radios,theme::kFontStatusIcons,0);
     lv_label_set_text(radios,radioGlyphs().c_str());lv_obj_align(radios,LV_ALIGN_LEFT_MID,6,0);
     auto* batt=lv_label_create(parent);lv_obj_remove_style_all(batt);
+    s.face_batt = batt;
     lv_obj_set_style_text_font(batt,theme::kFontStatus,0);
     lv_label_set_text(batt,batteryText().c_str());lv_obj_align(batt,LV_ALIGN_RIGHT_MID,-6,0);
 }
@@ -589,12 +631,18 @@ void buildNotice(lv_obj_t* parent, bool custom) {
             if (s.shown != Screen::Face || s.pin_visible || s.auth_active || !noticeAllowed()) return;
             activity();
             if (!s.locked) { followNotice(target); return; }
-            faceAction();
-            if (s.be->passcodeState() == PasscodeState::Enrolled) s.notice = target;
+            // Select a destination without skipping the lock gesture.
+            if (s.be->passcodeState() == PasscodeState::Enrolled) {
+                s.selected_notice = target;
+                s.face_dirty=true;
+            }
         });
     });
 }
 
+enum class SlideAction : uint8_t { Contact, Emergency, Power, CancelFall, Unlock };
+lv_obj_t* slideTrack(lv_obj_t* parent, SlideAction action, const char* text,
+                     const char* symbol, bool enabled=true);
 void enterSleep();
 void wakeSleep();
 
@@ -634,6 +682,7 @@ void quietArtwork(lv_obj_t* c,bool off){
     if(off){auto* arrow=w::label(band,LV_SYMBOL_RIGHT,theme::kFontStatus,false);lv_obj_set_width(arrow,12);lv_obj_set_style_pad_all(arrow,0,0);lv_obj_set_style_text_align(arrow,LV_TEXT_ALIGN_CENTER,0);lv_obj_set_pos(arrow,226,45);}
 }
 void buildFace() {
+    s.unlock_track=nullptr;
     lv_obj_clean(s.face_scr);
     w::newPageGroup();
     lv_obj_t* c=content(s.face_scr,false);
@@ -654,25 +703,44 @@ void buildFace() {
 
     auto* time=custom?panel(24,93):panel(193,72);
     auto* date=lv_label_create(time);lv_obj_remove_style_all(date);
+    s.face_date = date;
     lv_obj_set_style_text_font(date,theme::kFontSmall,0);
     lv_label_set_text(date,timeText("%A %d %b").c_str());
     lv_obj_align(date,LV_ALIGN_TOP_MID,0,custom?4:49);
     auto* clock=lv_label_create(time);lv_obj_remove_style_all(clock);
+    s.face_clock = clock;
     lv_obj_set_style_text_font(clock,theme::kFontHuge,0);
     lv_label_set_text(clock,clockText().c_str());
     lv_obj_align(clock,LV_ALIGN_TOP_MID,0,custom?30:0);
     auto* bottom=panel(custom?258:265,custom?62:55);
     if(s.locked){
-        auto* unlock=w::button(bottom,TR("Unlock"),[]{defer(faceAction);},true);
-        auto* sleep=w::button(bottom,TR("Sleep"),[]{defer(enterSleep);});
-        for(auto* b:{unlock,sleep}){lv_obj_set_size(b,104,40);lv_obj_set_style_radius(b,20,0);lv_obj_set_style_text_font(b,theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0),0);}
-        lv_obj_align(unlock,LV_ALIGN_LEFT_MID,12,0);lv_obj_align(sleep,LV_ALIGN_RIGHT_MID,-12,0);
+        const auto target=s.selected_notice.type;
+        auto* track=slideTrack(bottom,SlideAction::Unlock,
+            target==locknotice::Type::None ? TR("Slide to unlock") :
+            target==locknotice::Type::Missed ? TR("Slide to view") : TR("Slide to read"),LV_SYMBOL_RIGHT);
+        lv_obj_center(track);
+        s.unlock_track=track;
     }else{
         auto* open=w::button(bottom,TR("Open apps"),[]{defer(faceAction);},true);
         lv_obj_set_size(open,164,37);lv_obj_align(open,LV_ALIGN_CENTER,0,0);
     }
     buildNotice(c, custom);
     s.face_dirty=false;
+}
+
+// On a quiet lock screen the minute tick changes only the time and possibly the date.
+// Keep the full rebuild for model events, active controls and transitions.
+void minuteOnFace() {
+    if (s.shown != Screen::Face || !s.locked || s.sleeping || s.face_dirty || !s.face_radios ||
+        !s.changes.empty() || !quietMode() || w::modalOpen() || w::focusedIndex() > 0 ||
+        radioGlyphs() != lv_label_get_text(s.face_radios) ||
+        batteryText() != lv_label_get_text(s.face_batt)) {
+        s.face_dirty = true;
+        return;
+    }
+    const auto date = timeText("%A %d %b");
+    if (date != lv_label_get_text(s.face_date)) lv_label_set_text(s.face_date, date.c_str());
+    lv_label_set_text(s.face_clock, clockText().c_str());
 }
 
 void clearSecret(std::string& value) {
@@ -783,49 +851,94 @@ void showSos() {
     present();
 }
 
-struct SosTrack {
+struct SlideTrack {
     EmergencySlide gesture;
     lv_obj_t* knob=nullptr;
-    unsigned action=0;int lastX=-1,lastY=-1;
+    int position=2;
 };
-void sosTrackEvent(lv_event_t* e) {
-    auto* data=static_cast<SosTrack*>(lv_event_get_user_data(e));
+void slideTrackEvent(lv_event_t* e) {
+    auto* data=static_cast<SlideTrack*>(lv_event_get_user_data(e));
     const auto code=lv_event_get_code(e);
     if(code==LV_EVENT_DELETE){delete data;return;}
     auto* track=lv_event_get_target(e);
-    if(code==LV_EVENT_PRESS_LOST){data->gesture.cancel();lv_obj_set_x(data->knob,2);return;}
+    const auto position=[&](int left) {
+        const int before=data->position;
+        if(before==left) return;
+        data->position=left;
+        lv_obj_set_x(data->knob,left);
+    };
+    if(code==LV_EVENT_PRESS_LOST){data->gesture.cancel();position(2);return;}
     if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED)return;
     auto* indev=lv_indev_get_act();
-    if(!indev || lv_indev_get_type(indev)!=LV_INDEV_TYPE_POINTER){data->gesture.cancel();return;}
+    if(!indev || lv_indev_get_type(indev)!=LV_INDEV_TYPE_POINTER){
+        data->gesture.cancel();
+        position(2);
+        return;
+    }
     lv_point_t pt;lv_indev_get_point(indev,&pt);lv_area_t a;lv_obj_get_coords(track,&a);
     const int x=pt.x-a.x1,y=pt.y-a.y1,width=lv_obj_get_width(track),height=lv_obj_get_height(track);
-    if(code==LV_EVENT_PRESSED){data->lastX=data->lastY=-1;data->gesture.start(x,y,width,height);}
-    if(code==LV_EVENT_PRESSING && data->gesture.move(x,y,width,height)){
-        if(data->action==2&&x>=width-height/2-5)data->gesture.middle=true;
-        data->lastX=x;data->lastY=y;
-        lv_obj_set_x(data->knob,std::max(2,std::min(width-height+2,x-height/2+2)));
-    }
+    if(code==LV_EVENT_PRESSED) data->gesture.start(x,y,width,height);
+    if(code==LV_EVENT_PRESSING && data->gesture.move(x,y,width,height))
+        position(std::max(2,std::min(width-height+2,x-height/2+2)));
     if(code==LV_EVENT_RELEASED){
-        const bool lastValid=data->action==2&&data->lastX>=width-height/2-5&&data->lastY>=0;
-        if(data->action==2 && data->gesture.armed && (lastValid||x>=width-height/2-5)) data->gesture.middle=true;
-        const bool ok=data->gesture.release(lastValid?data->lastX:x,lastValid?data->lastY:y,width,height);
-        lv_obj_set_x(data->knob,2);
-        if(ok){const unsigned action=data->action;defer([action]{
-            if(action==3){
-                if(s.fall_countdown.active){s.fall_countdown.cancel();s.m.motion.result="SOS cancelled";s.fall_seconds=nullptr;present();}
-                return;
-            }
-            if(!s.sos_open || s.off || s.m.call.state!=CallState::Idle)return;
-            s.sos_open=false;s.pin_visible=false;s.side_sequence.reset();
-            if(action==0)s.be->emergencyContactCall();
-            else if(action==1)s.be->emergencyCall();
-            else {if(s.be->alarmBook.ring()){present();return;}showOff();s.be->powerOff();return;}
-            present();
-        });}
+        const bool ok=data->gesture.release(x,y,width,height);
+        position(2);
+        if(ok) defer([]{
+            if(s.fall_countdown.active){s.fall_countdown.cancel();s.m.motion.result="SOS cancelled";s.fall_seconds=nullptr;present();}
+        });
     }
 }
+// The fall countdown uses the widget gesture. Unlock and SOS
+// consume controller reports directly, even between two display updates.
+lv_obj_t* slideTrack(lv_obj_t* parent,SlideAction action,const char* text,const char* symbol,bool enabled) {
+    const bool unlock=action==SlideAction::Unlock;
+    const int height=action==SlideAction::CancelFall ? 58 : unlock ? 46 : 54;
+    auto* track=lv_obj_create(parent);
+    lv_obj_remove_style_all(track);
+    lv_obj_set_size(track,216,height);
+    lv_obj_set_style_bg_color(track,theme::paper(),0);
+    lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);
+    lv_obj_set_style_border_width(track,1,0);
+    lv_obj_set_style_border_color(track,theme::ink(),0);
+    lv_obj_set_style_radius(track,height/2,0);
+    lv_obj_clear_flag(track,LV_OBJ_FLAG_SCROLLABLE);
+    auto* label=lv_label_create(track);
+    lv_obj_remove_style_all(label);
+    auto* font=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0);
+    if(unlock && lv_txt_get_width(text,std::strlen(text),font,0,LV_TEXT_FLAG_NONE)>156)
+        font=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Small,0);
+    lv_obj_set_style_text_font(label,font,0);
+    lv_obj_set_width(label,unlock ? 157 : 151);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+    lv_label_set_long_mode(label,LV_LABEL_LONG_WRAP);
+    lv_label_set_text(label,text);
+    lv_obj_align(label,LV_ALIGN_RIGHT_MID,-7,0);
+    auto* knob=lv_obj_create(track);
+    lv_obj_remove_style_all(knob);
+    lv_obj_set_size(knob,height-6,height-6);
+    lv_obj_set_style_radius(knob,LV_RADIUS_CIRCLE,0);
+    lv_obj_set_style_border_width(knob,2,0);
+    lv_obj_set_style_bg_color(knob,unlock ? theme::ink() : theme::paper(),0);
+    lv_obj_set_style_bg_opa(knob,LV_OPA_COVER,0);
+    lv_obj_set_style_border_color(knob,theme::ink(),0);
+    lv_obj_set_pos(knob,2,2);
+    lv_obj_clear_flag(knob,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+    auto* glyph=lv_label_create(knob);
+    lv_obj_set_style_text_font(glyph,theme::kFontStatus,0);
+    lv_obj_set_style_text_color(glyph,unlock ? theme::paper() : theme::ink(),0);
+    lv_label_set_text(glyph,enabled?symbol:LV_SYMBOL_CLOSE);
+    lv_obj_center(glyph);
+    if(enabled && action==SlideAction::CancelFall) {
+        auto* data=new SlideTrack{};
+        data->knob=knob;
+        lv_obj_add_flag(track,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
+        lv_obj_add_event_cb(track,slideTrackEvent,LV_EVENT_ALL,data);
+    } else lv_obj_clear_flag(track,LV_OBJ_FLAG_CLICKABLE);
+    return track;
+}
+
 void buildSos() {
-    s.power_track=nullptr;s.power_down=s.power_armed=s.power_reached=false;
+    s.sos_row=-1;
     lv_obj_clean(s.sos_scr);w::newPageGroup();
     auto* c=content(s.sos_scr,false);
     lv_obj_set_flex_flow(c,LV_FLEX_FLOW_COLUMN);
@@ -840,38 +953,16 @@ void buildSos() {
     const bool enabled[]={s.m.features.cellular&&net::validEmergencyContact(s.m.settings.emergency_contact),
                          s.m.features.emergency_call,true};
     for(unsigned i=0;i<3;++i){
-        auto* track=lv_obj_create(c);lv_obj_remove_style_all(track);lv_obj_set_size(track,216,54);
-        lv_obj_set_style_bg_color(track,theme::paper(),0);lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);
-        lv_obj_set_style_border_width(track,1,0);lv_obj_set_style_border_color(track,theme::ink(),0);
-        lv_obj_set_style_radius(track,27,0);lv_obj_clear_flag(track,LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_style_pad_all(track,0,0);
-        auto* label=lv_label_create(track);lv_obj_remove_style_all(label);
-        lv_obj_set_style_text_font(label,font,0);
-        lv_obj_set_width(label,151);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
-        lv_label_set_long_mode(label,LV_LABEL_LONG_WRAP);
-        lv_label_set_text(label,enabled[i]?labels[i]:i==0?TR("No emergency contact"):TR("112 unavailable"));
-        lv_obj_align(label,LV_ALIGN_RIGHT_MID,-7,0);
-        auto* knob=lv_obj_create(track);lv_obj_remove_style_all(knob);lv_obj_set_size(knob,48,48);
-        lv_obj_set_style_radius(knob,24,0);lv_obj_set_style_border_width(knob,2,0);
-        lv_obj_set_style_bg_color(knob,theme::paper(),0);lv_obj_set_style_bg_opa(knob,LV_OPA_COVER,0);
-        lv_obj_set_style_border_color(knob,theme::ink(),0);
-        lv_obj_set_pos(knob,2,2);
-        lv_obj_clear_flag(knob,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
-        auto* glyph=lv_label_create(knob);
-        lv_obj_set_style_text_font(glyph,theme::kFontStatus,0);
-        lv_label_set_text(glyph,enabled[i]?symbols[i]:LV_SYMBOL_CLOSE);lv_obj_center(glyph);
-        if(enabled[i]) {
-            if(i==2)s.power_track=track;
-            auto* d=new SosTrack{};d->knob=knob;d->action=i;
-            lv_obj_add_flag(track,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
-            lv_obj_add_event_cb(track,sosTrackEvent,LV_EVENT_ALL,d);
-        } else lv_obj_clear_flag(track,LV_OBJ_FLAG_CLICKABLE);
+        const auto action=i==0 ? SlideAction::Contact : i==1 ? SlideAction::Emergency : SlideAction::Power;
+        const auto* label=enabled[i]?labels[i]:i==0?TR("No emergency contact"):TR("112 unavailable");
+        auto* track=slideTrack(c,action,label,symbols[i],enabled[i]);
+        s.sos_tracks[i]=enabled[i] ? track : nullptr;
     }
     auto* cancel=w::button(c,TR("Cancel"),[]{defer(dismissSos);});lv_obj_set_size(cancel,110,34);lv_obj_set_style_text_font(cancel,font,0);
 }
 void enterSleep(){
     if(!s.running||s.off||!s.locked||s.fall_countdown.active||s.m.call.state!=CallState::Idle)return;
-    s.pin_visible=false;s.sleeping=true;s.sleep_since=s.now_ms;s.last_motion_wake=s.m.motion.wake_event;s.side_sequence.reset();
+    s.pin_visible=false;s.sleeping=true;s.sleep_since=s.now_ms;s.last_motion_wake=s.m.motion.wake_event;
     refreshOpportunity();present();
 }
 void wakeSleep(){
@@ -905,27 +996,129 @@ void buildFall(){
     s.fall_seconds=w::label(c,std::to_string(s.fall_countdown.remaining(s.now_ms)),theme::kFontHuge,false);
     lv_obj_set_width(s.fall_seconds,216);lv_obj_set_style_text_align(s.fall_seconds,LV_TEXT_ALIGN_CENTER,0);
     auto* msg=w::label(c,TR("SOS to saved contacts.\nSlide right to cancel."),font,true);lv_obj_set_width(msg,216);lv_obj_set_style_text_align(msg,LV_TEXT_ALIGN_CENTER,0);
-    auto* track=lv_obj_create(c);lv_obj_remove_style_all(track);lv_obj_set_size(track,216,58);lv_obj_set_style_radius(track,29,0);
-    lv_obj_set_style_border_width(track,1,0);lv_obj_set_style_border_color(track,theme::ink(),0);lv_obj_set_style_bg_color(track,theme::paper(),0);lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);
-    lv_obj_clear_flag(track,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_flag(track,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
-    auto* label=lv_label_create(track);lv_obj_remove_style_all(label);lv_obj_set_style_text_font(label,font,0);
-    lv_obj_set_width(label,151);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);lv_label_set_text(label,TR("Cancel SOS"));
-    lv_obj_align(label,LV_ALIGN_RIGHT_MID,-6,0);
-    auto* knob=lv_obj_create(track);lv_obj_remove_style_all(knob);lv_obj_set_size(knob,52,52);lv_obj_set_style_radius(knob,26,0);
-    lv_obj_set_style_border_width(knob,2,0);lv_obj_set_style_border_color(knob,theme::ink(),0);lv_obj_set_style_bg_color(knob,theme::paper(),0);lv_obj_set_style_bg_opa(knob,LV_OPA_COVER,0);
-    lv_obj_set_pos(knob,2,2);lv_obj_clear_flag(knob,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
-    auto* arrow=w::label(knob,LV_SYMBOL_RIGHT,theme::kFontStatus,false);lv_obj_center(arrow);
-    auto* data=new SosTrack{};data->knob=knob;data->action=3;lv_obj_add_event_cb(track,sosTrackEvent,LV_EVENT_ALL,data);
+    slideTrack(c,SlideAction::CancelFall,TR("Cancel SOS"),LV_SYMBOL_RIGHT);
 }
-void emergencyPrompt() {
-    if (!s.m.features.emergency_call || s.m.call.state != CallState::Idle) return;
-    w::confirm(TR("Emergency call"), TR("Call 112 only in a real emergency. This temporarily enables the cellular modem, even in radio silence. Use another working phone if this device fails."), TR("Call 112"), [] {
-        if (s.m.call.state == CallState::Idle) {
-            clearEnrollment();
-            if (s.pin_ta) lv_textarea_set_text(s.pin_ta, "");
-            s.be->emergencyCall();
-        }
-    }, TR("Cancel"));
+// The unlocked Phone application has its own confirmation.
+void emergencyPrompt(const std::string& number) {
+    if (s.locked || !s.m.features.emergency_call || s.m.call.state!=CallState::Idle) return;
+    const auto send=[number]{
+        if(!s.locked && !s.off && s.m.features.emergency_call && s.m.call.state==CallState::Idle)
+            s.be->emergencyCall(number);
+    };
+    if(number=="112")
+        w::confirm(TR("Emergency call"),TR("Call 112 only in a real emergency. This temporarily enables the cellular modem, even in radio silence. Use another working phone if this device fails."),TR("Call 112"),send,TR("Cancel"));
+    else
+        w::confirm(TR("Emergency call"),number,TR(LV_SYMBOL_CALL " Call"),send,TR("Cancel"));
+}
+
+// This page has no editable text area and never reads the ordinary dialler,
+// history or contacts. The only path out to the modem is the call button.
+constexpr const char* kEmergencyButton="Emergency";
+
+void openEmergencyDial(){
+    if(!s.running || !s.locked || s.off || s.shown!=Screen::Pin || !s.pin_visible ||
+       !s.m.features.emergency_call || s.m.call.state!=CallState::Idle || w::modalOpen()) return;
+    if(s.auth_active && s.auth_action!=PasscodeAction::Change) s.auth_discard=true;
+    if(s.pin_ta) lv_textarea_set_text(s.pin_ta,"");
+    clearEnrollment();
+    s.pin_msg.clear();
+    s.pin_visible=false;
+    s.emergency_open=true;
+    activity();
+    present();
+}
+
+void cancelEmergencyDial(){
+    if(!s.emergency_open || s.shown!=Screen::EmergencyDial) return;
+    s.emergency_open=false;
+    s.pin_visible=true;
+    s.pin_msg.clear();
+    activity();
+}
+
+void updateEmergencyDisplay(bool refused=false){
+    if(!s.emergency_display) return;
+    auto* label=s.emergency_display;
+    const bool hint=refused || s.emergency_invalid || s.emergency_digits.empty();
+    lv_obj_set_style_text_font(label,theme::fontFor(0,hint?theme::FontRole::Small:theme::FontRole::Title,0),0);
+    lv_label_set_text(label,refused || s.emergency_invalid ? TR("Number not allowed") :
+                      hint ? TR("Emergency numbers only") : s.emergency_digits.c_str());
+}
+
+void emergencyKey(uint32_t key){
+    if(!s.emergency_open || s.shown!=Screen::EmergencyDial || !s.locked) return;
+    activity();
+    if(key==LV_KEY_ESC){cancelEmergencyDial();return;}
+    if(key==LV_KEY_BACKSPACE){
+        if(s.emergency_invalid) s.emergency_digits.clear();
+        else if(!s.emergency_digits.empty()) s.emergency_digits.pop_back();
+        s.emergency_invalid=false;
+    }else if(!s.emergency_invalid){
+        // Never truncate an input into a valid short number. Reject the
+        // entire sequence until an explicit edit, including on overflow.
+        // Keep dial symbols visible for editing. Exact matching in
+        // placeEmergencyCall rejects a number containing any of them.
+        if(((key>='0' && key<='9') || key=='*' || key=='#' || key=='+') && s.emergency_digits.size()<10)
+            s.emergency_digits.push_back(char(key));
+        else s.emergency_invalid=true;
+    }
+    updateEmergencyDisplay();
+}
+
+void placeEmergencyCall(){
+    if(!s.running || !s.locked || s.off || s.shown!=Screen::EmergencyDial || !s.emergency_open ||
+       s.m.call.state!=CallState::Idle || w::modalOpen() || !s.m.features.emergency_call ||
+       s.sos_open || s.fall_countdown.active || s.be->alarmBook.ring() || pendingWarning()) return;
+    const auto& st=s.m.status;
+    if(s.emergency_invalid || !modem::emergency::allowed(s.emergency_digits,st.modem==ModemState::NoSim,
+                                                        st.onNetwork()?st.plmn:std::string{})){
+        updateEmergencyDisplay(true);
+        return;
+    }
+    const auto number=s.emergency_digits;
+    s.emergency_open=false;
+    s.be->emergencyCall(number);
+}
+
+void buildEmergencyDial(){
+    lv_obj_clean(s.emergency_scr);
+    w::newPageGroup();
+    auto* c=content(s.emergency_scr,false);
+    auto* title=w::label(c,TR("Emergency call"),theme::fontFor(0,theme::FontRole::Emphasis,0),false);
+    lv_obj_set_style_text_align(title,LV_TEXT_ALIGN_CENTER,0);
+    lv_obj_align(title,LV_ALIGN_TOP_MID,0,22);
+    s.emergency_display=w::label(c,"",theme::kFontBody,false);
+    lv_obj_set_size(s.emergency_display,172,32);
+    lv_obj_set_style_pad_hor(s.emergency_display,0,0);
+    lv_obj_set_style_text_align(s.emergency_display,LV_TEXT_ALIGN_CENTER,0);
+    lv_obj_align(s.emergency_display,LV_ALIGN_TOP_LEFT,6,70);
+    updateEmergencyDisplay();
+    auto* erase=w::phoneErase(c,[]{ emergencyKey(LV_KEY_BACKSPACE); },[]{
+        activity();
+        s.emergency_invalid=false;
+        s.emergency_digits.clear();
+        updateEmergencyDisplay();
+    });
+    lv_obj_align(erase,LV_ALIGN_TOP_RIGHT,-10,63);
+    auto* pad=w::phoneKeypad(c,[]{ emergencyKey('+'); });
+    lv_obj_align(pad,LV_ALIGN_TOP_MID,0,w::kPhonePadTop);
+    w::on(pad,LV_EVENT_VALUE_CHANGED,[pad]{
+        const char* key=lv_btnmatrix_get_btn_text(pad,lv_btnmatrix_get_selected_btn(pad));
+        if(key) emergencyKey(*key);
+    });
+    auto* cancel=w::button(c,TR("Cancel"),[]{defer(cancelEmergencyDial);});
+    auto* call=w::button(c,TR(LV_SYMBOL_CALL " Call"),[]{
+        // A later edit must not change the destination of a queued tap.
+        defer([digits=s.emergency_digits,invalid=s.emergency_invalid]{
+            if(digits==s.emergency_digits && invalid==s.emergency_invalid) placeEmergencyCall();
+        });
+    },true);
+    for(auto* b:{cancel,call}){
+        lv_obj_set_size(b,102,42);
+        lv_obj_set_style_text_font(b,theme::fontFor(0,theme::FontRole::Body,0),0);
+    }
+    lv_obj_align(cancel,LV_ALIGN_BOTTOM_LEFT,14,-11);
+    lv_obj_align(call,LV_ALIGN_BOTTOM_RIGHT,-14,-11);
 }
 
 void buildPin() {
@@ -949,7 +1142,7 @@ void buildPin() {
         auto* cancel=w::button(c,TR("Cancel"),[] { s.auth_discard=true; s.pin_visible=false; });
         lv_obj_set_width(cancel,176);
         if (s.m.features.emergency_call) {
-            auto* emergency=w::button(c,TR("Emergency 112"),[]{defer(emergencyPrompt);});
+            auto* emergency=w::button(c,kEmergencyButton,[]{defer(openEmergencyDial);});
             lv_obj_set_width(emergency,176);
         }
         s.pin_dirty=false;
@@ -961,6 +1154,12 @@ void buildPin() {
     lv_obj_add_flag(s.pin_ta,LV_OBJ_FLAG_USER_2);
     lv_textarea_set_password_show_time(s.pin_ta, 0);
     lv_textarea_set_max_length(s.pin_ta, security::kLimitLength);
+    // All three input paths write to this field. A focus change, an empty
+    // backspace or a keyboard switch must not extend the initial deadline.
+    w::on(s.pin_ta, LV_EVENT_VALUE_CHANGED, [] {
+        if(s.awaiting_first_char && s.pin_ta && *lv_textarea_get_text(s.pin_ta))
+            s.awaiting_first_char=false;
+    });
     lv_obj_set_style_text_align(s.pin_ta, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_t* msg = w::label(c, s.pin_msg.empty() ? (s.be->passcodeState() == PasscodeState::Missing ? TR("6 digits or longer passphrase") : TR("Use the keyboard or keypad")) : s.pin_msg, theme::kFontSmall, false);
     lv_obj_set_style_text_align(msg, LV_TEXT_ALIGN_CENTER, 0);
@@ -985,7 +1184,7 @@ void buildPin() {
         else lv_textarea_add_text(s.pin_ta, txt);
     });
     if (s.m.features.emergency_call) {
-        auto* emergency = w::button(c, TR("Emergency 112"), [] { defer(emergencyPrompt); });
+        auto* emergency = w::button(c, kEmergencyButton, [] { defer(openEmergencyDial); });
         lv_obj_set_width(emergency, 176);
     }
     lv_group_focus_obj(s.pin_ta);
@@ -1122,18 +1321,51 @@ void updateCallNote(){
   if(std::string(lv_label_get_text(s.recTime))!=b)lv_label_set_text(s.recTime,b);
  }
 }
+void refreshTones() {
+    if (!s.tone_display) return;
+    const auto digits=s.dtmf.size()>10 ? "..." + s.dtmf.substr(1) : s.dtmf;
+    lv_label_set_text(s.tone_display,digits.empty() ? TR("Tones: -") : (TR("Tones: ") + digits).c_str());
+}
+
+// A tone changes only the readout. Keep the matrix alive for the next
+// touch, and bound the readout even during a very long call.
+void sendTone(char key) {
+    if (s.shown!=Screen::Call || s.m.call.state!=CallState::Active ||
+        !((key>='0' && key<='9') || key=='*' || key=='#')) return;
+    s.be->dtmf(key);
+    if (s.dtmf.size()==11) s.dtmf.erase(0,1);
+    s.dtmf+=key;
+    if (!s.dtmf_pad) s.dtmf_pad=s.call_dirty=true;
+    else refreshTones();
+}
+
+void hideTones() {
+    if (s.dtmf_pad) {
+        s.dtmf_pad=false;
+        s.call_dirty=true;
+    }
+}
+
+void endCall() {
+    if(s.callNote){s.be->utilityStop(2);s.callSaving=true;s.call_dirty=true;}
+    s.be->hangUp();
+}
+
 void buildCall() {
     s.recTime=nullptr;
+    s.tone_display=nullptr;
     lv_obj_clean(s.call_scr);
     w::newPageGroup();
     const Call& call = s.m.call;
     s.displayed_call_volte = s.m.status.call_volte;
     const bool showTones = s.dtmf_pad && call.state == CallState::Active;
     lv_obj_t* c = content(s.call_scr);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(c, 6, 0);
-    lv_obj_set_style_pad_row(c, showTones ? 2 : 4, 0);
+    if (!showTones) {
+        lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_all(c, 6, 0);
+        lv_obj_set_style_pad_row(c, 4, 0);
+    }
 
     auto fit = [](const std::string& txt, const lv_font_t* wanted, int width) {
         const auto pack = theme::selectedFontPack();
@@ -1168,14 +1400,45 @@ void buildCall() {
       const unsigned elapsed=s.callElapsed+s.be->callStatus().seconds;
       char b[32];std::snprintf(b,sizeof b,"REC  %02u:%02u",elapsed/60,elapsed%60);
       state=s.callPhase==calls::Phase::Saving?TR("Saving..."):s.callPhase==calls::Phase::Preparing?TR("Starting..."):b;
-      s.recTime=center(c,state,theme::kFontBody);
-    }else center(c,s.callPaused?TR("Paused"):s.callError?(!s.m.status.storage_ok?TR("No microSD card"):s.callPhase==calls::Phase::MixedUnavailable?TR("Modem did not confirm mode 3"):TR("Recording failed")):state,theme::kFontBody);
-    if (call.state == CallState::Active && !showTones && call.number != "112")
+    } else if (s.callPaused) state=TR("Paused");
+    else if (s.callError) state=!s.m.status.storage_ok ? TR("No microSD card") :
+        s.callPhase==calls::Phase::MixedUnavailable ? TR("Modem did not confirm mode 3") : TR("Recording failed");
+    const bool emergency=modem::emergency::known(call.number);
+    auto* status=center(c,showTones && emergency ? TR("Emergency • cellular") : state,theme::kFontBody);
+    if (s.callNote) s.recTime=status;
+    if (call.state == CallState::Active && !showTones && !emergency)
         center(c, std::string(TR("VoLTE")) + " · " + cellular::observed(s.displayed_call_volte), theme::kFontSmall);
-    const bool privateCaller = s.locked && call.state!=CallState::Incoming && call.number != "112";
-    center(c, privateCaller ? TR("Private") : call.name.empty() ? (call.number.empty()?TR("Unknown caller"):call.number) : call.name, theme::kFontTitle);
-    if (!showTones && !privateCaller && !call.name.empty()) center(c, call.number, theme::kFontBody);
-    if (call.number == "112") center(c, TR("Emergency • cellular"), theme::kFontSmall);
+    const bool privateCaller = s.locked && call.state!=CallState::Incoming && !emergency;
+    auto* caller=center(c, privateCaller ? TR("Private") : (call.name.empty() || (s.locked && emergency)) ? (call.number.empty()?TR("Unknown caller"):call.number) : call.name, theme::kFontTitle);
+    if (showTones) {
+        // Replace the audio controls for the duration of this view only.
+        // Align the keys to the same physical coordinates as both diallers.
+        lv_obj_align(status,LV_ALIGN_TOP_MID,0,1);
+        lv_obj_align(caller,LV_ALIGN_TOP_MID,0,28);
+        s.tone_display=center(c,"",theme::fontFor(0,theme::FontRole::Emphasis,0));
+        lv_obj_align(s.tone_display,LV_ALIGN_TOP_MID,0,62);
+        refreshTones();
+        auto* pad=w::phoneKeypad(c,{});
+        lv_obj_align(pad,LV_ALIGN_TOP_MID,0,w::kPhonePadTop-w::kBarH);
+        w::on(pad,LV_EVENT_VALUE_CHANGED,[pad] {
+            const char* t=lv_btnmatrix_get_btn_text(pad,lv_btnmatrix_get_selected_btn(pad));
+            if(t) sendTone(*t);
+        });
+        auto* hide=w::button(c,TR("Hide keys"),hideTones);
+        auto* end=w::button(c,TR(LV_SYMBOL_CLOSE " Hang up"),endCall,true);
+        for (auto* b:{hide,end}) {
+            lv_obj_set_size(b,112,44);
+            lv_obj_set_style_pad_all(b,0,0);
+            auto* l=lv_obj_get_child(b,0);
+            lv_obj_set_style_text_font(l,fit(lv_label_get_text(l),theme::kFontBody,104),0);
+        }
+        lv_obj_align(hide,LV_ALIGN_BOTTOM_LEFT,4,-9);
+        lv_obj_align(end,LV_ALIGN_BOTTOM_RIGHT,-4,-9);
+        s.call_dirty=false;
+        return;
+    }
+    if (!privateCaller && !emergency && !call.name.empty()) center(c, call.number, theme::kFontBody);
+    if (emergency) center(c, TR("Emergency • cellular"), theme::kFontSmall);
     else if(s.locked && !s.m.settings.emergency_contact.empty() && call.number==s.m.settings.emergency_contact)center(c,TR("Emergency contact"),theme::kFontSmall);
     if (call.preparing) {
         auto* waiting = w::label(c, TR("Waiting for modem. No call connected yet."), theme::kFontBody);
@@ -1206,41 +1469,17 @@ void buildCall() {
         lv_group_focus_obj(yes);
     } else {
         lv_obj_t* r = w::buttonRow(c);
-        if (!showTones) {
-            if (call.state == CallState::Active)
-                w::button(r, call.muted ? TR("Unmute") : TR("Mute"), [] { s.be->setMute(!s.m.call.muted); });
-            w::button(r, "Vol -", [] {
-                if (s.m.call.volume > 0) s.be->setVolume(uint8_t(s.m.call.volume - 1));
-            });
-            w::button(r, "Vol +", [] {
-                if (s.m.call.volume < 5) s.be->setVolume(uint8_t(s.m.call.volume + 1));
-            });
-        }
+        if (call.state == CallState::Active)
+            w::button(r, call.muted ? TR("Unmute") : TR("Mute"), [] { s.be->setMute(!s.m.call.muted); });
+        w::button(r, "Vol -", [] {
+            if (s.m.call.volume > 0) s.be->setVolume(uint8_t(s.m.call.volume - 1));
+        });
+        w::button(r, "Vol +", [] {
+            if (s.m.call.volume < 5) s.be->setVolume(uint8_t(s.m.call.volume + 1));
+        });
         if (call.state == CallState::Active) {
             if(s.callNote&&!s.callSaving&&!s.locked)w::button(r,TR("Pause"),[]{stopCallNote(true);});
-            w::button(r, s.dtmf_pad ? TR("Hide keys") : TR("Keys"), [] {
-                s.dtmf_pad = !s.dtmf_pad;
-                s.call_dirty = true;
-            });
-        }
-        if (showTones) {
-            const auto digits = s.dtmf.size() > 10 ? "..." + s.dtmf.substr(s.dtmf.size() - 10) : s.dtmf;
-            center(c, digits.empty() ? TR("Tones: -") : TR("Tones: ") + digits, theme::kFontSmall);
-            static const char* kPad[] = {"1", "2", "3", "4", "5", "6", "\n", "7", "8", "9", "*", "0", "#", ""};
-            lv_obj_t* pad = lv_btnmatrix_create(c);
-            lv_btnmatrix_set_map(pad, kPad);
-            w::keypadStyle(pad);
-            lv_obj_set_size(pad, 224, 64);
-            lv_obj_set_flex_grow(pad, 1);
-            lv_obj_set_style_pad_all(pad, 2, 0);
-            lv_obj_set_style_pad_gap(pad, 3, 0);
-            w::on(pad, LV_EVENT_VALUE_CHANGED, [pad] {
-                const char* t = lv_btnmatrix_get_btn_text(pad, lv_btnmatrix_get_selected_btn(pad));
-                if (!t) return;
-                s.be->dtmf(t[0]);
-                s.dtmf += t[0];
-                s.call_dirty = true;
-            });
+            w::button(r, TR("Keys"), [] { s.dtmf_pad=s.call_dirty=true; });
         }
         calls::Policy options;
         auto native=s.be->callStatus();
@@ -1257,10 +1496,7 @@ void buildCall() {
             auto* l=lv_obj_get_child(rec,0);
             lv_obj_set_style_text_font(l,fit(lv_label_get_text(l),theme::kFontSmall,78),0);
         }
-        lv_obj_t* end = w::button(actions, TR(LV_SYMBOL_CLOSE " Hang up"), [] {
-            if(s.callNote){s.be->utilityStop(2);s.callSaving=true;s.call_dirty=true;}
-            s.be->hangUp();
-        }, true);
+        lv_obj_t* end = w::button(actions, TR(LV_SYMBOL_CLOSE " Hang up"), endCall, true);
         lv_obj_set_width(end, canRecord?124:160);
         if(canRecord){
             auto* l=lv_obj_get_child(end,0);
@@ -1311,6 +1547,7 @@ lv_obj_t*& screenObj(Screen sc) {
     switch (sc) {
         case Screen::Face: return s.face_scr;
         case Screen::Pin: return s.pin_scr;
+        case Screen::EmergencyDial: return s.emergency_scr;
         case Screen::Menu: return s.menu_scr;
         case Screen::App: return s.app_scr;
         case Screen::Call: return s.call_scr;
@@ -1343,20 +1580,37 @@ void present() {
                 : s.be->alarmBook.ring()             ? Screen::Alarm
                 : pendingWarning()                  ? Screen::Warning
                 : s.sleeping                        ? Screen::Sleep
+                : s.locked && s.emergency_open      ? Screen::EmergencyDial
                 : s.locked                          ? (s.pin_visible ? Screen::Pin : Screen::Face)
                 : s.app                             ? Screen::App
                 : s.menu_open                       ? Screen::Menu
                                                     : Screen::Face;
 
-    const bool light = !s.locked || want == Screen::Pin || want==Screen::Emergency || want==Screen::Fall || want==Screen::Alarm || want==Screen::Call;
+    const bool light = (!s.locked && !idlePage()) || want == Screen::Pin || want==Screen::EmergencyDial || want==Screen::Emergency || want==Screen::Fall || want==Screen::Alarm || want==Screen::Call;
     if (!s.lighting_valid || s.lighting_awake != light) {
         s.lighting_valid=true; s.lighting_awake=light;
         s.be->setLightingAwake(light);
     }
     if (want != Screen::Pin) s.notice = {};
+    if (want != Screen::Face) s.selected_notice = {};
     const Screen was = s.shown;
     if (want != was) {
         w::keyboardClose();
+        // The short deadline also applies when cancelling back to a blank PIN.
+        // Leave enrollment, USB authorization and pending checks alone.
+        if(was==Screen::EmergencyDial) {
+            s.emergency_open=s.emergency_invalid=false;
+            clearSecret(s.emergency_digits);
+            s.emergency_display=nullptr;
+        }
+        s.awaiting_first_char=(was==Screen::Face || was==Screen::EmergencyDial) && want==Screen::Pin &&
+            s.usb.step!=UsbPrompt::Unlock && !s.auth_active &&
+            s.be->passcodeState()==PasscodeState::Enrolled;
+        if(s.awaiting_first_char) s.pin_opened_at=s.now_ms;
+        if(was==Screen::Face) {
+            s.unlock_track=nullptr;
+            s.unlock.armed=s.unlock.preview=false;
+        }
 
         lv_obj_t*& scr = screenObj(want);
         if (!scr) scr = theme::createScreen();
@@ -1370,6 +1624,7 @@ void present() {
         switch (want) {
             case Screen::Face: s.face_dirty = true; break;
             case Screen::Pin: s.pin_dirty = true; break;
+            case Screen::EmergencyDial: buildEmergencyDial(); break;
             case Screen::Menu: s.menu_dirty = true; break;
             case Screen::Call: s.call_dirty = true; break;
             case Screen::Warning: s.warn_dirty = true; break;
@@ -1383,7 +1638,7 @@ void present() {
                 break;
             default: break;
         }
-        for (Screen other : {Screen::Face, Screen::Pin, Screen::Menu, Screen::Call, Screen::Warning, Screen::Emergency, Screen::Sleep, Screen::Fall,Screen::Alarm}) {
+        for (Screen other : {Screen::Face, Screen::Pin, Screen::EmergencyDial, Screen::Menu, Screen::Call, Screen::Warning, Screen::Emergency, Screen::Sleep, Screen::Fall,Screen::Alarm}) {
             lv_obj_t*& o = screenObj(other);
             if (other != want && o) {
                 if (other==Screen::Face||other==Screen::Sleep) lv_img_cache_invalidate_src(&s.wallpaper_desc);
@@ -1394,12 +1649,18 @@ void present() {
         }
         if (want != Screen::Pin) { if (s.auth_active && s.auth_action!=PasscodeAction::Change) s.auth_discard=true; clearEnrollment(); s.pin_ta = nullptr; }
         if (want != Screen::Call) {
+            s.tone_display = nullptr;
             s.dtmf_pad = false;
-            s.dtmf.clear();
+            clearSecret(s.dtmf);
         }
         updateBar();
     }
-    if (s.shown == Screen::Face && s.face_dirty) buildFace();
+    if(s.shown==Screen::Face && s.unlock_track && s.unlock.showPreview(s.now_ms)){
+        auto* track=s.unlock_track;
+        lv_obj_set_style_text_opa(lv_obj_get_child(track,0),LV_OPA_TRANSP,0);
+        lv_obj_set_x(lv_obj_get_child(track,1),s.unlock.x-lv_obj_get_height(track)/2+2);
+    }
+    if (s.shown == Screen::Face && s.face_dirty && !s.unlock.armed) buildFace();
     if (s.shown == Screen::Pin && s.pin_dirty) buildPin();
     if (s.shown == Screen::Menu && s.menu_dirty) buildMenu();
     updateCallNote();
@@ -1482,6 +1743,7 @@ void handle(const Change& c) {
             break;
         case Change::Call:
             if (s.m.call.state != s.prev_call) {
+                if(s.locked && s.m.call.state!=CallState::Idle) s.pin_visible=false;
                 if(s.m.call.state==CallState::Incoming){s.sleeping=false;s.pin_visible=false;s.face_dirty=true;s.be->alert(Alert::IncomingCall);}
                 else if(s.prev_call==CallState::Incoming)s.be->silenceAlert();
                 if (s.prev_call == CallState::Idle) s.last_activity = s.now_ms;
@@ -1562,7 +1824,10 @@ void start(Backend& be, lv_indev_t* keypad, const Hooks& hooks, const Options& o
     i18n::select(s.m.settings.language);
     if (localeChanged) s.pin_dirty = s.call_dirty = s.warn_dirty = true;
     theme::selectFontPack(s.m.settings.font_pack,s.m.settings.font_size);
-    for (App* a : apps::createAll()) s.apps.emplace_back(a);
+    for (App* a : apps::createAll()) {
+        s.apps.emplace_back(a);
+        a->memoryId=unsigned(s.apps.size());
+    }
 
     buildBar();
     s.locked = opt.start_locked;
@@ -1580,7 +1845,7 @@ void stop() {
     if (s.app) s.app->onStop();
     lv_obj_t* act = lv_scr_act();
 
-    for (lv_obj_t* scr : {s.face_scr, s.pin_scr, s.menu_scr, s.app_scr, s.call_scr, s.warn_scr,s.sos_scr,s.sleep_scr,s.fall_scr,s.alarm_scr,s.off_scr})
+    for (lv_obj_t* scr : {s.face_scr, s.pin_scr, s.emergency_scr, s.menu_scr, s.app_scr, s.call_scr, s.warn_scr,s.sos_scr,s.sleep_scr,s.fall_scr,s.alarm_scr,s.off_scr})
         if (scr) {
             // The active screen cannot be deleted while loaded. Release its
             // controls and callbacks before destroying their owning app.
@@ -1594,8 +1859,39 @@ void stop() {
 
 bool running() { return s.running; }
 bool ownerUnlocked() { return s.running && !s.locked && !s.off; }
+model::GaugeView gaugeView() {
+    return ownerUnlocked() && s.shown == Screen::App && s.app ? s.app->gaugeView() : model::GaugeView::None;
+}
 const char* currentAppId() { return s.shown == Screen::App && s.app ? s.app->id() : ""; }
-bool quietMode(){return s.running && !s.be->alarmBook.ring() && !s.fall_countdown.active && (s.sleeping||(s.m.motion.stationary&&(s.shown==Screen::Face||s.shown==Screen::Menu)));}
+bool idlePage() {
+    return s.running && !s.off && !s.locked && !s.auth_active &&
+           power::idlePage(s.m.settings.energy_profile, s.now_ms - s.last_activity,
+                           s.shown == Screen::App || s.shown == Screen::Menu || s.shown == Screen::Face);
+}
+// The caller also checks quietMode, wake pins, radio rails and PM holds.
+bool sleepTickOptional() {
+    if (s.shown == Screen::Face && s.locked && !s.sleeping) {
+        // Keep the normal refresh cadence around a visible minute rollover.
+        const auto now = s.be->now();
+        if (now > 0 && now % 60 >= 58) return false;
+    } else if (!s.sleeping || s.shown != Screen::Sleep) return false;
+    if (s.usb.step != UsbPrompt::Idle ||
+        s.m.status.charging || s.m.status.battery_pct <= 15 || s.be->alarmSavePending())
+        return false;
+    for (const auto& alarm : s.be->alarmBook.entries)
+        if (alarm.enabled || alarm.snooze) return false;
+    return true;
+}
+
+bool quietMode() {
+    if (!s.running || s.off || s.be->alarmBook.ring() || s.fall_countdown.active || s.sos_open)
+        return false;
+    // The IMU stationary event is optional. A locked face also has to
+    // idle with the step counter disabled or the entire IMU powered off.
+    if (s.sleeping) return true;
+    if (s.locked) return s.shown == Screen::Face && !s.unlock.armed && !s.pin_visible && !s.auth_active && !s.toast;
+    return s.m.motion.stationary && (s.shown == Screen::Face || s.shown == Screen::Menu);
+}
 
 namespace {
 void beginUsbPrompt(bool attached) {
@@ -1605,7 +1901,7 @@ void beginUsbPrompt(bool attached) {
     u.session = s.m.status.usb_session;
     // The host may keep supplying power after eject. Do not start a
     // second storage session until reconnect or a manual settings choice.
-    if (attached && s.m.status.usb_after_eject) return;
+    if (attached && (s.m.status.usb_after_eject || s.m.status.usb_mode==UsbMode::SerialPort)) return;
     if (!u.session || s.m.status.usb_storage) return;
     const auto& cfg = s.m.settings;
     const auto mode = attached ? cfg.usb_default : s.m.status.usb_mode;
@@ -1631,7 +1927,7 @@ void usbTick() {
         if (chargeOnly) s.be->usbChoose(UsbMode::ChargeOnly);
     };
     if (s.m.call.state != CallState::Idle || s.m.call.preparing || s.shown == Screen::Alarm ||
-        s.shown == Screen::Emergency || s.shown == Screen::Warning || s.shown == Screen::Fall)
+        s.shown == Screen::Emergency || s.shown == Screen::EmergencyDial || s.shown == Screen::Warning || s.shown == Screen::Fall)
         return done(true);
     if (u.step == UsbPrompt::Unlock) {
         if (s.locked && s.shown == Screen::Pin && s.pin_visible) return;
@@ -1738,6 +2034,11 @@ void usbOptions() {
 void tick(uint32_t now_ms) {
     if (!s.running) return;
     s.now_ms = now_ms;
+    const uint32_t failures=tasks::allocationFailures();
+    if(failures!=s.failures){
+        s.failures=failures;
+        if(s.app && !s.locked && !s.off)memoryPressure();
+    }
     if (s.off) {
         s.changes.clear();
         s.be->poll(s.m, now_ms, s.changes);
@@ -1750,8 +2051,20 @@ void tick(uint32_t now_ms) {
 
     s.changes.clear();
     s.be->poll(s.m, now_ms, s.changes);
+    if (s.quickTechnologyPending && !s.m.status.tool_busy) {
+        s.quickTechnologyPending=false;
+        if (ownerUnlocked() && bannersAllowed() && s.m.status.tool_id==11)
+            toast(TR("Radio technology"),s.m.status.tool_ok ?
+                  cellular::technologyLabel(cellular::technology(s.m.status)) :
+                  TR("Network change not confirmed. Refresh to check."));
+    }
     s.be->alarmTick(now_ms);
     for (const auto& c : s.changes) handle(c);
+    if (s.selected_notice.type != locknotice::Type::None &&
+        (!noticeAllowed() || now_ms - s.last_activity >= kPinIdleMs)) {
+        s.selected_notice={};
+        s.face_dirty=true;
+    }
     if (s.notice.type != locknotice::Type::None &&
         (!noticeAllowed() || !s.pin_visible || now_ms - s.last_activity >= kPinIdleMs)) {
         if (s.auth_active) s.auth_discard = true;
@@ -1781,14 +2094,20 @@ void tick(uint32_t now_ms) {
     if (minute != s.last_minute) {
         s.last_minute = minute;
         if(!s.sleeping)updateBar();
-        s.face_dirty = true;
+        minuteOnFace();
         if (s.m.call.state == CallState::Active) s.call_dirty = true;
     }
 
     if (s.toast && now_ms >= s.toast_until) hideToast();
 
     if(s.sos_open && now_ms-s.last_activity>=30000){s.sos_open=false;s.pin_visible=false;}
-    if (s.shown == Screen::Pin && !s.auth_active && s.be->passcodeState()!=PasscodeState::Missing && now_ms - s.last_activity >= kPinIdleMs) {
+    if(s.emergency_open && now_ms-s.last_activity>=30000){
+        s.emergency_open=false;
+        s.pin_visible=s.be->passcodeState()==PasscodeState::Missing;
+    }
+    const bool noEntry=s.awaiting_first_char && now_ms-s.pin_opened_at>=kPinStartMs && !w::modalOpen();
+    if (s.shown==Screen::Pin && !s.auth_active && s.be->passcodeState()!=PasscodeState::Missing &&
+        (noEntry || now_ms-s.last_activity>=kPinIdleMs)) {
         s.pin_visible = false;
         clearEnrollment();
         s.pin_msg.clear();
@@ -1801,14 +2120,21 @@ void tick(uint32_t now_ms) {
     present();
     updateRadioIndicators();
     if(s.bar_time&&(s.shown==Screen::App||s.shown==Screen::Menu)&&
-       (std::string(lv_label_get_text(s.bar_time))=="REC")!=s.be->recording())updateBar();
+       (std::strcmp(lv_label_get_text(s.bar_time),"REC")==0)!=s.be->recording())updateBar();
     for (auto& app : s.apps) {
         if(app.get()!=s.app)app->ageState(now_ms);
         app->background(now_ms, app.get()==s.app && s.shown==Screen::App);
     }
-    if (s.app && s.shown == Screen::App) s.app->tick(now_ms);
+    if (s.app && s.shown == Screen::App) {
+        tasks::Scope display(s.app->memoryId);
+        s.app->tick(now_ms);
+    }
     // A scheduled lock takes precedence over an expiring USB countdown.
     if (!locking) usbTick();
+    if(!locking && s.pressure && !w::modalOpen() && !s.locked){
+        s.pressure=false;
+        taskManager();
+    }
     w::keyboardSync();
 }
 
@@ -1861,6 +2187,9 @@ bool key(uint32_t k) {
         case Screen::Sleep: defer(wakeSleep);return true;
         case Screen::Fall:return true;
         case Screen::Emergency: if(k==LV_KEY_ESC)defer(dismissSos);return true;
+        case Screen::EmergencyDial:
+            if(k!=LV_KEY_ENTER) emergencyKey(k);
+            return true;
         case Screen::Warning:
             if (k == LV_KEY_ENTER) defer(acknowledgeWarning);
             return true;
@@ -1870,23 +2199,12 @@ bool key(uint32_t k) {
                 if(s.callNote)stopCallNote(false);else requestCallNote(false);
             }else if(st==CallState::Active&&(k=='p'||k=='P')&&s.callNote)stopCallNote(true);
             else if (st == CallState::Incoming && k == LV_KEY_ENTER) s.be->answer();
-            else if (st == CallState::Active && ((k >= '0' && k <= '9') || k == '*' || k == '#')) {
-                s.be->dtmf(char(k));
-                s.dtmf += char(k);
-                s.dtmf_pad = true;
-                s.call_dirty = true;
-            }
+            else if (k==LV_KEY_ESC) hideTones();
+            else if (st==CallState::Active && k<=127) sendTone(char(k));
             return true;
         }
         case Screen::Face:
-            if (s.locked) {
-
-                s.pin_visible = true;
-                s.pin_msg.clear();
-                present();
-                if (s.pin_ta && k >= 32 && k <= 126) lv_textarea_add_char(s.pin_ta, k);
-                return true;
-            }
+            if (s.locked) return true;
             if (menuKey(k,0)) {}
             else if (k == 'l' || k == 'L') lock();
             else if (k == LV_KEY_ENTER || k == ' ') {
@@ -1897,10 +2215,10 @@ bool key(uint32_t k) {
         case Screen::Pin:
             if (!s.pin_ta) {
                 if (k==LV_KEY_ESC && s.auth_active) { s.auth_discard=true; s.pin_visible=false; }
-                else if (k==LV_KEY_DOWN && s.m.features.emergency_call) defer(emergencyPrompt);
+                else if (k==LV_KEY_DOWN && s.m.features.emergency_call) defer(openEmergencyDial);
                 return true;
             }
-            if (k == LV_KEY_DOWN && s.m.features.emergency_call) { defer(emergencyPrompt); }
+            if (k == LV_KEY_DOWN && s.m.features.emergency_call) { defer(openEmergencyDial); }
             else if (k >= 32 && k <= 126) lv_textarea_add_char(s.pin_ta, k);
             else if (k == LV_KEY_BACKSPACE) lv_textarea_del_char(s.pin_ta);
             else if (k == LV_KEY_ENTER) tryUnlock();
@@ -1972,14 +2290,18 @@ void touchKey(TouchKey k) {
         case Screen::Sleep:defer(wakeSleep);break;
         case Screen::Fall:break;
         case Screen::Emergency: if(act==KeyAction::Back || act==KeyAction::Home)defer(dismissSos);break;
+        case Screen::EmergencyDial:
+            if(act==KeyAction::Back || act==KeyAction::Home) defer(cancelEmergencyDial);
+            break;
         case Screen::Warning:
             if (act == KeyAction::Action) defer(acknowledgeWarning);
             break;
         case Screen::Call:
+            if (act == KeyAction::Back) hideTones();
             if (act == KeyAction::Action && s.m.call.state == CallState::Incoming) s.be->answer();
             break;
         case Screen::Face:
-            if (act != KeyAction::Back) defer(faceAction);
+            if (!s.locked && act != KeyAction::Back) defer(faceAction);
             break;
         case Screen::Pin:
             if (act == KeyAction::Action) tryUnlock();
@@ -2048,11 +2370,85 @@ void showApp(App* target) {
     present();
     if (old) lv_obj_del(old);
     w::newPageGroup();
+    tasks::Scope display(target->memoryId);
     target->onStart(root);
     std::printf("[ui] app %s\n", target->id());
 }
 }
 
+namespace {
+bool taskAccess(){
+    return ownerUnlocked() && !s.sleeping && !s.sos_open && !s.fall_countdown.active &&
+        !s.be->alarmBook.ring() && s.m.call.state==CallState::Idle && !s.m.call.preparing &&
+        (s.shown==Screen::App || s.shown==Screen::Menu || s.shown==Screen::Face) &&
+        s.usb.step==UsbPrompt::Idle;
+}
+void drawTasks();
+void finishTask(App* app) {
+    if(!taskAccess()||app->taskProtected())return;
+    if(app==s.app){s.menu_open=true;closeApp();}
+    app->endTask();
+    app->freePages();
+    drawTasks();
+}
+void askStop(App* app) {
+    if(!taskAccess()||app->taskProtected())return;
+    w::confirm(app->name(),TR("Close this task? Unsaved changes and active connections may be lost."),
+               TR("Close"),[app]{finishTask(app);},TR("Cancel"));
+}
+void drawTasks(){
+    if(!taskAccess())return;
+    hideToast();
+    struct Item{App* app;size_t bytes;bool running;};
+    Item list[48];
+    tasks::Page page{s.taskOffset};
+    for(auto& ptr:s.apps){
+        App* a=ptr.get();
+        if(!a->available() || page.total==48) continue;
+        const auto work=s.be->taskWork(a->id(),a->jobId());
+        const bool active=a==s.app || work.running || a->taskRunning();
+        const size_t bytes=a->pageBytes()+a->cacheSize()+tasks::displayBytes(a->memoryId)+
+            (!std::strcmp(a->id(),"ssh")&&!active?work.bytes:0);
+        if(!active&&!bytes)continue;
+        const Item item{a,bytes+(active?work.bytes:0),active};
+        unsigned i=page.total++;
+        while(i && (item.running>list[i-1].running ||
+            (item.running==list[i-1].running && item.bytes>list[i-1].bytes))){
+            list[i]=list[i-1];--i;
+        }
+        list[i]=item;
+    }
+    page.clamp();s.taskOffset=page.first;
+    auto m=tasks::snapshot();
+    char stats[152],position[36];
+    std::snprintf(stats,sizeof stats,"%s\nRAM  %u/%u     UI  %u/%u\nPSRAM  %u/%u KiB",TR("Free / largest block"),
+        unsigned(m.internal.free/1024),unsigned(m.internal.largest/1024),
+        unsigned(m.display.free/1024),unsigned(m.display.largest/1024),
+        unsigned(m.external.free/1024),unsigned(m.external.largest/1024));
+    std::snprintf(position,sizeof position,"%s  %u/%u",LV_SYMBOL_REFRESH,page.first/page.count+1,
+                  page.total?(page.total+page.count-1)/page.count:1);
+    auto* box=w::taskPanel(TR("Task manager"),stats,position,
+        page.first?w::Fn([]{s.taskOffset-=tasks::Page::count;drawTasks();}):w::Fn{},
+        page.next()?w::Fn([]{s.taskOffset+=tasks::Page::count;drawTasks();}):w::Fn{},drawTasks);
+    if(!page.total)w::taskRow(box,0,TR("No active tasks"),TR("Open an app to see it here."),[]{}, {});
+    for(unsigned i=page.first;i<page.total && i<page.first+page.count;++i){
+        auto* a=list[i].app;
+        const bool safe=!a->taskProtected();
+        const auto bytes=list[i].bytes;
+        const char* state=!safe?TR("Busy"):a==s.app?TR("On screen"):list[i].running?TR("Running"):TR("Cached");
+        char info[58];
+        std::snprintf(info,sizeof info,"%s   %u %s",state,unsigned(bytes<1024?bytes:(bytes+512)/1024),bytes<1024?"B":"KiB");
+        w::taskRow(box,i-page.first,a->name(),info,
+            [a]{if(taskAccess())showApp(a);},safe?w::Fn([a]{askStop(a);}):w::Fn{});
+    }
+    w::finishTasks();
+}
+}
+void taskManager(){s.taskOffset=0;drawTasks();}
+void memoryPressure(){
+    if(!ownerUnlocked() || (s.pressureAt && uint32_t(s.now_ms-s.pressureAt)<3000u))return;
+    s.pressureAt=s.now_ms;s.pressure=true;
+}
 void openApp(const char* id) {
     std::string sid = std::string(id)=="messages"?"lxmf":id;
     defer([sid] { showApp(findApp(sid.c_str())); });
@@ -2062,6 +2458,7 @@ void home() { defer(toFace); }
 
 void back() {
     defer([] {
+        if(s.shown==Screen::Call){hideTones();return;}
         if(s.shown==Screen::Menu){if(s.menu_group)selectGroup(0);else toFace();return;}
         if (s.shown != Screen::App || !s.app) return;
         if (!s.app->onBack()) {
@@ -2082,6 +2479,7 @@ void sideButton(uint32_t now) {
         defer(showSos);return;
     }
     if(s.shown==Screen::Alarm)return;
+    if(s.shown==Screen::EmergencyDial){defer(cancelEmergencyDial);return;}
     if(s.sleeping){defer(wakeSleep);return;}
 
     if(!s.locked){
@@ -2096,29 +2494,35 @@ void sideButton(uint32_t now) {
             clearEnrollment();if(s.pin_ta)lv_textarea_set_text(s.pin_ta,"");
             s.pin_msg.clear();s.pin_visible=false;s.face_dirty=true;
             refreshOpportunity();
-        }else faceAction();
+        }else if(s.shown==Screen::Face && !w::modalOpen()){
+            // A single BOOT press sleeps the locked face. Keep counting
+            // subsequent presses for the five-press emergency shortcut.
+            enterSleep();
+            return;
+        }
         present();
     });
 }
 
-void lock() {
-    defer([] {
-        if (s.locked || !s.running) return;
-        w::keyboardClose();
-        w::closeModal();
-        hideToast();
-        s.locked = true;
-        s.usb.step = UsbPrompt::Idle;
-        s.face_dirty = true;
-        s.pin_visible = false;
-        s.menu_open = false;
-        s.pin_msg.clear();
-        refreshOpportunity();
-        s.be->locked();
-        if (s.app) closeApp();
-        std::printf("[ui] locked\n");
-        present();
-    });
+void lock() { defer(lockNow); }
+
+void lockNow() {
+    if (s.locked || !s.running) return;
+    w::keyboardClose();
+    w::closeModal();
+    hideToast();
+    s.locked = true;
+    s.pressure=false;
+    s.usb.step = UsbPrompt::Idle;
+    s.face_dirty = true;
+    s.pin_visible = false;
+    s.menu_open = false;
+    s.pin_msg.clear();
+    refreshOpportunity();
+    s.be->locked();
+    if (s.app) closeApp();
+    std::printf("[ui] locked\n");
+    present();
 }
 
 void openConversation(uint32_t conv) {
@@ -2181,21 +2585,21 @@ void compose(model::Kind kind, const std::string& address, const std::string& ti
 }
 
 void dial(const std::string& number) {
-    if (number.empty()) return;
+    if (s.locked || number.empty()) return;
     const auto digits = text::mobileNumber(number, false);
-    if (digits == "112") {
-        if (s.m.features.emergency_call) emergencyPrompt();
+    if (modem::emergency::known(digits)) {
+        if (s.m.features.emergency_call) emergencyPrompt(digits);
         else showToast(TR("Emergency calling unavailable"), TR("Use a separate working phone."), 0);
         return;
     }
-    if (s.locked || !s.m.features.cellular) return;
+    if (!s.m.features.cellular) return;
     if (digits.empty()) {
         showToast(TR("Invalid number"), number.find_first_of("*#") != std::string::npos
             ? TR("Use SIM > USSD services.") : TR("Check the phone number."), 0);
         return;
     }
     if (s.m.settings.radio_silence) { showToast(TR("Modem disabled"),TR("Radio silence is active."),0); return; }
-    if (!s.m.settings.voiceOn()) { showToast(TR("Voice and SMS off"), TR("Choose LTE voice or LTE v+d in Quick controls."), 0); return; }
+    if (!s.m.settings.voiceOn()) { showToast(TR("Voice and SMS off"), TR("Enable voice in Quick controls."), 0); return; }
     if (!s.m.status.onNetwork()) {
         s.m.status.call_error = s.m.status.sim_lock ?
             (s.m.status.sim_lock==1 ? TR("Enter SIM PIN") : s.m.status.sim_lock==2 ? TR("Unblock SIM (PUK)") : TR("SIM error")) :
@@ -2219,17 +2623,89 @@ void sync() { syncRequest(); }
 const char* version() { return s.opt.version ? s.opt.version : ""; }
 
 bool menuAudioAllowed(){return s.running&&!s.locked&&!s.off&&s.shown!=Screen::Alarm&&s.shown!=Screen::Emergency&&s.m.call.state==CallState::Idle&&(!s.app||std::string(s.app->id())!="games");}
-void pointerSample(int x,int y,bool down){
-    if(s.shown!=Screen::Emergency||!s.sos_open||s.off||!s.power_track){s.power_down=s.power_armed=s.power_reached=false;return;}
-    lv_area_t a;lv_obj_get_coords(s.power_track,&a);int w=a.x2-a.x1+1,h=a.y2-a.y1+1;
-    x-=a.x1;y-=a.y1;
-    if(down&&!s.power_down){s.power_armed=x>=0&&x<=h&&y>=0&&y<h;s.power_reached=false;}
-    if(down&&s.power_armed){if(y< -10||y>h+10||x< -6||x>w+12)s.power_armed=false;else s.power_reached=x>=w-h/2-5;}
-    if(!down&&s.power_down&&s.power_armed&&s.power_reached){
-        defer([]{if(!s.sos_open||s.off||s.m.call.state!=CallState::Idle||s.be->alarmBook.ring())return;s.sos_open=false;s.pin_visible=false;s.side_sequence.reset();showOff();s.be->powerOff();});
-    }
-    s.power_down=down;if(!down)s.power_armed=s.power_reached=false;
+static bool sosAvailable(){
+    return s.running && s.shown==Screen::Emergency && s.sos_open && !s.off &&
+           s.m.call.state==CallState::Idle && !s.be->alarmBook.ring() && !w::modalOpen();
 }
+
+// Capture exactly one row. The vertical margins can overlap in the gap,
+// so an ambiguous initial press must never select a neighbouring action.
+static bool sosSample(int x,int y,bool down,bool first){
+    if(first){
+        s.sos_row=-1;
+        if(!sosAvailable()) return false;
+        for(int i=0;i<3;++i){
+            if(!s.sos_tracks[i]) continue;
+            lv_area_t a;lv_obj_get_coords(s.sos_tracks[i],&a);
+            if(!SlideBounds::starts(x-a.x1,y-a.y1,a.x2-a.x1+1,a.y2-a.y1+1)) continue;
+            if(s.sos_row>=0){s.sos_row=-1;return false;}
+            s.sos_row=i;
+            s.sos_start=x-a.x1;
+            s.sos_armed=true;
+            s.sos_reached=false;
+        }
+    }
+    const int row=s.sos_row;
+    if(row<0) return false;
+    if(!sosAvailable()) s.sos_armed=false;
+    // A controller can report a final position or a blank lift at (0,0).
+    // Remember the latest position, never the furthest point reached.
+    if(s.sos_armed && (down || x || y)){
+        lv_area_t a;lv_obj_get_coords(s.sos_tracks[row],&a);
+        const int width=a.x2-a.x1+1;
+        s.sos_armed=x>=0 && x<w::kScreenW && y>=0 && y<w::kScreenH &&
+            SlideBounds::contains(x-a.x1,y-a.y1,width,a.y2-a.y1+1);
+        s.sos_reached=SlideBounds::reached(x-a.x1,s.sos_start,width);
+    }
+    if(!down){
+        s.sos_row=-1;
+        if(s.sos_armed && s.sos_reached) defer([row]{
+            if(!sosAvailable() || !s.sos_tracks[row]) return;
+            s.sos_open=false;s.pin_visible=false;s.side_sequence.reset();
+            if(row==0) s.be->emergencyContactCall();
+            else if(row==1) s.be->emergencyCall();
+            else {showOff();s.be->powerOff();return;}
+            present();
+        });
+    }
+    return true;
+}
+
+static bool unlockAvailable(){
+    return s.running && s.locked && !s.off && s.shown==Screen::Face && s.unlock_track &&
+           !s.pin_visible && !s.auth_active && !s.sleeping && !s.sos_open &&
+           !s.fall_countdown.active && s.m.call.state==CallState::Idle &&
+           !s.be->alarmBook.ring() && !pendingWarning() && !w::modalOpen();
+}
+
+bool pointerSample(int x,int y,bool down){
+    const bool available=unlockAvailable();
+    const bool first=down && !s.unlock.down;
+    if(available && first)
+        lv_obj_get_coords(s.unlock_track,&s.unlock_area);
+    const auto& a=s.unlock_area;
+    const auto result=s.unlock.sample(x-a.x1,y-a.y1,down,a.x2-a.x1+1,a.y2-a.y1+1,s.now_ms,
+                                      available && x>=0 && x<w::kScreenW && y>=0 && y<w::kScreenH);
+    if(result!=UnlockSlide::Result::Pass){
+        if(result==UnlockSlide::Result::OpenPin){
+            defer([]{
+                if(!unlockAvailable()) return;
+                faceAction();
+                s.notice=std::move(s.selected_notice);
+                s.selected_notice={};
+                if(s.hooks.interaction) s.hooks.interaction();
+                if(s.hooks.slideAccepted) s.hooks.slideAccepted();
+            });
+        }
+        if(!s.unlock.armed && s.unlock.preview){
+            s.unlock.preview=false;
+            s.face_dirty=true;
+        }
+        return true;
+    }
+    return sosSample(x,y,down,first);
+}
+
 void arcadeMode(bool on){if(s.hooks.arcade)s.hooks.arcade(on);}
 void refreshOpportunity(bool game) {
     if(s.hooks.transition) s.hooks.transition(game);
@@ -2254,6 +2730,84 @@ void showOff() {
     s.off = true;
     refreshOpportunity();
 }
+}
+
+// A registration technology and a service policy are independent.
+// Revalidate after every deferred tap, including the confirmation dialog.
+static bool canChangeMobile() {
+    return ownerUnlocked() && !s.off && !s.sos_open && !s.fall_countdown.active &&
+        s.m.call.state==CallState::Idle && !s.m.call.preparing && !s.m.status.tool_busy;
+}
+
+bool canSelectTechnology(int code) {
+    if (code==2) return true;
+    if (code!=13 && code!=38) return false;
+    if (code==13 && cellular::offerRecovery(s.m.status)) return false;
+    // Keep the normal choices during discovery. An explicit negative
+    // CNMP test result takes precedence over the baseline modem profile.
+    using N=modem::NativeAudio;
+    const uint32_t bit=code==13 ? N::Gsm : N::Lte;
+    return !(s.be->modemAbilities(true)&bit) || (s.be->modemAbilities(false)&bit);
+}
+
+void selectTechnology(int code,bool quick) {
+    if (!canChangeMobile()) return;
+    if (!s.m.settings.modemOn()) return w::notice(TR("Mobile network"),TR("Turn the modem on first."));
+    const bool recover=cellular::offerRecovery(s.m.status);
+    if (!canSelectTechnology(code)) return w::notice(TR("Unavailable"),TR("Not supported"));
+    if (!recover && code==cellular::technology(s.m.status)) return;
+    w::confirm(cellular::technologyLabel(code),code==13 ?
+        cellular::gsmWarning() : code==2 ?
+        TR("Allow LTE and 2G? This setting persists. Service may stop briefly.") :
+        TR("Use only this technology? Calls, SMS and data may stop where it is unavailable."),
+        TR("Apply"),[code,quick,recover] {
+            if (!canChangeMobile() || !s.m.settings.modemOn() || !canSelectTechnology(code) ||
+                recover!=cellular::offerRecovery(s.m.status) ||
+                !s.be->simService(recover ? modem::SimAction::RecoverNetwork : modem::SimAction::RadioMode,std::to_string(code)))
+                w::notice(TR("Unavailable"),TR("Check the mobile network."));
+            else if (quick) s.quickTechnologyPending=true;
+        },TR("Cancel"));
+}
+
+void mobileMenu(bool quick) {
+    if (!canChangeMobile()) {
+        if (ownerUnlocked()) w::notice(TR("Unavailable"),TR("Finish calls and modem operations, then retry."));
+        return;
+    }
+    if (s.m.settings.radio_silence)
+        return w::notice(TR("Radio silence"),TR("Radio silence is active. Change it in Privacy."));
+    std::vector<std::pair<std::string,w::Fn>> choices;
+    if (quick && s.m.settings.modemOn()) {
+        choices.emplace_back(TR("Radio technology"),[] {
+            std::vector<std::pair<std::string,w::Fn>> tech;
+            const auto checked=cellular::technology(s.m.status);
+            for (int code:cellular::technologies) if (canSelectTechnology(code)) {
+                std::string name=cellular::technologyLabel(code);
+                if (code==checked) name+=" " LV_SYMBOL_OK;
+                tech.emplace_back(std::move(name),[code]{selectTechnology(code,true);});
+            }
+            w::choose(TR("Radio technology"),tech);
+        });
+    }
+    for (auto mode:{LteMode::Both,LteMode::Voice,LteMode::Data,LteMode::Off}) {
+        if (!s.m.features.cellular && (mode==LteMode::Voice || mode==LteMode::Both)) continue;
+        choices.emplace_back(cellular::serviceLabel(mode),[mode,quick] {
+            const auto apply=[mode,quick] {
+                if (!canChangeMobile() || s.m.settings.radio_silence) return;
+                if (mode!=s.m.settings.lteMode()) {
+                    s.m.settings.setLteMode(mode);
+                    settingsChanged();
+                }
+                if (quick) quickRadios();
+            };
+            if (mode!=LteMode::Off || mode==s.m.settings.lteMode()) return apply();
+            w::confirm(TR("Turn the modem off?"), s.m.features.emergency_call ?
+                TR("Ordinary calls, SMS and data stop. Confirmed 112 can temporarily start the modem.") :
+                TR("Calls, SMS and data are unavailable until you turn it on again."),
+                TR("Turn off"),apply,TR("Cancel"));
+        });
+    }
+    w::choose(TR("Voice & data"),choices);
 }
 
 void powerMenu() {

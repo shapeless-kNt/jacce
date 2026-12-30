@@ -118,6 +118,33 @@ private:
     size_t _length;
 };
 
+// Keep comparison scratch off the stack during the atomic write and retry.
+[[gnu::noinline]] bool sameContact(SDStore& sd, const char* path, const ContactSource& source) {
+    File file = sd.openFile(path);
+    if (!file || file.isDirectory() || file.size() != source.length()) return false;
+    uint8_t scratch[handheld::storage::Budget::IoScratch];
+    handheld::storage::FileSink sink(file, scratch, source.length(), true);
+    return source.emit(sink) && sink.finish();
+}
+
+bool syncContact(SDStore& sd, const char* filename, const ContactSource& source) {
+    constexpr size_t prefix = sizeof(SD_PATH_CONTACTS "/") - 1;
+    constexpr size_t end = prefix + 21; // 16 hex digits and .json
+    char path[end + sizeof(".tmp")] = SD_PATH_CONTACTS "/";
+    if (!filename || strlen(filename) != 21) return false;
+    memcpy(path + prefix, filename, 21);
+    if (sameContact(sd, path, source)) {
+        // An interrupted replacement must still take the recovery path.
+        memcpy(path + end, ".tmp", 5);
+        const bool pending = sd.exists(path);
+        memcpy(path + end, ".bak", 5);
+        if (!pending && !sd.exists(path)) return true;
+        path[end] = 0;
+    }
+    return sd.ensureDir(SD_PATH_CONTACTS) &&
+        sd.writeAtomic(path, source) == handheld::storage::Error::None;
+}
+
 template<class Visit> bool readNames(File& file, Visit visit) {
     if (!file || file.isDirectory() || !file.size() || file.size() > ContactFileLimit || !file.seek(0)) return false;
     BufferedInput input(file);
@@ -244,14 +271,19 @@ static std::string_view extractMsgPackName(const uint8_t* data, size_t len) {
 }
 
 constexpr size_t NameBytes = 36;
-static std::string_view sanitizeName(std::string_view raw, char (&clean)[NameBytes], size_t maxLen = 32) {
+static std::string_view sanitizeName(std::string_view raw, char* clean, size_t capacity) {
     size_t used = 0;
+    // Both contact editors accept 40 UTF-8 characters, including punctuation.
+    // Keep the smaller, restricted character set for network announcements.
+    const bool contact = capacity > NameBytes;
+    size_t remaining = contact ? 40 : 32;
     const uint8_t* p = (const uint8_t*)raw.data();
     size_t sz = raw.size();
-    for (size_t i = 0; i < sz && used < maxLen; ) {
+    for (size_t i = 0; i < sz && remaining && (contact || used < 32); ) {
         uint8_t c = p[i];
         size_t width = 0;
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        if ((contact && c >= 0x20 && c <= 0x7e) ||
+            (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
             (c >= '0' && c <= '9') ||
             c == ' ' || c == '-' || c == '_' || c == '.' || c == '\'' || c == '/') width = 1;
 
@@ -262,9 +294,11 @@ static std::string_view sanitizeName(std::string_view raw, char (&clean)[NameByt
                  (p[i+1] & 0xC0) == 0x80 && (p[i+2] & 0xC0) == 0x80 && (p[i+3] & 0xC0) == 0x80) width = 4;
 
         if (!width) { i++; continue; }
-        memcpy(clean + used, p + i, width); used += width; i += width;
+        if (width > capacity - used) break;
+        memcpy(clean + used, p + i, width); used += width; i += width; --remaining;
     }
     const std::string_view view(clean, used);
+    if (contact) return view;
     const size_t start = view.find_first_not_of(' ');
     if (start == std::string_view::npos) return {};
     return view.substr(start, view.find_last_not_of(' ') - start + 1);
@@ -272,31 +306,36 @@ static std::string_view sanitizeName(std::string_view raw, char (&clean)[NameByt
 
 static std::string sanitizeName(std::string_view raw) {
     char clean[NameBytes];
-    return std::string(sanitizeName(raw, clean));
+    return std::string(sanitizeName(raw, clean, sizeof clean));
 }
 
-static std::string_view announcedName(const uint8_t* appData, size_t appLen, char (&clean)[NameBytes]) {
-    if (!appData || !appLen) return {};
-    std::string_view raw = extractMsgPackName(appData, appLen);
+static std::string contactName(std::string_view raw) {
+    char clean[40 * 4];
+    return std::string(sanitizeName(raw, clean, sizeof clean));
+}
+
+static std::string_view announcedName(const uint8_t* appData, size_t payloadLength, char (&clean)[NameBytes]) {
+    if (!appData || !payloadLength) return {};
+    std::string_view raw = extractMsgPackName(appData, payloadLength);
     if (raw.empty()) {
-        bool isText = appLen <= 64;
-        for (size_t i = 0; isText && i < appLen; ) {
+        bool isText = payloadLength <= 64;
+        for (size_t i = 0; isText && i < payloadLength; ) {
             uint8_t c = appData[i];
             if ((c >= 0x20 && c <= 0x7E) || c == 0x09) { i++; }
-            else if ((c & 0xE0) == 0xC0 && i + 1 < appLen &&
+            else if ((c & 0xE0) == 0xC0 && i + 1 < payloadLength &&
                      (appData[i+1] & 0xC0) == 0x80) { i += 2; }
-            else if ((c & 0xF0) == 0xE0 && i + 2 < appLen &&
+            else if ((c & 0xF0) == 0xE0 && i + 2 < payloadLength &&
                      (appData[i+1] & 0xC0) == 0x80 &&
                      (appData[i+2] & 0xC0) == 0x80) { i += 3; }
-            else if ((c & 0xF8) == 0xF0 && i + 3 < appLen &&
+            else if ((c & 0xF8) == 0xF0 && i + 3 < payloadLength &&
                      (appData[i+1] & 0xC0) == 0x80 &&
                      (appData[i+2] & 0xC0) == 0x80 &&
                      (appData[i+3] & 0xC0) == 0x80) { i += 4; }
             else { isText = false; }
         }
-        if (isText) raw = {(const char*)appData, appLen};
+        if (isText) raw = {(const char*)appData, payloadLength};
     }
-    return sanitizeName(raw, clean);
+    return sanitizeName(raw, clean, sizeof clean);
 }
 
 static void hexOf(const uint8_t bytes[16], char (&out)[33]) {
@@ -377,7 +416,7 @@ int AnnounceManager::findNodeIndexHex(const std::string& hash) const {
 }
 
 void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const uint8_t identityHash[16],
-                                            const uint8_t* appData, size_t appLen, int rssi,
+                                            const uint8_t* appData, size_t payloadLength, int rssi,
                                             float snr, uint8_t hops) {
     handheld::assertDeviceOwner();
     if (_localDestHash.size() == 16 && !memcmp(destHash, _localDestHash.data(), 16)) return;
@@ -392,6 +431,7 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
         auto& node = _nodes[size_t(existing)];
         if (node.lastSeen && now >= node.lastSeen && now - node.lastSeen < ANNOUNCE_MIN_INTERVAL_MS) return;
 
+        _nodesChanged = true;
         node.lastSeen = now; node.hops = hops;
         if (rssi) node.rssi = rssi;
         if (snr) node.snr = snr;
@@ -400,7 +440,7 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
     if (!handheld::config::Memory::admits(0)) return;
 
     char clean[NameBytes], destHex[33], idHex[33];
-    const std::string_view name = announcedName(appData, appLen, clean);
+    const std::string_view name = announcedName(appData, payloadLength, clean);
     hexOf(destHash, destHex); hexOf(identityHash, idHex);
     const std::string_view destination(destHex, 32), identity(idHex, 32);
     try {
@@ -424,7 +464,7 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
             if (!handheld::config::Memory::admits(0)) return;
             if (rename) node.name.swap(nextName);
             if (rebind) node.identityHex.swap(nextIdentity);
-            if (rename && node.saved) _contactsDirty = true;
+            if (rename && node.saved) node.contactDirty = _contactsDirty = true;
             return;
         }
 
@@ -453,14 +493,37 @@ void AnnounceManager::receivedAnnounceEvent(const uint8_t destHash[16], const ui
                 if (victim < 0) return;
                 if (size_t(victim) != _nodes.size() - 1) std::swap(_nodes[size_t(victim)], _nodes.back());
                 _nodes.pop_back();
+                _nodesChanged = true;
             }
         }
 
         _nodes.push_back(std::move(node));
+        _nodesChanged = true;
         Serial.printf("[ANNOUNCE-RUST] new peer %s name=\"%s\" hops=%u\n", destHex, _nodes.back().name.c_str(), unsigned(hops));
     } catch (const std::bad_alloc&) {
 
     }
+}
+
+uint32_t AnnounceManager::nodeFingerprint() {
+    if (!_nodesChanged) return _fingerprint;
+    uint32_t fingerprint = 2166136261u;
+    auto fingerprintBytes = [&](const void* data, size_t length) {
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        for (size_t i = 0; i < length; ++i) fingerprint = (fingerprint ^ bytes[i]) * 16777619u;
+    };
+    for (const auto& node : _nodes) {
+        fingerprintBytes(node.hash.data(), node.hash.size());
+        fingerprintBytes(node.name.c_str(), node.name.size() + 1);
+        fingerprintBytes(node.identityHex.c_str(), node.identityHex.size() + 1);
+        fingerprintBytes(&node.lastSeen, sizeof(node.lastSeen));
+        fingerprintBytes(&node.rssi, sizeof(node.rssi));
+        fingerprintBytes(&node.snr, sizeof(node.snr));
+        fingerprintBytes(&node.hops, sizeof(node.hops));
+        fingerprintBytes(&node.saved, sizeof(node.saved));
+    }
+    _nodesChanged = false;
+    return _fingerprint = fingerprint;
 }
 
 void AnnounceManager::loop() {
@@ -474,7 +537,7 @@ void AnnounceManager::loop() {
     unsigned long now = millis();
     if (_contactsDirty && now - _lastContactSave >= CONTACT_SAVE_INTERVAL_MS) {
         _lastContactSave = now;
-        saveContacts();
+        persistContacts(false);
     }
 
     if (_nameCacheWrites.dirty() && now - _lastNameCacheSave >= CONTACT_SAVE_INTERVAL_MS) {
@@ -523,7 +586,7 @@ bool AnnounceManager::addManualContact(const std::string& hexHash, const std::st
         rs::Bytes hash;
         hash.assignHex(hexHash.c_str());
         if (hash.size() != 16) return false;
-        std::string safeName = sanitizeName(name);
+        std::string safeName = contactName(name);
 
         const int existing = findNodeIndex(hash.data(), hash.size());
         if (existing >= 0) {
@@ -533,6 +596,7 @@ bool AnnounceManager::addManualContact(const std::string& hexHash, const std::st
             candidate.saved = true;
             if (!handheld::config::Memory::admits(0) || !saveContact(candidate)) return false;
             node = std::move(candidate);
+            _nodesChanged = true;
             return true;
         }
 
@@ -551,6 +615,7 @@ bool AnnounceManager::addManualContact(const std::string& hexHash, const std::st
         if (_nodes.size() >= MAX_NODES || !handheld::config::Memory::admits(0)) return false;
         if (!saveContact(node)) return false;
         _nodes.push_back(std::move(node));
+        _nodesChanged = true;
         return true;
     } catch (const std::bad_alloc&) { return false; }
 }
@@ -563,6 +628,7 @@ bool AnnounceManager::saveNode(const std::string& hexHash) {
             auto& node = _nodes[size_t(index)];
             if (!saveContact(node)) return false;
             node.saved = true;
+            _nodesChanged = true;
 
             if (!node.name.empty()) {
                 if (cacheName(hexHash, node.name)) _nameCacheWrites.changed();
@@ -579,6 +645,8 @@ void AnnounceManager::unsaveNode(const std::string& hexHash) {
     if (index >= 0) {
         if (!removeContact(hexHash)) return;
         _nodes[size_t(index)].saved = false;
+        _nodes[size_t(index)].contactDirty = false;
+        _nodesChanged = true;
         Serial.printf("[ANNOUNCE] Removed contact: %s\n", _nodes[size_t(index)].name.c_str());
     }
 }
@@ -586,10 +654,12 @@ void AnnounceManager::unsaveNode(const std::string& hexHash) {
 void AnnounceManager::evictStale(unsigned long maxAgeMs) {
     handheld::assertDeviceOwner();
     unsigned long now = millis();
+    const auto before = _nodes.size();
     _nodes.erase(std::remove_if(_nodes.begin(), _nodes.end(),
         [now, maxAgeMs](const DiscoveredNode& n) {
             return !n.saved && (n.lastSeen == 0 || now < n.lastSeen || now - n.lastSeen > maxAgeMs);
         }), _nodes.end());
+    if (_nodes.size() != before) _nodesChanged = true;
 }
 
 void AnnounceManager::clearTransientNodes() {
@@ -599,6 +669,7 @@ void AnnounceManager::clearTransientNodes() {
         [](const DiscoveredNode& n) { return !n.saved; }), _nodes.end());
     int removed = before - (int)_nodes.size();
     if (removed > 0) {
+        _nodesChanged = true;
         Serial.printf("[ANNOUNCE] Cleared %d transient nodes\n", removed);
     }
 }
@@ -606,6 +677,7 @@ void AnnounceManager::clearTransientNodes() {
 void AnnounceManager::clearAll() {
     handheld::assertDeviceOwner();
     _nodes.clear();
+    _nodesChanged = true;
     _nameCache.clear();
     _contactsDirty = false;
     closeContactMirrorDirectory();
@@ -635,13 +707,12 @@ bool AnnounceManager::commitContact(const std::string& hexHash, const String& js
 }
 
 bool AnnounceManager::mirrorContact(const char* filename) {
-    if (!_flash || !_sd || !_sd->isReady() || !_sd->ensureDir(SD_PATH_CONTACTS)) return false;
+    if (!_flash || !_sd || !_sd->isReady()) return false;
     ContactInput input;
     if (!input.open(*_flash, PATH_CONTACTS, String(filename))) return false;
     input.document.clear();
     const ContactSource source(input.file);
-    return _sd->writeAtomic((String(SD_PATH_CONTACTS) + "/" + filename).c_str(), source) ==
-        handheld::storage::Error::None;
+    return syncContact(*_sd, filename, source);
 }
 
 void AnnounceManager::closeContactMirrorDirectory() {
@@ -694,7 +765,7 @@ void AnnounceManager::flushContactMirrors() {
     if (!mirrorContact(name.c_str())) _contactMirrorRetry = true;
 }
 
-bool AnnounceManager::saveContact(const DiscoveredNode& node) {
+bool AnnounceManager::saveContact(DiscoveredNode& node) {
     try {
         handheld::assertDeviceOwner();
         JsonDocument doc;
@@ -702,7 +773,9 @@ bool AnnounceManager::saveContact(const DiscoveredNode& node) {
         String json;
         if (doc.overflowed() || serializeJson(doc, json) != measureJson(doc)) return false;
         doc.clear();
-        return commitContact(node.hash.toHex(), json);
+        if (!commitContact(node.hash.toHex(), json)) return false;
+        node.contactDirty = false;
+        return true;
     } catch (const std::bad_alloc&) { return false; }
 }
 
@@ -728,6 +801,7 @@ bool AnnounceManager::deleteContact(int nodeIdx) {
         _nameCache.erase(hexHash);
         _nameCacheWrites.changed();
         _nodes.erase(_nodes.begin() + nodeIdx);
+        _nodesChanged = true;
         Serial.printf("[ANNOUNCE] Deleted contact %.12s\n", hexHash.c_str());
         return true;
     } catch (const std::bad_alloc&) { return false; }
@@ -745,12 +819,13 @@ bool AnnounceManager::setContactName(const std::string& hexHash, const std::stri
         const int index = findNodeIndexHex(hexHash);
         if (index < 0) return false;
         auto& node = _nodes[size_t(index)];
-        std::string safeName = sanitizeName(name);
+        std::string safeName = contactName(name);
         auto candidate = node;
         if (!safeName.empty()) candidate.name = safeName;
         candidate.saved = true;
         if (!handheld::config::Memory::admits(0) || !saveContact(candidate)) return false;
         node = std::move(candidate);
+        _nodesChanged = true;
         if (!node.name.empty()) {
             if (cacheName(hexHash, node.name)) _nameCacheWrites.changed();
         }
@@ -781,7 +856,7 @@ void AnnounceManager::loadContacts() {
             if (!input.open(store, root, name)) continue;
             const std::string hexHash = input.document["hash"].as<std::string>();
             const bool deleted = input.document["deleted"] | false;
-            const std::string safeName = sanitizeName(input.document["name"] | "");
+            const std::string safeName = contactName(input.document["name"] | "");
             input.document.clear();
             if (!canonical) {
                 const ContactSource source(input.file);
@@ -798,6 +873,7 @@ void AnnounceManager::loadContacts() {
             node.name = safeName.empty() ? hexHash.substr(0, 12) : safeName;
             node.saved = true;
             _nodes.push_back(std::move(node));
+            _nodesChanged = true;
         }
         dir.close();
     };
@@ -807,9 +883,19 @@ void AnnounceManager::loadContacts() {
 }
 
 bool AnnounceManager::saveContacts() {
+    return persistContacts(true);
+}
+
+bool AnnounceManager::persistContacts(bool all) {
     handheld::assertDeviceOwner();
     bool ok = true;
-    for (const auto& n : _nodes) { if (n.saved) ok &= saveContact(n); }
+    for (auto& n : _nodes) {
+        if (!n.saved || (!all && !n.contactDirty)) continue;
+        if (!saveContact(n)) {
+            n.contactDirty = true;
+            ok = false;
+        }
+    }
     _contactsDirty = !ok;
     return ok;
 }
@@ -819,7 +905,7 @@ bool AnnounceManager::flushPending() {
 
     closeContactMirrorDirectory();
     _contactMirrorRetry = _contactMirrorWaiting = false;
-    const bool contacts = !_contactsDirty || saveContacts();
+    const bool contacts = !_contactsDirty || persistContacts(false);
 
     const bool names = _nameCachePersistenceBlocked || !_nameCacheWrites.dirty() || saveNameCache();
     closeContactMirrorDirectory();

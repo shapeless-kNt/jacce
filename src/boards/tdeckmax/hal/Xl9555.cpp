@@ -15,7 +15,7 @@ constexpr uint8_t kRegOutput0 = 0x02;
 constexpr uint8_t kRegConfig0 = 0x06;
 
 constexpr uint16_t pinBit(uint8_t pin) { return uint16_t(1u << pin); }
-constexpr uint16_t kSafeOutputs = pinBit(XL9555_LORA_EN) | pinBit(XL9555_GPS_EN) | pinBit(XL9555_IMU_1V8_EN) |
+constexpr uint16_t kSafeOutputs = pinBit(XL9555_LORA_EN) |
                                   pinBit(XL9555_LORA_SEL) | pinBit(XL9555_TOUCH_RST) | pinBit(XL9555_KB_RST);
 
 constexpr uint16_t kUsedPins = 0x07FF;
@@ -77,10 +77,36 @@ bool Xl9555::set(uint8_t pin, bool high) {
     // A lost ACK on release must not cause another P1 write (e.g. audio
     // select) to reassert PWRKEY from the cached value. The same applies
     // to the requested power-off state on P0.
-    if (!high && (pin == XL9555_MODEM_PWRKEY || pin == XL9555_MODEM_EN)) out_ = v;
+    if (!high && (pin == XL9555_MODEM_PWRKEY || pin == XL9555_MODEM_EN || pin == XL9555_MOTOR_EN ||
+                  pin == XL9555_AMP_EN || pin == XL9555_GPS_EN || pin == XL9555_IMU_1V8_EN)) out_ = v;
     if (Wire.endTransmission() != 0) return false;
     out_ = v;
     return true;
+}
+
+// Only when LTE is explicitly disabled, including offline boot. Recovery
+// must preserve P01..P07 even if initialisation never populated out_.
+bool Xl9555::confirmModemOff(bool recover) {
+    std::lock_guard<std::mutex> g(mtx_);
+    constexpr uint16_t en = pinBit(XL9555_MODEM_EN);
+    uint16_t out, cfg, in;
+    out_ &= ~en;
+    if (!readOutputs(out) || !readConfig(cfg)) return false;
+    if (out & en) {
+        if (!recover) return false;
+        static_assert(XL9555_MODEM_EN == 0);
+        {
+            const I2cGuard lock;
+            Wire.beginTransmission(XL9555_ADDR);
+            Wire.write(kRegOutput0);
+            Wire.write(uint8_t(out & ~en));
+            if (Wire.endTransmission() != 0) return false;
+        }
+        if (!readOutputs(out) || (out & en)) return false;
+    }
+    if ((cfg & en) && (!write16(kRegConfig0, uint16_t(cfg & ~en)) ||
+                       !readConfig(cfg) || (cfg & en))) return false;
+    return readInputs(in) && !(in & en);
 }
 
 Xl9555::ModemRail Xl9555::sustainModem() {
@@ -109,7 +135,7 @@ Xl9555::ModemRail Xl9555::sustainModem() {
     return reset ? ModemRail::Reconfigured : disabled ? ModemRail::Enabled : ModemRail::Released;
 }
 
-bool expanderSafeDefaults(Xl9555& io, bool keepLiveModem) {
+bool expanderSafeDefaults(Xl9555& io, bool keepLiveModem, bool powerImu) {
     if (!io.present()) {
         Serial.println("[io] XL9555 not found at 0x20");
         return false;
@@ -119,13 +145,13 @@ bool expanderSafeDefaults(Xl9555& io, bool keepLiveModem) {
     if (sampled)
         Serial.printf("[io] before init: inputs P0=0x%02X P1=0x%02X, config P0=0x%02X P1=0x%02X (Q23 evidence)\n",
                       in & 0xFF, in >> 8, cfg & 0xFF, cfg >> 8);
-    // The ESP32 may restart while the A7682E is still registered. An XL9555
+    // The host may restart while the modem is still registered. An XL9555
     // reset leaves input pins and high latches, which are not evidence of EN.
     // Carry only P00 across the reset. Always release P10 before enabling it.
     constexpr uint16_t en = pinBit(XL9555_MODEM_EN);
     const bool live = keepLiveModem && sampled && !(cfg & en) && (in & en) &&
                       io.readOutputs(latched) && (latched & en);
-    const uint16_t target = kSafeOutputs | (live ? en : 0);
+    const uint16_t target = kSafeOutputs | (live ? en : 0) | (powerImu ? pinBit(XL9555_IMU_1V8_EN) : 0);
     if (!io.apply(target, kSafeConfig)) {
         Serial.println("[io] XL9555 write failed");
         return false;

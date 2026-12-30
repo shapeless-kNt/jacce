@@ -1,4 +1,5 @@
 #include "../I18n.h"
+#include "../Cellular.h"
 #include "Apps.h"
 
 namespace jacce::ui {
@@ -30,6 +31,7 @@ std::string modemText(const model::Status& st) {
         case model::ModemState::Error: return TR("error");
         case model::ModemState::Idle:
             if (!st.onNetwork()) return TR("searching");
+            if (!cellular::serving(st)) return st.operator_name.empty() ? TR("Registered") : st.operator_name;
             if (st.operator_name.empty()) return st.rat.empty() ? TR("Registered") : st.rat;
             return st.rat.empty() ? st.operator_name : st.operator_name + " " + st.rat;
     }

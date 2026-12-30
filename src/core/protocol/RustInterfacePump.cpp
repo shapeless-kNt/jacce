@@ -247,6 +247,13 @@ void RustInterfacePump::loop() {
 }
 
 void RustInterfacePump::stepPathRequestStamps() {
+    // Defer outbound discovery while disconnected. Keep the request in
+    // the protocol queue and let its normal deadline apply on reconnect.
+    // Only the fast-poll hint is cleared here, never a message or receipt.
+    if (!liveTargets()) {
+        _prStampUs = 0;
+        return;
+    }
     constexpr uint32_t kAttemptsPerPass = 1024;
     int32_t state = RS_HANDHELD_PR_STAMP_IDLE;
     const uint32_t t0 = micros();
@@ -256,7 +263,10 @@ void RustInterfacePump::stepPathRequestStamps() {
         _prStampUs = 0;
         return;
     }
-    if (state == RS_HANDHELD_PR_STAMP_IDLE) return;
+    if (state == RS_HANDHELD_PR_STAMP_IDLE) {
+        _prStampUs = 0;
+        return;
+    }
     _prStampUs += micros() - t0;
     if (state == RS_HANDHELD_PR_STAMP_SENT || state == RS_HANDHELD_PR_STAMP_TIMED_OUT) {
         Serial.printf("[rns] path request stamp %s after %lu ms of work\n",

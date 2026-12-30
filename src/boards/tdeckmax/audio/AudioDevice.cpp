@@ -1,5 +1,6 @@
 #include "voice/AudioDevice.h"
 #include "audio/MasterVolume.h"
+#include "audio/CodecRest.h"
 #include "ui/MasterVolume.h"
 
 #include <Arduino.h>
@@ -7,6 +8,9 @@
 
 #include "hal/I2cBus.h"
 #include <driver/i2s_std.h>
+#include <driver/gpio.h>
+#include <soc/gpio_reg.h>
+#include <soc/io_mux_reg.h>
 #include <hal/i2s_ll.h>
 #include "ui/VoiceNote.h"
 
@@ -48,9 +52,20 @@ bool IRAM_ATTR onOverflow(i2s_chan_handle_t, i2s_event_data_t*, void*) {
 bool reg(uint8_t address, uint8_t value) {
     const jacce::hal::I2cGuard i2c;
     Wire.beginTransmission(ES8311_I2C_ADDR);
-    Wire.write(address);
-    Wire.write(value);
-    return Wire.endTransmission() == 0;
+    const bool sent = Wire.write(address) == 1 && Wire.write(value) == 1;
+    return Wire.endTransmission() == 0 && sent;
+}
+
+int readCodecRegister(uint8_t address) {
+    const jacce::hal::I2cGuard i2c;
+    Wire.beginTransmission(ES8311_I2C_ADDR);
+    if (Wire.write(address) != 1) {
+        Wire.endTransmission();
+        return -1;
+    }
+    if (Wire.endTransmission(false) != 0 ||
+        Wire.requestFrom(uint8_t(ES8311_I2C_ADDR), uint8_t(1)) != 1) return -1;
+    return Wire.read();
 }
 
 bool codec(bool capture) {
@@ -63,15 +78,45 @@ bool codec(bool capture) {
     for (const auto& r : setup) ok = reg(r[0], r[1]) && ok;
     ok = reg(0x0e, capture ? 0x02 : 0x6a) && ok;
     ok = reg(0x31, capture ? 0x60 : 0x00) && ok;
-    jacceAudioSpeaker(!capture);
+    jacceAudioSpeaker(ok && !capture);
     return ok;
 }
 
-void codecSuspend() {
-    static const uint8_t seq[][2] = {{0x32, 0x00}, {0x17, 0x00}, {0x0e, 0xff}, {0x12, 0x02}, {0x14, 0x00},
-                                     {0x0d, 0xfa}, {0x15, 0x00}, {0x02, 0x10}, {0x00, 0x00}, {0x00, 0x1f},
-                                     {0x01, 0x30}, {0x01, 0x00}, {0x45, 0x00}, {0x0d, 0xfc}, {0x02, 0x00}};
-    for (const auto& r : seq) reg(r[0], r[1]);
+CodecRest codecRest(readCodecRegister);
+bool codecPresent() {
+    const jacce::hal::I2cGuard i2c;
+    Wire.beginTransmission(ES8311_I2C_ADDR);
+    return Wire.endTransmission() == 0;
+}
+
+// The codec rail stays on. Bias undriven I2S lines only between sessions.
+// Never change direction, routing, or pulls already owned by another driver.
+// Serialized by CodecRest ownership, except at boot before clients start.
+void idleAudioPins(bool idle) {
+    constexpr gpio_num_t pins[] = {gpio_num_t(ES8311_MCLK), gpio_num_t(ES8311_SCLK),
+        gpio_num_t(ES8311_LRCK), gpio_num_t(ES8311_I2S_TX), gpio_num_t(ES8311_I2S_RX)};
+    constexpr uint32_t mux[] = {IO_MUX_GPIO38_REG, IO_MUX_GPIO39_REG, IO_MUX_GPIO18_REG,
+                                IO_MUX_GPIO40_REG, IO_MUX_GPIO17_REG};
+    static_assert(ES8311_MCLK == 38 && ES8311_SCLK == 39 && ES8311_LRCK == 18 &&
+                  ES8311_I2S_TX == 40 && ES8311_I2S_RX == 17);
+    static uint8_t active = 0, sleep = 0;
+    for (unsigned i = 0; i < 5; ++i) {
+        const auto pin = pins[i];
+        const unsigned bit = 1u << i;
+        const auto cfg = REG_READ(mux[i]);
+        if (idle) {
+            const unsigned outputs = REG_READ(pin < 32 ? GPIO_ENABLE_REG : GPIO_ENABLE1_REG);
+            if ((outputs & (1u << (pin % 32))) ||
+                (cfg & (SLP_OE | FUN_PU | FUN_PD | SLP_PU | SLP_PD))) continue;
+            if (gpio_set_pull_mode(pin, GPIO_PULLDOWN_ONLY) == ESP_OK) active |= bit;
+            if (gpio_sleep_set_pull_mode(pin, GPIO_PULLDOWN_ONLY) == ESP_OK) sleep |= bit;
+        } else {
+            if ((active & bit) && ((cfg & (FUN_PU | FUN_PD)) != FUN_PD ||
+                gpio_set_pull_mode(pin, GPIO_FLOATING) == ESP_OK)) active &= ~bit;
+            if ((sleep & bit) && ((cfg & (SLP_PU | SLP_PD)) != SLP_PD ||
+                gpio_sleep_set_pull_mode(pin, GPIO_FLOATING) == ESP_OK)) sleep &= ~bit;
+        }
+    }
 }
 
 void closeChannel() {
@@ -105,6 +150,7 @@ bool openChannel(bool rx,bool note=false) {
                      .invert_flags = {.mclk_inv = false, .bclk_inv = false, .ws_inv = false}},
     };
     sc.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
+    idleAudioPins(false);
     if (i2s_channel_init_std_mode(chan, &sc) != ESP_OK) {
         closeChannel();
         return false;
@@ -130,19 +176,17 @@ bool openChannel(bool rx,bool note=false) {
 
 }
 
-static std::atomic<AudioDevice*> audioOwner{nullptr};
 bool AudioDevice::prepare(uint8_t value, bool record) {
-    AudioDevice* expected=nullptr;
-    if(!audioOwner.compare_exchange_strong(expected,this)&&expected!=this){_error=Code::Busy;return false;}
+    if (!codecRest.claim(this) && !codecRest.owns(this)) { _error=Code::Busy; return false; }
     _volume = value;
     _capture = false;
     _rate.reset();
     _error = Code::AudioUnavailable;
     _writtenSamples = _playedSamples = 0;
-    {
-        const jacce::hal::I2cGuard i2c;
-        Wire.beginTransmission(ES8311_I2C_ADDR);
-        if (Wire.endTransmission() != 0) {audioOwner.store(nullptr);return false;}
+    if (!codecPresent()) {
+        if (chan || _ready) end();
+        else codecRest.absent(this, millis());
+        return false;
     }
     if (record) {
         _ready = true;
@@ -158,8 +202,7 @@ bool AudioDevice::prepare(uint8_t value, bool record) {
 // Voice notes use RX exclusively. Keep the 256x master clock ratio
 // and receive a stereo 16-bit slot pair for each 8 kHz mono sample.
 bool AudioDevice::beginNote() {
-    AudioDevice* expected=nullptr;
-    if(!audioOwner.compare_exchange_strong(expected,this))return false;
+    if (!codecRest.claim(this)) return false;
     softwareLaw=false;
     _ready=_capture=_rx=openChannel(true,true) && codec(true);
     _tx=false;
@@ -298,22 +341,31 @@ void AudioDevice::flush() {
 }
 
 void AudioDevice::end() {
-    if(audioOwner.load()!=this)return;
+    if (!codecRest.owns(this)) return;
     reg(0x31, 0x60);
     reg(0x0e, 0x6a);
     jacceAudioSpeaker(false);
     closeChannel();
-    codecSuspend();
     _rx = _tx = _ready = _capture = false;
     _events = nullptr;
     std::memset(_io, 0, sizeof _io);
     _rate.reset();
-    audioOwner.store(nullptr);
+    idleAudioPins(true);
+    codecRest.release(this, reg, millis);
 }
 
 }
 
-void jacceAudioCodecOff() { handheld::voice::codecSuspend(); }
+void jacceAudioCodecOff() {
+    using namespace handheld::voice;
+    idleAudioPins(true);
+    codecRest.release(nullptr, reg, millis);
+}
+
+void jacceAudioCodecService() {
+    using namespace handheld::voice;
+    codecRest.service(codecPresent, reg, millis);
+}
 
 uint8_t jacceAudioEffectiveMaster() {
     return masterVolume.load(std::memory_order_relaxed);

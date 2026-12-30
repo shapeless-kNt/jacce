@@ -1,8 +1,8 @@
-# jacceOS 0.5c-2 su LILYGO T-Deck MAX
+# jacceOS 0.5d su T-Deck MAX
 
-Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **SIMCom A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
+Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Dispositivo e tasti → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
 
-**Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
+**Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione della scheda](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
 
 ## Connessione e servizi
 
@@ -93,7 +93,7 @@ In **Impostazioni → Gestione energia → Profilo energetico** scegli il compor
 - **Bilanciato** è il profilo predefinito. Raggruppa le attività in background e distanzia i tentativi di riconnessione Wi-Fi.
 - **Massimo risparmio** riduce le letture facoltative del segnale e le attività in background. Quando il sistema è inattivo e le periferiche lo consentono, la CPU può scendere a 40 MHz.
 
-Con il modem acceso, tutti i profili mantengono DTR basso e chiedono al modulo di tenere la UART in ascolto con `AT+CSCLK=0`. Il MAX segue le notifiche e, a modem inattivo, programma un controllo chiamate di riserva ogni 3 secondi. L’intervallo può allungarsi se la porta è occupata. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
+Nel ramo Energy in sviluppo, il MAX può chiedere la sospensione con `AT+CSCLK=1` e DTR alto quando la porta seriale è libera e il risveglio RI è disponibile. I [limiti del controllo LTE](energy.md) dipendono dal profilo e dalla scelta in **Gestione energia → Avanzate**. Se RI manca, le chiamate brevi possono sfuggire ai controlli distanziati. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
 
 Con **LTE dati** o **LTE v+d** compare la voce **Connessioni → Rete mobile → Dati mobili**. Scegli **Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **Modalità LTE → Voce e SMS**.
 
@@ -112,7 +112,7 @@ In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Sceg
 | Scelta | Operazioni disponibili |
 | --- | --- |
 | **Solo ricarica** | jacceOS disattiva la connessione dati USB. Puoi caricare il MAX anche a schermo bloccato. |
-| **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e diagnostica. Le unità restano al MAX. Quando blocchi il dispositivo, la porta seriale USB e l’eventuale sessione di configurazione dal browser si chiudono. |
+| **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e diagnostica. Le unità restano al MAX. Il blocco chiude la configurazione dal browser. La porta seriale già autorizzata può restare attiva anche dopo un riavvio software o USB. La disconnessione o l’assenza prolungata di attività del bus USB chiude la sessione. |
 | **Archivio** | Il MAX si riavvia per entrare e uscire da USB Mass Storage. Il computer gestisce i file delle unità disponibili all’avvio della sessione. Le app e la telefonia rimangono sospese. Puoi perdere chiamate. |
 
 Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si attivano separatamente dal MAX sbloccato. Il [bootloader nella ROM dell’ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html) funziona indipendentemente da jacceOS. Al reset il computer può rilevare brevemente una porta USB. Per avviare il bootloader tieni premuto **BOOT**, premi e rilascia **RESET**, poi rilascia **BOOT**.
@@ -130,7 +130,7 @@ Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco con il P
 
 ### Lettura e scrittura in Archivio
 
-La 0.5c-2 riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
+La 0.5d riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
 
 - Su **jacce Internal**, il MAX evita di copiare più volte la tabella di allocazione dei file (FAT) e prepara in anticipo alcuni blocchi liberi. Prima di usarli, verifica che siano stati cancellati correttamente nella sessione in corso.
 - Su **jacce microSD**, il MAX può usare due buffer a turno. In lettura può preparare il blocco successivo dalla scheda via SPI mentre invia quello corrente via USB. In scrittura può ricevere il blocco successivo via USB mentre salva il precedente sulla scheda.
@@ -188,7 +188,7 @@ Le direzioni indicano il lato ESP32-S3. Per I²S fa fede il foglio 8 dello schem
 | Movimento e vibrazione | BHI260AP a 0x28, INT 21, P03. DRV2605 a 0x5A, P05. |
 | Batteria | BQ27220 a 0x55. Caricatore SY6970 a 0x6A o BQ25896 a 0x6B secondo la scheda. |
 
-Consulta la [mappa dei pin](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/docs/pinmap.md), gli [schemi](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/tree/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware) e il [codice di riferimento LILYGO](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/examples/eng_test/eng_test_runtime.cpp). Per confrontare la configurazione con la revisione di riferimento, esegui dalla radice del repository su Linux. Lo script controlla l’impronta del file del produttore.
+Consulta la [mappa dei pin](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/docs/pinmap.md), gli [schemi](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/tree/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware) e il [codice di riferimento della scheda](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/examples/eng_test/eng_test_runtime.cpp). Per confrontare la configurazione con la revisione di riferimento, esegui dalla radice del repository in una shell POSIX. Lo script controlla l’impronta del file del produttore.
 
 ```bash
 ref=$(mktemp)
@@ -199,7 +199,7 @@ rm -f "$ref"
 
 ## Riferimenti tecnici
 
-- [SIMCom A7682E Hardware Design, §3.4](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/A7682E_Hardware_Design_V1.05.pdf) per USB e BOOT_CFG. La [guida SIMCom ai kit A76XX](https://static.maritex.com.pl/file/display/7GIJuZXLnjRPQeOohb_akiGBY_qktAxw/A7663X%26A7682E%26A7683X_TE%20kit_User%20Guide_V1.00.pdf) descrive SIMCOMATI e l’identificazione della revisione.
-- [Manuale AT A76XX V2.04](https://rbtronic.com.ua/simcom/LTE/A7672/A76XX%C2%A0Series_AT%C2%A0Command%C2%A0Manual_V2.04.pdf) per CFUN, CGDCONT e comandi IMS. La [nota SIMCom sul catalogo IMS](https://www.rbtronic.com.ua/simcom/LTE/Application%20Note/A76XX%20Series_IMS%20XML%20File%20Update_Application%20Note_V1.00.pdf) descrive IMSREAD.
+- [A7682E Hardware Design, §3.4](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/hardware/A7682E_Hardware_Design_V1.05.pdf) per USB e BOOT_CFG. La [guida ai kit A76XX](https://static.maritex.com.pl/file/display/7GIJuZXLnjRPQeOohb_akiGBY_qktAxw/A7663X%26A7682E%26A7683X_TE%20kit_User%20Guide_V1.00.pdf) descrive SIMCOMATI e l’identificazione della revisione.
+- [Manuale AT A76XX V2.04](https://rbtronic.com.ua/simcom/LTE/A7672/A76XX%C2%A0Series_AT%C2%A0Command%C2%A0Manual_V2.04.pdf) per CFUN, CGDCONT e comandi IMS. La [nota sul catalogo IMS](https://www.rbtronic.com.ua/simcom/LTE/Application%20Note/A76XX%20Series_IMS%20XML%20File%20Update_Application%20Note_V1.00.pdf) descrive IMSREAD.
 - [ETSI TS 127 007, §8.71](https://www.etsi.org/deliver/etsi_ts/127000_127099/127007/15.09.00_60/ts_127007v150900p.pdf) per la registrazione IMS e le capacità facoltative indicate da CIREG.
 - [ETSI TS 127 005, §3.2.5](https://www.etsi.org/deliver/etsi_ts/127000_127099/127005/17.00.00_60/ts_127005v170000p.pdf) per le cause di errore SMS e [manuale AT A76XX, §9.2.10](https://files.waveshare.com/wiki/A7670E-Cat-1-GNSS-HAT/A76XX_Series_AT_Command_Manual_V1.09.pdf) per la preferenza di trasporto CGSMS.

@@ -30,7 +30,7 @@ struct Display {
         if(!value.empty() && list.size()<16) list.push_back({name,value});
     }
     static string keyName(unsigned raw) {
-        // T-Deck Alt+Sym sends the symbol corresponding to this letter.
+        // Alt+Sym sends the symbol corresponding to this letter.
         string codes="#()_:;'?!./*";
         string names="qtyuhjkvbmga";
         auto p=codes.find(char(raw));

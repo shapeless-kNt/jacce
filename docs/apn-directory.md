@@ -1,6 +1,6 @@
 # APN Internet della SIM
 
-**jacceOS 0.5c-2** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+**jacceOS 0.5d** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
 
 ## Scegliere l’APN
 
@@ -32,28 +32,18 @@ Il nome del fornitore (SPN) deve coincidere per intero, salvo maiuscole ASCII e 
 
 La tabella contiene **844 coppie PLMN e SPN**, 420 PLMN distinti, di cui 10 italiani, e 125 MCC. Per 327 PLMN è disponibile anche una voce senza SPN. La copertura è parziale e il numero di MCC non corrisponde al numero di paesi.
 
-## Esempi italiani
+## Quando serve un APN manuale
 
-La tabella mostra il risultato della ricerca locale. Verifica le condizioni dell’offerta, specialmente per piani aziendali o attivati in passato.
+Il codice numerico della rete può essere condiviso da più fornitori. Controlla il profilo attivo in **Dati mobili** prima di sostituirlo.
 
-| PLMN | SPN di esempio | Internet |
-| --- | --- | --- |
-| 22201 | TIM | `wap.tim.it` |
-| 22201 | [Kena Mobile R](https://www.kenamobile.it/configurazione-telefono/) | `web.kenamobile.it` |
-| 22207 | Kena Mobile oppure assente | `web.kenamobile.it` |
-| 22208 | Fastweb oppure assente | `apn.fastweb.it` |
-| 22210 | Vodafone IT o [Vodafone](https://www.vodafone.it/aziende/area-supporto-business/sim-e-smartphone/apn-mms-tethering.html) | `mobile.vodafone.it` |
-| 22210 | ho. | `web.ho-mobile.it` |
-| 22210 o 22233 | [PosteMobile](https://www.postemobile.it/Assistenza/Pagine/PM13/AssistenzaDettaglio.aspx?KmAccess=1&vw=Configurazioni)¹ | `wap.postemobile.it` |
-| 22236 | DIGI oppure assente | `digi.mobile` |
-| 22250 | iliad oppure assente | `iliad` |
-| 22253 | CoopVoce oppure assente | `internet.coopvoce.it` |
-| 22288 o 22299 | [WINDTRE](https://www.windtre.it/configurazioni-smartphone/cosa-devo-fare-per-configurare-l-apn-e-navigare-in-internet-dal-mio-smartphone-con-la-sim-windtre), [Very](https://verymobile.it/supporto/configurare-i-nostri-servizi/configurare-internet) o Very Mobile | `internet.it` |
-| 22299 | FASTWEB | `apn.fastweb.it` |
-| 22201, 22210, 22233, 22288 o 22299 | assente | nessuna scelta |
-| 22235 | Lycamobile | nessuna scelta, profilo con credenziali |
+| Dati disponibili sulla SIM | Scelta del profilo |
+| --- | --- |
+| Codice di rete e nome del fornitore riconosciuti | La tabella usa la corrispondenza completa. |
+| Solo codice di rete | La ricerca automatica richiede un profilo univoco senza vincoli aggiuntivi. |
+| Nome sconosciuto o più profili compatibili | Verifica l’APN previsto dal tuo piano con il gestore della SIM. |
+| Piano con credenziali o restrizioni | Consulta il gestore prima di modificare il contesto Internet. |
 
-¹ Alcuni piani attivati prima del 19 ottobre 2014 richiedono un APN diverso.
+L’[elenco dei profili](../src/modem/ApnDirectoryData.inc) riporta i codici di rete e i valori tecnici necessari al riconoscimento automatico.
 
 ## Fonti e licenze
 

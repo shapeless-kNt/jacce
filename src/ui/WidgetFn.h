@@ -11,7 +11,7 @@ namespace jacce::ui::w {
 
 // Only the interface consumed by widgets. As in libstdc++, small trivial
 // closures travel by value. They never need a type-specific copy/destructor.
-// The LVGL event dispatcher deliberately copies its callback before invocation:
+// The event dispatcher copies each callback before invocation because
 // the handler may delete the originating object (and its stored callback).
 class Fn {
     using Member = void (Fn::*)();

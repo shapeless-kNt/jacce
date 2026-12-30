@@ -10,5 +10,10 @@ bool archivedMessage(const disk::Context&,uint32_t,disk::Record&);
 bool pageCache(const char*,std::string&,bool);
 void logLine(unsigned channel,const std::string& value);
 void flushLogs(unsigned now);
+bool flushForBackup(unsigned now);
+constexpr size_t checkpointLimit=256u*1024u;
+bool storeCheckpoint(const std::string& data);
+bool readCheckpoint(std::string& data);
+void clearCheckpoint();
 std::string logPage(unsigned channel,unsigned index);
 }

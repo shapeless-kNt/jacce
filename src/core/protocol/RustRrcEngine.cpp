@@ -71,6 +71,19 @@ void RustRrcEngine::stop() {
     if (_stopped) return;
     _stopped = true; disconnect();
 }
+// Service owner only. A remembered hub can remain in Recovering for
+// fifteen minutes without a route. pollRoutes cannot retry until a
+// transport returns, but the session expiry must still run on time.
+bool RustRrcEngine::allowsOfflineWait(uint32_t ms) const {
+    if (_status.phase == Phase::Disconnected) return true;
+    if (_status.phase != Phase::Recovering || _stopped || !_d.clock ||
+        _routes.any() || _link.valid() || _candidate.valid() ||
+        _status.directoryPending || _control.length || _pong.length ||
+        _send.length || !_status.sendSettled || !drained()) return false;
+    const auto time = now();
+    return _retryUntil > time && _retryUntil - time > ms;
+}
+
 bool RustRrcEngine::drained() const {
     if (_send.ticket.valid() || _send.statusDirty) return false;
     if (_preferences.step != PreferenceStep::Idle || _joinConfirmed || _invalidKeyRoom < RoomCapacity) return false;
@@ -230,7 +243,7 @@ bool RustRrcEngine::restoreHubs(const uint8_t* in, size_t length) {
 Status RustRrcEngine::status() const {
     auto value = _status;
     // Report intent only. The backend decides whether the configured IP
-    // uplink is permitted, including when LoRa is carrying the session.
+    // uplink is permitted, including when the radio carries the session.
     value.tcpDemand = _status.phase != Phase::Disconnected &&
         (_d.resume || _status.phase == Phase::Finding || _status.phase == Phase::Recovering ||
          (_interface >= RustInterfacePump::TCP_IFACE_BASE &&
@@ -1104,7 +1117,7 @@ void RustRrcEngine::findHubRoute(uint64_t time) {
     bool direct = rs_handheld_rns_rrc_route(_d.ctx, _status.hub, time, &route) == RS_HANDHELD_OK &&
                   route.kind == RS_HANDHELD_ROUTE_DIRECT;
     if (direct && (!_routes.usable(route.interface_id) || _routes.deferred(route.interface_id, time))) {
-        // A temporary IP alternative may overlay a healthy LoRa path. Inspect
+        // A temporary IP alternative may overlay a healthy radio path. Inspect
         // the actual table before discarding any route or trying fallback.
         direct = rs_handheld_rns_route(_d.ctx, _status.hub, time, &route) == RS_HANDHELD_OK &&
                  route.kind == RS_HANDHELD_ROUTE_DIRECT;
@@ -1137,7 +1150,7 @@ void RustRrcEngine::findHubRoute(uint64_t time) {
         }
     }
 
-    // A working LoRa link stays up until the hub's verified route changes.
+    // A working radio link stays up until the hub's verified route changes.
     // Check an available IP path sparingly, without spending radio airtime.
     if (upgrade && time >= _retryAt) {
         _routes.resetSearch();

@@ -637,7 +637,7 @@ void MessageTransactions::rrcTransaction(const Request& request, uint8_t* bytes,
             const auto error = rrcLoad(flash, canonical, c, rrc::Kind::Message, record, exists);
             if (error != Error::None) return error;
             if (!exists) return Error::None;
-            // Old images used uptime in this field. Do not infer a date for them.
+            // Uptime values in this field do not establish a calendar date.
             uint64_t stamp=0;memcpy(&stamp,record.bytes+64,sizeof stamp);
             if(!compressed&&epoch>0&&size==record.length()&&
                jacce::cold::old(stamp/1000,uint64_t(epoch))&&

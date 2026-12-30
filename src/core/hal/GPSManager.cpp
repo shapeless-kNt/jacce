@@ -18,6 +18,7 @@ void GPSManager::begin() {
         return;
     }
 
+    _savedMask = 0;
     if (_timeEnabled) restoreTimeFromNVS();
 
     const bool parseLocation = _parser.parseLocation();
@@ -38,18 +39,23 @@ void GPSManager::begin() {
     _running = true;
 }
 
-void GPSManager::loop() {
+bool GPSManager::loop() {
     handheld::assertDeviceOwner();
-    if (!_running) return;
+    if (!_running) return false;
+    constexpr int budget = 192; // 115200 8N1 delivers up to 116 bytes in 10 ms
 
     int count = 0;
-    while (_serial.available() && count < 64) {
+    while (count < budget && _serial.available()) {
         char c = _serial.read();
         _parser.feed(c);
 
         if (_ubx.feed(uint8_t(c))) onUbxTime();
-        count++;
+        ++count;
+        // Deliver an RMC update before another sentence can replace it.
+        if (_parser.data().timeUpdated || _parser.data().locationUpdated) break;
     }
+    const bool pending = count == budget ||
+        ((_parser.data().timeUpdated || _parser.data().locationUpdated) && _serial.available() > 0);
     pollUbxTime();
 
     if (!_baudDetected) {
@@ -77,7 +83,6 @@ void GPSManager::loop() {
             syncSystemTime()) {
 
             persistToNVS();
-            _lastPersistMs = millis();
         }
     }
 
@@ -94,6 +99,7 @@ void GPSManager::loop() {
 
         _locationValid = false;
     }
+    return pending;
 }
 
 void GPSManager::printDiagnostics() const {
@@ -107,20 +113,20 @@ void GPSManager::printDiagnostics() const {
                   (unsigned long)timeSyncCount());
 }
 
-void GPSManager::stop() {
+bool GPSManager::stop() {
     handheld::assertDeviceOwner();
-    if (!_running) return;
-
-    if (_timeEnabled && (_timeValid || _locationValid)) {
-        persistToNVS();
-    }
+    if (!_running) return !_powerControl || _powerControl(false);
 
     _serial.end();
-    if (_powerControl) _powerControl(false);
+    const bool off = !_powerControl || _powerControl(false);
+    // The parser still owns the final fix. Release the receiver before
+    // storage contention or a flash commit can delay shutting it down.
+    if (_timeEnabled && (_timeValid || _locationValid)) persistToNVS();
     _running = false;
     _baudDetected = false;
     _locationValid = false;
-    Serial.println("[GPS] Stopped");
+    if (!off) Serial.println("[GPS] power off unconfirmed");
+    return off;
 }
 
 void GPSManager::pollUbxTime() {
@@ -140,7 +146,6 @@ void GPSManager::onUbxTime() {
 
     if (setClock(utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, true, "UBX")) {
         persistToNVS();
-        _lastPersistMs = millis();
     }
 }
 
@@ -236,24 +241,42 @@ void GPSManager::restoreTimeFromNVS() {
 }
 
 void GPSManager::persistToNVS() {
-    handheld::storage::StorageLease lease;
-    if (!lease.held()) return;
-    time_t now = time(nullptr);
+    const int64_t now = time(nullptr);
     if (now < 1700000000) return;
 
+    const NMEAData& d = _parser.data();
+    uint8_t dirty = !(_savedMask & 1) || now != _savedEpoch ? 1 : 0;
+    int32_t fix[3]{};
+    if (_parser.parseLocation() && d.locationValid) {
+        fix[0] = int32_t(d.latitude * 1000000.0);
+        fix[1] = int32_t(d.longitude * 1000000.0);
+        fix[2] = int32_t(d.altitude * 100.0);
+        for (unsigned i = 0; i < 3; ++i) {
+            const unsigned bit = 2u << i;
+            if (!(_savedMask & bit) || fix[i] != _savedFix[i]) dirty |= bit;
+        }
+    }
+    if (!dirty) return;
+    handheld::storage::StorageLease lease;
+    if (!lease.held()) return;
     Preferences prefs;
     if (!prefs.begin(NVS_NAMESPACE, false)) return;
 
-    prefs.putLong64("epoch", (int64_t)now);
-
-    const NMEAData& d = _parser.data();
-    if (_parser.parseLocation() && d.locationValid) {
-
-        prefs.putLong("lat_ud", (int32_t)(d.latitude * 1000000.0));
-        prefs.putLong("lon_ud", (int32_t)(d.longitude * 1000000.0));
-        prefs.putLong("alt_cm", (int32_t)(d.altitude * 100.0));
+    // An unsuccessful commit can leave a changed value. Invalidate the
+    // old confirmation even if the next fix returns to that value.
+    _savedMask &= ~dirty;
+    if ((dirty & 1) && prefs.putLong64("epoch", now) == sizeof(now)) {
+        _savedEpoch = now;
+        _savedMask |= 1;
     }
-
+    static constexpr const char* keys[] = {"lat_ud", "lon_ud", "alt_cm"};
+    for (unsigned i = 0; i < 3; ++i) {
+        const unsigned bit = 2u << i;
+        if ((dirty & bit) && prefs.putLong(keys[i], fix[i]) == sizeof(fix[i])) {
+            _savedFix[i] = fix[i];
+            _savedMask |= bit;
+        }
+    }
     prefs.end();
 }
 

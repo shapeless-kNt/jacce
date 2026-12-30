@@ -15,6 +15,7 @@ struct DataUsage {
  Bytes lifetime,month,trip,unassigned;
  bool valid()const{return version==1&&(!monthKey||(monthKey>=202301&&monthKey<=209912&&monthKey%100>=1&&monthKey%100<=12));}
  bool update(Bytes delta,uint32_t key){
+  if(!delta.rx && !delta.tx && key==monthKey && !unassigned.rx && !unassigned.tx)return false;
   bool changed=delta.total()!=0;
   if(key>=202301&&key<=209912&&key%100>=1&&key%100<=12&&key>monthKey){
    month=unassigned;unassigned={};monthKey=key;changed=true;

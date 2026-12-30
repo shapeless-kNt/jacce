@@ -19,6 +19,7 @@ struct Hooks {
     void (*arcade)(bool) = nullptr;
     void (*interaction)() = nullptr;
     void (*transition)(bool game) = nullptr;
+    void (*slideAccepted)() = nullptr;
 };
 
 struct Options {
@@ -32,7 +33,10 @@ void stop();
 bool running();
 bool ownerUnlocked();
 const char* currentAppId();
+model::GaugeView gaugeView();
 bool quietMode();
+bool sleepTickOptional();
+bool idlePage();
 void tick(uint32_t now_ms);
 
 bool key(uint32_t key);
@@ -57,9 +61,13 @@ int64_t now();
 uint32_t uptimeMs();
 void defer(std::function<void()> fn);
 void openApp(const char* id);
+void taskManager();
+void memoryPressure();
 void home();
 void back();
 void lock();
+// UI thread only, outside input and display callbacks.
+void lockNow();
 bool requestPasscodeChange(const std::string& current,const std::string& next);
 void openConversation(uint32_t conv);
 void openContact(uint32_t contact);
@@ -74,12 +82,16 @@ const char* version();
 void requestFullRefresh();
 void refreshOpportunity(bool game=false);
 bool menuAudioAllowed();
-void pointerSample(int x,int y,bool down);
+// True while a lock-screen gesture owns the contact, including its release.
+bool pointerSample(int x,int y,bool down);
 void arcadeMode(bool on);
 void settingsChanged();
 
 void usbOptions();
 void powerMenu();
+void mobileMenu(bool quick);
+bool canSelectTechnology(int code);
+void selectTechnology(int code,bool quick=false);
 void powerOffFailed(const std::string& why);
 
 }

@@ -1,5 +1,4 @@
 CallArchive archive;
-void leaving(const Page& p)override{if(p.kind==kCallFiles)archive.close();}
 calls::Policy pref;
 void storeCall(calls::Policy next){
  if(!shell::backend().callPolicy(next,true))shell::toast(TR("Call recording"),TR("Set a device PIN first."));

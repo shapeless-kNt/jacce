@@ -9,6 +9,7 @@
 #include "../UtilityCore.h"
 #include "../CalendarTasks.h"
 #include "../FavoriteRecord.h"
+#include "../FeedDownload.h"
 #include "../Text.h"
 #include <algorithm>
 #include <cstdio>
@@ -38,6 +39,18 @@ struct AppJob {
  void stop(){if(current())shell::backend().utilityStop(mode);owned=false;}
 };
 void failed(){shell::toast(TR("Unavailable"),TR("Check storage and try again."));}
+// Only numeric preferences go to jacce_apps. Never persist an editor,
+// terminal session, SSH credentials or calculator history here.
+unsigned preference(const char* key,unsigned maximum,unsigned fallback){
+ const auto value=shell::backend().utilityLoad(key);
+ if(value.empty()||value.size()>5||value.find_first_not_of("0123456789")!=value.npos)return fallback;
+ unsigned n=std::atoi(value.c_str());
+ return n<=maximum?n:fallback;
+}
+bool savePreference(const char* key,unsigned value){
+ if(shell::backend().utilitySave(key,std::to_string(value)))return true;
+ failed();return false;
+}
 const char* utilityErrorText(Error e){
  switch(e){
   case Error::MicrophoneOff:return TR("Microphone disabled in Privacy.");
@@ -52,11 +65,15 @@ const char* utilityErrorText(Error e){
   case Error::Busy:return TR("Device busy. Try again.");
   case Error::Dns:return TR("Cannot resolve host.");
   case Error::ProbeSocket:return TR("ICMP unavailable.");
-  case Error::NoMemory:return TR("Not enough memory to start this operation.");
+  case Error::NoMemory:shell::memoryPressure();return TR("Close a task and retry.");
   default:return TR("Connection or format error");
  }
 }
-void utilityFailure(unsigned n){w::notice(TR("Unavailable"),utilityErrorText(shell::backend().utilityError(n)));}
+void utilityFailure(unsigned n){
+ const auto error=shell::backend().utilityError(n);
+ if(error==Error::NoMemory){shell::memoryPressure();return;}
+ w::notice(TR("Unavailable"),utilityErrorText(error));
+}
 void favoriteFeedback(bool ok){
  switch(shell::backend().utilitySaveLocation()){
   case SaveLocation::Flash:if(ok)shell::toast(TR("Saved"),TR("Internal flash"));else failed();break;
@@ -178,9 +195,17 @@ class AlarmApp final:public PagedApp{
 
 class Calculator final:public PagedApp{
  Calc calc;bool scientific=false;std::string expression,result;lv_obj_t* input=nullptr;
+ void select(bool degrees,bool advanced){
+  if(!savePreference("calc_mode",degrees+2u*advanced))return;
+  calc.deg=degrees;scientific=advanced;invalidate();
+ }
  void evaluate(){double x;if(!calc.evaluate(expression,x))result=TR("Invalid expression");else{char b[40];std::snprintf(b,sizeof b,"%.12g",x);result=b;}invalidate();}
 public:
  const char* id()const override{return "calc";}const char* name()const override{return TR("Calculator");}const char* icon()const override{return LV_SYMBOL_PLUS;}char shortcut()const override{return 'c';}
+ void onStart(lv_obj_t* root)override{
+  unsigned mode=preference("calc_mode",3,1);
+  calc.deg=mode&1;scientific=mode&2;PagedApp::onStart(root);
+ }
  bool onKey(uint32_t k)override{if(k==LV_KEY_ENTER&&w::focused()==input){evaluate();return true;}return false;}
 protected:
  void build(lv_obj_t* root,const Page&)override{
@@ -194,8 +219,8 @@ protected:
   lv_obj_set_style_pad_all(row,1,0);
   w::button(row,"AC",[this]{expression.clear();result.clear();invalidate();});
   w::button(row,LV_SYMBOL_BACKSPACE,[this]{lv_textarea_del_char(input);});
-  w::button(row,calc.deg?"DEG":"RAD",[this]{calc.deg=!calc.deg;invalidate();});
-  w::button(row,scientific?"123":"SCI",[this]{scientific=!scientific;invalidate();});
+  w::button(row,calc.deg?"DEG":"RAD",[this]{select(!calc.deg,scientific);});
+  w::button(row,scientific?"123":"SCI",[this]{select(calc.deg,!scientific);});
   for(unsigned i=0;i<4;++i){
    auto* b=lv_obj_get_child(row,i);
    lv_obj_set_size(b,48,32);
@@ -294,11 +319,31 @@ protected:
 class ListApp final:public PagedApp{
  AppJob job;
  unsigned voiceOffset=0,voiceDest=3;bool internalVoice=true;
+ // Low bits select the next recording only (3 follows Settings). The
+ // browser can show the other drive independently of that selection.
+ void selectVoice(unsigned dest,bool internal){
+  if(!savePreference("note_drive",dest+4u*internal))return;
+  voiceDest=dest;internalVoice=internal;voiceOffset=0;invalidate();
+ }
  bool tasks;bool voiceJob=false;std::vector<std::string> data;std::string draft;int edit=-1;int lastStatus=0;
  bool persist(std::vector<std::string> next){if(!shell::backend().utilitySave(id(),join(next))){failed();return false;}data=std::move(next);invalidate();return true;}
  void commit(){if(draft.empty()){w::notice(name(),TR("Enter some text before saving."));return;}auto n=data;std::replace(draft.begin(),draft.end(),'\n',' ');std::string line=(tasks?(edit>=0?data[edit].substr(0,1):"0"):"")+draft;if(edit>=0)n[edit]=line;else if(n.size()<64)n.push_back(line);else{failed();return;}if(persist(std::move(n)))PagedApp::onBack();}
 public:
  explicit ListApp(bool t):tasks(t){}
+ unsigned jobId()const override{return job.current()?job.mode:~0u;}
+ bool taskProtected()const override{return job.mode==2 && job.status()==1;}
+ size_t cacheSize()const override{
+  size_t n=data.capacity()*sizeof(std::string);
+  for(auto& line:data)n+=jacce::ui::tasks::bytes(line);
+  return n;
+ }
+ void endTask()override{
+  if(job.mode==0)job.stop();
+  job.owned=false;voiceJob=false;
+  std::string().swap(draft);
+  edit=-1;
+  std::vector<std::string>().swap(data);
+ }
 private:
  bool stopping=false;
  std::string selectedNote,noteName,noteEncoder;
@@ -386,7 +431,11 @@ private:
  }
 public:
  const char* id()const override{return tasks?"tasks":"notes";}const char* name()const override{return tasks?TR("Tasks"):TR("Notes");}const char* icon()const override{return LV_SYMBOL_EDIT;}char shortcut()const override{return tasks?'t':'n';}
- void onStart(lv_obj_t* root)override{lastStatus=0;data=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
+ void onStart(lv_obj_t* root)override{
+  lastStatus=0;data=lines(shell::backend().utilityLoad(id()));
+  if(!tasks){unsigned drive=preference("note_drive",7,7);voiceDest=drive&3;internalVoice=drive&4;}
+  PagedApp::onStart(root);
+ }
  bool onBack()override{
   if(!tasks&&top().kind==2&&job.status()==1)return false;
   if(!tasks&&top().kind==3){job.stop();voiceJob=false;}
@@ -440,7 +489,7 @@ protected:
       const bool useModem=voicechoice::modem();
       unsigned dest=voiceDest==3?shell::model().settings.voice_destination:voiceDest;
       w::valueRow(body_,voicechoice::label(3),voicechoice::label(dest),[this](void){
-       voicechoice::select(false,[this](unsigned i){voiceDest=i;internalVoice=i!=2;voiceOffset=0;invalidate();});
+       voicechoice::select(false,[this](unsigned i){selectVoice(i,i!=2);});
       });
       w::label(body_,std::string(voicechoice::label(5))+" · "+(useModem?TR("Limited by modem storage"):VoiceSpace::minutes(space.bytes(dest))),theme::kFontSmall);
       auto availability=!shell::model().settings.mic?Error::MicrophoneOff:
@@ -461,13 +510,19 @@ protected:
       }else w::button(w::buttonRow(body_),TR("Record"),[this,dest,useModem,hasInternal=space.internal>0]{
        std::string path="/Voice/voice-"+std::to_string(shell::now())+"-"+std::to_string(shell::uptimeMs())+".au";
        if(useModem)path=path.substr(0,path.size()-3)+".wav";
+       // Consume the override before starting capture, avoiding flash writes during recording.
+       const bool internal=dest==1||(dest==0&&hasInternal);
+       const bool changed=voiceDest!=3||internalVoice!=internal;
+       if(changed&&!savePreference("note_drive",3+4u*internal))return;
        voiceJob=useModem?shell::backend().modemNote(path,dest):shell::backend().recordTo(path,dest);
-       if(voiceJob){stopping=false;noteEncoder.clear();++captureGeneration;job.claim(2);voiceDest=3;internalVoice=dest==1||(dest==0&&hasInternal);}else utilityFailure(2);invalidate();
+       if(voiceJob){stopping=false;noteEncoder.clear();++captureGeneration;job.claim(2);voiceDest=3;internalVoice=internal;}
+       else{if(changed)savePreference("note_drive",voiceDest+4u*internalVoice);utilityFailure(2);}
+       invalidate();
       });
 
       voicechoice::input(body_,[this]{invalidate();});
       std::vector<Entry> entries;
-      w::valueRow(body_,TR("Voice notes"),internalVoice?"INT":"SD",[this]{internalVoice=!internalVoice;voiceOffset=0;invalidate();});
+      w::valueRow(body_,TR("Voice notes"),internalVoice?"INT":"SD",[this]{selectVoice(voiceDest,!internalVoice);});
       if(shell::backend().userList(internalVoice?"int:/Voice":"/Voice",voiceOffset,entries)){
        bool matched=false;
        for(const auto& e:entries)if(!e.directory&&(extension(e.name)==".wav"||extension(e.name)==".au")){
@@ -549,6 +604,10 @@ class ProbeApp final:public PagedApp{
  }
 public:
  explicit ProbeApp(bool route):trace(route){}
+ bool taskRunning()const override{return active;}
+ unsigned jobId()const override{return trace?7:6;}
+ size_t cacheSize()const override{return tasks::bytes(report);}
+ void endTask()override{stop();std::string().swap(report);}
  const char* id()const override{return trace?"traceroute":"ping";}
  const char* name()const override{return trace?"TRACEROUTE":"PING";}
  const char* icon()const override{return LV_SYMBOL_WIFI;}
@@ -615,7 +674,7 @@ class SshApp final:public PagedApp{
  case ssh::Phase::Auth:return TR("Authentication failed");
  case ssh::Phase::Handshake:return TR("SSH negotiation failed");
  case ssh::Phase::Channel:return TR("SSH shell unavailable");
- case ssh::Phase::Memory:return TR("Not enough memory");
+ case ssh::Phase::Memory:shell::memoryPressure();return TR("Close a task and retry.");
  case ssh::Phase::Network:return TR("Network unavailable");
  default:return TR("Disconnected");}}
  static std::string tail(const std::string& data){
@@ -633,6 +692,12 @@ class SshApp final:public PagedApp{
  }
  public:
  const char* id()const override{return "ssh";}const char* name()const override{return "SSH";}const char* icon()const override{return LV_SYMBOL_RIGHT;}char shortcut()const override{return 'h';}
+ size_t cacheSize()const override{return tasks::bytes(lastOutput);}
+ void endTask()override{disconnect();shell::backend().sshRelease();std::string().swap(lastOutput);last=ssh::Phase::Closed;}
+ void onStart(lv_obj_t* root)override{
+  const unsigned value=preference("ssh_port",65535,22);
+  port=std::to_string(value?value:22);PagedApp::onStart(root);
+ }
  void onStop()override{clearPassword();passwordField=terminal=nullptr;PagedApp::onStop();}
  void onPause()override{clearPassword();}
  bool onBack()override{return top().kind==1?false:PagedApp::onBack();}
@@ -650,6 +715,7 @@ class SshApp final:public PagedApp{
    w::header(pg,TR("Advanced"),TR("Save"),[this]{
     const int value=std::atoi(portDraft.c_str());
     if(value<1||value>65535){w::notice(TR("Port"),TR("Use a port from 1 to 65535."));return;}
+    if(!savePreference("ssh_port",value))return;
     port=std::to_string(value);
     PagedApp::onBack();
    });
@@ -691,13 +757,14 @@ static Kind viewer(const std::string& path){
  if(ext==".epub"||ext==".txt"||ext==".md"||ext==".csv"||ext==".log")return Kind::Library;
  return Kind::Files;
 }
+class FilesApp;
+FilesApp* reader=nullptr;
 class FilesApp final:public PagedApp{
  AppJob job;
  #include "FileTree.inc"
  Kind kind;std::string path="/",file,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
- struct Feed {unsigned minutes=0;uint32_t last=0;std::string cache,error;};
- std::map<std::string,Feed> feeds;
- bool loaded=false,radio=false;
+ std::map<std::string,CachedFeed> feeds;
+ bool loaded=false,radio=false,feedStopped=false;
  unsigned stationGeneration=0;
  std::string station,fetching,selectedFeed,queuedFeed;
  void requestFeed(const std::string& url){
@@ -736,7 +803,7 @@ class FilesApp final:public PagedApp{
    if(retry.expired(now)){stopMedia();return;}
    if(retry.due(now)&&job.status()!=1)job.start(1,station);
   }
-  if(kind!=Kind::Rss)return;
+  if(kind!=Kind::Rss||feedStopped)return;
   if(!visible&&saving()){if(!fetching.empty())stopMedia();return;}
   loadFeeds();
   if(!fetching.empty()){
@@ -746,6 +813,7 @@ class FilesApp final:public PagedApp{
     auto& feed=it->second;
     if(job.status()==2){
      feed.cache=job.result();feed.error.clear();
+     trimFeeds(feeds,feed,selectedFeed,now);
     }else if(job.status()<0){
      feed.error=job.error()==Error::Invalid?job.result():std::string{};
      if(feed.error.empty())feed.error=utilityErrorText(job.error());
@@ -823,7 +891,72 @@ class FilesApp final:public PagedApp{
   pageButtons(body_,std::move(previous),std::move(next));
  }
 public:
- explicit FilesApp(Kind k):kind(k){}
+ explicit FilesApp(Kind k):kind(k){if(k==Kind::Rss)reader=this;}
+ ~FilesApp()override{if(reader==this)reader=nullptr;}
+ bool taskRunning()const override{return radio||!fetching.empty()||!queuedFeed.empty();}
+ unsigned jobId()const override{return job.current()?job.mode:~0u;}
+ bool taskProtected()const override{return kind==Kind::Files&&(modemWaiting||job.status()==1);}
+ size_t cacheSize()const override{
+  size_t n=map.capacity()+pages.capacity()*sizeof(uint32_t)+list.capacity()*sizeof(Entry);
+  for(auto& e:list)n+=tasks::bytes(e.name);
+  n+=nodes.capacity()*sizeof(Node);
+  for(auto& e:nodes)n+=tasks::bytes(e.full)+tasks::bytes(e.item.name);
+  for(auto& b:expanded){
+   n+=sizeof(b)+tasks::bytes(b.first)+b.second.children.capacity()*sizeof(Entry);
+   for(auto& e:b.second.children)n+=tasks::bytes(e.name);
+  }
+  for(auto* v:{&marks,&clip}){
+   n+=v->capacity()*sizeof(std::string);
+   for(auto& item:*v)n+=tasks::bytes(item);
+  }
+  return n+tasks::bytes(archiveText)+tasks::bytes(article.summary)+tasks::bytes(article.title)+
+         tasks::bytes(article.link)+cacheBytes();
+ }
+ void endTask()override{
+  if(kind==Kind::Files) {
+   lockDrive();
+   expanded.clear();
+   std::vector<Node>().swap(nodes);
+   std::vector<std::string>().swap(marks);
+   std::vector<std::string>().swap(clip);
+   std::string().swap(focus);std::string().swap(pending);
+   openAfterCopy=selecting=moving=batch=false;
+   window=0;
+  }
+  if(kind==Kind::Player)job.stop();
+  if(!map.empty())lv_img_cache_invalidate_src(&desc);
+  desc={};
+  std::vector<uint8_t>().swap(map);
+  std::vector<Entry>().swap(list);
+  std::vector<uint32_t>().swap(pages);
+  std::string().swap(archiveText);
+  pos=offset=0;
+  if(kind==Kind::Stream)stopMedia();
+  if(kind==Kind::Rss){
+   feedStopped=true;
+   releaseFeed();
+   feeds.clear();loaded=false;
+   std::vector<std::string>().swap(favorites);
+   article={};
+   selectedFeed.clear();
+   reset(0);
+  }
+  job.owned=false;jobStarted=false;
+ }
+ size_t cacheBytes()const{
+  size_t bytes=0;
+  for(auto& row:feeds)bytes+=feedAllocation(row.second.cache);
+  return bytes;
+ }
+ bool clearFeeds(){
+  const bool active=taskRunning();
+  if(active)stopMedia();
+  const bool changed=cacheBytes()!=0;
+  for(auto& row:feeds)std::string{}.swap(row.second.cache);
+  // An article open on the detail page owns its own text.
+  invalidate();
+  return changed||active;
+ }
  const char* id()const override{switch(kind){case Kind::Library:return "library";case Kind::Files:return "files";case Kind::Player:return "player";case Kind::Navigation:return "navigation";case Kind::Stream:return "stream";default:return "rss";}}
  const char* name()const override{switch(kind){case Kind::Library:return TR("Library");case Kind::Files:return TR("Files");case Kind::Player:return TR("Player");case Kind::Navigation:return TR("Navigation");case Kind::Stream:return TR("Stream");default:return "RSS";}}
  const char* icon()const override{return LV_SYMBOL_FILE;}char shortcut()const override{return 0;}
@@ -835,7 +968,7 @@ public:
    pos=offset=0;pages.clear();jobStarted=false;archiveText.clear();
    reset(0);push(1);
   }
-  streamLabel=nullptr;location=false;fix={};if(kind==Kind::Rss)loadFeeds();else if(kind==Kind::Stream)favorites=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
+   streamLabel=nullptr;location=false;fix={};if(kind==Kind::Rss){feedStopped=false;loadFeeds();}else if(kind==Kind::Stream)favorites=lines(shell::backend().utilityLoad(id()));PagedApp::onStart(root);}
  void onPause()override{lockDrive();if(kind==Kind::Navigation){shell::backend().navigation(false);fix={};}if(kind==Kind::Rss&&saving())job.stop();}
  void onStop()override{onPause();streamLabel=nullptr;location=false;PagedApp::onStop();}
  void onResume()override{if(kind==Kind::Navigation&&location)shell::backend().navigation(true);PagedApp::onResume();}
@@ -905,9 +1038,19 @@ protected:
     auto& feed=feeds[selectedFeed];
     if(!feed.error.empty())w::label(body_,feed.error,theme::kFontSmall);
     w::button(w::buttonRow(body_),feed.cache.empty()?TR("Retry"):TR("Refresh"),[this]{requestFeed(selectedFeed);});
-    auto items=utility::feedItems(feed.cache);
-    if(items.empty()&&feed.error.empty()&&!feed.cache.empty())w::label(body_,TR("No feed entries"));
-    for(auto& item:items)w::row(body_,jacce::text::sanitizeUntrusted(item.title,240),"",LV_SYMBOL_RIGHT,[this,item]{article=item;push(10);});return;
+    FeedCursor cursor(feed.cache);
+    std::string title;
+    while(cursor.next(title)){
+     // Never retain an entry view in a callback. A refresh may replace
+     // the whole payload before the user selects an article.
+     w::row(body_,jacce::text::sanitizeUntrusted(title,240),"",LV_SYMBOL_RIGHT,[this,n=cursor.count]{
+      FeedCursor current(feeds[selectedFeed].cache);
+      std::string name;
+      while(current.next(name))if(current.count==n){article=current.read(std::move(name));push(10);break;}
+     });
+    }
+    if(!cursor.count&&feed.error.empty()&&!feed.cache.empty())w::label(body_,TR("No feed entries"));
+    return;
    }
    if(favorites.empty())
     w::label(body_,rss?TR("RSS and Atom over Wi-Fi or LTE"):TR("MP3 radio over Wi-Fi or LTE"),theme::kFontSmall);
@@ -1046,6 +1189,11 @@ protected:
   directoryPages(body_,offset,list.size(),[this](unsigned start){offset=start;replace(0);});
  }
 };
+}
+size_t feedBytes(){return (reader?reader->cacheBytes():0)+shell::backend().feedBytes();}
+bool releaseFeed(){
+ const bool changed=reader&&reader->clearFeeds();
+ return shell::backend().releaseFeed()||changed;
 }
 std::vector<App*> makeUtilities(){return {new AlarmApp,new Calculator,new Calendar,new ListApp(true),new ListApp(false),new FilesApp(Kind::Library),new FilesApp(Kind::Files),new FilesApp(Kind::Player),new FilesApp(Kind::Navigation),new FilesApp(Kind::Stream),new SshApp,new ProbeApp(false),new ProbeApp(true),new FilesApp(Kind::Rss)};}
 }

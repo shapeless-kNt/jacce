@@ -15,7 +15,20 @@ namespace jacce::fw {
 class RrcBridge {
 public:
     void begin();
-    void poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
+    // Binary payload and cursor for the service owner's checkpoint check.
+    std::string backupGeneration() const {
+        return std::string(reinterpret_cast<const char*>(&generation_), sizeof generation_);
+    }
+    uint32_t backupCursor() const { return reply_seen_; }
+    bool readyForBackup() const {
+        // A pending room refresh may publish a newer private reply cursor.
+        // With no active generation, no room request can be issued.
+        const bool refreshing=generation_!=0 && generation_!=UINT32_MAX &&
+                              (rooms_wanted_ || rooms_busy_ || rooms_ready_);
+        return !refreshing && !send_id_ && !command_pending_ && !replies_busy_ && replies_.empty() &&
+               reply_seen_>=reply_target_ && !read_pending_;
+    }
+    void poll(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, bool standby);
 
     void connect(const std::string& hub, std::function<void(bool)> done = {});
     void saveHub(const std::string& hub, bool saved,std::function<void(bool)> done={});
@@ -38,7 +51,7 @@ public:
 private:
     jacce::airtime::AirTimeHour air_;
     void command(uint8_t action, const char* room, std::string_view body, bool track_send = false);
-    void pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
+    void pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, bool standby);
     void pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollRead(uint32_t now_ms);
     void pollDetail(model::Rrc& room, uint32_t now_ms);

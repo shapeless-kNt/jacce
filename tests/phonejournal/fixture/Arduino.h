@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-constexpr unsigned FILE_READ = 1, FILE_APPEND = 2, CARD_NONE = 0;
+constexpr unsigned FILE_READ = 1, FILE_APPEND = 2, FILE_WRITE = 3, CARD_NONE = 0;
 constexpr unsigned MALLOC_CAP_SPIRAM = 1, MALLOC_CAP_8BIT = 2;
 constexpr unsigned pdMS_TO_TICKS(unsigned n) { return n; }
 inline bool busHeld = false;
@@ -33,6 +33,9 @@ struct File {
     size_t pos = 0;
     explicit operator bool() const { return data != nullptr; }
     size_t size() const { return data->size(); }
+    bool isDirectory() const { return false; }
+    File openNextFile() { return {}; }
+    const char* name() const { return ""; }
     void close() { data = nullptr; }
     void flush() {}
     bool seek(size_t target) {
@@ -72,7 +75,10 @@ struct FS {
         files[to] = files[from];
         return remove(from);
     }
-    File open(const char* path, unsigned mode) {
+    size_t totalBytes() const {return 8*1024*1024;}
+    size_t usedBytes() const {return 0;}
+    File open(const char* path, unsigned mode=FILE_READ) {
+        if(mode==FILE_WRITE)files[path].clear();
         if (mode == FILE_READ && !exists(path)) return {};
         return {&files[path]};
     }
@@ -81,12 +87,16 @@ struct FS {
 inline fs::FS SD, LittleFS;
 namespace handheld::storage::flash {
 inline size_t freeBytes = 2*1024*1024;
-inline const char* mountedLabel() { return LittleFS.mounted ? "flash" : nullptr; }
-inline bool space(size_t& total, size_t* used) {
-    total = 4*1024*1024;
-    *used = total - freeBytes;
-    return mountedLabel() != nullptr;
+inline unsigned walks=0;
+inline bool failSpace=false;
 }
+inline bool esp_littlefs_mounted(const char* label) {return LittleFS.mounted && !std::strcmp(label,"littlefs");}
+inline int esp_littlefs_info(const char* label,size_t* total,size_t* used) {
+    using namespace handheld::storage::flash;
+    if(!esp_littlefs_mounted(label)||failSpace)return -1;
+    *total=4*1024*1024;
+    if(used){*used=*total-freeBytes;++walks;}
+    return 0;
 }
 
 using nvs_handle_t = int;

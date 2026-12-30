@@ -1,7 +1,9 @@
+#include "../src/modem/CellularTools.h"
 #pragma once
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -111,11 +113,17 @@ public:
     void poll(jacce::model::Model& m, uint32_t now_ms, std::vector<jacce::ui::Change>& out) override;
     int64_t now() override;
     bool setClock(int64_t epoch) override;
+    // Let the wall clock advance without emitting a manual change event.
+    void advanceClock(uint32_t seconds) { clock_offset_ += seconds; }
     jacce::ui::PasscodeState passcodeState() const override { return cfg_.pin.empty() ? jacce::ui::PasscodeState::Missing : jacce::ui::PasscodeState::Enrolled; }
     bool enrollPasscode(const std::string& pin) override;
     bool changePasscode(const std::string& current, const std::string& next) override;
     uint32_t passcodeWaitMs() const override { return 0; }
     bool unlock(const std::string& pin) override;
+    jacce::ui::BackupResult requestBackup(bool restore, const std::string& current,
+                                          const std::string& archivePin) override;
+    jacce::ui::BackupResult backupResult() const override { return backupResult_; }
+    void cancelBackupRead() override;
     bool requestPasscode(jacce::ui::PasscodeAction action,const std::string& current,const std::string& next={}) override;
     jacce::ui::PasscodeResult takePasscodeResult() override;
     void locked() override;
@@ -142,6 +150,16 @@ public:
     void btConfirm(bool yes) override {if(!yes){btSession(true);return;}bt_.phase=jacce::bt::Phase::Connected;bt_.compare=-1;bt_.maxText=120;bt_.peer="Bench peer";bt_.revision=++btRevision_;}
     void btDisconnect() override {btSession(false);btSession(true);}
     bool btSend(const std::string& msg) override {if(bt_.phase!=jacce::bt::Phase::Connected||msg.empty())return false;if(bt_.lines.size()>=24)bt_.lines.erase(bt_.lines.begin());bt_.lines.push_back({msg,true});bt_.revision=++btRevision_;return true;}
+    bool allowModemRetry=false;
+    unsigned retryCount=0;
+    bool retryModem() override {
+        using M=jacce::model::ModemState;
+        if (!m_ || !allowModemRetry || !m_->settings.modemOn() || m_->status.modem!=M::Off) return false;
+        ++retryCount;
+        m_->status.modem=M::Booting;
+        pending_.push_back({jacce::ui::Change::Status});
+        return true;
+    }
     bool simService(jacce::modem::SimAction a,const std::string& code,const std::string& extra) override {
       if(!m_)return false;auto& st=m_->status;
       if(a==jacce::modem::SimAction::Info){
@@ -177,6 +195,30 @@ public:
       else if(a==jacce::modem::SimAction::EnableIms && st.ims_switch==0 && st.ims_registered!=1 && code.empty()){
         st.ims_switch=1;st.ims_request=jacce::model::Status::ImsRequest::Confirmed;
       }
+      else if(a>=jacce::modem::SimAction::RadioMode){
+        using A=jacce::modem::SimAction;
+        if(!m_->settings.modemOn() || st.tool_busy || m_->call.state!=jacce::model::CallState::Idle) return false;
+        if(a==A::RecoverNetwork){
+          if(!st.radio_unresponsive || st.modem_voltage_alarm || st.sim_lock ||
+             (code!="2" && code!="38") || !extra.empty()) return false;
+          st.radio_unresponsive=false;
+          st.modem=jacce::model::ModemState::Idle;
+          a=A::RadioMode;
+        }
+        st.scan_rejoin_failed=false;
+        if(a==A::RadioMode){
+          if(code!="2" && code!="38" && code!="13") return false;
+          st.radio_selection=code=="2"?2:code=="38"?38:13;
+          st.radio_mode=code=="2"?"LTE / AUTO / 3.749V":code=="38"?"LTE / LTE only / 3.749V":"GSM / GSM only / ?";
+        }else if(a==A::SelectOperator){
+          if(!jacce::modem::tools::validSelection(code,extra))return false;
+          st.operator_known=true;st.operator_manual=!code.empty();st.operator_plmn=code;
+          st.operator_act=extra.empty()?-1:extra[0]-'0';
+        }else if(a==A::AtCommand && !jacce::modem::tools::validAt(code)) return false;
+        st.tool_id=1+int(a);st.tool_busy=false;st.tool_ok=true;
+        st.tool_text=a==A::AtCommand ? code=="AT+CSQ"?"+CSQ: 21,99":"Demo modem" :
+            a==A::ScanOperators ? R"(+COPS: (2,"Demo","D","00101",7),(1,"Guest","G","001001",0),(3,"Blocked","B","00199",7),,(0-4),(0-2))" : "";
+      }
       else if(a==jacce::modem::SimAction::AutoNetwork && st.forcedRadioMode() && code.empty()){
         st.auto_network=jacce::model::Status::AutoNetwork::Accepted;
         st.radio_mode="LTE / AUTO / 3.749V";
@@ -185,6 +227,8 @@ public:
       else if(a==jacce::modem::SimAction::Cancel){st.ussd_mode=2;}
       else return false;pending_.push_back({jacce::ui::Change::Status});return true;
     }
+    uint32_t knownAbilities=0, supportedAbilities=0;
+    uint32_t modemAbilities(bool known) const override {return known ? knownAbilities : supportedAbilities;}
     bool fixtureSd=true;
     jacce::calls::ModemDrive fixtureDrive;
     std::string removedModemFile;
@@ -298,7 +342,7 @@ public:
     bool sendMessage(uint32_t conv, const std::string& text) override;
     void markRead(uint32_t conv) override;
     void dial(const std::string& number) override;
-    void emergencyCall() override;
+    void emergencyCall(const std::string& number="112") override;
     void emergencyContactCall() override;
     void answer() override;
     void hangUp() override;
@@ -350,6 +394,20 @@ public:
     void setFrontlight(uint8_t level) override;
 
 private:
+    // Volatile simulator fixture only. Never write demo credentials to disk.
+    struct BackupFixture {
+        std::string code;
+        jacce::model::Settings settings;
+        std::vector<jacce::model::Contact> contacts;
+        std::vector<jacce::model::Conversation> conversations;
+        std::vector<jacce::model::CallLogEntry> calls;
+        jacce::model::Rrc rrc;
+        decltype(alarmBook) alarms;
+    };
+    std::shared_ptr<BackupFixture> backup_;
+    uint32_t backupGeneration_ = 0;
+    jacce::ui::BackupResult backupResult_ = jacce::ui::BackupResult::Idle;
+
     jacce::bt::Snapshot bt_{};uint32_t btRevision_=0;unsigned powerOffCount_=0;
     bool lighting_awake_=false;
     bool has_wallpaper_=false;

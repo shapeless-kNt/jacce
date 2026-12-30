@@ -55,7 +55,7 @@ void configured() {
                    "+CGDCONT: 1,\"IP\",\"x\",,0,0,0,2", "+CGDCONT: 1,\"IP\",\"x\",,0,0,0,0,1",
                    "+CGDCONT: 1,\"IP\",\"x\",,0,0,0,0,0,1"})
         assert(parseContext(s,c) && !c.simple);
-    // Format reported by A7682E. Do not copy assigned addresses into a write.
+    // Do not copy assigned network addresses into a write request.
     assert(parseContext("+CGDCONT: 1,\"IP\",\"vmi.velcom.by.mnc001.mcc257.gprs\",\"10.95.156.130\",0,0,,,,",c));
     assert(c.cid == 1 && c.type == "IP" && c.name == "vmi.velcom.by" && !c.simple && c.mayBeDynamic);
     for (auto s : {"+CGDCONT: 1,\"IP\",\"web.mnc015.mcc222.gprs\"",

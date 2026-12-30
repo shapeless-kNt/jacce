@@ -665,7 +665,7 @@ TEST(max_post_cut_delay_is_additional_to_cpof_and_accepts_a_deferred_start) {
     ++r.clock.t;
     r.m->tick();
     CHECK(!r.board.rail && r.m->state() == ModemState::Off);
-    r.m->restart(); // MAX powerAfterOff path.
+    r.m->restart(); // Exercise the pending power request after shutdown.
     CHECK_EQ(r.m->msUntilNextWork(), 2300u);
     r.clock.t += 2299;
     r.m->tick();
@@ -1298,6 +1298,94 @@ void signalReplies(Rig& r) {
 }
 }
 
+TEST(max_gsm_call_uses_observed_rat_without_ims_or_a_mid_call_indication) {
+    for (int mode:{1,2,3}) {
+        Rig r(nullptr,signalDefaults());
+        signalReplies(r);
+        r.resp["AT+CEREG?"]=L("+CEREG: 1,11")+L("OK");
+        r.resp["AT+COPS?"]=L("+COPS: 0,2,\"00101\",0")+L("OK");
+        r.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,"+std::to_string(mode))+L("OK");
+        r.resp["AT+CIREG?"]=L("+CIREG: 2,0")+L("OK");
+        CHECK(r.bootToIdle());
+        const auto initial=count(r,"AT+CIREG?");
+        r.step(6500);
+        CHECK_EQ(count(r,"AT+CIREG?"),initial);
+
+        // A status page read can return the previous LTE registration.
+        r.resp["AT+CIREG?"]=L("+CIREG: 2,1,5")+L("OK");
+        CHECK(r.m->simService(SimAction::Info));
+        r.step(500);
+        CHECK_EQ(count(r,"AT+CIREG?"),initial+1);
+        r.feed(L("+CIREGU: 1,5"));
+        CHECK_EQ(r.events.of(ModemEvent::Type::VoiceService).back().value2,-1);
+        CHECK_EQ(lastDiag(r,16).value2,-1);
+        CHECK(r.m->dial("+393330000000"));
+        r.step(100);
+        CHECK_EQ(count(r,"ATD+393330000000;"),1u);
+        CHECK_EQ(count(r,"AT+CIREG?"),initial+1);
+        r.feed(L("VOICE CALL: BEGIN"));
+        CHECK(r.m->state()==ModemState::Active);
+        CHECK_EQ(lastDiag(r,19).value,0);
+        CHECK_EQ(lastDiag(r,19).value2,0);
+    }
+}
+
+TEST(max_mux_uses_one_rat_read_for_handover_while_data_holds_the_uart) {
+    Rig r(nullptr,signalDefaults());
+    signalReplies(r);
+    r.uart.retained=true;
+    CHECK(r.bootToIdle());
+    CHECK(r.m->muxReady() && r.m->holdAwake(true));
+    const auto reads=count(r,"AT+CNSMOD?");
+    r.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,3")+L("OK");
+    // The unsolicited RAT indication arrived before EPS loss cleared the cell.
+    r.feed(L("+CNSMOD: 3")+L("+CEREG: 0")+L("+CEREG: 0"));
+    r.step(4500);
+    CHECK_EQ(count(r,"AT+CNSMOD?"),reads+1);
+    CHECK_EQ(lastDiag(r,14).text,std::string("EDGE"));
+    CHECK_EQ(count(r,"AT+CPSI?"),0u);
+    r.resp["AT+CNSMOD?"]="";
+    r.feed(L("+CEREG: 1"));
+    r.step(100);
+    CHECK_EQ(count(r,"AT+CNSMOD?"),reads+2);
+    // A second transition before the final invalidates the first response.
+    r.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,2")+L("OK");
+    r.feed(L("+CNSMOD: 1,8")+L("+CEREG: 0")+L("OK"));
+    r.step(500);
+    CHECK_EQ(count(r,"AT+CNSMOD?"),reads+3);
+    CHECK_EQ(lastDiag(r,14).text,std::string("GPRS"));
+}
+
+TEST(max_packet_urc_precedes_eps_loss_and_wins_over_coarse_gsm_readback) {
+    for (int mode:{2,3}) {
+        Rig r(nullptr,signalDefaults());
+        signalReplies(r);
+        r.uart.retained=true;
+        CHECK(r.bootToIdle() && r.m->muxReady() && r.m->holdAwake(true));
+        r.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,1")+L("OK");
+        r.feed(L("+CNSMOD: "+std::to_string(mode))+L("+CEREG: 0"));
+        r.step(500);
+        CHECK_EQ(lastDiag(r,14).text,std::string(mode==2 ? "GPRS" : "EDGE"));
+        r.feed(L("+CNSMOD: 1"));
+        CHECK_EQ(lastDiag(r,14).text,std::string("GSM"));
+        r.feed(L("+CNSMOD: 3")+L("+CREG: 0"));
+        CHECK(lastDiag(r,14).text.empty() && !r.m->registered());
+        r.feed(L("+CREG: 1"));
+        r.step(500);
+        CHECK_EQ(lastDiag(r,14).text,std::string("GSM"));
+    }
+}
+
+TEST(max_no_service_report_clears_the_rat_before_registration_poll) {
+    Rig r(nullptr,signalDefaults());
+    signalReplies(r);
+    CHECK(r.bootToIdle());
+    r.resp["AT+CPSI?"]=L("+CPSI: NO SERVICE, Low Power Mode")+L("OK");
+    r.step(2100);
+    CHECK(r.m->registered() && lastDiag(r,14).text.empty());
+    CHECK_EQ(lastDiag(r,18).value,-999);
+}
+
 TEST(max_retained_mux_defers_optional_cell_queries_until_explicit_refresh) {
     Rig r(nullptr, signalDefaults());
     signalReplies(r);
@@ -1335,6 +1423,167 @@ TEST(max_ring_before_sleep_keeps_standby_available) {
         r.step(6000);
         CHECK_EQ(r.m->idleCallInterval(), 3000u);
         CHECK(!r.uart.dtr);
+    }
+}
+
+TEST(max_ims_due_during_call_poll_uses_one_uart_window) {
+    for (uint32_t interval : {30000u,60000u,90000u,300000u}) {
+        auto cfg=signalDefaults();
+        cfg.managed_standby=cfg.ri_sleep=cfg.allow_sleep=true;
+        cfg.idle_before_sleep_ms=250;
+        cfg.dtr_wake_ms=100;
+        Rig r(nullptr,cfg);
+        signalReplies(r);
+        r.resp["AT+CIREG?"]=L("+CIREG: 2,0,0")+L("OK");
+        CHECK(r.bootToIdle());
+        r.step(1750);
+        r.m->setStandby(true,interval);
+        r.step(2000);
+        CHECK(r.uart.dtr);
+        const auto mark=r.tr.ev.size();
+        r.step(2600);
+        unsigned wakes=0;
+        for(auto i=mark;i<r.tr.ev.size();++i) if(r.tr.ev[i]=="DTR LOW") ++wakes;
+        const auto clcc=r.tr.find("TX AT+CLCC",mark);
+        const auto sweep=r.tr.find("TX AT+CMGL=4",mark);
+        const auto ims=r.tr.find("TX AT+CIREG?",mark);
+        std::printf("IMS window %u: wakes %u, CLCC %ld sweep %ld IMS %ld\n",interval,wakes,clcc,sweep,ims);
+        CHECK(clcc>=0 && sweep>clcc && ims>sweep);
+        CHECK_EQ(wakes,1u);
+        CHECK(r.uart.dtr);
+    }
+}
+
+TEST(max_ims_due_does_not_spin_while_clcc_waits_for_uart) {
+    for(bool incoming:{false,true}) {
+        auto cfg=signalDefaults();
+        cfg.managed_standby=cfg.ri_sleep=cfg.allow_sleep=true;
+        cfg.idle_before_sleep_ms=250;
+        cfg.dtr_wake_ms=100;
+        Rig r(nullptr,cfg);
+        signalReplies(r);
+        r.resp["AT+CIREG?"]=L("+CIREG: 2,0,0")+L("OK");
+        CHECK(r.bootToIdle());
+        r.step(1750);
+        r.m->setStandby(true,90000);
+        r.step(2000);
+        CHECK(r.uart.dtr);
+        const auto mark=r.tr.ev.size();
+        r.resp["AT+CLCC"]="";
+        r.step(1500);
+        CHECK(!r.uart.dtr);
+        CHECK(r.tr.find("TX AT+CLCC",mark)>=0);
+        CHECK(r.tr.find("TX AT+CIREG?",mark)<0);
+        CHECK(r.m->msUntilNextWork()>100u);
+        if(incoming) {
+            r.feed(L("RING"));
+            CHECK(r.m->state()==ModemState::Incoming);
+            CHECK(r.tr.find("TX AT+CIREG?",mark)<0);
+        } else {
+            r.feed(L("OK"));
+            r.step(100);
+            CHECK(r.tr.find("TX AT+CIREG?",mark)>r.tr.find("TX AT+CMGL=4",mark));
+            CHECK(r.tr.find("DTR HIGH",mark)<0);
+            r.step(500);
+            CHECK(r.uart.dtr);
+        }
+    }
+}
+
+TEST(max_locked_ri_guard_delivers_incoming_call_and_sms) {
+    for (bool sms : {false, true}) {
+        auto cfg = signalDefaults();
+        cfg.managed_standby = cfg.ri_sleep = cfg.allow_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        Rig r(nullptr, cfg);
+        signalReplies(r);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true, 300000);
+        r.step(8000);
+        CHECK(r.uart.dtr);
+        const auto before = count(r, "AT+CSQ") + count(r, "AT+CPSI?");
+        r.m->onRingIndicator();
+        r.m->setStandby(false, 300000, true);
+        CHECK(!r.uart.dtr);
+        if (sms) {
+            r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L("07917283010010F5040BC87238880900F10000993092516195800AE8329BFD4697D9EC37") + L("OK");
+            r.feed(L("+CMTI: \"SM\",3"));
+            r.step(3000);
+            CHECK_EQ(r.sms.stored.size(), 1u);
+            CHECK_EQ(r.events.of(ModemEvent::Type::SmsReceived).size(), 1u);
+        } else {
+            r.feed(L("RING"));
+            CHECK(r.m->state() == ModemState::Incoming);
+        }
+        CHECK_EQ(count(r, "AT+CSQ") + count(r, "AT+CPSI?"), before);
+    }
+}
+
+TEST(max_locked_guard_network_deadline_preserves_ims_calls_sms) {
+    for (uint32_t interval : {3000u, 30000u, 60000u, 90000u, 300000u}) {
+        auto cfg = signalDefaults();
+        cfg.managed_standby = cfg.ri_sleep = cfg.allow_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        cfg.csq_poll_ms = 300000;
+        Rig r(nullptr, cfg);
+        signalReplies(r);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true, interval);
+        r.step(8000);
+        CHECK(r.uart.dtr);
+        r.m->onRingIndicator();
+        r.m->setStandby(false, interval, true);
+        r.step(3000);
+        const auto csq=count(r,"AT+CSQ"), cell=count(r,"AT+CPSI?");
+        const auto reg=count(r,"AT+CREG?"), eps=count(r,"AT+CEREG?"), ims=count(r,"AT+CIREG?");
+        const auto calls=count(r,"AT+CLCC");
+        r.step(301000, 50);
+        CHECK(!r.uart.dtr);
+        CHECK(count(r,"AT+CLCC")>calls);
+        CHECK(count(r,"AT+CREG?")>reg);
+        CHECK(count(r,"AT+CEREG?")>eps);
+        CHECK(count(r,"AT+CIREG?")>ims);
+        CHECK_EQ(count(r,"AT+CSQ"),csq);
+        CHECK_EQ(count(r,"AT+CPSI?"),cell);
+        r.resp["AT+CMGR=3"] = L("+CMGR: 0,,28") + L("07917283010010F5040BC87238880900F10000993092516195800AE8329BFD4697D9EC37") + L("OK");
+        r.feed(L("+CMTI: \"SM\",3"));
+        r.step(3000);
+        CHECK_EQ(r.sms.stored.size(),1u);
+        CHECK(r.m->simService(SimAction::Info));
+        r.step(2000);
+        CHECK(count(r,"AT+CPSI?")>cell);
+        r.feed(L("RING"));
+        CHECK(r.m->state()==ModemState::Incoming);
+    }
+}
+
+TEST(max_locked_ri_guard_suppresses_only_periodic_signal) {
+    for (uint32_t interval : {3000u, 30000u, 60000u, 90000u, 300000u}) {
+        auto cfg = signalDefaults();
+        cfg.managed_standby = cfg.ri_sleep = cfg.allow_sleep = true;
+        cfg.idle_before_sleep_ms = 250;
+        cfg.signal_poll_ms = 5000;
+        Rig r(nullptr, cfg);
+        signalReplies(r);
+        CHECK(r.bootToIdle());
+        r.m->setStandby(true, interval);
+        r.step(8000);
+        CHECK(r.uart.dtr);
+        const auto reads = [&] { return count(r, "AT+CSQ") + count(r, "AT+CPSI?"); };
+        const auto before = reads();
+        const auto calls = count(r, "AT+CLCC"), messages = count(r, "AT+CMGL=4");
+        r.m->onRingIndicator();
+        r.m->setStandby(false, interval, true);
+        r.step(3000);
+        CHECK(!r.uart.dtr);
+        CHECK(count(r, "AT+CLCC") > calls);
+        CHECK(count(r, "AT+CMGL=4") > messages);
+        CHECK_EQ(reads(), before);
+        r.m->setStandby(false, interval);
+        r.step(1000);
+        CHECK(reads() > before);
+        r.feed(L("RING"));
+        CHECK(r.m->state() == ModemState::Incoming);
     }
 }
 

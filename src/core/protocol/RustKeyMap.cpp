@@ -6,7 +6,7 @@
 #include "storage/LegacyMessageArena.h"
 #include "storage/StorageLease.h"
 #include <Arduino.h>
-#include <ArduinoJson.h>
+#include "util/JsonInput.h"
 #include <string.h>
 
 namespace {
@@ -97,7 +97,7 @@ bool RustKeyMap::migrateJson(uint64_t nowMs, uint8_t* bytes, size_t capacity) {
     String json = _flash->readString(PATH_LEGACY_JSON);
     if (json.isEmpty()) return false;
     JsonDocument doc;
-    if (deserializeJson(doc, json) || !doc.is<JsonObject>()) {
+    if (handheld::readMemoryJson(doc, json) || !doc.is<JsonObject>()) {
         Serial.println("[RUST-KEYS] legacy keymap JSON invalid; retained");
         return false;
     }

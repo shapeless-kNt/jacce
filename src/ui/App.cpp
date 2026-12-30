@@ -9,6 +9,17 @@
 
 namespace jacce::ui {
 
+size_t PagedApp::pageBytes() const {
+    return stack_.capacity()*sizeof(Page)+tasks::bytes(cold_);
+}
+void PagedApp::freePages() {
+    if(root_) return;
+    if(!cold_.empty())shell::backend().pageCache(id(),cold_,false);
+    aging_=dirty_=navigated_=false;
+    std::vector<Page>().swap(stack_);
+    std::string().swap(cold_);
+}
+
 std::string PagedApp::pageImage()const{
     std::string out="PG01";
     for(auto& p:stack_)for(int32_t v:{int32_t(p.kind),int32_t(p.arg),int32_t(p.scroll),int32_t(p.focus)})
@@ -104,6 +115,7 @@ void PagedApp::tick(uint32_t) {
 }
 
 void PagedApp::rebuild() {
+    tasks::Scope memory(memoryId);
     if (!navigated_) {
         save();
         leaving(stack_.back());

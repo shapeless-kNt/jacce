@@ -29,6 +29,62 @@ std::vector<uint8_t> saved(const Nodes& nodes) {
 }
 }
 
+TEST(offline_refresh_skips_lookups_and_matches_route_loss) {
+    for (bool manual : {false,true}) {
+        Nodes nodes;
+        unsigned probes = 0, queries = 0;
+        bool online = false;
+        auto connected = [&] { ++probes; return online; };
+        auto refresh = [&](const uint8_t* addr) {
+            ++queries;
+            uint8_t key[16]; std::memcpy(key, addr, sizeof key);
+            rs_handheld_route_t route{};
+            route.kind = RS_HANDHELD_ROUTE_DIRECT;
+            route.interface_id = key[0] > 5 ? 1 : 0;
+            route.hops = 2;
+            nodes.routeChanged(key, route, 17, Minute);
+        };
+        nodes.refreshRoutes(Minute, connected, refresh);
+        CHECK_EQ(probes, 0u);
+        for (uint8_t i=1; i<=10; ++i) learnOn(nodes, i, i>5, Minute);
+        handheld::propagation::Settings cfg;
+        cfg.enabled = true;
+        cfg.hasManual = manual;
+        cfg.manual[0] = 7;
+        if (manual) cfg.selection = handheld::propagation::Selection::Manual;
+        nodes.configure(cfg);
+        CHECK(nodes.select(Minute) != nullptr);
+        uint8_t failed[16]{3};
+        nodes.outcome(failed, false, Minute);
+        auto reference = nodes;
+        const auto blob = saved(nodes);
+        for (unsigned step=0; step<60; ++step) {
+            const auto now = Minute + step*1000;
+            for (uint8_t i=1; i<=10; ++i) loseRoute(reference,i,now);
+            if (manual) loseRoute(reference,7,now);
+            nodes.refreshRoutes(now, connected, refresh);
+            CHECK(nodes.select(now) == nullptr);
+            CHECK(reference.select(now) == nullptr);
+            CHECK_EQ(nodes.revision(), reference.revision());
+            CHECK(saved(nodes) == blob);
+            for (size_t i=0; i<Nodes::Capacity; ++i) {
+                const auto* node = nodes.at(i);
+                CHECK(node && !node->routed && !node->interfaceGeneration);
+                CHECK_EQ(node->retryAt,reference.at(i)->retryAt);
+            }
+        }
+        CHECK_EQ(probes,60u);
+        CHECK_EQ(queries,0u);
+        online = true;
+        nodes.refreshRoutes(2*Minute,connected,refresh);
+        CHECK_EQ(probes,61u);
+        CHECK_EQ(queries,manual ? 11u : 10u);
+        const auto* active = nodes.select(2*Minute);
+        CHECK(active && active->interfaceGeneration == 17);
+        if (manual) CHECK_EQ(active->address[0],7);
+    }
+}
+
 TEST(stored_node_comes_back_without_a_route) {
     Nodes before; learnOn(before, 7, 1, Minute);
     CHECK(Nodes::usable(*before.at(Nodes::PerFamily), Minute));

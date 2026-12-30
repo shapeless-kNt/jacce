@@ -52,7 +52,7 @@ inline void blank(uint8_t* p, uint32_t sectors, uint32_t serial) {
     p[Sector*10+11]=8;
 }
 
-// LittleFS allocates five 4 KiB blocks per full page. Leave headroom for
+// The filesystem allocates five 4 KiB blocks per full page. Leave headroom for
 // metadata, COW updates, the phone journal and the application itself.
 inline uint32_t capacity(size_t freeBytes) {
     constexpr size_t reserve = 1536 * 1024;
@@ -66,7 +66,7 @@ inline bool validSize(uint32_t n) {
 }
 
 // Sparse pages prevent one random sector update from copying an entire
-// LittleFS file. A successful write is durable before the host sees status.
+// file. A successful write is durable before the host sees status.
 template<class Store>
 bool transferPages(Store& store, uint8_t* scratch, uint32_t sectors, bool write,
                    uint32_t lba, uint8_t* data, uint32_t count) {

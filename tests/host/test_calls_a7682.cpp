@@ -250,6 +250,42 @@ TEST(a76xx_output_gain_when_clvl_unsupported) {
     CHECK_EQ(sent(r, "AT+COUTGAIN=7"), 1);
 }
 
+TEST(a7682_clvl_write_only_keeps_level_and_uses_verified_output_gain_scale) {
+    for (int scenario=0;scenario<5;++scenario) {
+        Rig r;
+        r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+        r.resp["AT+CLVL=?"]=L("+CLVL: (10-60)")+L("OK");
+        r.resp["AT+CLVL?"]=scenario==3 ? L("+CLVL: 30,5")+L("OK") : L("+CME ERROR: 4");
+        r.resp["AT+COUTGAIN=?"]=scenario==1 ? L("ERROR") : L("+COUTGAIN: (0-7)")+L("OK");
+        r.resp["AT+COUTGAIN?"]=scenario==2 ? L("ERROR") : scenario==4 ? "" : L("+COUTGAIN: 4")+L("OK");
+        CHECK(r.bootToIdle());
+        CHECK(r.m->dial(number));
+        r.step(50);
+        r.feed(L("VOICE CALL: BEGIN"));
+        r.step(50);
+        CHECK_EQ(sent(r,"AT+CLVL?"),1);
+        CHECK_EQ(sent(r,"AT+COUTGAIN=?"),scenario==3 ? 0 : 1);
+        CHECK_EQ(sent(r,"AT+COUTGAIN?"),(scenario==1 || scenario==3) ? 0 : 1);
+        CHECK_EQ(sent(r,"AT+COUTGAIN=4"),0);
+        if (scenario==4) {
+            r.feed(L("NO CARRIER")+L("ERROR"));
+            r.step(100);
+            CHECK(r.m->state()!=ModemState::Active);
+        }
+        CHECK_EQ(r.events.hasWarning(Warning::VolumeReadUnavailable),scenario==1 || scenario==2);
+        CHECK_EQ(r.events.hasWarning(Warning::VolumeApplied),scenario==0);
+        if (scenario==0)
+            for (const auto& event:r.events.of(ModemEvent::Type::Warning))
+                if (event.warning==Warning::VolumeApplied) CHECK_EQ(event.value,3);
+        if (scenario<3) {
+            CHECK(r.m->setVolume(5));
+            r.step(100);
+            CHECK_EQ(sent(r,"AT+COUTGAIN=7"),scenario==1 ? 0 : 1);
+            CHECK_EQ(sent(r,"AT+CLVL=60"),scenario==1 ? 1 : 0);
+        }
+    }
+}
+
 TEST(wake_loss_retries_only_the_harmless_probe) {
     ModemConfig cfg;
     cfg.probe_after_sleep = true;
@@ -755,5 +791,173 @@ TEST(native_audio_rejects_unverified_revision){
     CHECK(r.bootToIdle());r.step(500);r.m->serviceAudio(a);CHECK(!a.supported);
     a.op=NativeAudio::Local;a.status=NativeAudio::Request;r.m->serviceAudio(a);
     CHECK(a.status==NativeAudio::Failed);
+}
+
+namespace {
+using Media=NativeAudio;
+void a7682Profile(Rig& r, const std::string& revision="A011B18V03A7682M7"){
+    r.resp["AT+CGMM"]=L("A7682E")+L("OK");
+    r.resp["AT+CGMR"]=L("+CGMR: "+revision)+L("OK");
+    r.resp["AT+CNMP=?"]=L("+CNMP: (2,13,38)")+L("OK");
+    r.resp["AT+FSCD?"]=L("+FSCD: C:/")+L("OK");
+    r.resp["AT+FSMEM"]=L("+FSMEM: C:(4194304,679936)")+L("OK");
+    r.resp["AT+FSLS=?"]=L("+FSLS: (0-2)")+L("OK");
+    r.resp["AT+FSATTRI=?"]=r.resp["AT+CFTRANTX=?"]=r.resp["AT+FSDEL=?"]=L("OK");
+    r.resp["AT+CREC=?"]=L("+CREC: (0-3),[{non-ascii}]\"FILEPATH\"")+L("OK");
+    r.resp["AT+STTONE=?"]=L("+STTONE: (0-1),(1-8,16-20),(50-15300000)")+L("OK");
+}
+void pollAudio(Rig& r, Media& a, int millis=1900){
+    for(int i=0;i<millis;i+=10){r.m->serviceAudio(a);r.step(10);}
+}
+}
+TEST(native_audio_b18_discovers_read_only_capabilities_once){
+    using A=Media;A a;Rig r;a7682Profile(r);
+    r.resp["AT+CFTRANTX=?"]=L("+CFTRANTX: [{non-ascii}]\"FILEPATH\"")+L("OK");
+    CHECK(r.bootToIdle());
+    pollAudio(r,a);
+    CHECK(a.supported&&a.available(A::Media));
+    const uint32_t expected=A::Media|A::Gsm|A::Lte|A::Sms|A::Volume;
+    CHECK((a.capabilities.load()&expected)==expected);
+    CHECK((a.probed.load()&expected)==expected);
+    pollAudio(r,a);
+    for(auto cmd:{"AT+CNMP=?","AT+FSCD?","AT+FSMEM","AT+FSLS=?","AT+FSATTRI=?",
+                  "AT+CFTRANTX=?","AT+FSDEL=?","AT+CREC=?","AT+STTONE=?"})CHECK_EQ(sent(r,cmd),1);
+    for(const auto& cmd:r.uart.cmds)
+        if(cmd.find("AT+FSDEL=")==0||cmd.find("AT+CREC=")==0||cmd.find("AT+STTONE=")==0||
+           cmd.find("AT+CNMP=")==0||cmd.find("AT+CFTRANTX=")==0)CHECK(cmd.back()=='?');
+    r.m->powerOff();pollAudio(r,a);
+    CHECK(!a.supported&&!a.capabilities&&!a.probed&&!a.available(A::Drive));
+}
+TEST(native_audio_b18_modes_and_files_are_independent){
+    using A=Media;
+    for(int kind=0;kind<5;kind++){
+        A a;Rig r;a7682Profile(r,"A011B18A7682M7");
+        r.resp["AT+CNMP=?"]=L("+CNMP: (2,38)")+L("OK");
+        r.resp["AT+STTONE=?"]=L("ERROR");
+        if(kind==0)r.resp["AT+CREC=?"]=L("+CREC: (0-2),FILEPATH")+L("OK");
+        if(kind==1)r.resp["AT+CREC=?"]=L("ERROR");
+        if(kind==2)r.resp["AT+CFTRANTX=?"]=L("ERROR");
+        if(kind==3)r.resp["AT+FSDEL=?"]=L("ERROR");
+        CHECK(r.bootToIdle());pollAudio(r,a);
+        CHECK(a.available(A::Drive)&&a.available(A::Lte));
+        CHECK((a.probed&A::Gsm)&&!(a.capabilities&A::Gsm)&&!(a.capabilities&A::Beep));
+        CHECK(a.available(A::Note)==(kind==0||kind==4));
+        CHECK(a.available(A::Copy)==(kind!=2));
+        CHECK(a.available(A::Erase)==(kind!=3));
+        CHECK(a.supported==(kind==4));
+        a.op=kind==2?A::FileRead:kind==3?A::FileDelete:kind==4?A::Tone:A::MixedSupport;
+        a.source="sample.amr";a.want=10;
+        a.status=A::Request;
+        const auto n=r.uart.cmds.size();
+        r.m->serviceAudio(a);
+        CHECK(a.status==A::Failed&&n==r.uart.cmds.size());
+    }
+}
+TEST(native_audio_does_not_infer_support_from_ok_or_malformed_ranges){
+    using A=Media;
+    for(auto bad:{L("OK"),L("+CREC: (0-3)junk")+L("OK"),L("+CREC: (0-3),junk")+L("OK"),
+                  L("+CREC: (0-3)")+L("+CREC: (0-1)")+L("OK")}){
+        A a;Rig r;a7682Profile(r);
+        r.resp["AT+CREC=?"]=bad;
+        r.resp["AT+CNMP=?"]=L("+CNMP: (2,13,38) trailing")+L("OK");
+        CHECK(r.bootToIdle());pollAudio(r,a);
+        CHECK(a.available(A::Drive)&&!(a.capabilities&(A::Record|A::Note|A::Gsm|A::Lte)));
+    }
+}
+TEST(native_audio_b15_profile_remains_usable_during_diagnostics){
+    using A=Media;A a;Rig r;a7682Profile(r,"A011B15A7682M7");
+    r.resp["AT+STTONE=?"]=L("ERROR");
+    CHECK(r.bootToIdle());r.m->serviceAudio(a);
+    CHECK(a.supported&&a.available(A::Media)&&!(a.probed&A::Media));
+    pollAudio(r,a);
+    CHECK(a.supported&&a.available(A::Media)&&(a.probed&A::Record)&&!(a.probed&A::Beep));
+    CHECK_EQ(sent(r,"AT+STTONE=?"),1);
+}
+TEST(native_audio_observes_existing_protocols_independently_of_revision){
+    using A=Media;A a;LossRig r;
+    const auto count=r.uart.cmds.size();
+    r.m->serviceAudio(a);
+    CHECK_EQ(r.uart.cmds.size(),count);
+    CHECK((a.capabilities&A::Media)==0);
+    CHECK(a.probed&A::Mux);
+    CHECK(a.probed&A::Ims);
+    CHECK(a.probed&A::Volume);
+    CHECK(a.probed&A::Sms);
+    CHECK(a.probed&A::Sim);
+    CHECK(a.probed&A::Apn);
+    CHECK_EQ(a.capabilities.load(),a.probed.load());
+}
+TEST(native_audio_b18_local_only_mode_never_uses_mixed_capture){
+    using A=Media;A a;Rig r;a7682Profile(r);
+    r.resp["AT+CREC=?"]=L("+CREC: (0-1),FILEPATH")+L("OK");
+    CHECK(r.bootToIdle());pollAudio(r,a);
+    CHECK(!a.supported&&a.available(A::Note));
+    strcpy(a.file,"c:/jcr_0011223344556677.wav");
+    auto command=[&](A::Op op){
+        a.op=op;a.status=A::Request;
+        for(int i=0;i<100&&a.status==A::Request;i++){r.m->serviceAudio(a);r.step(10);}
+        return a.status.load();
+    };
+    CHECK(command(A::Mixed)==A::Failed);
+    CHECK(command(A::Local)==A::Failed);
+    CHECK(command(A::Leg)==A::Done);
+    r.resp["AT+CREC=1,\"c:/jcr_0011223344556677.wav\""]=L("+CREC: 1")+L("OK");
+    CHECK(command(A::Local)==A::Done);
+    r.resp["AT+CREC=0"]=L("+CREC: 0")+L("OK");
+    CHECK(command(A::Stop)==A::Done);
+    CHECK_EQ(sent(r,"AT+CREC=3,\"c:/jcr_0011223344556677.wav\""),0);
+}
+TEST(native_audio_revision_must_be_unambiguous){
+    using A=Media;
+    for(auto rev:{"xA011B18A7682M7","A011B18A7682M7junk","A011B18V03A7682M7_A7888E_V102210927",
+                  "A011B18A7682M7\r\n+CGMR: A011B15A7682M7","A011B15A7682M7\r\n+CGMR: extra"}){
+        A a;Rig r;a7682Profile(r,rev);
+        CHECK(r.bootToIdle());pollAudio(r,a);
+        CHECK(!a.supported&&!(a.capabilities&A::Media));
+        CHECK_EQ(sent(r,"AT+FSDEL=?"),0);
+    }
+}
+TEST(native_audio_full_revision_mixed_start_and_owned_stop){
+    using A=Media;A a;Rig r;a7682Profile(r,"A011B18V03A7682M7_A7682E_V102210927");
+    CHECK(r.bootToIdle());pollAudio(r,a);
+    CHECK(a.supported);
+    strcpy(a.file,"c:/jcr_0011223344556677.wav");
+    auto command=[&](A::Op op){
+        a.op=op;a.status=A::Request;
+        for(int i=0;i<100&&a.status==A::Request;i++){r.m->serviceAudio(a);r.step(10);}
+        return a.status.load();
+    };
+    CHECK(command(A::Stop)==A::Failed);
+    CHECK(r.m->dial(number));r.step(100);r.feed(L(mo));
+    r.resp["AT+CLCC"]=L(mo)+L("OK");
+    r.m->serviceAudio(a);CHECK(a.leg&&a.supported&&!a.available(A::Drive));a.token=a.leg.load();
+    CHECK(command(A::MixedSupport)==A::Done);
+    CHECK(command(A::Leg)==A::Done);
+    r.resp["AT+CREC=3,\"c:/jcr_0011223344556677.wav\""]=L("+CREC: 3")+L("OK");
+    CHECK(command(A::Mixed)==A::Done);
+    a.token=0;CHECK(command(A::Stop)==A::Failed);
+    a.token=a.leg.load();r.resp["AT+CREC=0"]=L("+CREC: 0")+L("OK");
+    CHECK(command(A::Stop)==A::Done);
+    CHECK(command(A::Stop)==A::Failed);
+    CHECK_EQ(sent(r,"AT+CREC=0"),1);
+}
+TEST(native_audio_probes_wait_for_idle_and_never_own_a_call){
+    using A=Media;A a;Rig r;a7682Profile(r);
+    CHECK(r.bootToIdle());CHECK(r.m->dial(number));
+    r.resp["AT+CLCC"]=L(mo)+L("OK");r.step(100);r.feed(L(mo));
+    pollAudio(r,a);
+    CHECK(r.m->state()==ModemState::Active);
+    CHECK_EQ(sent(r,"AT+CNMP=?"),0);
+    CHECK_EQ(sent(r,"AT+CREC=?"),0);
+    CHECK(!a.supported&&!a.available(A::Drive));
+}
+TEST(native_audio_silent_probe_does_not_cycle_modem){
+    using A=Media;A a;Rig r;a7682Profile(r);
+    r.resp["AT+FSLS=?"]="";
+    CHECK(r.bootToIdle());pollAudio(r,a,3000);
+    CHECK_EQ(sent(r,"AT+FSLS=?"),1);
+    CHECK_EQ(sent(r,"AT+CREC=?"),0);
+    CHECK_EQ(r.tr.find("RAIL OFF"),-1L);
+    CHECK(!a.supported&&!a.available(A::Drive)&&r.m->state()==ModemState::Idle);
 }
 int main() { return jacce_test::runAll(); }

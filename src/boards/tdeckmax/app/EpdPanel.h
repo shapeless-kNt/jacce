@@ -13,6 +13,14 @@ public:
     EpdPanel(int16_t width, int16_t height);
 
     bool begin();
+    // Single UI consumer. A racing completion either sees this request
+    // or leaves busy_ false, so the caller keeps its short timeout.
+    bool wakeWhenDone(void (*wake)()) {
+        completion_.store(wake);
+        if (busy_.load()) return true;
+        completion_.store(nullptr);
+        return false;
+    }
 
     void setFrame(const uint8_t* ink, const epd::Rect& redrawn, uint32_t now_ms);
     void transition(uint32_t now,bool game){policy_.transition(now,game);}
@@ -52,6 +60,7 @@ private:
     bool ready_ = false;
     void* task_ = nullptr;
     Job job_;
+    std::atomic<void (*)()> completion_{nullptr};
     std::atomic<bool> busy_{false}, retry_{false};
 };
 

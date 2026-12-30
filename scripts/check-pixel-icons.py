@@ -27,7 +27,7 @@ def verify(project):
     common = list(range(0xe120, 0xe12e))
     tables = {
         "icons": (48, 48, list(range(0xe100, 0xe123))),
-        "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe169))),
+        "status_icons": (16, 17, common + list(range(0xe131, 0xe13a)) + list(range(0xe150, 0xe16f))),
         "radio_icons": (32, 32, common + list(range(0xe140, 0xe147))),
     }
     check(set(data) == set(tables), "Gruppi di icone errati")
@@ -39,6 +39,46 @@ def verify(project):
             expected = wifi[-1][y] if start <= y < end else wifi[i][y]
             check(row == expected, f"Wi-Fi level {i+1}, row {y}")
         check(wifi[i] != wifi[i+1], "Missing Wi-Fi signal step")
+    sd = data["status_icons"]
+    # The upper-left caption stays exactly the same for all five levels.
+    # Each step must fill only the next bar, without overwriting text.
+    labels = set()
+    for base in (0xe150, 0xe155, 0xe15a, 0xe15f, 0xe164, 0xe16a):
+        blank = sd[f"{base:04x}"]
+        label = tuple(row[:8] for row in blank[:6])
+        check(label not in labels and '1' in label[0] and any(r[0]=='1' for r in label),
+              f"Missing or duplicate radio caption U+{base:04X}")
+        labels.add(label)
+        for n in range(5):
+            rows = sd[f"{base+n:04x}"]
+            check(tuple(row[:8] for row in rows[:6])==label and
+                  all(row[8]=='0' for row in rows) and rows[6][:8]=='0'*8,
+                  f"Radio caption gutter U+{base+n:04X}")
+            for i,(left,top) in enumerate(((0,10),(4,7),(9,4),(13,1))):
+                for y in range(top,15):
+                    target = '111' if i < n else blank[y][left:left+3]
+                    check(rows[y][left:left+3]==target and (i < n or '0' in target),
+                          f"Radio bar {i} row {y} U+{base+n:04X}")
+    for y, row in enumerate(sd["e12a"]):
+        check(sd["e169"][y] == ''.join(bit if (x+y)%2==0 else '0' for x,bit in enumerate(row)),
+              f"SD activity stipple row {y}")
+    for name, width, gap in (("status_icons", 1, 2), ("radio_icons", 2, 4)):
+        group = data[name]
+        for cp in range(0xe120, 0xe12e, 2):
+            normal, disabled = group[f"{cp:04x}"], group[f"{cp+1:04x}"]
+            ink = visible = 0
+            for y, row in enumerate(disabled):
+                for x, bit in enumerate(row):
+                    d = abs(x-y)
+                    where = f"{name} {cp+1:04x} ({x},{y})"
+                    if d <= gap:
+                        check(bit == str(int(d <= width)), "Slash or gutter " + where)
+                    else:
+                        check(bit <= normal[y][x], "Outside silhouette " + where)
+                        ink += int(bit)
+                        visible += int(normal[y][x])
+            check(0.20 * visible <= ink <= 0.60 * visible and ink > 0,
+                  f"Disabled icon contrast {name} {cp+1:04x}")
     total = 0
     pixels = 0
     for name, (size, advance, expected) in tables.items():

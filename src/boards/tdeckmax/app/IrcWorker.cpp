@@ -293,7 +293,12 @@ const char* connect(Job& j, esp_tls_t* tls) {
         }
         char buf[768];
         int n=esp_tls_conn_read(tls,buf,sizeof buf);
-        if(retry(n,c.tls)) { vTaskDelay((direct.file.connected() || direct.download.connected())?1:pdMS_TO_TICKS(50)); continue; }
+        if(retry(n,c.tls)) {
+            if(direct.file.connected() || direct.download.connected()) vTaskDelay(1);
+            else if(!s.ready || link.processing || reverse.fd>=0) vTaskDelay(pdMS_TO_TICKS(50));
+            else pm::networkWait(power(c.network),50);
+            continue;
+        }
         if(n<=0) break;
         last=millis(); ping=false;
         for(int i=0;i<n;++i) {
@@ -349,7 +354,7 @@ void task(void* ptr) {
         if(!link.cancel && !job->quit && link.restart.exchange(false)) { attempt=0; continue; }
         if(link.cancel || job->quit || !job->registered || attempt>=3 || !strcmp(status,"IRC / SASL")) break;
         publish(id,{{},"*** reconnect "+std::to_string(attempt+1)+"/3"});
-        for(unsigned t=0;t<(50u<<attempt) && !link.cancel;++t) vTaskDelay(pdMS_TO_TICKS(100));
+        for(unsigned t=0;t<(50u<<attempt) && !link.cancel;++t) pm::networkWait(power(id),100);
         ++attempt;
     }
     {std::lock_guard<std::mutex> l(guard);link.sed.clear();}
@@ -387,7 +392,7 @@ bool start(const irc::Config& c,const char* iface) {
             link.cancel=false;
         }
         pm::hold(power(c.network),true);
-        if(xTaskCreate(task,"irc",16384,job,1,nullptr)==pdPASS) return true;
+        if(xTaskCreate(task,"irc",stackBytes,job,1,nullptr)==pdPASS) return true;
         pm::hold(power(c.network),false);
         delete job;
     }
@@ -441,6 +446,10 @@ bool send(unsigned id,const std::string& line) {
     }
     link.outgoing.push_back(line);
     return true;
+}
+bool pendingEvents() {
+    std::lock_guard<std::mutex> l(guard);
+    return !incoming.empty();
 }
 bool read(irc::Event& e) {
     std::lock_guard<std::mutex> l(guard);
