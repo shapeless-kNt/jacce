@@ -31,6 +31,7 @@ std::string joined, displayName, displayIp;
 const std::string empty;
 uint32_t lastIp = 0;
 int8_t lastRssi = 0;
+uint32_t rssiAt = 0;
 uint32_t dnsAddr[2] = {0, 0};
 bool scanning = false;
 constexpr uint32_t kRecoveryMs = 1000;
@@ -160,7 +161,8 @@ void poll(uint32_t now) {
                             WiFi.status() == WL_CONNECTED;
     const IPAddress ip = associated ? WiFi.localIP() : IPAddress(uint32_t(0));
     if (uint32_t(ip) && WiFi.SSID().c_str() == joined) {
-        if (st != State::Connected || uint32_t(ip) != lastIp) {
+        const bool changed = st != State::Connected || uint32_t(ip) != lastIp;
+        if (changed) {
             dnsAddr[0] = uint32_t(WiFi.dnsIP(0));
             dnsAddr[1] = uint32_t(WiFi.dnsIP(1));
         }
@@ -168,7 +170,12 @@ void poll(uint32_t now) {
             displayIp = ip.toString().c_str();
             lastIp = displayIp.empty() ? 0 : uint32_t(ip);
         }
-        lastRssi = int8_t(WiFi.RSSI());
+        // Only signal strength may be cached between standby passes.
+        const uint32_t interval = energy.maximum() ? 15000u : energy.rapid() ? 3000u : 5000u;
+        if (!energy.batch() || changed || scanning || now - rssiAt >= interval) {
+            lastRssi = int8_t(WiFi.RSSI());
+            rssiAt = now;
+        }
         // A pre-start setSleep may update only the cached setting.
         if (st != State::Connected || (!managedSleep && now - sleepAttemptAt >= kRecoveryMs)) {
             sleepAttemptAt = now;

@@ -20,6 +20,19 @@ struct EnergyPolicy {
 
     constexpr bool batch() const { return standby; }
     constexpr bool maximum() const { return standby && profile == EnergyProfile::Maximum; }
+    // IDF boosts the clock on work or a peripheral request. Divide the
+    // 40 MHz crystal only at idle. Zero restores the normal active floor.
+    constexpr uint16_t idleFloor(bool conserve, bool mobileIdle, bool transfer) const {
+        if (!conserve || transfer) return 0;
+        if (!mobileIdle) return maximum() ? 40 : 0;
+        return maximum() ? 10 : batch() && !rapid() ? 20 : 40;
+    }
+    constexpr bool restModem(bool idlePage, bool transfer) const {
+        return standby || (profile == EnergyProfile::Maximum && idlePage && !transfer);
+    }
+    constexpr uint16_t idleReceiveMs() const {
+        return maximum() ? 250 : batch() && !rapid() ? 125 : 0;
+    }
     // Change FIFO batching only. Never change the accelerometer sample
     // rate or the deadline used by the fall detector.
     constexpr uint32_t motionLatencyMs(bool wake, bool falls) const {

@@ -179,7 +179,11 @@ Modem::Command Modem::make(Cmd k) const {
         case Cmd::CopsQuery: c.text = "AT+COPS?"; c.prefix = "+COPS:"; c.timeout_ms = 60000; break;
         case Cmd::Csq: c.text = "AT+CSQ"; c.prefix = "+CSQ:"; break;
         case Cmd::Cpsi: c.text = "AT+CPSI?"; c.prefix = "+CPSI:"; c.timeout_ms = 1500; break;
-        case Cmd::TrialPacket: c.text="AT+CGREG?"; c.prefix="+CGREG:"; c.timeout_ms=3000; break;
+        case Cmd::TrialPacket:
+#if !defined(ESP_PLATFORM)
+            c.text="AT+CGREG?"; c.prefix="+CGREG:"; c.timeout_ms=3000;
+#endif
+            break;
         case Cmd::ApnInfo: c.text = "AT+CGDCONT?"; c.prefix = "+CGDCONT:"; c.timeout_ms = 2500; break;
         case Cmd::Cclk: c.text = "AT+CCLK?"; c.prefix = "+CCLK:"; break;
         case Cmd::Cmgl: c.text = "AT+CMGL=4"; break;
@@ -350,8 +354,12 @@ void Modem::pump() {
 }
 
 void Modem::send(Command c) {
+#if !defined(ESP_PLATFORM)
     if ((c.kind==Cmd::TrialPacket || (c.kind==Cmd::Cpsi && c.arg)) &&
         (!packetSampleReady() || pdp_.busy || due(packet_sample_.end))) return;
+#else
+    if (c.kind==Cmd::TrialPacket) return;
+#endif
     if (c.kind==Cmd::Tool) {
         if (inCall() || powering_off_ || supply_alarm_ || !digest_valid_ ||
             (c.arg==12 && !sameSim(scan_.owner,current_digest_))) {
@@ -1409,7 +1417,9 @@ void Modem::tick() {
         for (const AssembledSms& m : ready) storeAndDelete(m, false, std::string());
     }
 
+#if !defined(ESP_PLATFORM)
     if (!packet_sample_.home.empty()) pollPacketSample();
+#endif
     pump();
     maybeSleep();
 }
@@ -1514,7 +1524,9 @@ uint32_t Modem::msUntilNextWork() {
     if (state_ == ModemState::Booting) until(now_ + 10);
     if (pending_.active) until(pending_.deadline);
     if (watchingNetworkSelection()) until(scan_.sample_at);
+#if !defined(ESP_PLATFORM)
     if (!packet_sample_.home.empty() && !pending_.active && queue_.empty()) until(packet_sample_.next);
+#endif
     if (replay_check_==ReplayCheck::Grace && !pending_.active && queue_.empty())
         until(replay_at_+15000u);
     if (waking_) until(wake_at_);
@@ -1562,7 +1574,9 @@ uint32_t Modem::msUntilNextWork() {
 void Modem::onLine(std::string_view line) {
     // A previous line of the same UART read may have powered the module off.
     if (state_ == ModemState::Off || draining_power_) return;
+#if !defined(ESP_PLATFORM)
     if (!packet_sample_.home.empty()) checkPacketLine(line);
+#endif
     last_activity_ = now_;
     if (cfg_.at_trace && d_.log)
         d_.log->log("[modem-at] < result", line == "OK" ? "OK" : line == "ERROR" ? "ERROR" : "[private]");
@@ -2614,7 +2628,9 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
                     if (code == 1 && (radio_tech_ == "GPRS" || radio_tech_ == "EDGE")) return;
                     early_packet_=0;
                     radio_tech_ = code == 0 ? "-" : accessName(code);
+#if !defined(ESP_PLATFORM)
                     if (!packet_sample_.home.empty() && (code<1 || code>3)) stopPacketSample();
+#endif
                     diagnostic(14, radio_tech_ == "-" ? "" : radio_tech_, -1);
                     diagnostic(18, "", -999, -999);
                 }
@@ -2689,10 +2705,13 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
             return;
         }
         case Cmd::TrialPacket:
+#if !defined(ESP_PLATFORM)
             samplePacket(r.ok() && p.lines.size()==1 && !p.cancelled && reader_.droppedLines()==c.client ?
                          std::string_view(p.lines.front()) : std::string_view{});
+#endif
             return;
         case Cmd::Cpsi: {
+#if !defined(ESP_PLATFORM)
             if (c.arg) {
                 if (packetSampleReady() && r.ok() && p.lines.size()==1 && !p.cancelled &&
                     reader_.droppedLines()==c.client && !pdp_.busy && queue_.empty()) {
@@ -2700,6 +2719,7 @@ void Modem::handle(const Command& c, const Result& r, Pending& p) {
                     push(make(Cmd::TrialPacket));
                 } else trial_flags_&=~PacketHome;
             }
+#endif
             at::ServingCell cell;
             if (r.ok() && p.lines.size()==1 && !p.cancelled && reader_.droppedLines()==c.client &&
                 at::parseCpsi(p.lines.front(), cell) && registered_) {
@@ -3265,8 +3285,10 @@ bool Modem::imsVoicePossible() const {
 
 void Modem::reportCell(const at::ServingCell& cell) {
     radio_tech_ = *cell.tech ? cell.tech : "?";
+#if !defined(ESP_PLATFORM)
     if (!packet_sample_.home.empty() && radio_tech_!="GSM" &&
         radio_tech_!="GPRS" && radio_tech_!="EDGE") stopPacketSample();
+#endif
     diagnostic(14, cell.tech, cell.lte_band);
     diagnostic(18, "", cell.rsrp, cell.rsrq_x2);
 }
@@ -3308,8 +3330,10 @@ void Modem::voiceStatus() {
 }
 
 void Modem::registrationReport(bool cs, const at::Reg& reg) {
+#if !defined(ESP_PLATFORM)
     if (!packet_sample_.home.empty() && (cs ? reg.stat!=1 : reg.stat!=0 && reg.stat!=11))
         stopPacketSample();
+#endif
     if (reg.stat!=0 && (cs || reg.stat!=11)) replay_check_=ReplayCheck::None;
     if (reg.stat == 3 && ((cs ? creg_ : cereg_) != 3 || reg.reject_cause >= 0)) {
         std::string cause = cs ? "CREG 3" : "CEREG 3";
@@ -4319,7 +4343,9 @@ void Modem::clockEvent(const at::DateTime& dt, bool is_utc, TimeSource src) {
 
 void Modem::setState(ModemState s, ErrorReason err) {
     if (s == state_ && err == error_) return;
+#if !defined(ESP_PLATFORM)
     if (s!=ModemState::Idle && !packet_sample_.home.empty()) stopPacketSample();
+#endif
     if (s!=ModemState::Registering) replay_check_=ReplayCheck::None;
     state_ = s;
     error_ = err;

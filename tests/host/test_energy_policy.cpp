@@ -6,6 +6,22 @@
 using namespace jacce::power;
 using Profile = EnergyProfile;
 
+TEST(idle_floor_preserves_driver_headroom) {
+    for (unsigned i=0; i<3; ++i) {
+        EnergyPolicy p{Profile(i),false};
+        CHECK_EQ(p.idleFloor(false,true,false),0u);
+        CHECK_EQ(p.idleFloor(true,true,false),40u);
+        CHECK(!p.restModem(false,false));
+        CHECK(!p.restModem(true,true));
+        CHECK_EQ(p.restModem(true,false),i==2);
+        p.standby=true;
+        CHECK_EQ(p.idleFloor(true,true,false),40u >> i);
+        CHECK_EQ(p.idleFloor(true,false,false),i==2 ? 40u : 0u);
+        CHECK_EQ(p.idleFloor(true,true,true),0u);
+        CHECK_EQ(p.idleFloor(true,false,true),0u);
+    }
+}
+
 TEST(gnss_only_batches_clock_windows_with_uart_headroom) {
     for (unsigned i = 0; i < 3; ++i) {
         const EnergyPolicy profile{Profile(i), true};

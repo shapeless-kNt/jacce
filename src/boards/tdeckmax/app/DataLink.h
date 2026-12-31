@@ -14,7 +14,7 @@ enum class State : uint8_t { Down, Starting, Up, Failed };
 using Writer = std::function<void(const uint8_t*, size_t)>;
 
 utility::Bytes takeTraffic();
-bool init();
+bool init(void (*notifyOwner)() = nullptr);
 void start(Writer toModem);
 void input(const uint8_t* data, size_t len);
 bool stop(bool onlyIfStarting = false);

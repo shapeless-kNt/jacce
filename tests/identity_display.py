@@ -1,6 +1,6 @@
 """Exercise the status display path with synthetic labels and no identity data."""
 from pathlib import Path
-import tempfile, subprocess
+import tempfile, subprocess, re
 root=Path(__file__).resolve().parents[1]/'src/core'
 api=(root/'protocol/ProtocolBackend.h').read_text()
 hdr=(root/'protocol/ProtocolRuntime.h').read_text()
@@ -17,7 +17,7 @@ fields='\n'.join(line for line in messages.splitlines() if any('char '+x+'[' in 
 assert len(fields.splitlines())==4
 assert runtime.count('++_displayRevision;')==2
 for flag in ('true','false'):
-    assert '_identityLoaded = '+flag+';\n    ++_displayRevision;' in runtime
+    assert re.search(r'_identityLoaded = '+flag+r';\s*(?:_stamp(?:FollowUp|SaveAt)? = (?:\{\}|0);\s*)*\+\+_displayRevision;', runtime)
 assert '_displayRevision = 1;' in hdr
 code=r'''
 #include <cstdint>

@@ -103,7 +103,7 @@ def value(t):
   except (UnicodeDecodeError,UnicodeEncodeError):pass
  return s
 
-internal={'JACCE_UI_AUDIT','[audit] page %d arg %lu: body %d px, overflow %d px\n',
+internal={
           '[ui] unlocked\n','[ui] app %s\n','[ui] locked\n',
           'phone','contacts','sms','lxmf','rrc','settings','games','steps','mesh','messages','lora','btchat','%06lu',
           '0123456789abcdefABCDEF','0123456789abcdef',
@@ -183,7 +183,7 @@ internal.update({"Colten Edwards (panasync)\nKevin Easton (caf)","BitchX","Bitch
 # Persistent identifiers, paths, format strings, protocol and brand labels.
 internal.update({"PG01","REC","REC  %02u:%02u","%H:%M %d/%m/%y","public","BitchX · ","\nHub ","\nHub · ","\nRRC ","\nLXMF ","\nLXMF · ","CallOptions.inc","%02u:%02u:%02u",".au","INT","int:/Voice","int:/Voice/","rss_period"})
 internal.update({"calc_mode","note_drive","ssh_port"}) # Numeric preferences in jacce_apps
-extra=[root/'src/ui/apps/CallOptions.inc',root/'src/ui/apps/CallArchive.h',root/'src/ui/apps/VoiceChoice.h',root/'src/usbnet/UsbStorage.cpp',root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/boards/tdeckmax/app/RrcConsole.cpp',root/'src/motion/MotionPolicy.h']
+extra=[root/'src/ui/apps/CallOptions.inc',root/'src/ui/apps/CallArchive.h',root/'src/ui/apps/VoiceChoice.h',root/'src/usbnet/UsbStorage.cpp',root/'src/ui/Help.h',root/'src/ui/apps/MeshOptions.h',root/'src/boards/tdeckmax/app/FirmwareBackend.cpp',root/'src/boards/tdeckmax/main.cpp',root/'src/motion/MotionPolicy.h']
 # Exact instrument labels and printf units used in the energy diagnostic
 # readout. Keep these out of the global list so other UI text is still checked.
 meter_literals={

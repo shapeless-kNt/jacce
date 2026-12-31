@@ -50,6 +50,7 @@ void portEXIT_CRITICAL(portMUX_TYPE *) {
 
 void delay(uint32_t ms) { t+=ms; }
 #include "app/Telephony.cpp"
+#include "ModemTrials.h"
 #include "modem/ModemText.h"
 #include "hal/Xl9555.cpp"
 #include "hal/FuelGauge.cpp"
@@ -136,7 +137,8 @@ State st = State::Down;
 uint32_t resolver[2] = {};
 bool stall = false;
 unsigned starts=0,stops=0;
-bool init() {
+bool init(void (*notifyOwner)()) {
+    assert(notifyOwner);
     return true;
 }
 bool stop(bool onlyIfStarting) {
@@ -175,14 +177,15 @@ bool fullCycles = false, previousDtr = true;
 unsigned wakes = 0, checks = 0, sweeps = 0, registrations = 0;
 uint32_t lastCheck = 0, lastWake = 0, awakeMs = 0;
 bool parkedTest=false;
+bool pppStandby=false;
 unsigned discCount=0;
 void onUiWake() {
     std::lock_guard<std::mutex> guard(phone::mtx);
     assert(!phone::events.empty());
     const auto& e = phone::events.back();
-    if ((mode == "sleep-call" || mode == "park-call") && e.type == EventType::Call && e.call_phase == modem::CallPhase::Incoming)
+    if ((mode == "sleep-call" || mode == "park-call" || mode == "park-up-call") && e.type == EventType::Call && e.call_phase == modem::CallPhase::Incoming)
         delivered = true;
-    if ((mode == "sleep-sms" || mode == "park-sms") && e.type == EventType::SmsReceived) delivered = true;
+    if ((mode == "sleep-sms" || mode == "park-sms" || mode == "park-up-sms") && e.type == EventType::SmsReceived) delivered = true;
 }
 int phase = 0, probes = 0, sends = 0, callAttempts = 0;
 bool retryClock=false;
@@ -432,7 +435,7 @@ struct GsmLoss {
         assert(p.rfind("AT+CGATT=",0)!=0 && p.rfind("AT+CGDCONT=",0)!=0);
         if (p=="AT+COPS=2") {
             assert(follow==Follow::Select && !followDetached && !directed);
-            assert(phone::trialGsmPending() && phone::txWindow.limitMs==380000u);
+            assert(phone::rollbackPending() && !phone::txWindow.network());
             followDetached=true;
             noCoverage();
             rig.resp["AT+COPS?"]=L("+COPS: 2")+L("OK");
@@ -451,7 +454,7 @@ struct GsmLoss {
         if (p.rfind("AT+COPS=1",0)==0) {
             assert(p=="AT+COPS=1,2,\"22201\",3" && follow==Follow::Select && !directed);
             assert(followDetached && searched && !released);
-            assert(phone::trialGsmPending() && phone::txWindow.limitMs==380000u);
+            assert(phone::rollbackPending() && !phone::txWindow.network());
             directed=true;
             rig.resp["AT+CREG?"]=L("+CREG: 1,1")+L("OK");
             rig.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,1")+L("OK");
@@ -459,18 +462,18 @@ struct GsmLoss {
             rig.resp["AT+CPSI?"]=L("+CPSI: GSM,Online,222-01,0x0123,1,42,37,0,5")+L("OK");
             rig.resp["AT+CEREG?"]=L("+CEREG: 1,0")+L("OK");
             rig.resp["AT+CGREG?"]=L("+CGREG: 1,1")+L("OK");
-            if (mode=="gsm-loss-trial-manual-cancel") phone::cancelTrialGsm();
+            if (mode=="gsm-loss-trial-manual-cancel") modem::ModemRegression{*phone::theModem}.cancelTrialGsm();
             reply=L("OK")+L("+CEREG: 0")+L("+CREG: 1");
             return true;
         }
         if (p=="AT+COPS=0") {
-            assert(follow==Follow::Restore && directed && !released && phone::trialGsmPending());
+            assert(follow==Follow::Restore && directed && !released && phone::rollbackPending());
             released=true;
             rig.resp["AT+CNSMOD?"]=L("+CNSMOD: 1,8")+L("OK");
             rig.resp["AT+COPS?"]=L("+COPS: 0,2,\"22201\",7")+L("OK");
             rig.resp["AT+CPSI?"]=L("+CPSI: LTE,Online,222-01,0x0010,321,78,EUTRAN-BAND20,6300,5,0,32,47,39,11")+L("OK");
             rig.resp["AT+CEREG?"]=L("+CEREG: 1,1")+L("OK");
-            phone::cancelTrialGsm(); // A second cancellation cannot suppress rollback.
+            modem::ModemRegression{*phone::theModem}.cancelTrialGsm(); // A second cancellation cannot suppress rollback.
             reply=L("OK")+L("+CEREG: 1")+L("+CREG: 1");
             return true;
         }
@@ -480,13 +483,13 @@ struct GsmLoss {
     void followTick() {
         if (!phone::requests.empty() || phone::configuring() || !phone::toolLinkIdle()) return;
         assert(profiles::choices.empty() && bandWrites==2 && selectWrites==1 && autoWrites==1);
-        const auto flags=phone::trialGsmFlags();
+        const auto flags=modem::ModemRegression{*phone::theModem}.trialGsmFlags();
         const bool ok=follow==Follow::Restore || mode!="gsm-loss-trial-manual-cancel";
         assert(std::count_if(phone::events.begin(),phone::events.end(),[ok](const auto& e) {
             return e.type==EventType::SimService && e.id==11 && e.flag==ok && e.value==(ok ? 2 : -1);
         })==1);
         if (follow==Follow::Select) {
-            assert(directed && !released && phone::trialGsmPending());
+            assert(directed && !released && phone::rollbackPending());
             assert((flags&0x147u)==0x107u && (flags&(7u<<25))==(7u<<25));
             assert((flags&(1u<<22)) && bool(flags&(1u<<23))==ok);
             assert(bool(flags&(1u<<24))==ok); // synthetic CGREG reports home
@@ -495,7 +498,7 @@ struct GsmLoss {
             assert(phone::simService(modem::SimAction::RadioMode,"2"));
             return;
         }
-        assert(released && !phone::trialGsmPending());
+        assert(released && !phone::rollbackPending());
         throw Done{};
     }
 
@@ -546,7 +549,7 @@ struct GsmLoss {
         }
         if (follow!=Follow::Off) return followCommand(p,reply);
         if (p.rfind("AT+CNBP=",0)==0) {
-            assert(trial && requested && (!cancelled || restoring) && phone::trialGsmPending());
+            assert(trial && requested && (!cancelled || restoring) && phone::rollbackPending());
             const auto* bands=awakeAt || restoring ? original : dcs;
             assert(p==std::string("AT+CNBP=")+bands);
             assert(awakeAt || restoring ? !swap && (autoRead || restoring) && bandWrites==1 :
@@ -556,7 +559,7 @@ struct GsmLoss {
             if (mode=="gsm-loss-trial-armed") {
                 // First cancel a trial with the band write in flight, then
                 // cancel again during rollback. Recovery must still finish.
-                phone::cancelTrialGsm();
+                modem::ModemRegression{*phone::theModem}.cancelTrialGsm();
                 cancelled=true;
             }
             reply=L("OK");
@@ -574,7 +577,7 @@ struct GsmLoss {
             }
             if (p=="AT+CNMP=2") {
                 assert(!swap && !autoWrites && modelRead && simRead && lineFree && modeChecked);
-                assert(phone::trialGsmPending()==trial);
+                assert(phone::rollbackPending()==trial);
                 ++autoWrites;
                 autoAt=t;
                 assert(autoAt-awakeAt<5000);
@@ -589,9 +592,9 @@ struct GsmLoss {
         }
         if (p=="AT+CNMP=13") {
             assert(explicitMode && requested && !selectWrites);
-            assert(phone::trialGsmPending()==trial);
+            assert(phone::rollbackPending()==trial);
             assert(bandWrites==unsigned(trial) && !cancelled);
-            assert(phone::txWindow.limitMs==(trial ? 260000u : 45000u));
+            assert(trial ? !phone::txWindow.network() : phone::txWindow.limitMs==45000u);
             ++selectWrites;
             noCoverage();
             rig.resp["AT+CNMP?"]=L("+CNMP: 13")+L("OK");
@@ -605,7 +608,7 @@ struct GsmLoss {
         }
         if (mode=="gsm-loss-trial-cancel" && requested && p=="AT+CNBP?") {
             assert(!gsmRead && !cancelled);
-            phone::cancelTrialGsm();
+            modem::ModemRegression{*phone::theModem}.cancelTrialGsm();
             cancelled=true;
         }
         if (mode=="gsm-loss-trial-full" && requested && p=="AT+CPSI?") {
@@ -666,28 +669,28 @@ struct GsmLoss {
         }
         if (explicitMode && !requested && t>6000 && m.registered() && !phone::configuring()) {
             requested=true;
-            assert(trial ? phone::trialGsm() : phone::simService(modem::SimAction::RadioMode,"13"));
+            assert(trial ? modem::ModemRegression{m}.trialGsm() : phone::simService(modem::SimAction::RadioMode,"13"));
             if (mode=="gsm-loss-trial-queued") {
-                phone::cancelTrialGsm();
+                modem::ModemRegression{*phone::theModem}.cancelTrialGsm();
                 cancelled=true;
             }
         }
         if (mode=="gsm-loss-trial-armed" && cancelled && phone::requests.empty() && !phone::configuring()) {
             assert(!selectWrites && !autoWrites && profiles::choices.empty());
             if (!restoring) {
-                assert(bandWrites==1 && phone::trialGsmPending());
+                assert(bandWrites==1 && phone::rollbackPending());
                 assert(phone::simService(modem::SimAction::RadioMode,"2"));
                 restoring=true;
                 return;
             }
-            assert(bandsRead && bandWrites==2 && !phone::trialGsmPending());
+            assert(bandsRead && bandWrites==2 && !phone::rollbackPending());
             assert(std::count_if(phone::events.begin(),phone::events.end(),[](const auto& e) {
                 return e.type==EventType::SimService && e.id==11 && e.flag && e.value==2;
             })==1);
             throw Done{};
         }
         if ((cancelled || test::bounded) && !restoring && phone::requests.empty() && !phone::configuring()) {
-            assert(!phone::trialGsmPending() && !bandWrites && !selectWrites && !autoWrites);
+            assert(!phone::rollbackPending() && !bandWrites && !selectWrites && !autoWrites);
             assert(profiles::choices.empty() && m.registered());
             assert(std::count_if(phone::events.begin(),phone::events.end(),[](const auto& e) {
                 return e.type==EventType::SimService && e.id==11 && !e.flag;
@@ -709,7 +712,7 @@ struct GsmLoss {
         if (swap) {
             if (t-awakeAt<10000) return;
             assert(simRead && !autoWrites && profiles::choices.empty());
-            assert(phone::trialGsmPending()==trial && bandWrites==unsigned(trial));
+            assert(phone::rollbackPending()==trial && bandWrites==unsigned(trial));
             assert(std::any_of(phone::events.begin(),phone::events.end(),[](const auto& e) {
                 return e.type==EventType::SimChecked && e.sim_changed;
             }));
@@ -719,7 +722,7 @@ struct GsmLoss {
         // A verified automatic rollback is an observation, not an
         // instruction to replace a user choice in a pending restore.
         assert(autoWrites==1 && (trial ? profiles::observedMode!=13 : profiles::observedMode==2));
-        assert(!phone::trialGsmPending());
+        assert(!phone::rollbackPending());
         assert(profiles::choices.size()==unsigned(explicitMode && !trial));
         if (explicitMode && !trial) assert(profiles::choices.front().mode==13);
         if (trial) {
@@ -729,10 +732,10 @@ struct GsmLoss {
             }));
             if (mode.rfind("gsm-loss-trial-manual",0)==0) {
                 if (!phone::toolLinkIdle() || t-autoAt<10000) return;
-                assert(!(phone::trialGsmFlags()&(3u<<22)));
+                assert(!(modem::ModemRegression{*phone::theModem}.trialGsmFlags()&(3u<<22)));
                 phone::events.clear();
                 follow=Follow::Select;
-                assert(phone::trialGsm(true));
+                assert(modem::ModemRegression{m}.trialGsm(true));
                 return;
             }
         }
@@ -936,6 +939,11 @@ struct Peer : Cmux::Sink {
                     else assert(managedSleep==2 && t-rejectedAt>=15000);
                     rig.resp[p] = L(managedSleep==1 ? "ERROR" : "OK");
                 }
+            }
+            if (pppStandby && phase>=2 && phase<=3 && p=="AT+CLCC") {
+                if (checks) assert(t-lastCheck>=3000 && t-lastCheck<=3010);
+                ++checks;
+                lastCheck = t;
             }
             if (fullCycles && phase == 2) {
                 if (p == "AT+CLCC") {
@@ -1260,6 +1268,36 @@ void simulatedWait(int, uint32_t delayMs) {
         t+=Serial1.rx.empty() ? std::max(1u,std::min(delayMs,50u)) : 1;
         return backupProbe.tick(m);
     }
+    if (pppStandby && phase>=2) {
+        assert(m.muxReady() && pm::modemHeld && !m.dtrHigh() && !phone::parkedUiIdle());
+        assert(!Wire.railOffs && !discCount && delayMs>0 && delayMs<=1000);
+        if (phase<=3) assert(datalink::state()==datalink::State::Up);
+        if (!Serial1.rx.empty()) ++t;
+        else if (phase==2 && t-injected>8000 && delayMs>500) {
+            assert(checks>=2 && sleepWaits>=4);
+            t+=17;
+            peer.send("data",2);
+            injected=t;
+            ++phase;
+        } else if (phase==3 && delayMs>500) {
+            assert(t-injected>=1000);
+            t+=11;
+            phone::onRi();
+            if (mode=="park-up-call") peer.send(L("RING")+L("+CLIP: \"" + number + "\",145"));
+            else peer.send(L("+CMTI: \"SM\",3"));
+            injected=t;
+            ++phase;
+        } else if (phase==4 && delivered) {
+            assert(t-injected<1000);
+            std::printf("PPP standby: %u long waits, %u CLCC, delivery %u ms\n",sleepWaits,checks,t-injected);
+            throw Done{};
+        } else {
+            if (phase==2 && delayMs>500) ++sleepWaits;
+            if (phase==3 && t-injected<1000) assert(delayMs<=250);
+            t+=delayMs;
+        }
+        return;
+    }
     if (fullCycles && phase == 2) {
         assert(delayMs > 0 && delayMs <= 1000);
         if (previousDtr != m.dtrHigh()) {
@@ -1568,7 +1606,7 @@ void simulatedWait(int, uint32_t delayMs) {
             ++phase;
         } else if (phase==1 && datalink::state()==datalink::State::Up) {
             assert(framed && m.muxReady());
-            assert(phone::dataDown());
+            if (!pppStandby) assert(phone::dataDown());
             if (mode!="park-tools" && mode!="park-loss") phone::setStandby(true,90000);
             injected=t;
             ++phase;
@@ -2485,6 +2523,7 @@ int main(int argc, char **argv) {
     if (retryClock) mode = mode=="retry-clock-call" ? "sleep-call":"sleep-sms";
     sleepScenario = mode == "sleep-call" || mode == "sleep-sms" || mode=="sleep-tools";
     parkedTest = mode.rfind("park-",0)==0;
+    pppStandby = mode.rfind("park-up-",0)==0;
     if (sleepScenario || parkedTest) {
         pads.enabled |= 1u << MODEM_DTR;
         phone::wakeUi = onUiWake;
@@ -2550,10 +2589,10 @@ int main(int argc, char **argv) {
             ++b.bytes[sizeof b.bytes-1];
             phone::NvsSimStore store;
             using State=modem::GsmTrial;
-            assert(!phone::trialGsmPending() && test::storage.empty());
+            assert(!phone::rollbackPending() && test::storage.empty());
             test::failWrite=true;
-            assert(!store.setGsmTrial(a,true) && !phone::trialGsmPending());
-            assert(store.setGsmTrial(a,true) && phone::trialGsmPending());
+            assert(!store.setGsmTrial(a,true) && !phone::rollbackPending());
+            assert(store.setGsmTrial(a,true) && phone::rollbackPending());
             auto& local=test::storage["jacce_bb"];
             const test::Blob legacy(a.bytes,a.bytes+sizeof a.bytes);
             assert(local.at("gsm_trial").second==legacy);
@@ -2562,9 +2601,9 @@ int main(int argc, char **argv) {
             assert(!store.setDcsTrial(a,true) && !store.setDcsTrial(a,false));
             test::failWrite=true;
             assert(!store.setGsmTrial(a,false) && store.gsmTrial(a)==State::Owned);
-            assert(store.setGsmTrial(a,false) && !phone::trialGsmPending());
+            assert(store.setGsmTrial(a,false) && !phone::rollbackPending());
             test::failOpen=true;
-            assert(phone::trialGsmPending());
+            assert(phone::rollbackPending());
             // Exhausted NVS and failed reads must never admit a trial.
             test::bounded=true;
             test::pages=1;
@@ -2588,7 +2627,7 @@ int main(int argc, char **argv) {
                     assert(reboot.gsmTrial(a)==(arm ? State::DcsOwned : State::None));
                     assert(reboot.setDcsTrial(a,!arm));
                 }
-                assert(store.setDcsTrial(a,arm) && phone::trialGsmPending()==arm);
+                assert(store.setDcsTrial(a,arm) && phone::rollbackPending()==arm);
                 if (!arm) break;
                 const auto& tagged=local.at("gsm_trial").second;
                 assert(local.size()==1 && tagged.size()==1+legacy.size() && tagged[0]==0xd1 &&
@@ -2600,7 +2639,7 @@ int main(int argc, char **argv) {
             }
             for (size_t n: {0u,1u,31u,33u,34u,64u}) {
                 local["gsm_trial"]={NVS_TYPE_BLOB,test::Blob(n,0xff)};
-                assert(store.gsmTrial(a)==State::Error && phone::trialGsmPending());
+                assert(store.gsmTrial(a)==State::Error && phone::rollbackPending());
                 assert(!store.setGsmTrial(a,true) && !store.setGsmTrial(a,false));
                 assert(!store.setDcsTrial(a,true) && !store.setDcsTrial(a,false));
             }
@@ -2638,6 +2677,17 @@ int main(int argc, char **argv) {
             assert(phone::wantedAtBoot(false) && !phone::wantedAtBoot(true));
             Preferences::values["jacce_ui/silence"] = {1};
             assert(!phone::wantedAtBoot(false));
+            for (unsigned flags=0;flags<8;++flags) {
+                Preferences::values["jacce_ui/modem"] = {uint8_t(flags&1)};
+                Preferences::values["jacce_ui/silence"] = {uint8_t((flags>>1)&1)};
+                Preferences::values["jacce_ui/ltevoice"] = {uint8_t(flags>>2)};
+                for (unsigned data=0;data<256;++data) {
+                    Preferences::values["jacce_ui/ltedata"] = {uint8_t(data)};
+                    assert(!phone::wantedAtBoot(true));
+                    assert(phone::wantedAtBoot(false) ==
+                           ((flags&1) && !(flags&2) && ((flags&4) || data%3)));
+                }
+            }
             for (bool motion : {false,true}) for (auto scenario : {"normal", "held", "off", "reset", "low", "disabled"}) {
                 Wire = FakeWire{};
                 Wire.bits = 0x02bb;

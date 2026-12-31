@@ -765,6 +765,7 @@ class FilesApp final:public PagedApp{
  Kind kind;std::string path="/",file,draft;uint32_t pos=0;unsigned offset=0;std::vector<Entry> list;int lastStatus=0;bool lastWaiting=false,jobStarted=false;lv_obj_t* streamLabel=nullptr;uint32_t streamTick=0;std::vector<uint32_t> pages;std::vector<std::string> favorites;std::string member,archiveText;utility::FeedItem article;std::vector<uint8_t> map;unsigned mapWidth=0,mapHeight=0;uint32_t navTick=0;bool location=false;jacce::motion::Fix fix;lv_img_dsc_t desc{};
  std::map<std::string,CachedFeed> feeds;
  bool loaded=false,radio=false,feedStopped=false;
+ uint32_t feedScanAt=0,feedWait=0;
  unsigned stationGeneration=0;
  std::string station,fetching,selectedFeed,queuedFeed;
  void requestFeed(const std::string& url){
@@ -772,6 +773,7 @@ class FilesApp final:public PagedApp{
    if(fetching!=url)queuedFeed=url;
    invalidate();return;
   }
+  feedWait=0;
   auto& feed=feeds[url];feed.last=shell::uptimeMs();feed.error.clear();
   if(job.start(3,url)){fetching=url;jobStarted=true;}
   else feed.error=utilityErrorText(shell::backend().utilityError(3));
@@ -780,12 +782,14 @@ class FilesApp final:public PagedApp{
  RetryWindow retry;
  void loadFeeds(){
   if(loaded)return;
+  feedWait=0;
   loaded=true;favorites=lines(shell::backend().utilityLoad("rss"));
   auto periods=lines(shell::backend().utilityLoad("rss_period"));
   for(size_t i=0;i<favorites.size()&&i<periods.size();++i)
    feeds[favorites[i]].minutes=std::min(1440u,unsigned(std::atoi(periods[i].c_str())));
  }
  void savePeriods(){
+  feedWait=0;
   std::vector<std::string> values;
   for(auto& url:favorites)values.push_back(std::to_string(feeds[url].minutes));
   if(!shell::backend().utilitySave("rss_period",join(values)))failed();
@@ -805,6 +809,12 @@ class FilesApp final:public PagedApp{
   }
   if(kind!=Kind::Rss||feedStopped)return;
   if(!visible&&saving()){if(!fetching.empty())stopMedia();return;}
+  // Keep the scheduled request due while all data services are switched
+  // off. A manual request still reports the network state to the reader.
+  if(!visible&&fetching.empty()&&queuedFeed.empty()){
+   const auto& cfg=shell::model().settings;
+   if(!cfg.wifiOn()&&cfg.lteData()==model::LteData::Off)return;
+  }
   loadFeeds();
   if(!fetching.empty()){
    if(job.status()==1)return;
@@ -825,9 +835,19 @@ class FilesApp final:public PagedApp{
    auto next=std::move(queuedFeed);queuedFeed.clear();
    if(feeds.count(next)){requestFeed(next);return;}
   }
-  if(saving()||job.status()==1)return;
+  // Only scheduled refreshes wait. Manual requests, completions and
+  // changes to the favorite list bypass the cached deadline.
+  if(saving()||now-feedScanAt<feedWait||job.status()==1)return;
+  feedScanAt=now;
+  feedWait=UINT32_MAX;
   for(auto& url:favorites){
-   auto& f=feeds[url];if(!f.minutes||(f.last&&now-f.last<f.minutes*60000u))continue;
+   const auto& f=feeds[url];
+   if(!f.minutes)continue;
+   const uint32_t interval=f.minutes*60000u,elapsed=now-f.last;
+   if(f.last && elapsed<interval){
+    feedWait=std::min(feedWait,interval-elapsed);
+    continue;
+   }
    requestFeed(url);
    break;
   }
@@ -987,7 +1007,7 @@ public:
    if(modemWaiting&&!shell::backend().callStatus().busy)modemDone();
    if(batch&&job.status()!=1)finishBatch();
   }
-  if(kind==Kind::Stream&&isOpen()&&streamLabel&&lv_obj_is_valid(streamLabel)&&n-streamTick>=3000){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=job.status();bool waiting=job.waiting();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
+  if(kind==Kind::Stream&&isOpen()&&streamLabel&&n-streamTick>=3000&&lv_obj_is_valid(streamLabel)){streamTick=n;auto t=jacce::text::foldForFont(streamText());if(t!=lv_label_get_text(streamLabel))lv_label_set_text(streamLabel,t.c_str());}if(kind==Kind::Navigation&&location&&n-navTick>=3000){navTick=n;auto f=shell::backend().navigationFix();if(f.valid!=fix.valid||std::abs(f.lat-fix.lat)>0.00005||std::abs(f.lon-fix.lon)>0.00005){fix=f;invalidate();}}if(kind==Kind::Files||kind==Kind::Player||kind==Kind::Stream||kind==Kind::Rss){int st=job.status();bool waiting=job.waiting();if(st!=lastStatus||waiting!=lastWaiting){lastStatus=st;lastWaiting=waiting;invalidate();}}PagedApp::tick(n);}
  bool onBack()override{if(kind==Kind::Files){if(job.status()==1)return false;if(!top().kind&&selecting){marks.clear();selecting=false;invalidate();return true;}return PagedApp::onBack();}if(kind==Kind::Player&&job.status()==1)return false;if(kind!=Kind::Navigation)onPause();if(top().kind==0&&!atRoot()){browseUp();return true;}return PagedApp::onBack();}
 protected:
  void build(lv_obj_t* root,const Page& p)override{

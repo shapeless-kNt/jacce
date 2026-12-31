@@ -352,9 +352,9 @@ Open **Connections** for the BLE switch and the **BT Chat** shortcut. The radio 
 
 <img src="screens/en/bluetooth.png" width="202" alt="BLE settings">
 
-**Experimental BT Chat**
+**BT Chat**
 
-The interface provides a custom name, nearby discovery and six-digit numeric comparison. Only accept pairing when both codes match. Leaving or locking ends the session.
+Choose a name, find a nearby MAX and compare the six-digit codes. Accept pairing only if both codes match. Leaving the app or locking the MAX stops discovery. An established secure connection can stay open in the background. Between radio events, the CPU can sleep while the main crystal oscillator keeps running.
 
 <img src="screens/en/bluetooth-chat.png" width="196" alt="BLE discovery"> <img src="screens/en/bluetooth-name.png" width="196" alt="BLE name">
 
@@ -483,7 +483,7 @@ Open a monochrome P4 PBM map up to 224 × 240 pixels. To plot a fix, use a north
 
 1. Open **Media → RSS → Add favorite**. Enter the direct URL of an RSS or Atom feed, which usually differs from the website address, and tap **Save favorite**.
 2. Tap the address to open the feed. If it is not already in memory, the MAX downloads it over Wi-Fi or mobile data. Tap a headline to read the summary and link. Choose **Refresh** for the latest version or **Retry** after a failed attempt.
-3. For automatic updates, tap the **RSS** row under a favorite and choose an interval from 1 to 1,440 minutes. Choose **Off** for manual updates only. **Maximum savings** pauses background updates. To delete an address, choose **Remove favorite**.
+3. For automatic updates, tap the **RSS** row under a favorite and choose an interval from 1 to 1,440 minutes. Choose **Off** for manual updates only. **Maximum savings** pauses background updates. To delete an address, choose **Remove favorite**. When both Wi-Fi and mobile data are disabled, scheduled background updates wait until you enable a data service.
 
 You can save up to 16 favorites and read up to 32 entries per feed, even while listening to the radio. The reader keeps up to three feeds in memory. Closing RSS in [Tasks](#task-manager) releases the feed data and pauses updates until you reopen it. Favorites and intervals stay saved.
 
@@ -537,7 +537,7 @@ Open **Tools** and press **P** for PING or **T** for TRACEROUTE. Both apps use t
 
 ### PING
 
-PING and TRACEROUTE repeat until stopped. They continue in the background on Balanced and Performance. Maximum savings stops them when you leave. SSH sessions can stay open when switching apps. Close the session when you are done.
+PING and TRACEROUTE repeat until stopped. **Balanced** and **Eco quick** allow them to continue in the background. **Maximum savings** stops them when you leave the app. SSH sessions can stay open when you switch apps. Close the session when you are done.
 
 Enter a hostname or IPv4 address and tap `Start`. Each row shows the round-trip time in milliseconds. RX/TX compares replies received with requests sent.
 
@@ -675,7 +675,15 @@ Tap **Find** and enter a term such as `PIN`, `LoRa` or `USB`. Tap a result to op
 
 ### Power profiles
 
-Choose **Maximum savings** in **Settings → Energy → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Eco quick** prioritizes responsiveness.
+Open **Settings → Energy → Power profile**. **Balanced** is the default. Choose **Eco quick** for more frequent checks or **Maximum savings** for less background activity. All three profiles keep your choice of radio services.
+
+| Profile | Lights turn off after inactivity | Requested minimum CPU frequency in standby | Idle SSH / IRC receive intervals |
+| --- | ---: | ---: | ---: |
+| Eco quick | 45 s | 40 MHz | 30 / 50 ms |
+| Balanced | 30 s | 20 MHz | 125 / 125 ms |
+| Maximum savings | 15 s | 10 MHz | 250 / 250 ms |
+
+The CPU values apply when the MAX is locked or asleep on battery power, with no mobile data session or active transfer. The MAX automatically selects a supported frequency and can run at up to 240 MHz. While a mobile data connection is opening, established or closing, only **Maximum savings** requests a 40 MHz minimum between tasks. Active transfers keep their usual timing.
 
 The **Energy** screen shows the remaining charge and estimated runtime. For a standby estimate, leave the MAX locked for at least 10 minutes with the same radios active. Open **Battery life** to check current and standby consumption. Adjust the modem check interval in **Power saving**. Enable **Energy log** on microSD to [compare battery use on your MAX](energy.md) (in Italian). Turn it off after testing. See **Diagnostics** for detailed readings.
 
@@ -711,6 +719,8 @@ The [USB page](https://shapeless-knt.github.io/jacce/#en) always opens on **Inst
 | --- | --- |
 | **App update** | To keep settings, keys and files. Requires a recognized jacceOS app and a stable, active `app0` slot. |
 | **Full installation** | To initialize a blank MAX or start over. **Erases all 16 MiB of internal flash.** Losing the original keys can make encrypted files on the card unreadable. |
+
+**Already running the previous 0.5e?** Back up your MAX and choose **App update**. The installer recognizes the earlier image and writes only the app. You can also use [`scripts/update-app.py`](../scripts/update-app.py) with `--port` and your serial port. Run it first without `--write` to check the device and save a private flash copy. Add `--write` to install the update. Both methods preserve settings, keys and files.
 
 **If the MAX has no backup menu**, copy the card’s files separately and choose **App update** first, if compatible. Back up from the updated version before proceeding with a full installation. If App update is unavailable and you want to keep your data, stop before erasing flash.
 
@@ -864,6 +874,8 @@ Open **Settings → Device → Restart & power off** to restart or shut down. Un
 
 **Sleep**
 
+On battery power, a prolonged network search stops blinking once the lock screen has been idle for the time set by the [power profile](#power-profiles). Signal strength and the network indicator still update. The clock and notifications update in place.
+
 Press BOOT once on the lock screen. In sleep, the clock stops refreshing on screen and the lights go out. Tap the display or use motion wake if enabled. The device returns to the lock screen. Active radios and services may continue drawing power.
 
 <img src="screens/en/sleep.png" width="202" alt="Sleep screen">
@@ -904,7 +916,7 @@ Tap the status bar, then the top-left tile. Choose your services or, with the mo
 
 **LTE data.** If the modem repeatedly rejects IPv4 negotiation on a dual-stack profile, the MAX can switch to IPv4 on the same Internet APN. It checks the SIM, IMS registration and pending operations first. The change briefly restarts the radio and can interrupt service. It leaves the IMS profile intact.
 
-**The modem keeps listening when the screen is locked.** With the modem on, all power profiles keep the modem’s internal UART active. To receive calls and SMS, select **Voice and SMS** or **Voice, SMS and data**. When the modem is idle, the MAX schedules a backup call check every 3 seconds. After an LTE session, it checks again for calls and messages and can close the data channel while keeping the command channel open. Service and VoLTE availability depend on coverage, SIM, carrier and modem.
+**Receiving calls with the screen locked.** Select **Voice and SMS** or **Voice, SMS and data**. The modem can signal calls and messages while the CPU sleeps. Under **Energy → Power saving → Modem check interval**, choose the limit for the backup check. In standby the interval also depends on the power profile. Choose **3 s** for frequent checks if the wake signal is unreliable. Longer intervals may miss short calls in that case. Service and VoLTE depend on coverage, SIM, carrier and modem.
 
 ### Connections
 

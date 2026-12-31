@@ -14,21 +14,22 @@ code=r'''
 #include <mutex>
 #include <string>
 #include "power/HoldTimes.h"
+#include "power/EnergyPolicy.h"
 namespace pm {
 using Hold=jacce::power::SleepHold;
 constexpr int kCount=int(Hold::Count);
-int token[kCount],*locks[kCount];
+int token,*awakeLock=&token;
 unsigned now,delayCount,requested;
 uint16_t physical,expected;
 std::mutex holdMutex;
 jacce::power::HoldClock holdClock;
 std::atomic<uint16_t> held{},seen{};
 unsigned millis(){return now;}
-void esp_pm_lock_acquire(int* p){assert(!(physical & *p));physical|=*p;}
-void esp_pm_lock_release(int* p){assert(physical & *p);physical&=~*p;}
+void esp_pm_lock_acquire(int* p){assert(p==awakeLock && !physical);physical=1;}
+void esp_pm_lock_release(int* p){assert(p==awakeLock && physical);physical=0;}
 unsigned pdMS_TO_TICKS(unsigned v){return v;}
 void vTaskDelay(unsigned ms){
-    assert(physical==expected && held==expected && ms==requested);
+    assert(bool(physical)==bool(expected) && held==expected && ms==requested);
     now+=ms;++delayCount;
 }
 '''+part('PowerManager.cpp','void hold(Hold why','power::HoldTimes holdTimes()')+r'''
@@ -57,20 +58,33 @@ void sshWait(bool received,bool sent,bool error){
 }
 int main(){
     now=UINT32_MAX-33;
-    for(int i=0;i<kCount;i++){token[i]=1<<i;locks[i]=&token[i];hold(Hold(i),true);}
-    const auto full=physical;
+    for(int i=0;i<kCount;i++)hold(Hold(i),true);
+    constexpr uint16_t full=(1u<<kCount)-1;
+    assert(held==full && physical);
     for(unsigned id=0;id<2;id++)for(unsigned mask=0;mask<32;mask++){
         expected=mask?full:full^(1u<<unsigned(power(id)));
         requested=(mask&3)?1:50;
         auto before=delayCount;
         ircWait(id,mask);
-        assert(delayCount==before+1 && physical==full);
+        assert(delayCount==before+1 && physical && held==full);
     }
     for(unsigned m=0;m<8;m++){
         expected=m?full:full^(1u<<unsigned(Hold::Ssh));requested=30;
         auto before=delayCount;
         sshWait(m&1,m&2,m&4);
-        assert(delayCount==before+!(m&4) && physical==full);
+        assert(delayCount==before+!(m&4) && physical && held==full);
+    }
+    for (unsigned profile=0;profile<3;++profile) for(bool locked:{true,false}) {
+        const jacce::power::EnergyPolicy policy{jacce::model::EnergyProfile(profile),locked};
+        setReceiveInterval(policy.idleReceiveMs());
+        const unsigned rest=locked && profile ? (profile==2?250u:125u):0u;
+        expected=full^(1u<<unsigned(Hold::Ssh));
+        requested=rest?rest:30u;sshWait(false,false,false);
+        expected=full^(1u<<unsigned(Hold::Irc));
+        requested=rest?rest:50u;ircWait(0,0);
+        requested=100;networkWait(Hold::Irc,100);
+        expected=full;requested=1;ircWait(0,1);
+        requested=30;sshWait(true,false,false);
     }
     for(int i=0;i<kCount;i++)hold(Hold(i),false);
     auto start=holdClock.snapshot(now);

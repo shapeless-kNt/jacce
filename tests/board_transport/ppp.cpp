@@ -76,7 +76,8 @@ int main() {
     using State = dl::State;
     assert(!dl::init() && !dl::pppNetif());
     failRegistration = false;
-    assert(dl::init() && dl::pppNetif() == &device);
+    static unsigned wakes = 0;
+    assert(dl::init([] { ++wakes; }) && dl::pppNetif() == &device);
     ip_event_got_ip_t event{&device, {{123}}}, foreign{&other, {{456}}};
     uint32_t servers[2]{};
     uint8_t frame = 0x7e;
@@ -88,11 +89,11 @@ int main() {
     got();
     assert(dl::state() == State::Up && dl::ipv4() == 123 && dl::dns(servers) && servers[0] == 42);
     ipHandler(nullptr, IP_EVENT, IP_EVENT_PPP_LOST_IP, &foreign);
-    assert(dl::state() == State::Up);
+    assert(dl::state() == State::Up && wakes == 1);
     ipHandler(nullptr, IP_EVENT, IP_EVENT_PPP_LOST_IP, &event);
     got(); // stale event must not resurrect the failed session
     assert(dl::state() == State::Failed && !dl::ipv4() && !dl::dns(servers) && !servers[0]);
-    assert(send() == ESP_FAIL);
+    assert(send() == ESP_FAIL && wakes == 2);
     dl::start(write);
     stopWhileReading = true;
     got();
@@ -100,10 +101,10 @@ int main() {
     assert(dl::closing() && send() == ESP_OK); // LCP terminate
     auto* handle = &device;
     statusHandler(nullptr, NETIF_PPP_STATUS, NETIF_PPP_ERRORUSER, &handle);
-    assert(!dl::closing() && send() == ESP_FAIL);
+    assert(!dl::closing() && send() == ESP_FAIL && wakes == 3);
     stopWhileReading = false;
     dl::start(write);
     got();
-    assert(dl::state() == State::Up);
+    assert(dl::state() == State::Up && wakes == 4);
     puts("simulated board PASS ppp-lifecycle");
 }

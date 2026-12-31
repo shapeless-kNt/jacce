@@ -67,11 +67,6 @@ EXT_RAM_BSS_ATTR
 alignas(16) StackType_t inputStack[10240/sizeof(StackType_t)];
 StaticTask_t inputControl;
 TaskHandle_t inputTask=nullptr;
-struct FeedReport {
- size_t bytes=0;
- unsigned items=0,summaries=0,stackFree=0;
- int failure=-4;
-};
 struct Worker {
  std::atomic<Error> reason{Error::None};
  std::atomic<int> state{0};
@@ -399,21 +394,20 @@ __attribute__((noinline)) bool receiveFeed(utility::FeedDownload& feed,esp_http_
  if(!reserveFeed(feed.data,feed.goal(length)))return false;
  char block[utility::FeedDownload::block];
  const uint32_t started=millis();
- while((!h||running())&&!feed.complete(length)&&millis()-started<35000){
+ while(running()&&!feed.complete(length)&&millis()-started<35000){
   const auto ask=feed.next(length);
-  const int n=h?esp_http_client_read(h,block,ask):utility::feedSample(block,ask,feed.data.size());
+  const int n=esp_http_client_read(h,block,ask);
   if(n<=0||size_t(n)>ask)break;
   feed.data.append(block,n);
  }
  return true;
 }
-__attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr){
+__attribute__((noinline)) bool fetchFeed(const Job& j){
  struct ifreq route{};
  if(j.dest.empty()||j.dest.size()>=sizeof(route.ifr_name))return false;
  std::memcpy(route.ifr_name,j.dest.c_str(),j.dest.size());
  std::string diagnostic;
- for(unsigned attempt=0;attempt<(check?2u:3u)&&running();++attempt){
-  if(check)*check={};
+ for(unsigned attempt=0;attempt<3u&&running();++attempt){
   if(attempt)for(unsigned i=0;i<attempt*10&&running();++i)vTaskDelay(pdMS_TO_TICKS(100));
   std::string url=j.target;
   bool transient=true;
@@ -421,7 +415,7 @@ __attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr)
    FeedHeaders headers;
    esp_http_client_config_t cfg{};
    cfg.url=url.c_str();cfg.if_name=&route;cfg.crt_bundle_attach=esp_crt_bundle_attach;
-   if(!check){cfg.event_handler=feedHeader;cfg.user_data=&headers;}
+   cfg.event_handler=feedHeader;cfg.user_data=&headers;
    cfg.disable_auto_redirect=true;
    cfg.timeout_ms=12000;cfg.buffer_size=2048;cfg.user_agent="jacceOS/0.5e RSS";
    auto h=esp_http_client_init(&cfg);
@@ -436,11 +430,6 @@ __attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr)
     if(error==ESP_ERR_NO_MEM){reason=Error::NoMemory;return false;}
     int tls=0,flags=0;
     esp_http_client_get_and_clear_last_tls_error(h,&tls,&flags);
-    if(check){
-     check->failure=flags||tls?-5:error==ESP_OK?-6:-4;
-     if(flags || tls)return false;
-     break;
-    }
     diagnostic=flags||tls?"TLS "+std::to_string(tls)+" / "+std::to_string(flags):
       std::string(error==ESP_OK?"HTTP headers ":"TCP ")+esp_err_to_name(error)+" / "+std::to_string(esp_http_client_get_errno(h));
     if(flags)transient=false;
@@ -448,11 +437,6 @@ __attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr)
    }
    const int code=esp_http_client_get_status_code(h);
    if(code!=200){
-    if(check){
-     check->failure=-6;
-     if(code==408 || code==502 || code==503 || code==504)break;
-     return false;
-    }
     diagnostic="HTTP "+std::to_string(code);
     if(code==301||code==302||code==303||code==307||code==308){
      auto next=utility::feedRedirect(url,headers.location);
@@ -464,21 +448,6 @@ __attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr)
    utility::FeedDownload feed;
    if(!receiveFeed(feed,h,length)){reason=Error::NoMemory;return false;}
    if(!running())return false;
-   if(check){
-    check->bytes=feed.data.size();
-    if(length>0?uint64_t(length)!=check->bytes:!esp_http_client_is_complete_data_received(h)){
-     check->failure=-7;
-     break;
-    }
-    utility::FeedCursor cursor(feed.data);
-    std::string title;
-    while(cursor.next(title)){
-     ++check->items;
-     if(!cursor.read(std::move(title)).summary.empty())++check->summaries;
-    }
-    check->failure=-8;
-    return check->items!=0;
-   }
    if(feed.usable()){
     std::lock_guard<std::mutex> l(guard);
     if(!running())return false;
@@ -598,28 +567,6 @@ EXT_RAM_BSS_ATTR
 alignas(16) StackType_t feedStack[sizes[fetch]/sizeof(StackType_t)];
 StaticTask_t feedControl;
 TaskHandle_t feedTask=nullptr;
-std::atomic<int> sampleResult{0};
-constexpr int testing=-3;
-// This slot never owns the reader's pending job, output or error. Its
-// aggregate result is published only after closing the HTTP client.
-Worker publicReader;
-std::atomic<int> publicState{-1};
-FeedReport publicReport;
-unsigned attemptedFeeds=0;
-void runPublicFeed(){
- FeedReport report;
- int result=-3;
- if(std::time(nullptr)>=1735689600){
-  if(publicReader.fetchFeed(publicReader.pending,&report))result=1;
-  else result=publicReader.reason==Error::NoMemory?-9:report.failure;
- }
- report.stackFree=uxTaskGetStackHighWaterMark(nullptr);
- std::lock_guard<std::mutex> lock(lifecycle);
- publicReader.pending={};
- releaseJob();
- publicReport=report;
- publicState=publicReader.cancel?-2:result;
-}
 // Probes only use sockets and RAM. Keep their stacks out of DMA-capable memory.
 EXT_RAM_BSS_ATTR alignas(16) StackType_t probeStacks[2][6144/sizeof(StackType_t)];
 StaticTask_t probeControl[2];
@@ -628,19 +575,7 @@ void persistentLoop(void* arg){
  auto& worker=*static_cast<Worker*>(arg);
  for(;;){
   ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-  if(&worker==&workers[fetch]&&sampleResult==testing){
-   int count;
-   {
-    utility::FeedDownload feed;
-    count=worker.receiveFeed(feed,nullptr,feed.limit)?utility::countSample(feed):-2;
-   }
-   sampleResult=count;
-  }else{
-   if(&worker==&workers[fetch]&&publicState==0)runPublicFeed();
-   // A real request can preempt the diagnostic while its blocking read
-   // drains. Notifications may coalesce, so also check the user slot now.
-   if(worker.state==1)worker.run();
-  }
+  if(worker.state==1)worker.run();
  }
 }
 bool wakeFeed(){
@@ -653,52 +588,6 @@ void runOnce(void* arg){
  static_cast<Worker*>(arg)->run();vTaskDelete(nullptr);
 }
 }
-int feedSelfTest(){
- {
-  std::lock_guard<std::mutex> lock(lifecycle);
-  if(active()||sampleResult==testing)return -1;
-  sampleResult=testing;
-  if(!wakeFeed()){sampleResult=-2;return -2;}
- }
- const auto start=millis();
- while(sampleResult==testing&&millis()-start<2000)vTaskDelay(1);
- return sampleResult.load();
-}
-bool startPublicFeed(unsigned id,const char* ifname){
- static constexpr const char* urls[]={
-  "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
-  "https://www.rfc-editor.org/rfcrss.xml",
-  "https://feeds.bbci.co.uk/news/rss.xml"
- };
- struct ifreq route{};
- if(id<1||id>3||!ifname||!*ifname||strnlen(ifname,sizeof route.ifr_name)>=sizeof route.ifr_name)return false;
- std::lock_guard<std::mutex> lock(lifecycle);
- const auto bit=1u<<id;
- if(active()||sampleResult==testing||(attemptedFeeds&bit))return false;
- publicReader.pending={Mode::Fetch,urls[id-1],ifname};
- publicReader.reason=Error::None;
- publicReader.cancel=false;
- publicReport={};
- acquireJob();
- publicState=0;
- if(!wakeFeed()){
-  publicState=-9;
-  releaseJob();
-  publicReader.pending={};
-  return false;
- }
- attemptedFeeds|=bit;
- return true;
-}
-int publicFeedResult(size_t& bytes,unsigned& items,unsigned& summaries,unsigned& stackFree){
- std::lock_guard<std::mutex> lock(lifecycle);
- bytes=publicReport.bytes;
- items=publicReport.items;
- summaries=publicReport.summaries;
- stackFree=publicReport.stackFree;
- return publicState.load();
-}
-void cancelPublicFeed(){publicReader.cancel=true;}
 bool start(Mode mode,const std::string& target,const std::string& dest,const std::vector<std::string>* files,bool cut){
  const auto n=unsigned(mode);
  if(n>=utility::jobCount)return false;
@@ -707,8 +596,7 @@ bool start(Mode mode,const std::string& target,const std::string& dest,const std
  else if(target.size()>512||(target.rfind("https://",0)!=0&&target.rfind("http://",0)!=0)||target.find('@')!=std::string::npos||target.find_first_of("\r\n\t ")!=std::string::npos)return false;
  std::lock_guard<std::mutex> lock(lifecycle);
  auto& w=workers[n];
- if(w.state==1||(n==fetch&&sampleResult==testing))return false;
- if(n==fetch&&publicState==0)cancelPublicFeed();
+ if(w.state==1)return false;
  if((mode==Mode::Stream||mode==Mode::Play)&&workers[2].state==1)return false;
  if(mode==Mode::Play)transport.reset();
  w.cancel=false;w.reason=Error::None;
@@ -757,7 +645,7 @@ void noteControl(int seconds){
 bool recording(){return status(2)==1;}
 bool alarmPlaying(){return status(5)==1;}
 bool audioActive(){return status(0)==1||status(1)==1||recording()||alarmPlaying();}
-bool active(){for(auto& w:workers)if(w.state==1)return true;return publicState==0;}
+bool active(){for(auto& w:workers)if(w.state==1)return true;return false;}
 void resetStream(){auto& w=workers[1];std::lock_guard<std::mutex> l(w.guard);w.stream={};}
 utility::StreamInfo streamInfo(){auto& w=workers[1];std::lock_guard<std::mutex> l(w.guard);return w.stream;}
 void stop(unsigned n){
@@ -765,13 +653,13 @@ void stop(unsigned n){
  workers[n].cancel=true;
  if(!n){std::lock_guard<std::mutex> lock(lifecycle);wakePlayer();}
 }
-void stop(){cancelPublicFeed();for(unsigned i=0;i<utility::jobCount;++i)stop(i);}
+void stop(){for(unsigned i=0;i<utility::jobCount;++i)stop(i);}
 uint32_t lastAudioProgress(){return ports[3].progress.load();}
 void stopRecording(){stop(2);}
-void stopNetwork(){cancelPublicFeed();for(unsigned i:{1,3,6,7})stop(i);}
+void stopNetwork(){for(unsigned i:{1,3,6,7})stop(i);}
 void stopAudio(){for(unsigned i:{0,1,2})stop(i);}
 utility::Error error(unsigned n){return n<utility::jobCount?workers[n].reason.load():Error::Invalid;}
-bool networkActive(){for(unsigned i:{1,3,6,7})if(status(i)==1&&!workers[i].cancel)return true;return publicState==0&&!publicReader.cancel;}
+bool networkActive(){for(unsigned i:{1,3,6,7})if(status(i)==1&&!workers[i].cancel)return true;return false;}
 size_t feedBytes(){
  auto& w=workers[fetch];
  std::lock_guard<std::mutex> lock(w.guard);

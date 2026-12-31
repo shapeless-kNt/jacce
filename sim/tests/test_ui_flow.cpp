@@ -39,6 +39,7 @@
 using namespace jacce::ui;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while(0)
 static lv_color_t pixels[240*320], buffer[240*320];
+static unsigned flushes=0;
 static uint32_t timestamp=0;
 static lv_point_t touchPt{};
 static bool touchDown=false;
@@ -48,6 +49,7 @@ static void pointerRead(lv_indev_drv_t*,lv_indev_data_t* data) {
     data->state=touchDown&&!captured?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
 }
 static void flush(lv_disp_drv_t* d, const lv_area_t* a, lv_color_t* color) {
+    ++flushes;
     for(int y=a->y1; y<=a->y2; ++y) for(int x=a->x1; x<=a->x2; ++x)
         if (x>=0 && x<240 && y>=0 && y<320) {auto col=color[(y-a->y1)*(a->x2-a->x1+1)+x-a->x1];pixels[y*240+x]=displayInverted?(col.full?lv_color_black():lv_color_white()):col;}
     lv_disp_flush_ready(d);
@@ -513,6 +515,26 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
         lv_obj_remove_event_cb(radios, count);
         st.battery_pct = 100;
         refresh();
+        // Battery telemetry must not rebuild the grid. A disappearing BT
+        // unread badge, on the other hand, must update its parent group.
+        auto* tile=findLabel(lv_scr_act(),"Messaging");
+        CHECK(tile);
+        unsigned replaced=0;
+        lv_obj_add_event_cb(tile,count,LV_EVENT_DELETE,&replaced);
+        CHECK(backend.inject("battery","97"));
+        tick();
+        CHECK(!replaced && hasLabelText(lv_layer_top(),"97%"));
+        backend.btSession(true); backend.btConnect(""); backend.btConfirm(true);
+        CHECK(backend.btReceive("hello"));
+        tick();
+        CHECK(replaced==1);
+        tile=findLabel(lv_scr_act(),"Messaging");
+        CHECK(tile);
+        lv_obj_add_event_cb(tile,count,LV_EVENT_DELETE,&replaced);
+        backend.btSession(false);
+        CHECK(backend.inject("battery","100"));
+        tick();
+        CHECK(replaced==2 && hasLabelText(lv_layer_top(),"100%"));
     }
     st.storage_ok = false;
     refresh();
@@ -649,6 +671,28 @@ static void checkRadioFrames(FakeBackend& backend, bool face) {
     tick();
     for (int i=0;i<6;++i) tick();
     CHECK(glyph()==0xe135 && glyph(1)==0xe122);
+    if (face) {
+        // A prolonged search on the idle, battery-powered lock screen must
+        // settle on a visible icon without suppressing live signal changes.
+        st.charging=false;
+        timestamp+=46000; lv_tick_inc(46000);
+        for (unsigned i=0;i<14;++i) {
+            tick();
+            CHECK(glyph()==0xe134 && glyph(1)==0xe122);
+        }
+        st.modem=M::Idle;
+        st.registration=st.creg=st.cereg=1;
+        st.radio_tech="LTE"; st.rsrp=-92;
+        tick();
+        CHECK(glyph()==0xe162);
+        shell::userInput();
+        st.modem=M::Registering;
+        st.registration=0; st.cereg=2;
+        tick();
+        CHECK(glyph()==0xe134);
+        for (int i=0;i<6;++i) tick();
+        CHECK(glyph()==0xe135);
+    }
     settings = originalSettings;
     st=saved;
     CHECK(backend.setClock(clock));
@@ -1215,6 +1259,69 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     shell::stop();
 }
 
+static void checkOfflineStandby(FakeBackend::Config config) {
+    using namespace jacce;
+    config.seed=false;
+    config.pin="392581";
+    FakeBackend backend(config,{});
+    static unsigned full, transitions;
+    shell::Hooks hooks{};
+    hooks.request_full_refresh=[] { ++full; };
+    hooks.transition=[](bool) { ++transitions; };
+    shell::start(backend,nullptr,hooks,{});
+    auto& cfg=shell::model().settings;
+    cfg.frontlight=3; cfg.kbd_backlight=true;
+    cfg.wifi_on=cfg.lora_power=cfg.bluetooth_on=cfg.gnss_on=cfg.modem_power=false;
+    cfg.step_counter=cfg.motion_wake=cfg.fall_detection=false;
+    cfg.energy_profile=model::EnergyProfile::Balanced;
+    CHECK(backend.utilitySave("rss","https://example.net/news.xml\n"));
+    CHECK(backend.utilitySave("rss_period","1\n"));
+    const auto now=backend.now();
+    CHECK(backend.setClock(now-now%60+12));
+    shell::settingsChanged(); tick(); lv_refr_now(nullptr);
+    CHECK(unlockTrack() && shell::keysPaused() && shell::quietMode());
+    CHECK(!backend.lightingAwake() && !backend.effectiveFrontlight() && !backend.effectiveKeyboardLight());
+    CHECK(!backend.utilityStatus(3));
+    auto idle=[](unsigned seconds) {
+        while (seconds--) {
+            timestamp+=1000; lv_tick_inc(1000);
+            shell::tick(timestamp); lv_timer_handler();
+        }
+    };
+    full=transitions=flushes=0;
+    for(unsigned i=0;i<10;++i) {
+        CHECK(backend.inject("battery","87"));
+        idle(5);
+        CHECK(shell::quietMode() && shell::sleepTickOptional());
+        CHECK(!backend.lightingAwake() && !backend.utilityStatus(3));
+    }
+    CHECK(!full && !transitions && !flushes);
+    backend.advanceClock(60); idle(1);
+    CHECK(!full && !transitions && flushes>0);
+    sleepLockedFace();
+    lv_refr_now(nullptr);
+    full=transitions=flushes=0;
+    backend.advanceClock(120);
+    CHECK(backend.inject("battery","84"));
+    idle(20);
+    CHECK(!full && !transitions && !flushes && !backend.utilityStatus(3));
+    // A due feed starts when data is re-enabled. Neither polling nor a
+    // battery event may start another download before the next deadline.
+    cfg.wifi_on=true;
+    shell::settingsChanged(); tick();
+    CHECK(backend.utilityStatus(3)==1);
+    backend.jobState[3]=2; tick();
+    idle(59);
+    CHECK(backend.utilityStatus(3)==2);
+    idle(1);
+    CHECK(backend.utilityStatus(3)==1);
+    backend.jobState[3]=2; tick();
+    cfg.energy_profile=model::EnergyProfile::Maximum;
+    shell::settingsChanged(); idle(61);
+    CHECK(backend.utilityStatus(3)!=1);
+    shell::stop();
+}
+
 static void checkLockPopups(FakeBackend::Config config) {
     using namespace jacce;
     using P=model::LockPreview;
@@ -1259,11 +1366,28 @@ static void checkLockPopups(FakeBackend::Config config) {
     preview(P::Full);
     CHECK(!m.unreadTotal() && !m.missedCalls());
     checkLockFrame("lock-clear",false);
+    static unsigned replacements;
+    auto watchFace=[] {
+        replacements=0;
+        auto count=[](lv_event_t*) { ++replacements; };
+        auto* artwork=findType(lv_scr_act(),&lv_img_class);
+        CHECK(artwork && unlockTrack());
+        lv_obj_add_event_cb(artwork,count,LV_EVENT_DELETE,nullptr);
+        lv_obj_add_event_cb(unlockTrack(),count,LV_EVENT_DELETE,nullptr);
+    };
+    watchFace();
+    const auto battery=std::to_string(m.status.battery_pct);
+    CHECK(backend.inject("battery","64") && backend.inject("announce",""));
+    tick();
+    CHECK(replacements==0 && hasLabelText(lv_scr_act(),"64%"));
+    CHECK(backend.inject("battery",battery));
     const auto sms=incoming(model::Kind::Sms,text);
     auto* card=checkLockFrame("lock-message",true);
+    CHECK(replacements==0 && hasLabelText(lv_scr_act(),battery+"%"));
     CHECK(hasLabelText(card,"Nora") && hasLabelText(card,text));
     auto midnight = [&] {
         const auto previous = backend.now();
+        const auto charge=std::to_string(m.status.battery_pct);
         int64_t before = 0;
         CHECK(clock::parseLocal("2026-12-31 23:59", before));
         CHECK(backend.setClock(before + 12)); tick();
@@ -1272,13 +1396,22 @@ static void checkLockPopups(FakeBackend::Config config) {
         static unsigned deleted;
         deleted = 0;
         lv_obj_add_event_cb(notice, [](lv_event_t*) { ++deleted; }, LV_EVENT_DELETE, nullptr);
+        CHECK(backend.inject("battery","73"));
         backend.advanceClock(60); tick();
         CHECK(deleted == 0 && checkLockFrame(nullptr, true) == notice);
         CHECK(findLabel(lv_scr_act(), "00:00") && hasLabelText(notice, "Nora"));
+        CHECK(m.status.battery_pct==73);
+        CHECK(hasLabelText(lv_scr_act(),"73%"));
+        CHECK(replacements==0);
+        // An external time correction can advance the date without changing
+        // the minute of the day.
+        backend.advanceClock(86400); tick();
+        CHECK(deleted==0 && checkLockFrame(nullptr,true)==notice);
         // Compare the entire frame (date included) to a fresh composition.
         std::vector<lv_color_t> partial(pixels, pixels + 240*320);
         shell::settingsChanged(); tick(); lv_refr_now(nullptr);
-        CHECK(deleted == 1 && std::memcmp(partial.data(), pixels, sizeof pixels) == 0);
+        CHECK(replacements==2 && deleted == 1 && std::memcmp(partial.data(), pixels, sizeof pixels) == 0);
+        CHECK(backend.inject("battery",charge));
         CHECK(backend.setClock(previous)); tick();
     };
     midnight();
@@ -1441,6 +1574,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     preview(P::Full);
     card=checkLockFrame("lock-custom-message",true);
     CHECK(hasLabelText(card,"15:30") && hasLabelText(card,"Nora"));
+    watchFace();
     midnight();
     // Neither timeout nor a complete unlock should open a locked preview.
     tapLockCard();
@@ -2348,6 +2482,7 @@ int main() {
     }
     if (std::getenv("JACCE_LOCK_ONLY")) {
         captureReleaseTour(config);
+        checkOfflineStandby(config);
         checkLockPopups(config);
         std::puts("Lock screen UI checks passed");
         return 0;
@@ -4030,6 +4165,7 @@ int main() {
     CHECK(shell::model().settings.language==config.language);
     shell::stop();
     checkLteAndGravity(config);
+    checkOfflineStandby(config);
     checkLockPopups(config);
     FakeBackend::Config slowConfig=config; slowConfig.pin="392581"; slowConfig.auth_delay_ms=120000;
     FakeBackend slow(slowConfig,{});

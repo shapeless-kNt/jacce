@@ -79,7 +79,7 @@ Phase run(Job& j){
   for(int stream=0;stream<2;stream++){auto n=libssh2_channel_read_ex(ch,stream,b,sizeof b);if(n>0){received=true;std::lock_guard<std::mutex> l(guard);transcript.add(b,n);jacce::fw::phonejournal::logLine(0,std::string(b,n));}else if(n<0&&n!=LIBSSH2_ERROR_EAGAIN)error=true;}
   if(error)break;
   if(received || !pending.empty()) pause();
-  else pm::networkWait(pm::Hold::Ssh,30);
+  else pm::receiveWait(pm::Hold::Ssh,30);
  }
  if(!cancel)retry([&]{return libssh2_channel_close(ch);},1000);
  return Phase::Closed;

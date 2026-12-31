@@ -4,7 +4,7 @@
 #endif
 #include "boards/tdeckmax/app/ModemLease.h"
 #include "usbnet/SerialSession.h"
-#include "usbnet/HealthProbe.h"
+#include "usbnet/ClockCommand.h"
 #include "ui/TaskMemory.h"
 #include <cassert>
 #include <chrono>
@@ -270,22 +270,22 @@ void disconnect() {
 }
 
 int main() {
-    using P=jacce::fw::usbserial::Probe;
+    using P=jacce::fw::usbserial::ClockCommand;
     P probe;
     auto block=[&](const char* row,uint32_t at){
         P::Op result=P::None;
         while(*row){auto op=probe.push(*row++,at);if(op!=P::None)result=op;}
         return result;
     };
-    assert(block("JACCE5 STATUS\r\n",UINT32_MAX-10)==P::Health);
+    assert(block("JACCE5 STATUS\r\n",UINT32_MAX-10)==P::None);
     assert(block("JACCE5 RSS\n",980)==P::None);
-    assert(block("JACCE5 RSS\n",990)==P::Rss);
+    assert(block("JACCE5 RSS\n",990)==P::None);
     assert(block("junk junk junk junk JACCE5 STATUS\n",2000)==P::None);
     assert(block("JACCE5 RSS\1\n",2000)==P::None);
     assert(block("JACCE5 ",2000)==P::None);
     probe.reset();
     assert(block("STATUS\n",2000)==P::None);
-    assert(block("JACCE5 STATUS\n",2000)==P::Health);
+    assert(block("JACCE5 STATUS\n",2000)==P::None);
     probe.beginFrame(1,false,false);
     assert(block("clock set 1800000000\n",3000)==P::None);
     probe.beginFrame(1,true,true);
@@ -314,7 +314,10 @@ int main() {
     assert(block("clock set 1800000000\n",8500)==P::SetClock && probe.epoch()==1800000000u);
     probe.reset();
     assert(block("clock\n",9500)==P::None);
-    assert(block("JACCE5 STATUS\n",9500)==P::Health);
+    assert(block("JACCE5 STATUS\n",9500)==P::None);
+    assert(block("JACCE5 POWER\n",10499)==P::None);
+    assert(block("JACCE5 POWER 1\n",10500)==P::None);
+    assert(block("JACCE5 POWER\r\n",10500)==P::None);
     for(unsigned total=0;total<=48;total++){
         for(unsigned start=0;start<=48;start+=4){
             jacce::ui::tasks::Page page{start,total};

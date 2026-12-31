@@ -9,11 +9,13 @@ boot = main[main.index("    pinMode(GPS_TX, INPUT);", main.index("void setup()")
             main.index('    Serial.printf("[io] XL9555 safe defaults')]
 motion = main[main.index("void jacceMotionEnabled(bool enabled) {"):
               main.index("uint32_t jacceEpdRefreshes() {")]
+measured = main[main.index("uint16_t jacceMeasuredRails() {"):
+                main.index("\n}", main.index("uint16_t jacceMeasuredRails() {")) + 2]
 cpp = r"""
 #include "power/EnergyPolicy.h"
 #include <cassert>
 #include <string>
-bool imuReady, imuPowered, imuRailKnown, imuMasked, ok, isolated, began;
+bool imuReady, imuPowered, imuRailKnown, imuMasked, imuWakeReady, ok, isolated, began;
 int imuWakeGuard, writes, reads, flags;
 uint32_t imuRetryAt, t;
 constexpr int GPS_TX=1, INPUT=2, IMU_INT=3, XL9555_IMU_1V8_EN=3;
@@ -31,8 +33,11 @@ struct Preferences{
     void end(){}
 };
 bool rail, phone;
+uint16_t inputs;
+unsigned samples;
 struct IO{
     bool set(int pin,bool v){assert(pin==3);++writes;rail=v;return ok;}
+    bool readInputs(uint16_t& pins){++samples;pins=inputs;return ok;}
 } expander;
 namespace jacce::hal {
 bool expanderSafeDefaults(IO&,bool en,bool v){
@@ -45,13 +50,22 @@ void end(){assert(imuReady);}
 }
 namespace jacce::fw::pm {
 void wakeDetach(int){}
-void wakeAttach(int,bool,void(*)()){}
+bool wakeAttach(int pin,bool high,void(*fn)()){
+    assert(pin==IMU_INT && high && fn==onImuInt);
+    return flags&16;
+}
 }
 void boot(bool storageMode,bool enablePhone,bool backupMode){
-""" + boot + "}" + motion + r"""
+""" + boot + "}" + motion + measured + r"""
 int main(){
+    for(unsigned n=0;n<65536;++n){
+        inputs=uint16_t(n);
+        ok=true;assert(jacceMeasuredRails()==n%2048);
+        ok=false;assert(jacceMeasuredRails()==UINT16_MAX);
+        assert(samples==2*(n+1) && !writes);
+    }
     for(int i=0;i<512;++i){
-        flags=i; reads=writes=0; isolated=imuReady=false; imuRetryAt=0;
+        flags=i; reads=writes=0; isolated=imuReady=imuWakeReady=false; imuRetryAt=0;
         ok=i&128; began=true;
         boot(i&32,i&64,i&256);
         bool wanted=!(i&288) && (!(i&8) || (i&7));
@@ -60,12 +74,13 @@ int main(){
         bool retry=!ok; ok=true;
         jacceMotionEnabled(wanted);
         assert(writes==int(retry) && imuReady==wanted && imuRailKnown);
+        assert(imuWakeReady==(wanted && (flags&16)));
         jacceMotionEnabled(!wanted);
         assert(rail!=wanted && imuReady!=wanted);
         jacceMotionEnabled(true);
         ok=false; t=UINT32_MAX-400;
         jacceMotionEnabled(false);
-        assert(!imuReady && !imuRailKnown);
+        assert(!imuReady && !imuRailKnown && !imuWakeReady);
         int prev=writes; ok=true; t+=999;
         jacceMotionEnabled(false);
         assert(prev==writes);
@@ -85,4 +100,4 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fsanitize=address,undefined", "-I", str(src), "-x", "c++",
                     "-", "-o", str(exe)], text=True, input=cpp, check=True)
     subprocess.run([exe], check=True)
-print("MAX boot rails PASS (512 cases including backup, lost ACK, retry, wraparound)")
+print("MAX boot rails PASS (512 boot cases, all 65536 pin combinations with and without ACK, no diagnostic writes)")

@@ -71,21 +71,6 @@ bool dtrOutputHigh() { return dtrLevelMatches(true); }
 std::atomic<bool> dataRecoveryAllowed{false};
 std::atomic<bool> networkConfigBusy{false};
 std::atomic<bool> networkCommandBusy{false};
-std::atomic<uint32_t> trialFlags{0};
-std::atomic<int> selectionCme{-1};
-// Cancellation cannot depend on finding a free slot in the request queue.
-// A later request must never re-enable a cancelled one still in that queue.
-std::atomic<uint32_t> trialEpoch{0};
-uint32_t activeTrialEpoch=0; // modem task only
-
-void checkTrialCancellation(modem::Modem& m) {
-    const auto epoch=trialEpoch.load();
-    if (activeTrialEpoch==epoch) return;
-    activeTrialEpoch=epoch;
-    m.cancelTrialGsm();
-}
-
-std::atomic<uint32_t> networkTimeouts{0};
 std::atomic<uint32_t> rxOverruns{0}, rxLineErrors{0}, txShortWrites{0};
 std::atomic<bool> senseFault{false}, offUnconfirmed{false};
 std::atomic<bool> retryAvailable{false};
@@ -112,6 +97,7 @@ constexpr uint8_t kAtDlci = MuxOpening::at, kDataDlci = MuxOpening::data;
 
 Modem* theModem = nullptr;
 ModemEventSink* theSink = nullptr;
+TaskHandle_t task = nullptr;
 void (*wakeUi)() = nullptr;
 constexpr uint32_t kIdleCallCheckMs = 3000;
 constexpr size_t kSimSweepLimit = 64;
@@ -221,14 +207,13 @@ struct TxWindow {
     }
 
     // Cover the complete network transaction without recording a PLMN.
-    void beginNetwork(uint8_t tool,bool trial=false,bool manual=false) {
+    void beginNetwork(uint8_t tool,bool rollback) {
         *this=TxWindow{};
         networkTool=tool;
         const bool radio=tool==toolId(SimAction::RadioMode);
         name=radio ? "CNMP" : "COPS";
-        // The one-shot scan can include detach, search, directed selection
-        // and readback. A normal menu transaction keeps its own deadline.
-        limitMs=trial && manual ? 380000u : radio && !trial ? 45000u : 260000u;
+        // An interrupted selection can require restoring bands and operator.
+        limitMs=radio && !rollback ? 45000u : 260000u;
         started=millis();
         fresh=true;
     }
@@ -539,7 +524,7 @@ public:
             Serial.println("[lte] data refused: not registered");
             return false;
         }
-        if (!datalink::init()) {
+        if (!datalink::init([] { if (task) xTaskNotifyGive(task); })) {
             Serial.println("[lte] esp_netif PPP init failed");
             return false;
         }
@@ -681,9 +666,15 @@ public:
         }
     }
     Data data() const { return data_; }
+    bool quietPpp() const {
+        if (data_ != Data::Ppp || datalink::state() != datalink::State::Up) return false;
+        const uint32_t last = pppActivity_.load(std::memory_order_relaxed);
+        return uint32_t(millis() - last) >= 1000u;
+    }
 
 private:
     void receivePpp(const uint8_t* d, size_t n) {
+        pppActivity_.store(millis(), std::memory_order_relaxed);
         if (data_ == Data::Ppp && datalink::state() == datalink::State::Starting)
             ipcp_.feed(d, n, millis());
         datalink::input(d, n);
@@ -725,6 +716,7 @@ private:
                     data_ = Data::Ppp;
                     ipcp_ = IpcpGuard{};
                     dial_at_ = millis();
+                    pppActivity_.store(dial_at_, std::memory_order_relaxed);
                     Serial.println("[lte] CONNECT: starting PPP");
                     {
                         std::lock_guard<std::mutex> g(tx_);
@@ -732,7 +724,10 @@ private:
                     }
                     datalink::start([this](const uint8_t* p, size_t len) {
                         std::lock_guard<std::mutex> g(tx_);
-                        if (pppTx_) cmux_.send(kDataDlci, p, len);
+                        if (pppTx_) {
+                            pppActivity_.store(millis(), std::memory_order_relaxed);
+                            cmux_.send(kDataDlci, p, len);
+                        }
                     });
 
                     if (i + 1 < n) receivePpp(d + i + 1, n - i - 1);
@@ -754,6 +749,7 @@ private:
     Cmux cmux_{writeSerial, *this};
     std::mutex tx_;
     bool pppTx_ = false;
+    std::atomic<uint32_t> pppActivity_{0};
     RetainedProbe probe_;
     InheritedPpp inherited_;
     uint32_t muxRxEpoch_ = 0, lastMuxRx_ = 0, lastAtRx_ = 0;
@@ -1022,6 +1018,11 @@ void finishRead(ReadPhase result) {
     if (readPhase.compare_exchange_strong(active,result) && wakeUi) wakeUi();
 }
 
+bool rollbackPending() {
+    // A foreign SIM or unreadable receipt also prevents portable snapshots.
+    return TrialReceipt{}.read({})!=GsmTrial::None;
+}
+
 class NvsSimStore final : public SimIdentityStore {
 public:
     bool load(SimDigest& out) override { return readDigest("digest", out); }
@@ -1042,7 +1043,7 @@ public:
     void chosenProfile(const NetworkProfile& p) override { profiles::chosen(p); }
     void backupSnapshot(SnapshotState status,const NetworkProfile& profile,uint8_t volume) override {
         if (readPhase.load()!=ReadPhase::Active) return;
-        if (status==SnapshotState::Busy || trialGsmPending()) return finishRead(ReadPhase::Busy);
+        if (status==SnapshotState::Busy || rollbackPending()) return finishRead(ReadPhase::Busy);
         const bool ok=status==SnapshotState::Ready ? profiles::capture(profile) :
             status==SnapshotState::NoSim ? profiles::state()!=ProfileState::Incomplete :
             status==SnapshotState::Locked && profiles::hasCache();
@@ -1076,7 +1077,7 @@ public:
 };
 
 struct Request {
-    enum class Op : uint8_t { Dial, DialEmergency, Answer, HangUp, Dtmf, Mute, Volume, Sms, SimService, TrialGsm, TrialManual, Power, Maintenance, RetryPower, DataUp, DataDown, Pdp } op;
+    enum class Op : uint8_t { Dial, DialEmergency, Answer, HangUp, Dtmf, Mute, Volume, Sms, SimService, Power, Maintenance, RetryPower, DataUp, DataDown, Pdp } op;
     std::string a, b;
     uint32_t id = 0;
     int value = 0;
@@ -1089,7 +1090,6 @@ constexpr size_t kLimitEvents = kSimSweepLimit + 32;
 std::mutex mtx;
 std::vector<Request> requests;
 std::deque<ModemEvent> events;
-TaskHandle_t task = nullptr;
 volatile uint32_t riEdges = 0;
 std::atomic<bool> modemOff{true};
 bool startAtBoot = false;
@@ -1099,15 +1099,7 @@ class Sink final : public ModemEventSink {
 public:
     void onModemEvent(const ModemEvent& e) override {
         if (e.type == ModemEvent::Type::State) modemOff = e.state == ModemState::Off;
-        if (e.type==ModemEvent::Type::SimService) {
-            // Both a directed GSM selection and rollback report CNMP=2.
-            // Publish the evidence before the UI can consume that result.
-            if (e.id==toolId(SimAction::RadioMode) && theModem) {
-                selectionCme.store(theModem->trialCme(),std::memory_order_relaxed);
-                trialFlags.store(theModem->trialGsmFlags(),std::memory_order_relaxed);
-            }
-            txWindow.completeNetwork(e);
-        }
+        if (e.type==ModemEvent::Type::SimService) txWindow.completeNetwork(e);
         if (e.type == ModemEvent::Type::Call && e.call_phase == CallPhase::Ended) txWindow.complete(false);
         if (e.type == ModemEvent::Type::SmsSendFailed || e.type == ModemEvent::Type::SmsSent)
             txWindow.complete(true);
@@ -1347,8 +1339,6 @@ void apply(Modem& m, Board& board, const Request& r, bool preemptTools, bool can
                 theSink->onModemEvent(e);
             }
             break;
-        case Request::Op::TrialGsm:
-        case Request::Op::TrialManual:
         case Request::Op::SimService: {
             const auto action = static_cast<modem::SimAction>(r.value);
             // A user-confirmed radio change may disconnect an existing call or
@@ -1370,15 +1360,11 @@ void apply(Modem& m, Board& board, const Request& r, bool preemptTools, bool can
             // Recovery shares the radio result ID but may be queued during restart.
             const bool network=action==SimAction::RadioMode || tool==12 || tool==13;
             const bool powerOk=busy || !network || board.checkPhonePower(true) || board.checkPhonePower(true);
-            const bool manual=r.op==Request::Op::TrialManual;
-            const bool trial=manual || r.op==Request::Op::TrialGsm;
-            const bool accepted=!busy && powerOk &&
-                (trial ? r.id==trialEpoch.load() && m.trialGsm(manual) : m.simService(action,r.a,r.b));
-            if (trial && accepted) activeTrialEpoch=r.id;
+            const bool accepted=!busy && powerOk && m.simService(action,r.a,r.b);
             if (accepted && (tool==12 || recover))
                 Serial.println(recover ? "[modem] RAT recovery requested" : "[modem] scan requested");
             if (accepted && network && m.autoNetworkPending())
-                txWindow.beginNetwork(tool,trial || (action==SimAction::RadioMode && r.a=="2" && trialGsmPending()),manual);
+                txWindow.beginNetwork(tool,action==SimAction::RadioMode && r.a=="2" && rollbackPending());
             if (!accepted && theSink) {
                 ModemEvent e;
                 e.type = ModemEvent::Type::SimService;
@@ -1627,7 +1613,6 @@ void taskMain(void* arg) {
                 if (riLogged++ < 20)
                     Serial.printf("[modem] RI: first byte after %lu ms\n", (unsigned long)(rxMs - riAtMs));
             }
-            checkTrialCancellation(modem);
             uart.rx(buf, got);
             if (slice.due(millis())) vTaskDelay(1);
         }
@@ -1636,7 +1621,6 @@ void taskMain(void* arg) {
                 apply(modem,board,*it,preemptTools,it<afterHangup);
             else if (it>=afterCancel) apply(modem,board,*it,preemptTools);
         }
-        checkTrialCancellation(modem);
         // PINs and user-entered AT commands may contain credentials.
         for (auto& r : todo) if (r.op==Request::Op::SimService) {
             for (auto* s : {&r.a,&r.b}) {
@@ -1654,7 +1638,6 @@ void taskMain(void* arg) {
                 riAttempt = millis();
             }
         }
-        checkTrialCancellation(modem);
         modem.tick();
         modem.serviceAudio(nativeAudio);
         if (!powerDownPending)
@@ -1671,9 +1654,6 @@ void taskMain(void* arg) {
         // A cancelled COPS command can still own the UART. CPOF cannot
         // be transmitted until its final record or command deadline.
         networkCommandBusy=modem.networkCommandPending();
-        trialFlags.store(modem.trialGsmFlags(), std::memory_order_relaxed);
-        selectionCme.store(modem.trialCme(), std::memory_order_relaxed);
-        networkTimeouts.store(modem.radioTimeouts(), std::memory_order_relaxed);
         // Ordinary IMS and signal polling can briefly own the UART. Leave
         // the request queued until the modem has drained its own work.
         if (readPhase.load()==ReadPhase::Posted && !networkConfigBusy.load()) {
@@ -1717,18 +1697,23 @@ void taskMain(void* arg) {
             !riArmed ? Path::NoRi : !modem.sleepConfigured() ? Path::Unconfirmed :
             dtrFault ? Path::DtrFault : Path::Direct;
         if (transport.load() != path) transport = path;
-        const bool quiet = standbyRequested.load() && !txWindow.network() && uart.data() == Uart::Data::Idle &&
-                           modem.state() == ModemState::Idle && !foreground.recent(millis());
+        const bool standbyIdle = standbyRequested.load() && !txWindow.network() &&
+                                 modem.state() == ModemState::Idle && !foreground.recent(millis());
+        const bool quiet = standbyIdle && uart.data() == Uart::Data::Idle;
         // The modem still needs an awake UART after PPP. Only the locked
         // UI can batch work, and only with a confirmed DLCI 2 close and
         // direct notification of incoming calls and messages.
-        const bool canBatchUi = quiet && wakeUi && uart.confirmedPark() &&
-            !recentRi && modem.canParkMuxData() &&
+        const bool muxIdle = standbyIdle && wakeUi && !recentRi &&
             modem.registered() && riReady && digitalRead(MODEM_RI) == HIGH &&
             !powerDownPending && !board.audioRetryPending() && !deferred.pending() &&
             !datalink::closing() && !senseFault.load() && !Serial1.available() &&
             nativeAudio.status.load() == modem::NativeAudio::Free;
+        const bool canBatchUi = muxIdle && quiet && uart.confirmedPark() && modem.canParkMuxData();
         if (parkedUi.load() != canBatchUi) parkedUi = canBatchUi;
+        // PPP retains the UART and the modem hold. RX, RI and PPP state
+        // changes notify the owner independently of this fallback timer.
+        const bool quietPpp = muxIdle && !txWindow.name && !uart.opening() && !uart.needRecovery() &&
+            !dtrFault && !modem.dtrHigh() && modem.canBatchPpp() && uart.quietPpp();
         // Requests, UART and audio producers notify this task. Keep the
         // ordinary watchdog until the rail and every pending job are idle.
         const bool offline = !railOn && modemOff.load() && modem.state() == ModemState::Off &&
@@ -1754,7 +1739,7 @@ void taskMain(void* arg) {
             const uint32_t elapsed = millis() - lastStats;
             offlineLimit = elapsed < statsPeriod ? statsPeriod - elapsed : 1u;
         }
-        uint32_t limit = offline ? offlineLimit : (!railOn || quiet) ? 1000u : 250u;
+        uint32_t limit = offline ? offlineLimit : (!railOn || quiet || quietPpp) ? 1000u : 250u;
         if (uart.opening() || deferred.pending()) limit = 20u;
         else if (riMasked) {
             // Keep the modem hold, AT deadlines and UART notifications.
@@ -1784,7 +1769,7 @@ void taskMain(void* arg) {
         if (idleGuard) ticks = power::idleTicks(tick, ticks);
         // An early aligned wake must not push the next rail check out
         // by a whole interval. Keep the 250 ms fault retry as well.
-        if (quiet && railOn) {
+        if ((quiet || quietPpp) && railOn) {
             const uint32_t railWait = board.railWaitMs();
             if (railWait < 1000u)
                 ticks = std::min(ticks, pdMS_TO_TICKS(railWait ? railWait : 1u));
@@ -1831,7 +1816,9 @@ bool wantedAtBoot(bool serviceMode) {
     if (serviceMode) return false;
     Preferences prefs;
     if (!prefs.begin("jacce_ui", true)) return false;
-    const bool enable = prefs.getBool("modem", false) && !prefs.getBool("silence", false);
+    // Match Settings::normalizeLte before the expander drives the modem rail.
+    const bool enable = prefs.getBool("modem", false) && !prefs.getBool("silence", false) &&
+                        (prefs.getBool("ltevoice", true) || prefs.getUChar("ltedata", 0) % 3 != 0);
     prefs.end();
     return enable;
 }
@@ -1998,26 +1985,6 @@ bool validTool(modem::SimAction action,const std::string& code,const std::string
         case SimAction::AtCommand: return next.empty() && modem::tools::validAt(code);
         default: return false;
     }
-}
-bool trialGsm(bool manual) {
-    const auto op=manual ? Request::Op::TrialManual : Request::Op::TrialGsm;
-    return push({op,{},{},trialEpoch.load(),int(SimAction::RadioMode)});
-}
-void cancelTrialGsm() {
-    ++trialEpoch;
-    if (task) xTaskNotifyGive(task);
-}
-bool trialGsmPending() {
-    // Both receipt types, a foreign SIM or a storage fault block a new
-    // trial and portable snapshots until recovery has been verified.
-    return TrialReceipt{}.read({})!=GsmTrial::None;
-}
-uint32_t trialGsmFlags() {
-    return trialFlags.load(std::memory_order_relaxed);
-}
-int trialCme() { return selectionCme.load(std::memory_order_relaxed); }
-uint32_t radioTimeouts() {
-    return networkTimeouts.load(std::memory_order_relaxed);
 }
 bool simService(modem::SimAction action,const std::string& code,const std::string& next){
     if (toolId(action) && !validTool(action,code,next)) return false;

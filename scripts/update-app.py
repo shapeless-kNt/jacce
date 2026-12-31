@@ -5,6 +5,8 @@ Chiudi il monitor seriale, salva la microSD e collega un solo dispositivo.
 Controlla il modello fisico. La porta USB identifica il chip e il software.
 Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29, 0.5c, 0.5c-1, 0.5c-2 e 0.5d per il T-Deck MAX.
 Per la 0.5c-2 sono riconosciute anche la revisione grafica, GridDaily, AudioPause e Compact.
+La 0.5e precedente è riconosciuta dalla dimensione e dal suo SHA-256
+esclusivamente come origine dell'aggiornamento alla nuova revisione.
 La procedura opera sulla flash dell'ESP32-S3. La baseband del modem è separata.
 La verifica riavvia la scheda e salva un backup privato della flash.
 Per riusare una sola copia aggiornata, rinomina un backup completo verificato
@@ -14,7 +16,8 @@ Le altre copie, incluso il primo backup, non vengono modificate.
   py scripts/update-app.py --port COM5
 Per verificare, salvare e scrivere in un'unica esecuzione aggiungi --write.
 Il ripristino richiede --write e la copia precedente da 16 MiB della scheda.
-Usa --restore-0.5b-14-from BACKUP o la variante corrispondente alla versione salvata.
+Usa --restore-0.5b-14-from BACKUP per tornare alla 0.5b-14 o la variante
+corrispondente alla versione salvata. Il ripristino conserva la copia quotidiana.
 """
 import argparse
 from functools import reduce
@@ -114,6 +117,9 @@ VARIANTS = {
         (4156208, "463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1"),
         (4156752, "5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe"),
     ),
+    b"0.5e": (
+        (4179648, "8f58e41750707be6fc1ca0f1b4b17cb55d4d13d11a6cc22f936310d9444d4bbb"),
+    ),
 }
 VERSIONS = (*ORIGINALS, TARGET)
 RESTORE_FROM = {v: VERSIONS[i + 1:] for i, v in enumerate(ORIGINALS)}
@@ -132,10 +138,21 @@ def digest(blob):
 
 
 def supported_images(version):
+    """Immagini di partenza, comprese le revisioni precedenti con lo stesso nome."""
+    if version == TARGET:
+        return VARIANTS[version]
     return (ORIGINALS[version], *VARIANTS.get(version, ()))
 
 
-def image(data, exact=False):
+def release_identity(release):
+    lines = (release / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+    entries = [s for s in lines if s.endswith("  " + APP)]
+    check(len(entries) == 1 and len(entries[0]) == 66 + len(APP),
+          "SHA-256 assente, non valido o voce duplicata")
+    return (release / APP).stat().st_size, entries[0][:64]
+
+
+def _image_metadata(data, exact):
     check(112 <= len(data) <= SLOT and data[0] == 0xe9 and 1 <= data[1] <= 16
           and data[12:14] == b"\x09\x00" and data[23] == 1, "Immagine ESP32-S3 non valida")
     pos, checksum = 24, 0xef
@@ -155,21 +172,45 @@ def image(data, exact=False):
     if version == TARGET:
         check(BOARD_ID in data[:end] and b"T-Deck MAX" in data[:end] and b"jacceOS " + TARGET in data[:end]
               and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5e per T-Deck MAX")
+    return version, end + 32
+
+
+def _production(data):
+    check(not any(marker in data for marker in (b"JACCE5 ", b"0.5e DEV", b"power bench ")),
+          "App di sviluppo non installabile")
+
+
+def build_image(data):
+    """Solo analisi offline del compilato, prima della creazione del manifesto."""
+    version, _ = _image_metadata(data, exact=True)
+    check(version == TARGET, "Versione del compilato errata")
+    _production(data)
+    return version
+
+
+def image(data, exact=False, *, target_release=None):
+    """Con target_release, ammetti come 0.5e di destinazione solo il pacchetto di produzione."""
+    version, size = _image_metadata(data, exact)
+    # Il resto dello slot può contenere dati di un'immagine più grande.
+    identity = size, digest(data[:size])
+    if version == TARGET:
+        if target_release is not None:
+            check(identity not in supported_images(TARGET), "Questa revisione è consentita solo come origine")
+            _production(data)
+            check(identity == release_identity(target_release), "SHA-256 diverso dal manifesto della release")
+        else:
+            check(identity in supported_images(version) or identity == release_identity(ROOT / "release"),
+                  "App 0.5e non supportata. Richiesta un'immagine ufficiale")
     else:
         check(version in ORIGINALS, "Versione precedente non supportata")
-        # Ignora i byte oltre il limite dell'immagine nel suo slot.
-        size = end + 32
-        check((size, digest(data[:size])) in supported_images(version),
+        check(identity in supported_images(version),
               "App precedente non supportata. Richiesta una versione ufficiale o una build MAX riconosciuta")
     return version
 
 
 def load_app(release):
     app = (release / APP).read_bytes()
-    lines = (release / "SHA256SUMS").read_text(encoding="ascii").splitlines()
-    check([s for s in lines if s.endswith("  " + APP)] == [f"{digest(app)}  {APP}"],
-          "SHA-256 diverso dal manifesto della release o voce duplicata")
-    check(image(app, exact=True) == TARGET, "Versione del pacchetto errata")
+    check(image(app, exact=True, target_release=release) == TARGET, "Versione del pacchetto errata")
     return app
 
 
@@ -251,29 +292,22 @@ def daily_slot(folder, rom):
     return slot
 
 
-def save_before_update(folder, rom, data, current, temporary_app=None):
+def save_before_update(folder, rom, data, current):
     slot = daily_slot(folder, rom)
     if slot is None:
         backup(folder, data, current)
         return
     saved = slot.read_bytes()
     check_flash(saved)
-    if temporary_app is not None:
-        check(image(temporary_app, exact=True) == TARGET, "Diagnostica non valida")
-        end = OFFSET + len(temporary_app)
-        check(saved[OFFSET:end] != temporary_app, "Backup quotidiano contiene la diagnostica")
-        if data[OFFSET:end] == temporary_app:
-            print("Diagnostica temporanea. Mantengo il backup quotidiano verificato.")
-            return
     if saved == data:
         print("Backup quotidiano già aggiornato.")
         return
     backup(folder, data, current, replace=slot)
 
 
-def update(api, app, port, folder, write=False, baud=460800, *, temporary_app=None):
+def update(api, app, port, folder, write=False, baud=460800):
     check(port and "://" not in port, "Specifica una porta seriale locale")
-    version = image(app, exact=True)
+    version = image(app, exact=True, target_release=ROOT / "release")
     folder = backup_folder(folder)
     with api.detect_chip(port=port) as rom:
         check(rom.CHIP_NAME == "ESP32-S3", "La scheda non usa ESP32-S3")
@@ -296,11 +330,18 @@ def update(api, app, port, folder, write=False, baud=460800, *, temporary_app=No
         if version != TARGET:
             check(current in RESTORE_FROM[version],
                   "Il ripristino richiede una versione installata successiva a quella del backup")
-        print(f"Versione da scrivere {version.decode('ascii')}.")
-        save_before_update(folder, rom, data, current, temporary_app)
+        installed = data[OFFSET:OFFSET + len(app)] == app
+        if current == version and not installed:
+            print(f"Aggiornamento alla nuova revisione di jacceOS {version.decode('ascii')}.")
+        print(f"App di destinazione {version.decode('ascii')} · SHA-256 {digest(app)}")
+        if version != TARGET:
+            # La copia quotidiana potrebbe essere la fonte del ripristino.
+            backup(folder, data, current)
+        else:
+            save_before_update(folder, rom, data, current)
         if not write:
             print("Verifica completata senza scrittura. Usa --write per aggiornare.")
-        elif data[OFFSET:OFFSET + len(app)] == app:
+        elif installed:
             print("Immagine già installata. Nessuna scrittura.")
         else:
             print("Scrittura di app0 in corso. Non scollegare il cavo.")

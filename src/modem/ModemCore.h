@@ -139,11 +139,6 @@ public:
     bool setVolume(uint8_t level);
     bool sendSms(std::string_view number, std::string_view utf8_text, uint32_t client_id);
     bool simService(SimAction action,std::string_view code={},std::string_view next={});
-    bool trialGsm(bool manual=false);
-    void cancelTrialGsm();
-    uint32_t trialGsmFlags() const;
-    int trialCme() const { return trial_cme_; }
-    uint32_t radioTimeouts() const { return radio_timeouts_; }
     void acknowledgeSimChange();
 
     bool holdAwake(bool hold);
@@ -156,9 +151,13 @@ public:
     bool backupSnapshotPending() const { return snapshot_.active; }
     void cancelBackupSnapshot();
     bool muxReady() const { return mux_ready_; }
-    bool canParkMuxData() const {
+    bool muxCommandsIdle() const {
         return mux_ready_ && urc_route_ok_ && state_ == ModemState::Idle && !powering_off_ &&
-               !hold_awake_ && !pdp_.busy && !pending_.active && queue_.empty() && !consecutive_timeouts_;
+               !pdp_.busy && !pending_.active && queue_.empty() && !consecutive_timeouts_;
+    }
+    bool canParkMuxData() const { return !hold_awake_ && muxCommandsIdle(); }
+    bool canBatchPpp() const {
+        return hold_awake_ && sms_notify_ok_ && !supply_alarm_ && !ri_scan_pending_ && muxCommandsIdle();
     }
     bool muxPending() const;
     bool autoNetworkPending() const {
@@ -188,6 +187,7 @@ public:
     uint32_t droppedLines() const { return reader_.droppedLines(); }
 
 private:
+    friend struct ModemRegression;
     enum class Cmd : uint8_t {
 
         MarkSimCheck, MarkInitDone, MarkSweep,

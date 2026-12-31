@@ -17,7 +17,7 @@ function check(ok, error) {
   if (!ok) throw new InstallError(error);
 }
 
-// An immutable, same-origin artifact with two independent hashes. Never
+// A same-origin artifact with two independent hashes. Never
 // accept a user-supplied binary URL or an offset supplied by the manifest.
 export async function release(version) {
   check(/^0\.5[a-z](-[a-z]?\d+)?$/.test(version), 'package');
@@ -32,8 +32,17 @@ export async function release(version) {
   const manifest = await (await get('json')).json();
   check(manifest.version === version && manifest.table === table &&
     Array.isArray(manifest.apps) && manifest.apps.length > 0, 'package');
+  const hashes = new Set();
+  for (const entry of manifest.apps) {
+    check(Array.isArray(entry) && entry.length === 3, 'package');
+    const [name, size, hash] = entry;
+    check(typeof name === 'string' && /^0\.5[a-z](-[a-z]?\d+)?$/.test(name) &&
+      Number.isInteger(size) && size > 112 && size <= SLOT && size % 16 === 0 &&
+      typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash) && !hashes.has(hash), 'package');
+    hashes.add(hash);
+  }
   const [target, length, digest] = manifest.apps.at(-1);
-  check(target === version && Number.isInteger(length) && length > 112 && length <= SLOT, 'package');
+  check(target === version, 'package');
   const full = new Uint8Array(await (await get('bin')).arrayBuffer());
   const app = full.subarray(APP);
   check(app.length === length && app[0] === 0xe9 && app[12] === 9 && app[13] === 0 &&
@@ -41,6 +50,8 @@ export async function release(version) {
     await sha(full) === manifest.full && await sha(app) === digest &&
     await sha(full.subarray(0x8000,0x8c00)) === table &&
     erased(full.subarray(0x9000,APP)), 'package');
+  const contents = new TextDecoder('ascii').decode(app);
+  check(!['JACCE5 ', '0.5e DEV', 'power bench '].some(marker => contents.includes(marker)), 'package');
   return {version, app, full, apps: manifest.apps};
 }
 

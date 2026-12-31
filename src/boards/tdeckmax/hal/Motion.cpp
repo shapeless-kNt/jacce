@@ -239,6 +239,16 @@ void poll(uint32_t now){
  }
  if(counter.total!=lastSaved&&(counter.total-lastSaved>=100||now-lastPersist>=600000))saveCount();
 }
+// Only low-rate, interrupt-driven sensors may share the one-second
+// FIFO safety check. An unrelated UI wake must not restart this timer.
+uint32_t idleBudgetMs(uint32_t now) {
+    if (!state.ready || !configured || failures || irqHigh || rawWake || enabledFall ||
+        (!enabledSteps && !enabledWake) || (enabledSteps && !state.steps) ||
+        (enabledWake && (fifoLatency < 500 || !gestures.motion ||
+                         wakeId != BHY2_SENSOR_ID_ANY_MOTION_LP_WU))) return 0;
+    const uint32_t elapsed = now - lastPoll;
+    return elapsed < 1000 ? 1000 - elapsed : 1;
+}
 Reading reading(){return state;}
 bool rawActive(){return state.ready && rawWake;}
 void resetSteps(){counter.clear();state.count=0;saveCount();}

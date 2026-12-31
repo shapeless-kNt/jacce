@@ -1,4 +1,5 @@
 #include "FakeModem.h"
+#include "ModemTrials.h"
 #include "check.h"
 
 #include <algorithm>
@@ -1350,11 +1351,11 @@ TEST(gsm_trial_manual_home_selects_before_rejoin_without_changing_preferences) {
             p.step(500);
             CHECK(p.m->muxReady());
         }
-        CHECK(p.m->trialGsm(true) && !p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm(true) && !ModemRegression{*p.m}.trialGsm());
         p.step(3000);
         CHECK(p.result(11).flag && p.result(11).value==2 && p.mode==2);
         CHECK(p.manual && !p.dcs && db.armed && db.dcs && db.clears==0);
-        CHECK_EQ(p.m->trialGsmFlags(),0x107u+(mux ? 16u : 8u)+128+512+1024+2048+8192+16384+32768+2097152+
+        CHECK_EQ(ModemRegression{*p.m}.trialGsmFlags(),0x107u+(mux ? 16u : 8u)+128+512+1024+2048+8192+16384+32768+2097152+
                                       (7u<<22)+(7u<<25)+(1u<<31));
         CHECK(p.order({"AT+CNMP?","AT+CNBP?","AT+COPS?","AT+CPSI?","AT+CLCC","AT+COPS=2","AT+COPS?",
                        "AT+CREG?","AT+CEREG?","AT+CGATT?","AT+CGACT?","AT+CLCC","AT+COPS=?","AT+CLCC","AT+COPS=1,2,\"22201\",3",
@@ -1414,9 +1415,9 @@ TEST(gsm_trial_scan_uses_first_available_home_access_and_never_reattaches_betwee
             }
             return L(list+",,(0-4),(0-2)")+L("OK");
         };
-        CHECK(p.m->trialGsm(true));
+        CHECK(ModemRegression{*p.m}.trialGsm(true));
         p.step(5000);
-        const auto flags=p.m->trialGsmFlags();
+        const auto flags=ModemRegression{*p.m}.trialGsmFlags();
         const bool eligible=s==GsmFirst || s==EgprsFirst || s==ForbiddenDuplicate || s==LongReport;
         const bool valid=s!=Truncated && s!=Oversize && s!=Rejected;
         CHECK_EQ(p.result(11).flag,eligible);
@@ -1424,7 +1425,7 @@ TEST(gsm_trial_scan_uses_first_available_home_access_and_never_reattaches_betwee
         CHECK_EQ(bool(flags&4u),valid);
         CHECK_EQ(bool(flags&64u),valid && !eligible && s!=LateService);
         CHECK_EQ(bool(flags&256u),eligible && p.expectedAct==3);
-        CHECK_EQ(p.m->trialCme(),s==Rejected ? 30 : -1);
+        CHECK_EQ(ModemRegression{*p.m}.trialCme(),s==Rejected ? 30 : -1);
         CHECK_EQ(p.sent("AT+COPS=2"),1);
         CHECK_EQ(p.sent("AT+COPS=?"),1);
         CHECK_EQ(p.prefix("AT+COPS=1,"),int(eligible));
@@ -1460,11 +1461,11 @@ TEST(gsm_trial_scan_failure_or_cancel_keeps_receipt_and_cannot_select_from_late_
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm(true));
+        CHECK(ModemRegression{*p.m}.trialGsm(true));
         p.step(9500);
         if (s==Cancel || s==Timeout) {
             CHECK_EQ(p.sent("AT+COPS=?"),1);
-            if (s==Cancel) p.m->cancelTrialGsm();
+            if (s==Cancel) ModemRegression{*p.m}.cancelTrialGsm();
             else p.step(60000,50);
             p.feed(L("+COPS: (1,\"Home\",\"A\",\"22201\",3)")+L("OK"));
             p.step(500);
@@ -1472,7 +1473,7 @@ TEST(gsm_trial_scan_failure_or_cancel_keeps_receipt_and_cannot_select_from_late_
         CHECK(db.armed && !p.result(11).flag);
         CHECK_EQ(p.prefix("AT+COPS=1,"),0);
         CHECK_EQ(p.sent("AT+COPS=?"),int(s==Cancel || s==Timeout));
-        CHECK_EQ(p.m->trialGsmFlags()&(4u|64u|256u),0u);
+        CHECK_EQ(ModemRegression{*p.m}.trialGsmFlags()&(4u|64u|256u),0u);
         p.hook=base;
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
         p.step(7000);
@@ -1504,11 +1505,11 @@ TEST(gsm_trial_unquoted_numeric_operator_must_match_cell_and_access_technology) 
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm(true));
+        CHECK(ModemRegression{*p.m}.trialGsm(true));
         p.step(29500);
         CHECK(db.armed && p.manual);
         CHECK_EQ(p.result(11).flag,s==Valid);
-        CHECK_EQ((p.m->trialGsmFlags()&(1u<<23))!=0,s==Valid);
+        CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&(1u<<23))!=0,s==Valid);
         p.hook=base;
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
         p.step(2300);
@@ -1526,7 +1527,7 @@ TEST(gsm_trial_direct_operator_accepts_slow_selection_without_power_cycle_or_res
         if (c=="AT+COPS=1,2,\"22201\",3") return "";
         return base(c);
     };
-    CHECK(p.m->trialGsm(true));
+    CHECK(ModemRegression{*p.m}.trialGsm(true));
     p.step(3000);
     CHECK_EQ(p.prefix("AT+COPS=1,"),1);
     const auto commands=p.uart.cmds.size();
@@ -1537,7 +1538,7 @@ TEST(gsm_trial_direct_operator_accepts_slow_selection_without_power_cycle_or_res
     p.feed(L("OK")+L("+CEREG: 0")+L("+CREG: 1")+L("+CNSMOD: 2"));
     p.step(1200);
     CHECK(db.armed && p.result(11).flag && p.result(11).value==2);
-    CHECK((p.m->trialGsmFlags()&(1u<<23))!=0);
+    CHECK((ModemRegression{*p.m}.trialGsmFlags()&(1u<<23))!=0);
     CHECK(p.m->simService(SimAction::RadioMode,"2"));
     p.step(2200);
     CHECK(!db.armed && !p.manual && p.result(11).flag);
@@ -1567,18 +1568,18 @@ TEST(gsm_trial_packet_home_is_optional_for_voice_and_must_be_solicited) {
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm(direct));
+        CHECK(ModemRegression{*p.m}.trialGsm(direct));
         p.step(16500);
         CHECK(db.armed && p.result(11).flag && p.result(11).value==(direct ? 2 : 13));
-        CHECK_EQ((p.m->trialGsmFlags()&(1u<<24))!=0,s==Home || s==WithArea);
-        CHECK_EQ((p.m->trialGsmFlags()&(1u<<23))!=0,direct);
+        CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&(1u<<24))!=0,s==Home || s==WithArea);
+        CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&(1u<<23))!=0,direct);
         const auto count=p.sent("AT+CGREG?");
         CHECK_EQ(count,s==Roaming || s==Multiple ? 1 : direct && s!=Timeout ? 3 : 2);
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
         p.step(10000);
         CHECK(!db.armed && !p.manual && !p.dcs && p.mode==2 && p.result(11).flag);
         CHECK_EQ(p.sent("AT+CGREG?"),count);
-        CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+        CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
     }
 }
 
@@ -1594,9 +1595,9 @@ TEST(gsm_packet_probe_accepts_verified_cell_before_optional_cnsmod) {
         if (c.rfind("AT+COPS=1,",0)==0) return L("OK")+L("+CEREG: 0")+L("+CREG: 1");
         return reply;
     };
-    CHECK(p.m->trialGsm(true));
+    CHECK(ModemRegression{*p.m}.trialGsm(true));
     p.step(3500);
-    CHECK(p.m->trialGsmFlags()&(1u<<24));
+    CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
     CHECK_EQ(p.sent("AT+CGREG?"),1);
 }
 
@@ -1623,22 +1624,22 @@ TEST(gsm_packet_probe_joins_late_only_after_an_independent_home_cell_refresh) {
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm(direct));
+        CHECK(ModemRegression{*p.m}.trialGsm(direct));
         p.step(7300);
         CHECK(p.result(11).flag && db.armed && p.manual);
-        CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+        CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
         CHECK_EQ(reads.size(),1u);
         if (mux) CHECK(p.m->holdAwake(true));
         p.step(6500);
-        CHECK(p.m->trialGsmFlags()&(1u<<24));
+        CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
         CHECK(p.order({"AT+CGREG?","AT+CPSI?","AT+CGREG?"}));
         p.step(27000);
-        CHECK(p.m->trialGsmFlags()&(1u<<24));
+        CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
         CHECK(reads.size()>=5 && reads.size()<=7);
         for (size_t j=1;j<reads.size();++j) CHECK(reads[j]-reads[j-1]>=6000u);
         if (mux) p.m->holdAwake(false);
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
-        CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+        CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
         const auto before=reads.size();
         p.step(42000,50);
         CHECK_EQ(reads.size(),before);
@@ -1659,16 +1660,16 @@ TEST(gsm_packet_probe_revokes_roaming_changed_network_and_lost_identity_even_wit
             if (c=="AT+CGREG?") return L("+CGREG: 1,1")+(p.sent(c)==2 ? "" : L("OK"));
             return base(c);
         };
-        CHECK(p.m->trialGsm(true));
+        CHECK(ModemRegression{*p.m}.trialGsm(true));
         p.step(3500);
-        CHECK(p.m->trialGsmFlags()&(1u<<24));
+        CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
         p.step(5200);
         CHECK_EQ(p.sent("AT+CGREG?"),2);
         p.feed(L(event));
-        CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+        CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
         p.feed(L("OK"));
         p.step(16000);
-        CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+        CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
         CHECK_EQ(p.sent("AT+CGREG?"),2);
     }
 }
@@ -1678,15 +1679,15 @@ TEST(gsm_packet_probe_grant_expires_while_busy_and_stops_after_measurement) {
     DcsPhone p(db);
     p.direct=true;
     p.resp["AT+CGREG?"]=L("+CGREG: 1,1")+L("OK");
-    CHECK(p.bootToIdle() && p.m->trialGsm(true));
+    CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm(true));
     p.step(5000);
-    CHECK(p.m->trialGsmFlags()&(1u<<24));
+    CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
     p.clock.t+=12001u; // No opportunity to tick in the interval.
-    CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+    CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
     p.step(300);
-    CHECK(p.m->trialGsmFlags()&(1u<<24));
+    CHECK(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24));
     p.step(170000,50);
-    CHECK(!(p.m->trialGsmFlags()&(1u<<24)));
+    CHECK(!(ModemRegression{*p.m}.trialGsmFlags()&(1u<<24)));
     const auto count=p.sent("AT+CGREG?");
     p.step(60000,50);
     CHECK_EQ(p.sent("AT+CGREG?"),count);
@@ -1706,11 +1707,11 @@ TEST(gsm_trial_manual_cancel_and_reset_never_rerun_selection) {
             if (c=="AT+COPS=1,2,\"22201\",3") return "";
             return base(c);
         };
-        CHECK(p.m->trialGsm(true));
+        CHECK(ModemRegression{*p.m}.trialGsm(true));
         p.step(3000);
         CHECK(db.armed && p.mode==2 && !p.dcs);
         if (cancel) {
-            p.m->cancelTrialGsm();
+            ModemRegression{*p.m}.cancelTrialGsm();
             p.detached=false; p.manual=true;
             p.feed(L("OK"));
             p.step(650);
@@ -1738,7 +1739,7 @@ TEST(gsm_trial_roundtrip_is_one_shot_and_never_a_profile_change) {
     for (bool mux:{false,true}) {
         TrialStore db;
         DcsPhone p(db);
-        CHECK(!p.m->trialGsm() && p.bootToIdle());
+        CHECK(!ModemRegression{*p.m}.trialGsm() && p.bootToIdle());
         if (mux) {
             CHECK(p.m->requestMux());
             p.step(6500);
@@ -1749,14 +1750,14 @@ TEST(gsm_trial_roundtrip_is_one_shot_and_never_a_profile_change) {
             if (c=="AT+CNMP=13" || c=="AT+CNMP=2" || c=="AT+CGATT=0" || c=="AT+CGATT=1") CHECK(db.armed);
             return base(c);
         };
-        CHECK(p.m->trialGsm() && !p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm() && !ModemRegression{*p.m}.trialGsm());
         p.step(6500);
         CHECK(db.armed && p.mode==13 && p.result(11).flag && p.result(11).value==13);
-        CHECK(p.packet && (p.m->trialGsmFlags()&56u)==24u);
-        CHECK_EQ(p.m->trialGsmFlags(),24u+1024+2048+4096+8192+16384+32768+65536+2097152+
+        CHECK(p.packet && (ModemRegression{*p.m}.trialGsmFlags()&56u)==24u);
+        CHECK_EQ(ModemRegression{*p.m}.trialGsmFlags(),24u+1024+2048+4096+8192+16384+32768+65536+2097152+
                                       (7u<<25)+(1u<<31));
         CHECK(p.manual && p.dcs);
-        CHECK(!p.m->trialGsm() && !p.m->simService(SimAction::RadioMode,"38"));
+        CHECK(!ModemRegression{*p.m}.trialGsm() && !p.m->simService(SimAction::RadioMode,"38"));
         CHECK(p.m->simService(SimAction::Info));
         p.step(6500);
         CHECK(db.seen.mode==2 && db.choices.empty() && !db.incomplete);
@@ -1766,8 +1767,8 @@ TEST(gsm_trial_roundtrip_is_one_shot_and_never_a_profile_change) {
         CHECK(p.mode==2 && p.result(11).flag && p.result(11).value==2);
         CHECK_EQ(p.sent("AT+CNMP=13"),1);
         CHECK_EQ(p.sent("AT+CNMP=2"),1);
-        CHECK(p.packet && (p.m->trialGsmFlags()&56u)==56u);
-        CHECK_EQ(p.m->trialGsmFlags()&(131072+262144),131072u+262144u);
+        CHECK(p.packet && (ModemRegression{*p.m}.trialGsmFlags()&56u)==56u);
+        CHECK_EQ(ModemRegression{*p.m}.trialGsmFlags()&(131072+262144),131072u+262144u);
         CHECK(!p.manual && !p.dcs);
         CHECK_EQ(p.sent("AT+CGATT?"),1);
         CHECK_EQ(p.prefix("AT+CGATT="),0);
@@ -1780,7 +1781,7 @@ TEST(gsm_trial_dcs_accepts_home_cell_id_with_alpha_operator_without_cached_numer
     TrialStore db;
     DcsPhone p(db);
     p.resp["AT+COPS?"]=L("+COPS: 0,0,\"Sample Network\",7")+L("OK");
-    CHECK(p.bootToIdle() && p.m->trialGsm());
+    CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
     p.step(7200);
     CHECK(db.armed && p.manual && p.dcs && p.result(11).flag);
     CHECK(p.order({"AT+CNBP?","AT+COPS?","AT+CPSI?","AT+CLCC","AT+CNBP="+std::string(testDcs),
@@ -1818,7 +1819,7 @@ TEST(gsm_trial_dcs_unqualified_identity_or_band_mask_cannot_change_modem_setting
             if (s==Lost && c=="AT+CPSI?") return L("+CPSI: NO SERVICE, Low Power Mode")+L("OK");
             return base(c);
         };
-        CHECK(p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm());
         p.step(500);
         CHECK(!p.result(11).flag && !db.armed && !db.arms && db.choices.empty());
         CHECK_EQ(p.prefix("AT+CNMP="),0);
@@ -1832,14 +1833,14 @@ TEST(gsm_trial_dcs_cancel_at_band_and_no_service_barriers_leaves_verified_recove
     for (bool switched:{false,true}) {
         TrialStore db;
         DcsPhone p(db);
-        CHECK(p.bootToIdle() && p.m->trialGsm());
+        CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
         p.step(switched ? 4900 : 400);
         CHECK(db.armed && p.dcs && !p.detached && p.mode==(switched ? 13 : 2));
-        p.m->cancelTrialGsm();
+        ModemRegression{*p.m}.cancelTrialGsm();
         p.step(500);
-        CHECK(!p.result(11).flag && (p.m->trialGsmFlags()&524288u));
+        CHECK(!p.result(11).flag && (ModemRegression{*p.m}.trialGsmFlags()&524288u));
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
-        p.m->cancelTrialGsm();
+        ModemRegression{*p.m}.cancelTrialGsm();
         p.step(6800);
         CHECK(!db.armed && !p.manual && !p.dcs && p.mode==2 && p.result(11).flag);
         CHECK_EQ(p.sent("AT+CNMP=13"),int(switched));
@@ -1852,7 +1853,7 @@ TEST(gsm_trial_dcs_cancel_at_band_and_no_service_barriers_leaves_verified_recove
 TEST(gsm_trial_dcs_cannot_continue_on_sim_removal_or_restore_to_other_sim) {
     TrialStore db;
     DcsPhone p(db);
-    CHECK(p.bootToIdle() && p.m->trialGsm());
+    CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
     p.step(500);
     CHECK(db.armed && p.dcs);
     p.feed(L("+SIMCARD: REMOVED"));
@@ -1890,12 +1891,12 @@ TEST(gsm_trial_dcs_requires_inactive_contexts_home_gsm_and_dcs_channel) {
                 return L("+COPS: 1,2,\"22201\",7")+L("OK");
             return base(c);
         };
-        CHECK(p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm());
         p.step(34000);
         CHECK(db.armed && p.dcs && !p.result(11).flag);
-        CHECK((p.m->trialGsmFlags()&(524288u|65536u))==524288u);
+        CHECK((ModemRegression{*p.m}.trialGsmFlags()&(524288u|65536u))==524288u);
         CHECK_EQ(p.prefix("AT+COPS=1,"),s==StillAttached || s==ContextActive ? 0 : 1);
-        const auto flags=p.m->trialGsmFlags();
+        const auto flags=ModemRegression{*p.m}.trialGsmFlags();
         CHECK_EQ(bool(flags&(1u<<28)),s==SelectionRefused);
         CHECK_EQ(bool(flags&(1u<<30)),s==OtherCell || s==WrongBand || s==StillLte);
         CHECK_EQ(bool(flags&(1u<<31)),s==OtherCell || s==WrongBand || s==StillLte);
@@ -1937,14 +1938,14 @@ TEST(gsm_trial_dcs_only_selects_with_fresh_proof_of_no_search_and_no_data) {
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm());
         p.step(7100);
         CHECK_EQ(p.result(11).flag,s==Eps11);
         CHECK_EQ(p.prefix("AT+COPS=1,"),s==Eps11 ? 1 : 0);
         CHECK_EQ(p.sent("AT+COPS=2"),0);
         CHECK_EQ(p.prefix("AT+CGATT="),0);
-        CHECK_EQ(p.m->trialCme(),-1);
-        const auto f=p.m->trialGsmFlags();
+        CHECK_EQ(ModemRegression{*p.m}.trialCme(),-1);
+        const auto f=ModemRegression{*p.m}.trialGsmFlags();
         CHECK_EQ(bool(f&(1u<<25)),s!=CsSearch && s!=CsHome && s!=CsUnknown);
         CHECK_EQ(bool(f&(1u<<26)),s!=CsSearch && s!=CsHome && s!=CsUnknown && s!=EpsSearch && s!=EpsHome);
         CHECK_EQ(bool(f&(1u<<27)),s==Eps11 || s==MalformedPdp || s==LateCs || s==LateSearch || s==LineBusy);
@@ -1975,7 +1976,7 @@ TEST(gsm_trial_selection_deadline_and_failure_detail_are_independent_for_each_tr
             }
             return base(c);
         };
-        CHECK(p.m->trialGsm(direct));
+        CHECK(ModemRegression{*p.m}.trialGsm(direct));
         p.step(direct ? 3000 : 6500);
         CHECK_EQ(p.sent(command),1);
         if (s==Delayed || s==Silent) {
@@ -1989,18 +1990,18 @@ TEST(gsm_trial_selection_deadline_and_failure_detail_are_independent_for_each_tr
         }
         p.step(30000,50);
         CHECK(p.result(11).flag==(s==Delayed));
-        const auto f=p.m->trialGsmFlags();
+        const auto f=ModemRegression{*p.m}.trialGsmFlags();
         CHECK_EQ(bool(f&(1u<<28)),s==Rejected);
         CHECK_EQ(bool(f&(1u<<29)),s==Silent);
         CHECK_EQ(bool(f&(1u<<30)),s==FailedRead || s==NoService);
         CHECK_EQ(bool(f&(1u<<31)),s!=Rejected && s!=Silent);
         const int cme=s==Rejected ? 32 : s==FailedRead ? 31 : s==NoService ? 30 : -1;
-        CHECK_EQ(p.m->trialCme(),cme);
+        CHECK_EQ(ModemRegression{*p.m}.trialCme(),cme);
         p.hook=base;
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
         p.step(7500);
         CHECK(!db.armed && !p.manual && !p.dcs && p.mode==2 && p.result(11).flag);
-        CHECK_EQ(p.m->trialCme(),cme);
+        CHECK_EQ(ModemRegression{*p.m}.trialCme(),cme);
         CHECK_EQ(p.prefix("AT+COPS=1,"),1);
         CHECK_EQ(p.sent("AT+COPS=2"),int(direct));
         CHECK_EQ(p.prefix("AT+CGATT="),0);
@@ -2012,7 +2013,7 @@ TEST(gsm_trial_dcs_restore_receipt_survives_each_unconfirmed_readback) {
     for (auto s:{BadOperator,ManualAgain,ForeignBands,MaskIgnored,ModeChanged,FinalManual}) {
         TrialStore db;
         DcsPhone p(db);
-        CHECK(p.bootToIdle() && p.m->trialGsm());
+        CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
         p.step(7200);
         CHECK(db.armed && p.manual && p.dcs && p.result(11).flag);
         const auto base=p.hook;
@@ -2028,7 +2029,7 @@ TEST(gsm_trial_dcs_restore_receipt_survives_each_unconfirmed_readback) {
         CHECK(p.m->simService(SimAction::RadioMode,"2"));
         p.step(29000);
         CHECK(db.armed && !db.clears && !p.result(11).flag);
-        CHECK((p.m->trialGsmFlags()&1048576u)!=0);
+        CHECK((ModemRegression{*p.m}.trialGsmFlags()&1048576u)!=0);
         if (s==BadOperator) CHECK_EQ(p.sent("AT+COPS=0"),0);
         if (s==ForeignBands) CHECK_EQ(p.prefix("AT+CNBP="),1);
         p.hook=base;
@@ -2043,7 +2044,7 @@ TEST(gsm_trial_dcs_restore_receipt_survives_each_unconfirmed_readback) {
 TEST(gsm_trial_dcs_recovers_after_uart_loss_without_packet_changes) {
     TrialStore db;
     DcsPhone p(db);
-    CHECK(p.bootToIdle() && p.m->trialGsm());
+    CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
     p.step(6500);
     CHECK(p.mode==13 && db.armed);
     loseRegistrationChannel(p);
@@ -2053,7 +2054,7 @@ TEST(gsm_trial_dcs_recovers_after_uart_loss_without_packet_changes) {
     CHECK_EQ(p.prefix("AT+CGATT="),0);
     CHECK_EQ(p.sent("AT+CNMP=13"),1);
     CHECK_EQ(p.sent("AT+CNMP=2"),1);
-    CHECK_EQ((p.m->trialGsmFlags()&56u),56u);
+    CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&56u),56u);
 }
 
 TEST(gsm_trial_verified_modem_restart_cannot_replay_stale_plmn_or_consume_import) {
@@ -2061,7 +2062,7 @@ TEST(gsm_trial_verified_modem_restart_cannot_replay_stale_plmn_or_consume_import
         TrialStore db;
         DcsPhone p(db);
         p.direct=direct;
-        CHECK(p.bootToIdle() && p.m->trialGsm(direct));
+        CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm(direct));
         p.step(7000);
         CHECK(db.armed && p.manual);
         db.wanted.operator_set=true;
@@ -2087,13 +2088,13 @@ TEST(gsm_trial_dcs_never_claims_an_unconfirmed_selection) {
     DcsPhone p(db);
     CHECK(p.bootToIdle());
     p.persistMode=false;
-    CHECK(p.m->trialGsm());
+    CHECK(ModemRegression{*p.m}.trialGsm());
     p.step(6500);
     CHECK(db.armed && p.mode==2 && !p.result(11).flag);
-    CHECK_EQ((p.m->trialGsmFlags()&56u),8u);
+    CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&56u),8u);
     CHECK(p.m->simService(SimAction::RadioMode,"2"));
     p.step(6500);
-    CHECK_EQ((p.m->trialGsmFlags()&56u),40u);
+    CHECK_EQ((ModemRegression{*p.m}.trialGsmFlags()&56u),40u);
     CHECK_EQ(p.prefix("AT+CGATT"),0);
     CHECK(!db.armed && db.clears==1 && p.packet);
     CHECK_EQ(p.sent("AT+CNMP=2"),0);
@@ -2130,7 +2131,7 @@ TEST(gsm_trial_preexisting_receipt_recovers_packet_domain_only_when_needed) {
         const int writes=(scenario==AlreadyAttached || scenario==Ambiguous) ? 0 : 1;
         CHECK_EQ(p.sent("AT+CGATT=1"),writes);
         if (scenario==Ambiguous || scenario==Refused || scenario==FailedVerify) {
-            CHECK(db.armed && !p.packet && (p.m->trialGsmFlags()&512u));
+            CHECK(db.armed && !p.packet && (ModemRegression{*p.m}.trialGsmFlags()&512u));
             p.hook=base;
             CHECK(p.m->simService(SimAction::RadioMode,"2"));
             p.step(500);
@@ -2157,7 +2158,7 @@ TEST(gsm_trial_refuses_stale_auto_ambiguous_read_and_storage_failure) {
             return base(c);
         };
         db.failArm=scenario==3;
-        CHECK(p.m->trialGsm());
+        CHECK(ModemRegression{*p.m}.trialGsm());
         p.step(6500);
         CHECK(!p.result(11).flag && !db.armed && !db.clears && db.choices.empty());
         CHECK_EQ(db.arms,unsigned(scenario==3));
@@ -2171,7 +2172,7 @@ TEST(gsm_trial_reboots_restore_only_the_original_sim_after_fresh_readback) {
         TrialStore db;
         {
             DcsPhone p(db);
-            CHECK(p.bootToIdle() && p.m->trialGsm());
+            CHECK(p.bootToIdle() && ModemRegression{*p.m}.trialGsm());
             p.step(6500);
             CHECK(db.armed && p.mode==13);
         }
@@ -2355,8 +2356,8 @@ TEST(manual_gsm_startup_timeout_is_distinct_from_a_cnmp_request) {
         CHECK(p.m->error()==ErrorReason::Unresponsive);
         const unsigned limit=scenario==1 ? 10400 : 67400;
         CHECK(p.clock.t-sent>=limit && p.clock.t-sent<limit+100);
-        CHECK_EQ(bool(p.m->radioTimeouts()&4096),scenario==1);
-        CHECK((p.m->radioTimeouts()&(2048|256|16))==(2048|256|16));
+        CHECK_EQ(bool(ModemRegression{*p.m}.radioTimeouts()&4096),scenario==1);
+        CHECK((ModemRegression{*p.m}.radioTimeouts()&(2048|256|16))==(2048|256|16));
         CHECK(p.sent("AT+CNMP=13")==0);
     }
 }
@@ -2408,7 +2409,7 @@ TEST(gsm_stalled_startup_replay_releases_only_confirmed_idle_operator_once) {
         p.startReplay();
         p.step(15900,50);
         CHECK(!p.released && !p.m->registered());
-        CHECK_EQ(p.m->radioTimeouts(),2304u);
+        CHECK_EQ(ModemRegression{*p.m}.radioTimeouts(),2304u);
         p.step(6000,50);
         CHECK(p.released && p.m->registered() && p.mode==2);
         CHECK(p.order({p.selection,"AT+CSQ","AT+CICCID","AT+CIMI","AT+CNMP?","AT+CREG?","AT+CEREG?","AT+CLCC",

@@ -16,8 +16,4 @@ void tick(uint32_t now_ms, const power::PowerState& s);
 void flush();
 bool flushForBackup();
 
-void print();
-
-void tail(size_t rows);
-
 }

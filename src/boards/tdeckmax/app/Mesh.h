@@ -61,6 +61,4 @@ bool hubConnected();
 bool needsRrcImport();
 void setUplink(net::Uplink uplink, bool newAddress = false);
 
-bool command(const char* line);
-
 }

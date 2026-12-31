@@ -38,7 +38,6 @@
 #include "app/ModemBackup.h"
 #include "usbnet/UsbStorage.h"
 #include "usbnet/SerialSession.h"
-#include "app/FieldCheck.h"
 #include "app/FirmwareBackend.h"
 #include "app/DataLink.h"
 #include "app/BluetoothChat.h"
@@ -46,7 +45,6 @@
 #include "app/PowerLog.h"
 #include "app/PowerManager.h"
 #include "power/EnergyPolicy.h"
-#include "app/RrcConsole.h"
 #include "app/Telephony.h"
 #include "config/BoardConfig.h"
 #include "entropy/EspEntropySource.h"
@@ -95,8 +93,6 @@ Session session;
 __attribute__((constructor(110))) static void chargeOnlyAtBoot() {
     usbBusAttach(false);
 }
-void benchStart(uint32_t seconds, bool sleep);
-void benchPrintLast();
 
 namespace {
 
@@ -105,7 +101,7 @@ SemaphoreHandle_t uiWake = nullptr;
 uint32_t uiBusyUntil = 0;
 bool uiBusyActive = false;
 volatile bool touchMasked = false, bootMasked = false, imuMasked=false;
-bool imuReady = false;
+bool imuReady = false, imuWakeReady = false;
 bool touchWakeReady = false, bootWakeReady = false;
 bool imuPowered = false, imuRailKnown = false;
 uint32_t imuRetryAt = 0;
@@ -143,7 +139,7 @@ void IRAM_ATTR onBootInt() {
 // light-sleep wake bit can still reject sleep while the device holds its line active.
 struct LevelWakeGuard {
     uint32_t since = 0;
-    bool tracking = false, paused = false;
+    bool tracking = false, paused = false, proven = false;
 
     void service(uint32_t now, uint8_t gpio, bool high, volatile bool& masked) {
         if (!masked) return;
@@ -165,13 +161,36 @@ struct LevelWakeGuard {
         paused = false;
         // A new level may trigger the ISR synchronously on enable.
         masked = false;
-        if (!jacce::fw::pm::rearm(gpio, high)) masked = true;
+        if (!jacce::fw::pm::rearm(gpio, high)) {
+            masked = true;
+            paused = gpio_wakeup_disable(pin) == ESP_OK;
+        } else proven = true;
     }
 } imuWakeGuard, touchWakeGuard;
 
-void rearmUiWakePins(uint32_t now) {
-    touchWakeGuard.service(now, TOUCH_INT, false, touchMasked);
-    imuWakeGuard.service(now, IMU_INT, true, imuMasked);
+void rearmUiWakePins(uint32_t now, bool touchReady) {
+    auto check = [now](LevelWakeGuard& guard, uint8_t pin, bool high, volatile bool& masked,
+                       bool& ready, void (*handler)()) {
+        namespace pm = jacce::fw::pm;
+        if (ready) {
+            guard.service(now, pin, high, masked);
+            // An interrupt can also arrive during register readback.
+            if (masked || pm::wakeArmed(pin, high) || masked) return;
+        } else if (guard.paused && now - guard.since < 2000u) return;
+        pm::wakeDetach(pin);
+        guard = {};
+        masked = false;
+        ready = pm::wakeAttach(pin, high, handler);
+        if (ready && !pm::wakeArmed(pin, high) && !masked) ready = false;
+        if (!ready) {
+            pm::wakeDetach(pin);
+            masked = false;
+            guard.paused = true;
+            guard.since = now;
+        }
+    };
+    if (touchReady) check(touchWakeGuard, TOUCH_INT, false, touchMasked, touchWakeReady, onTouchInt);
+    if (imuReady) check(imuWakeGuard, IMU_INT, true, imuMasked, imuWakeReady, onImuInt);
 }
 
 constexpr int16_t kW = TFT_WIDTH;
@@ -434,6 +453,7 @@ void jacceMotionEnabled(bool enabled) {
     if (imuRailKnown && enabled == imuReady && enabled == imuPowered) return;
     if (!enabled && imuReady) {
         fw::pm::wakeDetach(IMU_INT);
+        imuWakeReady = false;
         imuWakeGuard = {};
         imuMasked = false;
         hal::motion::end();
@@ -454,7 +474,7 @@ void jacceMotionEnabled(bool enabled) {
     }
     if (!enabled) return;
     imuReady = hal::motion::begin();
-    if (imuReady) fw::pm::wakeAttach(IMU_INT, true, onImuInt);
+    if (imuReady) imuWakeReady = fw::pm::wakeAttach(IMU_INT, true, onImuInt);
     else {
         // Do not keep a failed sensor powered between retries.
         imuRailKnown = expander.set(XL9555_IMU_1V8_EN, false);
@@ -465,6 +485,13 @@ void jacceMotionEnabled(bool enabled) {
 
 uint32_t jacceEpdRefreshes() { return panel.policy().partialCount() + panel.policy().fullCount(); }
 uint16_t jacceRails() { return expander.outputs(); }
+
+// Battery sampling only. Read the actual expander pins P00..P12,
+// independently of the output latch. Floating P13..P17 are excluded.
+uint16_t jacceMeasuredRails() {
+    uint16_t pins;
+    return expander.readInputs(pins) ? uint16_t(pins & 0x07ffu) : UINT16_MAX;
+}
 
 namespace {
 bool serviceRequested = false, serviceCard = false;
@@ -521,283 +548,7 @@ void jacceAlertVibration(bool on) {
     if (!on) haptics.stop();
 }
 void jacceHaptic(uint8_t effect) { if(!haptics.ready())return; hapticPlaying = haptics.play(effect) || hapticPlaying; }
-void jacceAudioSlotEnergy(double& left, double& right);
-uint8_t jacceAudioEffectiveMaster();
-
 namespace {
-
-void audioTest() {
-    handheld::voice::AudioDevice dev;
-    if (!dev.prepare(30, true)) {
-        Serial.println("[audio] ES8311 capture did not start");
-        return;
-    }
-    int16_t pcm[160];
-    int64_t sum = 0, sq = 0;
-    int peak = 0;
-    size_t n = 0, chunks = 0;
-    const uint32_t t0 = millis();
-    for (int i = 0; i < 100; ++i) {
-        if (dev.read(pcm, 160) != 160) continue;
-        ++chunks;
-        for (int16_t v : pcm) {
-            sum += v;
-            sq += int64_t(v) * v;
-            peak = std::max(peak, std::abs(int(v)));
-            ++n;
-        }
-    }
-    const double mean = n ? double(sum) / n : 0, rms = n ? std::sqrt(double(sq) / n - mean * mean) : 0;
-    Serial.printf("[audio] mic: %u/100 chunks in %lu ms (expect ~2000), RMS %.1f, peak %d, DC %.1f (8 kHz, 16 bit)\n",
-                  unsigned(chunks), (unsigned long)(millis() - t0), rms, peak, mean);
-    double l = 0, r = 0;
-    jacceAudioSlotEnergy(l, r);
-    Serial.printf("[audio] slot RMS left %.1f right %.1f (16 kHz)\n", std::sqrt(l / 32000.0), std::sqrt(r / 32000.0));
-    const uint8_t level = jacceAudioEffectiveMaster();
-    if (level == 0) {
-        Serial.println("[audio] tone skipped (muted or zero master volume)");
-        dev.end();
-        return;
-    }
-    if (!dev.capture(false)) {
-        Serial.println("[audio] ES8311 playback did not start");
-        dev.end();
-        return;
-    }
-    unsigned written = 0;
-    for (int i = 0; i < 20; ++i) {
-        for (int k = 0; k < 160; ++k) pcm[k] = int16_t(8000 * std::sin(2 * M_PI * 1000.0 * (i * 160 + k) / 8000.0));
-        if (dev.write(pcm, 160) != 160) break;
-        ++written;
-    }
-    const bool drained = dev.drain();
-    dev.end();
-    Serial.printf("[audio] tone 1 kHz: master %u, I2S %u/20, drain %s, audible output unverified\n",
-                  unsigned(level), written, drained ? "OK" : "failed");
-}
-
-#if JACCE_ENABLE_DEV_CONSOLE
-void pollConsole(bool unlocked) {
-    static char line[201];
-    static size_t len = 0;
-    if (!unlocked) {
-        len = 0;
-        for (unsigned i=0; i<256 && Serial.available(); ++i) Serial.read();
-        return;
-    }
-    while (Serial.available()) {
-        uiBusy();
-        const char c = char(Serial.read());
-        if (c == '\r' || c == '\n') {
-            line[len] = 0;
-            if (!len) {
-            } else if (!std::strcmp(line, "power")) {
-                jacce::fw::powerlog::print();
-                Serial.printf("[pwr] UI loop: %lu passes since the last look, short pace for: %02x (1 input, 2 voice "
-                              "note, 4 touch down, 8 panel, 10 touch INT, 20 BOOT)\n",
-                              (unsigned long)uiPasses, unsigned(uiBusyWhy));
-                uiPasses = 0;
-                uiBusyWhy = 0;
-                benchPrintLast();
-            } else if (!std::strcmp(line, "power why")) {
-                jacce::fw::pm::printWhyAwake();
-            } else if (!std::strcmp(line, "power tasks")) {
-                jacce::fw::pm::printTasks(5000);
-            } else if (!std::strcmp(line, "power trysleep")) {
-                jacce::fw::pm::trySleep(200);
-            } else if (!std::strcmp(line, "power flush")) {
-                jacce::fw::powerlog::flush();
-                jacce::fw::powerlog::print();
-            } else if (!std::strncmp(line, "power log", 9)) {
-                jacce::fw::powerlog::tail(line[9] ? size_t(std::atoi(line + 9)) : 10);
-            } else if (!std::strcmp(line, "power sleep on") || !std::strcmp(line, "power sleep off")) {
-
-                jacce::fw::pm::setLightSleep(line[13] == 'n', true);
-                jacce::fw::powerlog::print();
-            } else if (!std::strcmp(line, "touch lp on") || !std::strcmp(line, "touch lp off")) {
-
-                const bool on = line[10] == 'n';
-                Serial.printf("[touch] low-power scan %s: %s\n", on ? "on" : "off",
-                              touch.lowPowerScan(on) ? "sent" : "NOT acknowledged");
-            } else if (!std::strcmp(line, "rail imu on") || !std::strcmp(line, "rail imu off")) {
-
-                const bool on = line[10] == 'n';
-                jacceMotionEnabled(on);
-                delay(50);
-                Serial.printf("[io] IMU 1.8 V rail %s; I2C answers:", on ? "on" : "off");
-                for (const uint8_t a : {uint8_t(ES8311_I2C_ADDR), uint8_t(TOUCH_I2C_ADDR_1), uint8_t(XL9555_ADDR),
-                                        uint8_t(IMU_I2C_ADDR), uint8_t(KB_I2C_ADDR), uint8_t(FUEL_GAUGE_ADDR),
-                                        uint8_t(HAPTIC_I2C_ADDR), uint8_t(CHARGER_ADDR_SY6970)}) {
-                    const jacce::hal::I2cGuard i2c;
-                    Wire.beginTransmission(a);
-                    Serial.printf(" %02X=%s", a, Wire.endTransmission() == 0 ? "yes" : "no");
-                }
-                Serial.println();
-            } else if (!std::strcmp(line, "power floor 40") || !std::strcmp(line, "power floor 80")) {
-                jacce::fw::pm::setCpuFloor(uint16_t(std::atoi(line + 12)));
-                jacce::fw::powerlog::print();
-            } else if (!std::strncmp(line, "power bench ", 12)) {
-
-                benchStart(uint32_t(std::atoi(line + 12)), std::strstr(line + 12, "sleep") != nullptr);
-            } else if (!std::strcmp(line, "lte up")) {
-                backend.consoleData(true);
-            } else if (!std::strcmp(line, "apn")) {
-                if (jacce::ui::shell::ownerUnlocked()) jacce::fw::phone::pdp("");
-            } else if (!std::strncmp(line, "apn ", 4)) {
-                if (!backend.simService(jacce::modem::SimAction::SetApn, line + 4, {}))
-                    Serial.println("[lte] invalid APN or modem busy");
-            } else if (!std::strcmp(line, "antenna internal") || !std::strcmp(line, "antenna external")) {
-
-                jacceLoraAntenna(line[8] == 'e');
-            } else if (!std::strcmp(line, "lte down")) {
-                backend.consoleData(false);
-            } else if (!std::strncmp(line, "ifac ", 5)) {
-
-                char which[8] = {}, name[65] = {}, pass[65] = {};
-                const int n = std::sscanf(line + 5, "%7s %64s %64s", which, name, pass);
-                const bool lora = !std::strcmp(which, "lora"), hub = !std::strcmp(which, "hub");
-                const bool off = n == 2 && !std::strcmp(name, "off");
-                if ((!lora && !hub) || (n != 3 && !off)) {
-                    Serial.println(TR("[rns] usage: ifac <lora|hub> <network_name> <passphrase> | ifac <lora|hub> off"));
-                } else {
-                    auto& st = jacce::ui::shell::model().settings;
-                    jacce::model::Ifac& f = lora ? st.lora_ifac : st.hub_ifac;
-                    f = off ? jacce::model::Ifac{} : jacce::model::Ifac{name, pass};
-                    jacce::ui::shell::settingsChanged();
-                    Serial.printf("[rns] IFAC for %s %s (saved, applied live)\n", lora ? "LoRa" : "the hub",
-                                  off ? "removed" : "set");
-                }
-                std::memset(line, 0, sizeof line);
-                std::memset(pass, 0, sizeof pass);
-            } else if (!std::strncmp(line, "hub ", 4)) {
-
-                char host[128];
-                unsigned port = 0;
-                if (std::sscanf(line + 4, "%127s %u", host, &port) != 2 || !port || port > 65535) {
-                    Serial.println(TR("[lte] usage: hub <host> <port>"));
-                } else {
-                    auto& st = jacce::ui::shell::model().settings;
-                    st.hub_host = host;
-                    st.hub_port = uint16_t(port);
-                    jacce::ui::shell::settingsChanged();
-                    Serial.println("[net] hub saved, applied live");
-                }
-            } else if ((!std::strncmp(line, "rrc connect ", 12) && std::strlen(line) == 12 + 32) ||
-                       !std::strcmp(line, "rrc off")) {
-
-                backend.rrcConnect(line[4] == 'c' ? std::string(line + 12) : std::string());
-                Serial.println(line[4] == 'c' ? "[rrc] connect" : "[rrc] off");
-            } else if (!std::strncmp(line, "memo ", 5) && std::strlen(line) == 5 + 32) {
-                backend.startMemo(backend.openConversation(jacce::model::Kind::Lxmf, line + 5, ""));
-            } else if (!std::strcmp(line, "inbox")) {
-
-                auto& m = jacce::ui::shell::model();
-                const jacce::model::Conversation* top = nullptr;
-                for (const auto& c : m.conversations) {
-                    Serial.printf("[inbox] #%lu %s \"%s\" %s, %u unread, %u loaded\n", (unsigned long)c.id,
-                                  c.kind == jacce::model::Kind::Lxmf ? "LXMF" : "SMS", c.title.c_str(),
-                                  c.address.c_str(), unsigned(c.unread), unsigned(c.messages.size()));
-                    if (c.kind == jacce::model::Kind::Lxmf && (!top || c.unread > top->unread)) top = &c;
-                }
-                if (top) backend.openConversation(top->kind, top->address, top->title);
-                Serial.printf("[inbox] %u conversations%s\n", unsigned(m.conversations.size()),
-                              top ? "; loading the top one, then: read" : "");
-            } else if (!std::strcmp(line, "read")) {
-
-                for (const auto& c : jacce::ui::shell::model().conversations) {
-                    if (c.messages.size() < 2 && !c.unread) continue;
-                    Serial.printf("[read] %s (%s)\n", c.title.c_str(), c.address.c_str());
-                    for (const auto& msg : c.messages)
-                        Serial.printf("[read]   %s t=%lld state=%d: %s\n", msg.outgoing ? "out" : "in ",
-                                      (long long)msg.time, int(msg.state), msg.text.c_str());
-                }
-            } else if (!std::strcmp(line, "memo discard")) {
-                backend.stopMemo(false);
-            } else if (!std::strcmp(line, "memo send")) {
-                backend.stopMemo(true);
-            } else if (!std::strcmp(line, "haptic")) {
-
-                const uint32_t t0 = millis();
-                const bool started = haptics.play(jacce::hal::Haptics::StrongBuzz);
-                bool seenBusy = false;
-                while (millis() - t0 < 2000) {
-                    const bool b = haptics.busy();
-                    seenBusy |= b;
-                    if (!b && millis() - t0 > 20) break;
-                    delay(5);
-                }
-                Serial.printf("[haptic] effect started %d, GO seen set %d, cleared after %lu ms\n", started, seenBusy,
-                              (unsigned long)(millis() - t0));
-            } else if (!std::strcmp(line, "audio")) {
-                audioTest();
-            } else if (!std::strncmp(line, "wifi add ", 9)) {
-
-                const char* p = line + 9;
-                std::string ssid, pass;
-                if (*p == '"') {
-                    const char* e = std::strchr(p + 1, '"');
-                    if (e) {
-                        ssid.assign(p + 1, e);
-                        p = e + 1;
-                    }
-                } else {
-                    const char* e = std::strchr(p, ' ');
-                    ssid.assign(p, e ? e : p + std::strlen(p));
-                    p = e ? e : p + std::strlen(p);
-                }
-                while (*p == ' ') ++p;
-                pass = p;
-                if (ssid.empty() || ssid.size() > 32 || pass.size() > 63 || (!pass.empty() && pass.size() < 8)) {
-                    Serial.println(TR("[wifi] usage: wifi add \"<name>\" <password> (name 1-32, password 8-63 or none)"));
-                } else {
-                    auto& st = jacce::ui::shell::model().settings;
-                    auto& nets = st.wifi_networks;
-                    nets.erase(std::remove_if(nets.begin(), nets.end(),
-                                              [&](const jacce::model::WifiNetwork& w) { return w.ssid == ssid; }),
-                               nets.end());
-                    jacce::model::WifiNetwork w;
-                    w.ssid = ssid;
-                    w.password = pass;
-                    nets.insert(nets.begin(), w);
-                    if (nets.size() > 8) nets.resize(8);
-                    st.wifi_on = true;
-                    jacce::ui::shell::settingsChanged();
-                    Serial.printf("[wifi] network saved on top (%u saved), Wi-Fi on\n", unsigned(nets.size()));
-                }
-                std::fill(pass.begin(), pass.end(), '\0');
-                std::memset(line, 0, sizeof line);
-            } else if (!std::strcmp(line, "wifi on") || !std::strcmp(line, "wifi off")) {
-                jacce::ui::shell::model().settings.wifi_on = line[6] == 'n';
-                jacce::ui::shell::settingsChanged();
-                Serial.printf("[wifi] %s (saved)\n", line[6] == 'n' ? "on" : "off");
-            } else if (!std::strcmp(line, "wifi scan")) {
-                backend.wifiScan();
-            } else if (!std::strcmp(line, "wifi")) {
-
-                const auto& st = jacce::ui::shell::model().status;
-                static const char* kState[] = {"off", "joining", "connected", "no network"};
-                static const char* kUp[] = {"none", "Wi-Fi", "LTE"};
-                Serial.printf("[wifi] %s, RSSI %d dBm, saved networks %u; uplink %s, hub %s\n",
-                              kState[uint8_t(st.wifi) & 3], int(st.wifi_rssi),
-                              unsigned(jacce::ui::shell::model().settings.wifi_networks.size()),
-                              kUp[uint8_t(st.uplink) % 3], st.hub_up ? "connected" : "not connected");
-                Serial.printf("[mem] internal free %u, largest block %u, minimum ever %u\n",
-                              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-                              unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-                              unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
-            } else if (!std::strcmp(line, "lte")) {
-                Serial.printf("[lte] data link state %d (0 down, 1 starting, 2 up, 3 failed)\n",
-                              int(jacce::fw::datalink::state()));
-            } else if (!jacce::fw::mesh::command(line) && !jacce::fw::rrc::command(line)) {
-                Serial.println(TR("[con] commands: mesh, announce, nodes, prop, send <hex> <text>, rrc, hub, ifac, wifi [scan|on|off|add \"<name>\" <password>], gps, lte, lte up, lte down, apn [name], audio, haptic, inbox, read"));
-            }
-            len = 0;
-        } else if (len < sizeof(line) - 1) {
-            line[len++] = c;
-        }
-    }
-}
-#endif
 
 void requestFullRefresh() { renderSoon=true;panel.requestFull(millis()); }
 void typing() { renderSoon=true;panel.typing(millis()); }
@@ -924,7 +675,6 @@ void setup() {
     namespace us = jacce::fw::usbserial;
     us::session.boot(us::retained, !backupMode && !storageMode &&
         (reason == ESP_RST_SW || reason == ESP_RST_USB));
-    jacce::fw::field::boot(us::session.pending());
     jacce::fw::baseband::protect();
     bootStage(2);
     jacce::fw::pm::init();
@@ -1079,6 +829,12 @@ void pollBootButton(uint32_t now) {
             bootMasked = false;
         }
     }
+    if (bootWakeReady && !button.settling() && !bootMasked &&
+        !jacce::fw::pm::wakeArmed(BOOT_BUTTON, pressed) && !bootMasked) {
+        jacce::fw::pm::wakeDetach(BOOT_BUTTON);
+        bootWakeReady = false;
+        attempted = now;
+    }
     if (fired && jacce::ui::shell::running()) {
         if(!jacce::ui::shell::backend().silenceAlert())touchClick();
         jacce::ui::shell::sideButton(now);
@@ -1109,11 +865,6 @@ bool jacceOnUsb(){return jacceUsbStatus(false)!=0;}
 bool chargerHiz(bool on) {
     const jacce::hal::I2cGuard i2c;
     return charger.setHiz(Wire, on);
-}
-
-int chargerHizState() {
-    const jacce::hal::I2cGuard i2c;
-    return charger.hiz(Wire);
 }
 
 void usbBusAttach(bool attach) {
@@ -1147,88 +898,6 @@ void jacceSerialAccess(bool enable) {
         while (Serial.available()>0 && Serial.read()>=0) {}
     }
 
-}
-
-namespace {
-struct Bench {
-    bool on = false, sleep = false;
-    uint32_t sampleAt = 0, until = 0, t0 = 0, slept0 = 0, sleeps0 = 0, n = 0, sumMv = 0, drops = 0;
-    int32_t sumMa = 0;
-    int16_t lo = 0, hi = 0;
-} bench;
-char benchResult[240] = "";
-bool benchSleeping = false;
-}
-bool jacceBenchSleep() { return benchSleeping; }
-void benchPrintLast() {
-    if (benchResult[0]) Serial.printf("[pwr] last %s\n", benchResult);
-}
-
-void benchStart(uint32_t seconds, bool sleep) {
-    seconds = std::clamp<uint32_t>(seconds, 10, 3600);
-    if (!chargerHiz(true)) {
-        Serial.println("[pwr] bench: the charger does not answer");
-        return;
-    }
-    bench = Bench{};
-    bench.on = true;
-    bench.sleep = sleep;
-    bench.sampleAt = millis() + 10000;
-    bench.until = bench.sampleAt + seconds * 1000;
-    Serial.printf("[pwr] bench: USB input off, on battery for %lu s%s\n", (unsigned long)seconds,
-                  sleep ? ", light sleep allowed (no console until the end)" : "");
-    if (sleep) {
-        Serial.flush();
-        delay(100);
-
-        usbBusAttach(false);
-        jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);
-        benchSleeping = true;
-    }
-}
-
-void pollBench(uint32_t now) {
-    if (!bench.on) return;
-    if (int32_t(now - bench.sampleAt) >= 0) {
-        bench.sampleAt = now + 1000;
-        if (!bench.t0) {
-            bench.t0 = now;
-            bench.slept0 = jacce::fw::pm::sleptMs();
-            bench.sleeps0 = jacce::fw::pm::sleeps();
-        }
-
-        const bool dropped = chargerHizState() == 0;
-        if (dropped) {
-            ++bench.drops;
-            chargerHiz(true);
-        }
-        static jacce::hal::FuelGauge gauge;
-        jacce::hal::GaugeReading r;
-        if (!dropped && gauge.read(r)) {
-            if (!bench.n || r.current_ma < bench.lo) bench.lo = r.current_ma;
-            if (!bench.n || r.current_ma > bench.hi) bench.hi = r.current_ma;
-            bench.sumMa += r.current_ma;
-            bench.sumMv += r.voltage_mv;
-            ++bench.n;
-        }
-    }
-    if (int32_t(now - bench.until) < 0) return;
-    const bool usbSeen = jacceOnUsb();
-    chargerHiz(false);
-    if (benchSleeping && serialAllowed) usbBusAttach(true);
-    benchSleeping = false;
-    bench.on = false;
-    const uint32_t span = now - bench.t0, slept = jacce::fw::pm::sleptMs() - bench.slept0;
-    const float ma = bench.n ? float(bench.sumMa) / float(bench.n) : 0;
-    const float mv = bench.n ? float(bench.sumMv) / float(bench.n) : 0;
-    snprintf(benchResult, sizeof benchResult,
-             "bench%s: %lu s, %lu readings, mean %.1f mA (%d to %d), %.0f mV, %.0f mW, asleep %lu%% in %lu sleeps, "
-             "charger saw USB %d, input came back %lu times",
-             bench.sleep ? " with sleep" : "", (unsigned long)(span / 1000), (unsigned long)bench.n, ma,
-             int(bench.lo), int(bench.hi), mv, -ma * mv / 1000.0f,
-             (unsigned long)(span ? uint64_t(slept) * 100 / span : 0),
-             (unsigned long)(jacce::fw::pm::sleeps() - bench.sleeps0), int(usbSeen), (unsigned long)bench.drops);
-    Serial.printf("[pwr] %s\n", benchResult);
 }
 
 void runShutdown(uint32_t now) {
@@ -1339,10 +1008,6 @@ void loop() {
     mark(0);
     runShutdown(now);
     pollBootButton(now);
-#if defined(JACCE_ENABLE_DEV_CONSOLE) && JACCE_ENABLE_DEV_CONSOLE
-    if (serialAllowed) pollConsole(jacce::ui::shell::ownerUnlocked());
-#endif
-    pollBench(now);
     if (now > 10000) jacce::fw::pm::hold(jacce::fw::pm::Hold::Boot, false);
     haptics.service();
     jacce::fw::phone::serviceMute(expander);
@@ -1383,7 +1048,7 @@ void loop() {
                       (unsigned long)(t[3] - t[2]), (unsigned long)(t[4] - t[3]), (unsigned long)(t[5] - t[4]),
                       (unsigned long)(t[6] - t[5]));
     const uint32_t end = millis();
-    rearmUiWakePins(end);
+    rearmUiWakePins(end, touch.ready());
     const uint8_t why = uint8_t((inputBusy(end) ? 1 : 0) | (::jacceMemoForeground() ? 2 : 0) |
                                 (lastTouch.down ? 4 : 0) | (!panel.idle(end) ? 8 : 0) | (touchMasked && !touchWakeGuard.paused ? 16 : 0) |
                                 (bootMasked ? 32 : 0));
@@ -1410,6 +1075,7 @@ void loop() {
             wait = 40;
     }
     bool idleWait = false, offlineGrid = false, shareSecond = false;
+    uint32_t imuBudget = 0;
     if (!busy && jacce::ui::shell::running()) {
         const auto& m = jacce::ui::shell::model();
         const bool quiet = uiWake && !shutdownKind && !imuMasked && !hapticPlaying &&
@@ -1418,11 +1084,17 @@ void loop() {
             !m.settings.fall_detection && !m.call.preparing && m.call.state == jacce::model::CallState::Idle &&
             m.status.data == jacce::model::DataLink::Down && jacce::ui::shell::quietMode();
         idleWait = quiet && !jacce::ui::shell::ownerUnlocked();
-        const bool inputWake = touchWakeReady && bootWakeReady && keyboard.hasReader() &&
-            !touchMasked && !bootMasked && !m.settings.motion_wake && !m.settings.step_counter;
+        const bool inputReady = touchWakeReady && bootWakeReady && keyboard.hasReader() &&
+            !touchMasked && !bootMasked;
+        const bool inputWake = inputReady && !m.settings.motion_wake && !m.settings.step_counter;
         const jacce::power::EnergyPolicy policy{m.settings.energy_profile, idleWait};
         wait = jacce::power::uiWaitMs(policy, jacce::ui::shell::backend().alertActive(),
                                       quiet, imuReady, inputWake);
+        if (policy.maximum() && wait == 500 && imuReady && imuWakeReady && imuWakeGuard.proven &&
+            inputReady && keyboard.parked() && jacce::ui::shell::sleepTickOptional()) {
+            imuBudget = jacce::hal::motion::idleBudgetMs(end);
+            if (imuBudget) wait = 1000;
+        }
         // Voice standby may share the keyboard tick, never the extended
         // offline UI deadline. Keep the phone's own deadlines independent.
         const auto& cfg = m.settings;
@@ -1447,6 +1119,7 @@ void loop() {
     }
     // A stuck touch interrupt must not force a 5 ms loop indefinitely.
     if (touchWakeGuard.paused && wait > 40) wait = 40;
+    if (imuReady && !imuWakeReady && wait > 250) wait = 250;
     // Keep the 30 ms debounce and the SOS sequence available without IRQ.
     if ((!bootWakeReady || !uiWake) && wait > 10) wait = 10;
     keyboard.shareIdleTick(!idleWait || (wait != 500 && wait != 1000) ? 0 : shareSecond ? 1000 : 500);
@@ -1458,13 +1131,15 @@ void loop() {
         const auto tick = xTaskGetTickCount();
         const auto period = pdMS_TO_TICKS(wait);
         auto timeout = idleWait && wait >= 250 ? idleTicks(tick, period) : period;
-        // Only a proven keypad IRQ permits a safety check beyond one second.
-        // Borrow its aligned deadline, never extend the keypad timeout itself.
-        if (offlineGrid && (wait == 500 || wait == 1000)) {
+        if (imuBudget && wait == 1000) timeout = pdMS_TO_TICKS(imuBudget);
+        // A stopped matrix has no queue deadline. Align with the offline
+        // service task directly. A running reader owns its own timeout.
+        if (offlineGrid && (wait == 500 || wait == 1000) && jacce::ui::shell::sleepTickOptional()) {
             const uint32_t due = deadlines.due[DueKey - DueUi].load(std::memory_order_relaxed);
-            if (due > tick && due % pdMS_TO_TICKS(2000) == 0 &&
-                due - tick > pdMS_TO_TICKS(1000) && due - tick <= pdMS_TO_TICKS(2000) &&
-                jacce::ui::shell::sleepTickOptional())
+            if (keyboard.parked())
+                timeout = idleTicks(tick, pdMS_TO_TICKS(2000));
+            else if (due > tick && due % pdMS_TO_TICKS(2000) == 0 &&
+                     due - tick > pdMS_TO_TICKS(1000) && due - tick <= pdMS_TO_TICKS(2000))
                 timeout = due - tick;
         }
         deadlines.arm(DueUi, tick, timeout);

@@ -352,9 +352,9 @@ En **Conexiones** encontrarás el interruptor BLE y el acceso a **Chat BT**. Est
 
 <img src="screens/es/bluetooth.png" width="202" alt="BLE">
 
-**Chat BT experimental**
+**Chat BT**
 
-Elige un nombre, busca dispositivos cercanos y compara los códigos de seis cifras. Acepta el emparejamiento solo si coinciden. Al salir o bloquear el MAX se cierra la sesión.
+Elige un nombre, busca un MAX cercano y compara los códigos de seis cifras. Acepta el emparejamiento solo si coinciden. Al salir de la aplicación o bloquear el MAX se detiene la búsqueda. Una conexión segura ya establecida puede seguir activa en segundo plano. Entre eventos de radio, la CPU puede entrar en reposo mientras el oscilador de cristal principal sigue funcionando.
 
 <img src="screens/es/bluetooth-chat.png" width="196" alt="Buscar dispositivos"> <img src="screens/es/bluetooth-name.png" width="196" alt="Nombre BLE">
 
@@ -483,7 +483,7 @@ Abre un mapa monocromo PBM P4 de hasta 224 × 240 píxeles. Para marcar la posic
 
 1. Abre **Multimedia → RSS → Añadir favorito**. Introduce la URL directa de la fuente RSS o Atom, que suele ser distinta de la dirección del sitio web, y toca **Guardar favorito**.
 2. Toca la dirección para abrir la fuente. Si aún no está en memoria, el MAX la descarga por Wi-Fi o datos móviles. Toca un titular para leer el resumen y el enlace. Elige **Actualizar** para obtener la última versión o **Reintentar** si falla la descarga.
-3. Para recibir actualizaciones automáticas, toca la fila **RSS** debajo del favorito y elige un intervalo de 1 a 1440 minutos. Con **No** solo se actualiza manualmente. **Ahorro máximo** suspende las actualizaciones en segundo plano. Para borrar una dirección, elige **Eliminar favorito**.
+3. Para recibir actualizaciones automáticas, toca la fila **RSS** debajo del favorito y elige un intervalo de 1 a 1440 minutos. Con **No** solo se actualiza manualmente. **Ahorro máximo** suspende las actualizaciones en segundo plano. Para borrar una dirección, elige **Eliminar favorito**. Si el Wi-Fi y los datos móviles están desactivados, las actualizaciones programadas en segundo plano esperan a que actives uno de los dos servicios.
 
 Puedes guardar hasta 16 favoritos y leer hasta 32 entradas por fuente, incluso mientras escuchas la radio. El lector conserva hasta tres fuentes en memoria. Al cerrar RSS desde [Tareas](#gestor-de-tareas), liberas la memoria de las fuentes y suspendes las actualizaciones hasta volver a abrirlo. Se conservan los favoritos y los intervalos.
 
@@ -537,7 +537,7 @@ Abre **Herramientas** y pulsa **P** para PING o **T** para TRACEROUTE. Ambas apl
 
 ### PING
 
-PING y TRACEROUTE repiten la prueba hasta que los detengas. En Equilibrado y Rendimiento siguen en segundo plano. Con ahorro máximo se detienen al salir. Una sesión SSH puede seguir abierta al cambiar de aplicación. Ciérrala cuando termines.
+PING y TRACEROUTE repiten la prueba hasta que los detengas. En los perfiles **Equilibrado** y **Eco rápido** siguen en segundo plano. Con **Ahorro máximo** se detienen al salir de la aplicación. Una sesión SSH puede seguir abierta al cambiar de aplicación. Ciérrala cuando termines.
 
 Introduce un host o una dirección IPv4 y pulsa `Iniciar`. Cada fila indica el tiempo de ida y vuelta en milisegundos. RX/TX compara las respuestas recibidas con las peticiones enviadas.
 
@@ -675,7 +675,15 @@ Toca **Buscar** y escribe, por ejemplo, `PIN`, `LoRa` o `USB`. Toca un resultado
 
 ### Perfiles de energía
 
-En **Ajustes → Energía → Perfil energético**, elige **Ahorro máximo** para reducir las comprobaciones opcionales y la actividad en segundo plano conservando las radios seleccionadas. En reposo, la CPU puede bajar a 40 MHz si los periféricos lo permiten. **Equilibrado** es el perfil predeterminado. **Eco rápido** da prioridad a la rapidez de respuesta.
+Abre **Ajustes → Energía → Perfil energético**. **Equilibrado** es el perfil predeterminado. Elige **Eco rápido** para realizar comprobaciones más frecuentes o **Ahorro máximo** para reducir la actividad en segundo plano. Los tres perfiles mantienen las radios que has seleccionado.
+
+| Perfil | Apagado de luces por inactividad | Frecuencia mínima de CPU solicitada en reposo | Espera de recepción sin tráfico SSH / IRC |
+| --- | ---: | ---: | ---: |
+| Eco rápido | 45 s | 40 MHz | 30 / 50 ms |
+| Equilibrado | 30 s | 20 MHz | 125 / 125 ms |
+| Ahorro máximo | 15 s | 10 MHz | 250 / 250 ms |
+
+Los valores de CPU corresponden al MAX alimentado por batería, bloqueado o en reposo, sin sesiones de datos móviles ni transferencias en curso. El MAX selecciona automáticamente una frecuencia compatible y puede subir hasta 240 MHz. Durante la apertura, el uso o el cierre de una conexión de datos móviles, solo **Ahorro máximo** solicita un mínimo de 40 MHz en las pausas. Las transferencias activas mantienen sus tiempos habituales.
 
 La pantalla **Energía** muestra la carga restante y las estimaciones de autonomía. Para estimar la duración en reposo, deja el MAX bloqueado al menos 10 minutos con las mismas radios activas. En **Autonomía** verás la corriente y el consumo en reposo. Ajusta el intervalo de comprobación del módem en **Ahorro de energía**. Activa **Registro de energía** en la microSD para [comparar el consumo en tu MAX](energy.md) (en italiano). Desactívalo al terminar. En **Diagnóstico** encontrarás las mediciones detalladas.
 
@@ -711,6 +719,8 @@ La [página USB](https://shapeless-knt.github.io/jacce/#es) siempre se abre en *
 | --- | --- |
 | **Actualización de la aplicación** | Para conservar ajustes, claves y archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable. |
 | **Instalación completa** | Para inicializar un MAX vacío o empezar de cero. **Borra los 16 MiB de memoria flash interna.** Sin las claves originales, los archivos cifrados de la tarjeta podrían quedar ilegibles. |
+
+**¿Ya tienes la edición anterior de la 0.5e?** Crea una copia de seguridad y elige **Actualización de la aplicación**. El instalador reconoce la imagen anterior y escribe solo la aplicación. También puedes usar [`scripts/update-app.py`](../scripts/update-app.py) con `--port` y el puerto serie del MAX. Ejecútalo primero sin `--write` para comprobar el dispositivo y guardar una copia privada de la memoria flash. Añade `--write` para instalar la actualización. Ambos métodos conservan los ajustes, las claves y los archivos.
 
 **Si el MAX no tiene menú de copias de seguridad**, guarda aparte los archivos de la tarjeta y elige primero **Actualización de la aplicación**, si es compatible. Crea la copia desde la nueva versión antes de una instalación completa. Si no puedes actualizar solo la aplicación y quieres conservar los datos, detente antes de borrar la memoria flash.
 
@@ -864,6 +874,8 @@ En **Ajustes → Dispositivo → Reinicio y apagado** puedes reiniciar o apagar.
 
 **Reposo**
 
+Cuando el MAX funciona con batería, si la búsqueda de red continúa tras el periodo de inactividad del [perfil energético](#perfiles-de-energía), el símbolo deja de parpadear en la pantalla de bloqueo. La intensidad de la señal y la tecnología de red siguen actualizándose. El reloj y las notificaciones se actualizan en sus respectivas zonas.
+
 Pulsa BOOT una vez en la pantalla de bloqueo. El reloj deja de actualizarse en pantalla y se apagan las luces. Toca la pantalla o mueve el equipo si activaste esa opción. Volverás a la pantalla de bloqueo. Las radios y los servicios activos pueden seguir consumiendo energía.
 
 <img src="screens/es/sleep.png" width="202" alt="Reposo">
@@ -904,7 +916,7 @@ Toca la barra de estado y después el primer botón de la esquina superior izqui
 
 **Datos LTE.** Si el módem rechaza repetidamente la negociación de IPv4 con un perfil de doble pila, el MAX puede pasar a IPv4 en el mismo APN de Internet. Antes comprueba la SIM, el registro IMS y las operaciones en curso. El cambio reinicia brevemente la radio y puede interrumpir el servicio. El perfil IMS se mantiene intacto.
 
-**El módem sigue a la escucha con la pantalla bloqueada.** Si el módem está encendido, todos los perfiles energéticos mantienen la UART interna del módem activa. En los modos **Voz y SMS** y **Voz, SMS y datos** puedes recibir llamadas y SMS. Cuando el módem está inactivo, el MAX programa una comprobación adicional de llamadas cada 3 segundos. Tras una sesión LTE vuelve a comprobar las llamadas y los mensajes y puede cerrar el canal de datos sin cerrar el de comandos. La disponibilidad del servicio y de VoLTE depende de la cobertura, la SIM, el operador y el módem.
+**Recibir llamadas con la pantalla bloqueada.** Elige **Voz y SMS** o **Voz, SMS y datos**. El módem puede avisar de llamadas y mensajes mientras la CPU está en reposo. En **Energía → Ahorro de energía → Intervalo de control del módem** elige el límite para la comprobación de respaldo. En reposo el intervalo también depende del perfil energético. Si la señal de activación es intermitente, elige **3 s** para realizar comprobaciones frecuentes. En ese caso, con intervalos largos podrías perder llamadas breves. El servicio y VoLTE dependen de la cobertura, la SIM, el operador y el módem.
 
 ### Conexiones
 

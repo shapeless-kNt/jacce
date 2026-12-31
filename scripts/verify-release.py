@@ -11,6 +11,28 @@ def check(condition, message):
     if not condition:
         raise SystemExit(message)
 
+# Apply the same boundary to release archives and the offline USB image.
+blocked = (b'JACCE5 ', b'0.5e DEV', b'JACCE_UI_AUDIT', b'power bench ',
+           b'[probe] path request', b'power trysleep', b'power floor 80', b'power sleep off',
+           b'ansa.it/sito/notizie', b'rfc-editor.org/rfcrss.xml', b'feeds.bbci.co.uk/news/rss.xml')
+for image in (app, full):
+    check(not any(token in image for token in blocked), 'Non-production code in firmware')
+for path in ('src/power/Discharge.h', 'src/boards/tdeckmax/app/FieldCheck.inc',
+             'src/boards/tdeckmax/app/FieldCheck.h', 'src/usbnet/HealthProbe.h',
+             'scripts/jacce-check.py', 'scripts/capture-serial.py', 'tests/test_check_tool.py', 'tests/host/test_field.cpp',
+             'src/boards/tdeckmax/app/RrcConsole.h', 'src/boards/tdeckmax/app/RrcConsole.cpp',
+             'dev', 'README-DEV.md'):
+    check(not (release.parent / path).exists(), 'Unexpected private file: ' + path)
+for source in (release.parent / 'src').rglob('*'):
+    if source.is_file() and source.suffix.lower() in {'.c', '.cpp', '.cc', '.h', '.hpp', '.inc'}:
+        contents = source.read_bytes()
+        check(not any(token in contents for token in (*blocked, b'JACCE_ENABLE_DEV_CONSOLE')),
+              'Non-production code in ' + str(source))
+check({f.relative_to(release).as_posix() for f in release.rglob('*')
+       if f.suffix.lower() in {'.bin', '.elf', '.map', '.hex', '.uf2', '.zip'}}
+      == {prefix + 'app.bin', prefix + 'full.bin'},
+      'Unexpected firmware files in release directory')
+
 def verify(image):
     check(len(image) >= 24 and image[0] == 0xe9 and image[12:14] == b'\x09\x00'
           and 0 < image[1] <= 16, 'Expected ESP32-S3')

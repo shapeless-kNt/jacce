@@ -82,6 +82,25 @@ TEST(feed_large_entries){
  f.data="<!DOCTYPE x><item><title>rejected</title></item>";CHECK(!f.usable());
  CHECK_EQ(item.title,"First");CHECK_EQ(item.summary.size(),2048u);
 }
+inline int feedSample(char* dest,size_t size,size_t offset) {
+    if(size!=FeedDownload::block||offset%size||offset>=FeedDownload::limit)return 0;
+    constexpr char open[]="<rss><channel>";
+    constexpr char item[]="<item><title>A</title><description>B</description></item>";
+    constexpr char close[]="</channel></rss>";
+    static_assert(sizeof open+sizeof item+sizeof close<FeedDownload::block);
+    std::memset(dest,' ',size);
+    if(!offset)std::memcpy(dest,open,sizeof open-1);
+    std::memcpy(dest+sizeof open,item,sizeof item-1);
+    if(offset+size==FeedDownload::limit)std::memcpy(dest+size-(sizeof close-1),close,sizeof close-1);
+    return int(size);
+}
+inline int countSample(const FeedDownload& feed) {
+    if(feed.data.size()!=FeedDownload::limit||!feed.usable())return 0;
+    FeedCursor cursor(feed.data);
+    std::string title;
+    while(cursor.next(title))if(title!="A"||cursor.read(title).summary!="B")return 0;
+    return int(cursor.count);
+}
 TEST(feed_self_test){
  FeedDownload f;
  char b[FeedDownload::block];

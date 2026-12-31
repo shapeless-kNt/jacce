@@ -31,19 +31,18 @@ def stage(destination):
     version = updater["TARGET"].decode("ascii")
     if app != checked["app"] or f'data-release="{version}"' not in (WEB / "index.html").read_text("utf8"):
         raise SystemExit("Firmware and web page must refer to the same MAX release")
+    current = [version, len(app), updater["digest"](app)]
+    previous = [
+        [v.decode("ascii"), size, digest]
+        for v in updater["VERSIONS"]
+        for size, digest in updater["supported_images"](v)
+    ]
     manifest = {
         "version": version,
         "table": updater["TABLE_SHA"],
         "full": updater["digest"](full),
-        "apps": [
-            [v.decode("ascii"), size, digest]
-            for v in updater["ORIGINALS"]
-            for size, digest in updater["supported_images"](v)
-        ] + [
-            # Match both image length and digest. The version
-            # string alone must never authorize a firmware replacement.
-            [version, len(app), updater["digest"](app)],
-        ],
+        # The final entry is the package. Earlier builds may share its version.
+        "apps": previous + [current],
     }
     shutil.copytree(WEB, target)
     (target / f"max-{version}.bin").write_bytes(full)

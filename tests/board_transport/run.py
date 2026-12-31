@@ -53,7 +53,7 @@ def main():
                          "gsm-loss-trial-manual", "gsm-loss-trial-manual-cancel",
                          "gsm-loss-cmux", "gsm-loss-cmux-live",
                          "scan-loss", "park-loss",
-                         "park-tools", "sleep-tools",
+                         "park-tools", "sleep-tools", "park-up-call", "park-up-sms",
                          "tools-call", "tools-sms", "tools-power",
                          "backup-off", "backup-off-cold", "backup-live", "backup-off-posted",
                          "backup-off-cancel", "backup-live-cancel", "backup-live-busy",

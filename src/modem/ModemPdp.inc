@@ -197,7 +197,9 @@ void Modem::checkStalledReplay() {
 }
 
 void Modem::pdpNext(PdpOp op) {
+#if !defined(ESP_PLATFORM)
     if (op==PdpOp::ReadMode && pdp_.trial && !pdp_.startingTrial()) stopPacketSample();
+#endif
     Command c = make(Cmd::Pdp);
     c.arg = int32_t(op);
     c.timeout_ms = 3000;
@@ -306,7 +308,9 @@ void Modem::pdpFinish(bool ok, const char* label) {
     }
     if (!ok && pdp_.trial)
         trial_flags_|=pdp_.startingTrial() ? DcsFailure : DcsRestoreFailure;
+#if !defined(ESP_PLATFORM)
     if (!ok && pdp_.trial) stopPacketSample();
+#endif
     if (pdp_.gsm_rollback) {
         if (ok) {
             gsm_.forced=false;

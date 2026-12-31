@@ -4,7 +4,6 @@
 #include <soc/soc.h>
 
 #include <Arduino.h>
-#include <Preferences.h>
 #include <atomic>
 #include <mutex>
 #include <cstdio>
@@ -22,7 +21,6 @@
 #include <hal/gpio_ll.h>
 
 #include "config/BoardConfig.h"
-#include "runtime/PassProfile.h"
 
 namespace jacce::fw::pm {
 namespace {
@@ -34,28 +32,28 @@ RTC_NOINIT_ATTR volatile uint32_t watchdogPc[kWatchdogDepth];
 RTC_NOINIT_ATTR volatile unsigned watchdogDepth;
 
 constexpr int kCount = int(Hold::Count);
-constexpr auto& kNames = power::holdNames;
 std::mutex holdMutex;
 power::HoldClock holdClock;
 
 constexpr int kLimitMhz = 240;
 int wantedFloorMhz = 80;
 
-esp_pm_lock_handle_t locks[kCount] = {};
+// One physical lock covers the union of all application holds. The clock
+// keeps each owner and its elapsed time independent under the same mutex.
+esp_pm_lock_handle_t awakeLock = nullptr;
 std::atomic<uint16_t> held{0}, seen{0};
 bool sleepWanted = true;
 bool sleepOn = false;
-bool standbyFloor = false;
+uint16_t standbyFloor = 0;
 bool locksReady = true;
 uint16_t floorMhz = 240;
 
-volatile uint32_t sleptTotalMs = 0, sleepCount = 0, sleepTries = 0;
+volatile uint32_t sleptTotalMs = 0;
 uint32_t sleptRemUs = 0;
 
 static_assert(configTICK_RATE_HZ == 1000, "Wake deadlines require millisecond ticks");
 esp_err_t IRAM_ATTR onSleepEnter(int64_t plannedUs, void*) {
     power::deadlines.enter(xTaskGetTickCountFromISR(), plannedUs);
-    sleepTries = sleepTries + 1;
     return ESP_OK;
 }
 esp_err_t IRAM_ATTR onSleepExit(int64_t slept_us, void*) {
@@ -89,14 +87,13 @@ esp_err_t IRAM_ATTR onSleepExit(int64_t slept_us, void*) {
     const uint32_t us = sleptRemUs + uint32_t(slept_us);
     sleptTotalMs = sleptTotalMs + us / 1000;
     sleptRemUs = us % 1000;
-    sleepCount = sleepCount + 1;
     return ESP_OK;
 }
 
 bool configure(bool light_sleep) {
     esp_pm_config_t cfg = {};
     cfg.max_freq_mhz = kLimitMhz;
-    cfg.min_freq_mhz = standbyFloor ? 40 : wantedFloorMhz;
+    cfg.min_freq_mhz = standbyFloor ? standbyFloor : wantedFloorMhz;
     cfg.light_sleep_enable = light_sleep && locksReady;
     const esp_err_t err = esp_pm_configure(&cfg);
     if (err != ESP_OK) {
@@ -149,16 +146,10 @@ void init() {
             Serial.printf("[pwr] watchdog pc %08x\n", unsigned(watchdogPc[i]));
     }
 
-    for (int i = 0; i < kCount; ++i)
-        if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, kNames[i], &locks[i]) != ESP_OK) {
-            locks[i] = nullptr;
-            locksReady = false;
-            Serial.printf("[pwr] %s lock unavailable, disabling light sleep\n", kNames[i]);
-        }
-    Preferences p;
-    if (p.begin("jacce_pwr", false)) {
-        sleepWanted = p.getBool("sleep", true);
-        p.end();
+    if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "jacce", &awakeLock) != ESP_OK) {
+        awakeLock = nullptr;
+        locksReady = false;
+        Serial.println("[pwr] application lock unavailable, disabling light sleep");
     }
     hold(Hold::Boot, true);
     hold(Hold::Usb, true);
@@ -183,7 +174,7 @@ void begin() {
     const size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     configure(sleepWanted);
     Serial.printf("[pwr] CPU clock %u to %d MHz, light sleep %s (%u bytes of internal RAM)\n", unsigned(floorMhz),
-                  kLimitMhz, sleepOn ? "on" : sleepWanted ? "FAILED" : "off (console: power sleep on)",
+                  kLimitMhz, sleepOn ? "on" : sleepWanted ? "FAILED" : "off",
                   unsigned(before - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
 }
 
@@ -196,9 +187,9 @@ void hold(Hold why, bool on) {
     std::lock_guard<std::mutex> g(holdMutex);
     if (bool(holdClock.mask & bit) == on) return;
     if (on) {
-        if (locks[i]) esp_pm_lock_acquire(locks[i]);
+        if (!holdClock.mask && awakeLock) esp_pm_lock_acquire(awakeLock);
         seen.fetch_or(bit);
-    } else if (locks[i]) esp_pm_lock_release(locks[i]);
+    } else if (holdClock.mask == bit && awakeLock) esp_pm_lock_release(awakeLock);
     holdClock.change(i, on, millis());
     held.store(holdClock.mask);
 }
@@ -212,6 +203,17 @@ void networkWait(Hold owner, uint32_t ms) {
     hold(owner, true);
 }
 
+// Only an empty established channel is eligible. Keep the requested
+// reconnect, handshake and transfer deadlines independent of this value.
+static std::atomic<uint16_t> receiveInterval{0};
+void setReceiveInterval(uint16_t ms) {
+    receiveInterval.store(ms, std::memory_order_relaxed);
+}
+void receiveWait(Hold owner, uint32_t activeMs) {
+    const uint16_t rest = receiveInterval.load(std::memory_order_relaxed);
+    networkWait(owner, rest ? rest : activeMs);
+}
+
 power::HoldTimes holdTimes() {
     std::lock_guard<std::mutex> g(holdMutex);
     return holdClock.snapshot(millis());
@@ -221,117 +223,25 @@ uint16_t holds() { return held.load(); }
 
 uint16_t holdsSeen() { return uint16_t(seen.exchange(held.load()) | held.load()); }
 
-const char* names(uint16_t mask, char* buf, size_t size) {
-    size_t n = 0;
-    if (size) buf[0] = 0;
-    for (int i = 0; i < kCount && n + 1 < size; ++i)
-        if (mask & (1u << i)) n += size_t(snprintf(buf + n, size - n, "%s%s", n ? "+" : "", kNames[i]));
-    if (!n && size > 1) snprintf(buf, size, "-");
-    return buf;
-}
-
-void setLightSleep(bool on, bool save) {
-    sleepWanted = on;
-    if (save) {
-        Preferences p;
-        if (p.begin("jacce_pwr", false)) {
-            p.putBool("sleep", on);
-            p.end();
-        }
-    }
-    configure(on);
-}
-
 bool lightSleep() { return sleepOn; }
 uint16_t cpuFloorMhz() { return floorMhz; }
-void setCpuFloor(uint16_t mhz) {
-    wantedFloorMhz = mhz == 80 ? 80 : 40;
-    configure(sleepWanted);
-}
-
-void setStandbyFloor(bool enabled) {
-    static bool unsupported = false;
-    if (standbyFloor == enabled || unsupported) return;
-    standbyFloor = enabled;
-    if (!configure(sleepWanted)) {
-        // Preserve the last accepted policy without retrying every UI pass.
-        standbyFloor = false;
-        wantedFloorMhz = 80;
-        configure(sleepWanted);
-        unsupported = true;
+void setStandbyFloor(uint16_t mhz) {
+    // If a board rejects a divider, remember its next higher fallback.
+    // Keep active mode independent of the standby limit.
+    static uint16_t minimum = 10;
+    uint16_t target = mhz && mhz < minimum ? minimum : mhz;
+    if (target >= wantedFloorMhz) target = 0;
+    if (target == standbyFloor) return;
+    const uint16_t previous = standbyFloor;
+    for (;;) {
+        standbyFloor = target;
+        if (configure(sleepWanted)) return;
+        if (!target) { standbyFloor = previous; return; }
+        minimum = target * 2;
+        target = minimum < wantedFloorMhz ? minimum : 0;
     }
 }
 uint32_t sleptMs() { return sleptTotalMs; }
-uint32_t sleeps() { return sleepCount; }
-
-void printWhyAwake() {
-    handheld::profile::print();
-    Serial.printf("[pwr] wake pins (active level): DIO1 %d (1), keyboard INT %d (0), touch INT %d (0), BOOT %d (0), "
-                  "RI %d (0)\n",
-                  digitalRead(LORA_IRQ), digitalRead(KB_INT), digitalRead(TOUCH_INT), digitalRead(BOOT_BUTTON),
-                  digitalRead(MODEM_RI));
-    const int64_t next = esp_timer_get_next_alarm_for_wake_up() - esp_timer_get_time();
-    Serial.printf("[pwr] next esp_timer alarm in %lld us; the idle task tried to sleep %lu times, slept %lu times\n",
-                  (long long)next, (unsigned long)sleepTries, (unsigned long)sleepCount);
-    char* text = nullptr;
-    size_t size = 0;
-    FILE* f = open_memstream(&text, &size);
-    if (!f) return;
-    esp_pm_dump_locks(f);
-    fclose(f);
-    for (char* line = text; line && *line;) {
-        char* end = strchr(line, '\n');
-        if (end) *end = 0;
-        if (*line) Serial.printf("[pwr] %s\n", line);
-        line = end ? end + 1 : nullptr;
-    }
-    free(text);
-}
-
-void printTasks(uint32_t window_ms) {
-#if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
-    constexpr UBaseType_t kLimit = 48;
-    auto* before = static_cast<TaskStatus_t*>(heap_caps_malloc(2 * kLimit * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM));
-    if (!before) return;
-    auto* after = before + kLimit;
-    uint32_t t0 = 0, t1 = 0;
-    const UBaseType_t n0 = uxTaskGetSystemState(before, kLimit, &t0);
-    delay(window_ms);
-    const UBaseType_t n1 = uxTaskGetSystemState(after, kLimit, &t1);
-    Serial.printf("[pwr] CPU time per task over %lu ms (priority, core, us):\n", (unsigned long)window_ms);
-    for (UBaseType_t i = 0; i < n1; ++i) {
-        uint32_t was = 0;
-        for (UBaseType_t k = 0; k < n0; ++k)
-            if (before[k].xTaskNumber == after[i].xTaskNumber) was = before[k].ulRunTimeCounter;
-        const uint32_t ran = after[i].ulRunTimeCounter - was;
-        if (ran) Serial.printf("[pwr]   %-16s %2u %2d %8lu\n", after[i].pcTaskName, unsigned(after[i].uxCurrentPriority),
-                               int(xTaskGetCoreID(after[i].xHandle)), (unsigned long)ran);
-    }
-    heap_caps_free(before);
-#else
-    (void)window_ms;
-    Serial.println("[pwr] not in this build (CONFIG_FREERTOS_USE_TRACE_FACILITY)");
-#endif
-}
-
-void trySleep(uint32_t ms) {
-    if (holds() & (1u << unsigned(Hold::Modem))) {
-        Serial.println("[pwr] manual sleep blocked while modem RX is active");
-        return;
-    }
-    Serial.printf("[pwr] forcing one light sleep of %lu ms\n", (unsigned long)ms);
-    Serial.flush();
-    esp_sleep_enable_timer_wakeup(uint64_t(ms) * 1000);
-    const int64_t t0 = esp_timer_get_time();
-    const esp_err_t err = esp_light_sleep_start();
-    const int64_t took = esp_timer_get_time() - t0;
-    const int cause = int(esp_sleep_get_wakeup_cause());
-    delay(300);
-    Serial.printf("[pwr] light sleep returned 0x%x after %lld us, wake cause %d (4 timer, 7 GPIO)\n", unsigned(err),
-                  (long long)took, cause);
-    printWhyAwake();
-}
-
 bool wakeAttach(uint8_t pin, bool active_high, void (*handler)()) {
 
     // Install the callback while the interrupt type is disabled. A level

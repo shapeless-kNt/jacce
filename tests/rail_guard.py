@@ -31,7 +31,7 @@ struct Board {
     void checkPhonePower(){++checks;t+=io;lastCheck_=t;}
 """+s[a:b]+r"""
 };
-uint32_t guard(Board& board,bool asleep,bool quiet,bool railOn,uint32_t ticks){
+uint32_t guard(Board& board,bool asleep,bool quiet,bool railOn,uint32_t ticks,bool quietPpp=false){
         const auto tick=t;
 """+s[c:d]+r"""
         return ticks;
@@ -99,6 +99,8 @@ int main(){
  assert(guard(b,true,true,true,1000)==200);
  b.lastRail_=Rail::RestoreFailed;
  assert(guard(b,true,true,true,1000)==200);
+ assert(guard(b,false,false,true,1000,true)==200);
+ assert(guard(b,false,false,true,1000,false)==1000);
  for(unsigned burst:{1237u,4500u,17035u,30000u,60000u,90000u}){
    unsigned p=0,q=0,x=0,y=0,i=0,j=0,worse=0;
    for(unsigned phase=0;phase<1000;phase++){

@@ -57,7 +57,9 @@ jobs:
           python3 tests/test_max_target.py
           python3 tests/test_update_app.py
           python3 tests/test_baseband_tool.py
-          python3 tests/test_check_tool.py
+          python3 tests/test_release_boundary.py
+          python3 tests/energy_matrix.py
+          python3 tests/network_wait.py
           python3 tests/test_energy_log.py
           for unit in rrc_hub_store rrc_list_lines outgoing_timestamp link_policy data_policy energy_policy; do
             c++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc -Isrc/core "tests/host/test_$unit.cpp" -o "/tmp/test_$unit"
@@ -93,6 +95,7 @@ jobs:
             echo "A newer revision of main is waiting for validation."
             exit 0
           fi
+          python3 scripts/verify-release.py
           (cd release && sha256sum --check SHA256SUMS)
           assets=(release/*.bin release/*.tar.xz release/SHA256SUMS LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses/ApnDirectory.txt licenses/BitchX.txt licenses/OpenCORE-AMR.txt)
           if gh release view 0.5e --json tagName > /dev/null; then

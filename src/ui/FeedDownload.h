@@ -31,27 +31,6 @@ struct FeedDownload {
         return FeedCursor(data).next(title);
     }
 };
-// A local diagnostic fills one item per read. No input, URLs or feed cache
-// are needed to exercise a maximum-sized transfer and the reader.
-inline int feedSample(char* dest,size_t size,size_t offset) {
-    if(size!=FeedDownload::block||offset%size||offset>=FeedDownload::limit)return 0;
-    constexpr char open[]="<rss><channel>";
-    constexpr char item[]="<item><title>A</title><description>B</description></item>";
-    constexpr char close[]="</channel></rss>";
-    static_assert(sizeof open+sizeof item+sizeof close<FeedDownload::block);
-    std::memset(dest,' ',size);
-    if(!offset)std::memcpy(dest,open,sizeof open-1);
-    std::memcpy(dest+sizeof open,item,sizeof item-1);
-    if(offset+size==FeedDownload::limit)std::memcpy(dest+size-(sizeof close-1),close,sizeof close-1);
-    return int(size);
-}
-inline int countSample(const FeedDownload& feed) {
-    if(feed.data.size()!=FeedDownload::limit||!feed.usable())return 0;
-    FeedCursor cursor(feed.data);
-    std::string title;
-    while(cursor.next(title))if(title!="A"||cursor.read(title).summary!="B")return 0;
-    return int(cursor.count);
-}
 inline size_t feedAllocation(const std::string& data) {
     return data.capacity()>std::string{}.capacity()?data.capacity()+1:0;
 }

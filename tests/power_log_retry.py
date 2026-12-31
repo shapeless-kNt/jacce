@@ -5,7 +5,7 @@ import tempfile, subprocess
 src = Path(__file__).resolve().parents[1] / "src"
 code = (src / "boards/tdeckmax/app/PowerLog.cpp").read_text()
 body = code[code.index("namespace jacce::fw::powerlog"):code.index("bool write() {")]
-tail = code[code.index("void enable(bool on)"):code.index("void print()")]
+tail = code[code.index("void enable(bool on)"):code.rindex("}")]
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "attempts.cpp"
     path.write_text(r"""

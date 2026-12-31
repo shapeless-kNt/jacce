@@ -132,13 +132,7 @@ void PagedApp::rebuild() {
     }
     w::focusIndex(p.focus);
 
-    if (body_ && std::getenv("JACCE_UI_AUDIT")) {
-        lv_obj_update_layout(body_);
-        std::printf("[audit] page %d arg %lu: body %d px, overflow %d px\n", p.kind,
-                    (unsigned long)p.arg, int(lv_obj_get_height(body_)),
-                    int(lv_obj_get_scroll_bottom(body_) + lv_obj_get_scroll_y(body_)));
-        std::fflush(stdout);
-    }
+
 }
 
 }

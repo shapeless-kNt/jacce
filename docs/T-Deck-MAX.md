@@ -30,7 +30,7 @@ In **Cellulare** trovi due scelte indipendenti.
 - **Tecnologia di rete** propone i modi disponibili sul modem, come **Automatico**, **Solo LTE 4G** e **Solo GSM 2G**. GPRS ed EDGE dipendono dalla rete GSM e dal servizio dati. Il simbolo sul segnale indica la tecnologia rilevata durante la registrazione. La preferenza selezionata può essere diversa dalla rete attiva.
 - **Selezione rete** permette di scegliere **Automatico** per l’operatore oppure **Cerca reti** e poi una rete compatibile con la tecnologia scelta e con la SIM. La presenza nell’elenco non garantisce il permesso di registrarsi.
 
-**Ripristino rete.** In 2G il modem può spegnersi o smettere di rispondere. In questo caso il MAX può tentare il ritorno alla selezione automatica della tecnologia. Se compare **Ripristino rete**, apri **Tecnologia di rete** e scegli **Automatico** o **Solo LTE 4G** per il successivo avvio del modem. Su LTE le chiamate richiedono VoLTE. Controlla separatamente che **Selezione rete** sia su **Automatico** se vuoi lasciare al modem anche la scelta dell’operatore.
+**Ripristino rete.** Il MAX può tentare il ritorno alla selezione automatica quando perde il contatto con il modem in 2G. Se compare **Ripristino rete**, apri **Tecnologia di rete** e scegli **Automatico** o **Solo LTE 4G** per il successivo avvio del modem. Su LTE le chiamate richiedono VoLTE. Per affidare al modem anche la scelta dell’operatore, seleziona **Automatico** in **Selezione rete**.
 
 Apri **Impostazioni → Connessioni → Cellulare → Diagnostica**. Aggiorna i dati e apri **Rete e segnale**, **Registrazione**, **SMS** o **Eventi recenti** per i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile. Per il modello e la revisione apri **Cellulare → Modem**. Per la fonia apri **Cellulare → Telefono → Voce e IMS**.
 
@@ -98,13 +98,17 @@ La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da s
 
 ## Alimentazione e recupero
 
-**Avvio dopo un reset.** Per prevenire blocchi all’avvio, il MAX disattiva le sorgenti di interrupt GPIO prima di registrare i gestori. Per la tastiera, smaltisce gli eventi in coda e verifica che la linea sia inattiva prima di collegare il gestore dell’interrupt. Il watchdog resta attivo. L’esito del riavvio dipende anche dalle condizioni del dispositivo.
+**Avvio e risveglio.** Prima di registrare i gestori il MAX prepara le linee GPIO. Per la tastiera smaltisce gli eventi in coda e verifica che la linea sia inattiva prima di collegare l’interrupt. Il watchdog resta attivo.
 
 In **Impostazioni → Energia → Profilo energetico** scegli il comportamento in standby. Tutti i profili mantengono le radio selezionate.
 
 - **Eco rapido** mantiene frequenti i controlli di rete anche a schermo bloccato.
 - **Bilanciato** è il profilo predefinito. Raggruppa le attività in background e distanzia i tentativi di riconnessione Wi-Fi.
-- **Massimo risparmio** riduce le letture facoltative del segnale e le attività in background. Quando il sistema è inattivo e le periferiche lo consentono, la CPU può scendere a 40 MHz.
+- **Massimo risparmio** riduce le letture facoltative del segnale e le attività in background.
+
+A batteria, in standby e senza sessioni dati mobili, il minimo richiesto per la CPU è di 40 MHz con **Eco rapido**, 20 MHz con **Bilanciato** e 10 MHz con **Massimo risparmio**. Il MAX seleziona automaticamente un valore supportato dalle periferiche e può salire fino a 240 MHz. Con dati mobili in apertura, connessi o in chiusura, solo **Massimo risparmio** può richiedere 40 MHz durante le pause.
+
+Se lasci aperte sessioni SSH o IRC, il profilo regola le [attese tra letture inattive](energy.md#cpu-e-periferiche). I trasferimenti attivi mantengono le proprie scadenze. Con un collegamento BLE sicuro già stabilito, la CPU può dormire tra due eventi radio mentre il quarzo principale resta acceso.
 
 Sulla UART diretta il MAX può chiedere la sospensione con `AT+CSCLK=1` e DTR alto quando la porta seriale è libera e il risveglio RI è disponibile. I [limiti del controllo LTE](energy.md) dipendono dal profilo e dalla scelta in **Energia → Risparmio energetico → Intervallo controllo modem**. Se RI manca, le chiamate brevi possono sfuggire ai controlli distanziati. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
 
@@ -125,7 +129,7 @@ In **Impostazioni → Connessioni → USB** scegli **Modalità attuale** per ria
 | Scelta | Operazioni disponibili |
 | --- | --- |
 | **Solo ricarica** | jacceOS disattiva la connessione dati USB. Puoi caricare il MAX anche a schermo bloccato. |
-| **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e diagnostica. Le unità restano al MAX. Il blocco chiude la configurazione dal browser. La porta seriale già autorizzata può restare attiva anche dopo un riavvio software o USB. La disconnessione o l’assenza prolungata di attività del bus USB chiude la sessione. |
+| **Seriale** | Porta USB Serial/JTAG dell’ESP32-S3 per configurazione, aggiornamento e sincronizzazione dell’orologio. Le unità restano al MAX. Il blocco chiude la configurazione dal browser. La porta seriale già autorizzata può restare attiva anche dopo un riavvio software o USB. La disconnessione o l’assenza prolungata di attività del bus USB chiude la sessione. |
 | **Archivio** | Il MAX si riavvia per entrare e uscire da USB Mass Storage. Il computer gestisce i file delle unità disponibili all’avvio della sessione. Le app e la telefonia rimangono sospese. Puoi perdere chiamate. |
 
 Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si attivano separatamente dal MAX sbloccato. Il [bootloader nella ROM dell’ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html) funziona indipendentemente da jacceOS. Al reset il computer può rilevare brevemente una porta USB. Per avviare il bootloader tieni premuto **BOOT**, premi e rilascia **RESET**, poi rilascia **BOOT**.
@@ -184,6 +188,18 @@ Apri [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/
 
 - **Installa o aggiorna** verifica il pacchetto della release, il chip e la flash. Il controllo riavvia il MAX e interrompe la telefonia. Prima della scrittura salva e verifica la copia privata della flash da 16 MiB, che può contenere chiavi e credenziali. Per l’installazione completa prepara anche il [backup cifrato su microSD](backup.md) e salva separatamente il contenuto della scheda. Il controllo locale di `jacce.txt` nel browser verifica il formato e lascia al MAX la verifica del PIN e dell’autenticità. Scegli **Aggiornamento app** per conservare i dati su una versione compatibile riconosciuta. **Installazione completa** cancella tutti i 16 MiB, inclusi file, chiavi e impostazioni. È possibile sceglierla anche con jacceOS già installato. Servono due conferme dopo il backup. Alla seconda, digita `MAX` prima di avviare la cancellazione.
 - **Configura** permette di compilare le preferenze e verificarne il formato prima del collegamento. Seleziona la porta nel browser e poi **Impostazioni → Connessioni → USB → Configura dal computer → Avvia → Sì** sul MAX sbloccato. Dopo l’invio conferma sul dispositivo entro due minuti da **Avvia**. I campi omessi mantengono il valore precedente. Per cancellare il codice IFAC scegli esplicitamente **Rimuovi** per la singola interfaccia.
+
+**Aggiornamento dalla precedente 0.5e.** Se il MAX è riconosciuto e lo slot attivo è `app0`, usa **Aggiornamento app** per conservare impostazioni, identità, chiavi e file. La tabella delle partizioni e il firmware del modem restano invariati. Prima di procedere crea anche una copia in **Impostazioni → Dispositivo → Backup e ripristino**.
+
+In alternativa, dalla radice del progetto usa [`scripts/update-app.py`](../scripts/update-app.py). Sostituisci `COM7` con la porta del tuo MAX e chiudi il browser o gli altri programmi che la usano. Dopo l’installazione della dipendenza, il comando senza `--write` riavvia il dispositivo e salva una copia privata verificata della flash da 16 MiB. L’ultimo comando ripete i controlli, aggiorna soltanto l’app e verifica la scrittura.
+
+```sh
+python -m pip install esptool==5.7.0
+python scripts/update-app.py --port COM7
+python scripts/update-app.py --port COM7 --write
+```
+
+Durante la scrittura lascia collegati batteria e cavo. Conserva la copia della flash al sicuro. Contiene anche le chiavi del dispositivo ed esclude il contenuto della microSD.
 
 ## USB-C, porta di servizio del modem e MADL
 

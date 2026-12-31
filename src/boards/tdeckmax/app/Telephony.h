@@ -64,17 +64,6 @@ constexpr uint8_t toolId(modem::SimAction action) {
 }
 bool validTool(modem::SimAction action,const std::string& code,const std::string& next);
 bool toolLinkIdle();
-// The modem task checks AUTO again and commits a per-SIM rollback
-// receipt before transmitting. RadioMode reports the verified CNMP:
-// 13 for DCS, 2 for directed selection with unchanged AUTO and bands.
-bool trialGsm(bool manual=false);
-// Stop entering the trial, including a request still queued for dispatch.
-// The modem task retains responsibility for any required rollback.
-void cancelTrialGsm();
-bool trialGsmPending();
-uint32_t trialGsmFlags();
-int trialCme();
-uint32_t radioTimeouts();
 bool simService(modem::SimAction action,const std::string& code={},const std::string& next={});
 bool sendSms(const std::string& number, const std::string& text, uint32_t client_id);
 bool setPower(bool on);

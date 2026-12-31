@@ -228,11 +228,8 @@ public:
     bool firstUnlockSlow() const override {return !warm_unlock_.load();}
     void setFrontlight(uint8_t level) override;
 
-    void consoleData(bool up);
-
 private:
     bool backupAvailable(bool reading=false) const;
-    void pollFieldCheck(model::Model&,uint32_t);
     void pollBackup();
     enum class BackupRead : uint8_t { Idle, Deriving, Cancelled, Reading };
     BackupRead backup_read_=BackupRead::Idle;

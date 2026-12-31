@@ -5,7 +5,8 @@ src=Path(__file__).resolve().parents[1]/'src'
 runner=(src/'core/runtime/ServiceRunner.cpp').read_text()
 body=runner[runner.index('namespace {'):runner.index('#endif',runner.index('void ServiceRunner::task'))]
 mesh=(src/'boards/tdeckmax/app/Mesh.cpp').read_text()
-start=mesh.index('        const bool offline = !why')
+start=mesh.index('        const auto& st = deviceService.ownerStatus();',mesh.index('void networkPoll()'))
+location=mesh[mesh.index('        in.location_enabled ='):mesh.index('        in.network_syncs =')]
 select=mesh[start:mesh.index(';',mesh.index('handheld::serviceQuietMs(',start))+1]
 beat=mesh[mesh.index('    static uint32_t lastBeat'):mesh.index('    handheld::servicePaceNet(')]
 notify=mesh[mesh.index('void setEnergyPolicy('):mesh.index('uint32_t rrcCostMs(')]
@@ -72,7 +73,7 @@ struct Status {
 } status;
 struct {
  bool rrcAllowsOfflineWait(unsigned ms) const {
-  assert(ms==2000);
+  assert(ms==2000 || ms==1000);
   return status.rrc.phase==handheld::rrc::Phase::Disconnected;
  }
 } protocolRuntime;
@@ -97,7 +98,43 @@ void schedule(EnergyPolicy policy,unsigned mask,uint16_t why,uint32_t rate=0,boo
  Rail gnssRail{!(mask&16)};
  std::atomic<bool> hubUp{bool(mask&32)},netPending{bool(mask&64)},fallLocationWanted{bool(mask&128)},navWanted{bool(mask&256)};
  auto wanted=mask&512?net::Uplink::Lte:net::Uplink::None;
+ auto appliedUplink=why&4?net::Uplink::Lte:net::Uplink::None;
+ std::atomic<bool> hubSet{bool((why&4) && !(mask&1024))},addressChanged{bool(mask&2048)};
 """+select+r"""
+}
+void checkLocation(){
+ struct {bool gpsLocationEnabled=true;} us;
+ std::atomic<bool> navWanted{false};
+ bool fallSampling=false;
+ GnssPolicy gps;
+ GnssInputs in;
+ in.time_enabled=false;
+ auto update=[&](uint32_t now,bool allowed=true){
+"""+location+r"""
+  return gps.step(in,now,allowed);
+ };
+ assert(update(0) && gps.why()==GnssPolicy::Why::Location);
+ in.conserve=true;
+ assert(!update(1) && us.gpsLocationEnabled);
+ gps.hold(2,200);
+ assert(update(2) && gps.why()==GnssPolicy::Why::Hold);
+ assert(!update(202));
+ for(bool saved:{false,true}){
+  us.gpsLocationEnabled=saved;
+  for(bool nav:{false,true})for(bool fall:{false,true}){
+   navWanted=nav;fallSampling=fall;
+   assert(update(203)==(nav||fall));
+   assert(!update(204,false));
+   assert(us.gpsLocationEnabled==saved);
+  }
+ }
+ navWanted=false;fallSampling=false;
+ in.time_enabled=true;
+ assert(update(205) && gps.why()==GnssPolicy::Why::Sync);
+ in.clock_synced=true;
+ assert(!update(206));
+ in.conserve=false;
+ assert(update(207) && gps.why()==GnssPolicy::Why::Location);
 }
 namespace handheld{
 struct TestService {
@@ -234,6 +271,7 @@ void check(){
 int main(){
  wake_test::check();
  beat_test::check();
+ checkLocation();
  auto wait=[](unsigned profile=2,unsigned mask=0,unsigned why=0){
   schedule({EnergyProfile(profile),true},mask,why);
   return handheld::servicePace().quiet_ms;
@@ -260,6 +298,28 @@ int main(){
   assert(handheld::servicePace().quiet_ms==100);
  }
  puts("offline: 3 profiles, 3 quiet passes, blockers and unlock reset the extended wait");
+ for(unsigned p=0;p<3;++p){
+  const unsigned noHub=512|1024, slow=p==2?1000:500, fast=p==2?80:p==1?40:20;
+  assert(wait(p,noHub,4)==slow);
+  status.lora=true;
+  assert(wait(p,noHub,4)==slow && wait(p,noHub,6)==10);
+  status.lora=false;
+  for(unsigned bit:{2u,8u,32u,64u,2048u})assert(wait(p,noHub|bit,4)==fast);
+  assert(wait(p,1024,4)==fast && wait(p,512,4)==fast);
+  for(auto* flag:{&status.links,&status.resources,&status.queued,&status.scanRunning,
+     &status.maintenancePending,&status.maintenanceFailedPending,&status.tcpUp,&status.propagation.busy}){
+    *flag=true;assert(wait(p,noHub,4)==fast);*flag=false;
+  }
+  status.rrc.phase=handheld::rrc::Phase::Online;assert(wait(p,noHub,4)==fast);
+  status.rrc.phase=handheld::rrc::Phase::Disconnected;
+  schedule({EnergyProfile(p),true},noHub,5,9600);
+  assert(handheld::servicePace().quiet_ms==50);
+  schedule({EnergyProfile(p),true},noHub|256,5,9600);
+  assert(handheld::servicePace().quiet_ms==10);
+  schedule({EnergyProfile(p),false},noHub,4);
+  assert(handheld::servicePace().quiet_ms==10);
+ }
+ puts("mesh idle: route without hub, live reconfiguration, active traffic, GNSS and navigation OK");
 
  using namespace handheld;
  boot=true;

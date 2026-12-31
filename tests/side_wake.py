@@ -53,6 +53,10 @@ int gpio_wakeup_enable(int pin,int level){
  irq=level;return 0;
 }
 namespace jacce::fw::pm {
+ bool wakeArmed(int pin,bool high){
+  assert(pin==0);
+  return armed && irq==(high?GPIO_INTR_HIGH_LEVEL:GPIO_INTR_LOW_LEVEL);
+ }
  bool wakeAttach(int pin,bool high,void(*fn)()){
   assert(!armed && pin==0 && !high && fn==onBootInt);
   ++attached;
@@ -103,6 +107,14 @@ int main(int argc,char** argv){
  if(mode==6){
    edge(true);poll();edge(false);poll(7);assert(!actions&&armed);
  }
+ if(mode==7||mode==8){
+   if(mode==7) armed=false;
+   else irq=GPIO_INTR_HIGH_LEVEL;
+   poll();assert(!bootWakeReady && !armed && fallback(1000)==10);
+   stable(true);stable(false);assert(actions==1);
+   poll(1939);assert(!armed && attached==1);
+   poll(1);assert(armed && attached==2);
+ }
  assert(fallback(1000)==1000);
  poll(3000);assert(!inputBusy(t));
  int before=actions;
@@ -124,4 +136,4 @@ with tempfile.TemporaryDirectory() as d:
  p.write_text(code)
  exe=p.with_suffix('')
  subprocess.run(['g++','-std=c++17','-Wall','-Werror','-I'+str(src),'-fsanitize=address,undefined','-no-pie',str(p),'-o',str(exe)],check=True)
- for i in range(7):subprocess.run([str(exe),str(i)],check=True,timeout=10)
+ for i in range(9):subprocess.run([str(exe),str(i)],check=True,timeout=10)

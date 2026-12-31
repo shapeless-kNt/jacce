@@ -49,6 +49,16 @@ def simulated_old(revision=b"2"):
     return simulated_app(revision, hide)
 
 
+def other_build(marker=b"x"):
+    # Stessa versione e stesso modello, metadati differenti.
+    candidate = bytearray(APP)
+    for i, value in enumerate(marker, start=112):
+        candidate[-33] ^= candidate[i] ^ value
+        candidate[i] = value
+    candidate[-32:] = hashlib.sha256(candidate[:-32]).digest()
+    return bytes(candidate)
+
+
 class UpdateTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -137,21 +147,14 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(self.slot.read_bytes(), self.initial.read_bytes())
         self.assertEqual(set(self.folder.iterdir()), {self.slot, self.initial})
 
-    def test_daily_temporary(self):
+    def test_daily_reject_unknown_same_version(self):
         self.daily_setup()
-        other = bytearray(self.flash)
-        other[0x9000] = 3
-        with self.assertRaises(ValueError):
-            u["save_before_update"](self.folder, self.rom, other, u["TARGET"], APP)
-        self.slot.write_bytes(self.installable_daily_fixture())
-        saved = self.slot.read_bytes()
-        u["save_before_update"](self.folder, self.rom, other, u["TARGET"], APP)
-        self.assertEqual(self.slot.read_bytes(), saved)
+        candidate = bytearray(self.flash)
+        candidate[OFFSET:OFFSET + len(APP)] = other_build()
+        self.slot.write_bytes(candidate)
+        self.rejected()
+        self.assertEqual(self.slot.read_bytes(), candidate)
         self.assertEqual(set(self.folder.iterdir()), {self.slot, self.initial})
-
-    def installable_daily_fixture(self):
-        self.install_previous_fixture()
-        return bytes(self.flash)
 
     def test_daily_reject_invalid(self):
         self.daily_setup()
@@ -172,6 +175,89 @@ class UpdateTest(unittest.TestCase):
         self.api.write_flash.assert_not_called()
         [saved] = self.folder.glob("jacce-backup-0.5e-*.bin")
         self.assertEqual(saved.stat().st_size, u["FLASH"])
+
+    def test_current_version_requires_approved_identity(self):
+        version = u["TARGET"]
+        self.assertEqual(u["supported_images"](version), (
+            (4179648, "8f58e41750707be6fc1ca0f1b4b17cb55d4d13d11a6cc22f936310d9444d4bbb"),))
+        candidate = other_build()
+        self.assertEqual(u["build_image"](candidate), version)
+        with self.assertRaisesRegex(ValueError, "ufficiale"):
+            u["image"](candidate, exact=True)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.run_update(app=candidate)
+        self.api.detect_chip.assert_not_called()
+        self.flash[OFFSET:OFFSET + len(APP)] = candidate
+        self.rejected()
+        length, sha = len(candidate), u["digest"](candidate)
+        for variant in ((length - 16, sha), (length, "0" * 64)):
+            with patch.dict(u["VARIANTS"], {version: (variant,)}):
+                self.rejected()
+        self.assertFalse(list(self.folder.glob("*.bin")))
+        with patch.dict(u["VARIANTS"], {version: ((length, sha),)}):
+            before = bytes(self.flash)
+            self.run_update()
+            self.api.write_flash.assert_called_once()
+            self.assertEqual(self.flash, before[:OFFSET] + APP + before[OFFSET + len(APP):])
+            [saved] = self.folder.glob("jacce-backup-0.5e-*.bin")
+            self.assertEqual(saved.read_bytes(), before)
+            with self.assertRaisesRegex(ValueError, "Ripristino non supportato"):
+                u["previous_app"](saved, version)
+            self.api.detect_chip.reset_mock()
+            with self.assertRaisesRegex(ValueError, "solo come origine"):
+                self.run_update(app=candidate)
+            self.api.detect_chip.assert_not_called()
+
+    def test_development_images_rejected_even_with_matching_manifest(self):
+        name = u["APP"]
+        for marker in (b"JACCE5 ", b"0.5e DEV", b"power bench "):
+            with self.subTest(marker=marker):
+                app = other_build(marker)
+                (self.folder / name).write_bytes(app)
+                (self.folder / "SHA256SUMS").write_text(f"{u['digest'](app)}  {name}\n")
+                with self.assertRaisesRegex(ValueError, "sviluppo"):
+                    u["build_image"](app)
+                with self.assertRaisesRegex(ValueError, "sviluppo"):
+                    u["load_app"](self.folder)
+                with self.assertRaisesRegex(ValueError, "sviluppo"):
+                    self.run_update(app=app)
+        self.api.detect_chip.assert_not_called()
+
+    def test_restore_options_stop_at_previous_version(self):
+        output = io.StringIO()
+        with patch("sys.argv", ["update-app.py", "--help"]), redirect_stdout(output):
+            with self.assertRaises(SystemExit) as result:
+                u["main"]()
+        self.assertEqual(result.exception.code, 0)
+        self.assertIn("--restore-0.5d-from", output.getvalue())
+        self.assertNotIn("--restore-0.5e-from", output.getvalue())
+
+    def test_restore_retains_daily_source(self):
+        self.daily_setup()
+        before = bytes(self.flash)
+        candidate = simulated_old()
+        original = bytearray(before)
+        original[OFFSET:OFFSET + len(candidate)] = candidate
+        original[0x9000:0x9004] = b"OLD!"
+        self.slot.write_bytes(original)
+        approved = len(candidate), u["digest"](candidate)
+        with patch.dict(u["ORIGINALS"], {u["E2"]: approved}):
+            app = u["previous_app"](self.slot)
+
+            def restore(esp, pairs):
+                self.assertEqual(pairs, [(OFFSET, candidate)])
+                [saved] = self.folder.glob("jacce-backup-0.5e-*.bin")
+                self.assertEqual(saved.read_bytes(), before)
+                self.assertEqual(self.slot.read_bytes(), original)
+                self.flash[OFFSET:OFFSET + len(candidate)] = candidate
+
+            self.api.write_flash.side_effect = restore
+            self.run_update(app=app)
+            self.assertEqual(self.flash[0x9000:0x9004], b"TEST")
+            with self.assertRaisesRegex(ValueError, "richiede"):
+                self.run_update(app=app)
+        self.assertEqual(self.slot.read_bytes(), original)
+        self.api.write_flash.assert_called_once()
 
     def upgrade_fixture(self, revision):
         self.install_previous_fixture(revision)

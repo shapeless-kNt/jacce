@@ -58,10 +58,11 @@ struct Preferences {
     std::string space;
     bool begin(const char *name, bool) { space = std::string(name) + "/"; return true; }
     void end() {}
-    bool getBool(const char *key, bool v) {
+    uint8_t getUChar(const char *key, uint8_t v) {
         const auto it = values.find(space + key);
-        return it == values.end() || it->second.empty() ? v : it->second.front() != 0;
+        return it == values.end() || it->second.empty() ? v : it->second.front();
     }
+    bool getBool(const char *key, bool v) { return getUChar(key,v) != 0; }
     unsigned getBytes(const char *key, void *target, unsigned n) {
         const auto it = values.find(space + key);
         if (it == values.end() || it->second.size() > n) return 0;

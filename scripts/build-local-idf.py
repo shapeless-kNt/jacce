@@ -25,7 +25,6 @@ def main():
     parser.add_argument("--min-free", type=int, default=0,
                         help="Require this many free bytes in each OTA slot after linking")
     parser.add_argument("--prepare-only",action="store_true")
-    parser.add_argument("--panic-diagnostics",action="store_true",help="Diagnostics: print panic/backtrace to local serial before reboot. No persistent coredump.")
     parser.add_argument("--ssh-archive",dest="ssh_archive",type=Path,required=True,
         help="Pinned libssh2 1.11.1 tar.gz for the SSH client.")
     args=parser.parse_args()
@@ -129,9 +128,6 @@ CONFIG_ARDUINO_SELECTIVE_Network=y
 CONFIG_ARDUINO_SELECTIVE_WiFi=y
 CONFIG_ARDUINO_SELECTIVE_LittleFS=y
 ''')
-    if args.panic_diagnostics:
-        with (out/"config"/"local.defaults").open("a") as f:
-            f.write("CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y\n# CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT is not set\n")
     env=os.environ.copy()
     env["PATH"]=os.pathsep.join(map(str,[deps,toolchain,cmake.parent,env.get("PATH","")]))
     env["IDF_PATH"]=str(idf)
@@ -160,7 +156,7 @@ CONFIG_ARDUINO_SELECTIVE_LittleFS=y
     subprocess.run([args.python, str(root/"scripts"/"check-flash.py"), str(build),
                     "--min-free", str(args.min_free)], env=env, check=True)
     cfg=(out/"sdkconfig").read_text()
-    panic="CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y" if args.panic_diagnostics else "CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y"
+    panic="CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y"
     for feature in ["CONFIG_HEAP_POISONING_LIGHT=y","CONFIG_ESP_TASK_WDT_PANIC=y",panic,"CONFIG_COMPILER_STACK_CHECK_MODE_STRONG=y","# CONFIG_SECURE_BOOT is not set","# CONFIG_SECURE_FLASH_ENC_ENABLED is not set"]:
         if feature not in cfg:raise SystemExit("Unexpected sdkconfig: "+feature)
     flash=json.loads((build/"flasher_args.json").read_text())

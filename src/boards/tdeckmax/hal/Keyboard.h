@@ -16,6 +16,11 @@ public:
     bool held(char c) const {return c>='a'&&c<='z'&&(held_.load(std::memory_order_relaxed)&(1u<<(c-'a')));}
     uint32_t pressSequence()const{return presses_.load();}
     bool present() const { return present_; }
+    // The UI can use its own idle deadline only after matrix readback.
+    bool parked() const {
+        const auto target = requested_.load();
+        return (target & 1u) && applied_.load() == target;
+    }
     // The reader notifies the UI even during interrupt recovery.
     bool hasReader() const { return queue_ && wake_; }
 

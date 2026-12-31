@@ -352,9 +352,9 @@ In **Connessioni** trovi il comando BLE e l’accesso a **Chat BT**. Questa radi
 
 <img src="screens/it/bluetooth.png" width="202" alt="BLE">
 
-**Chat BT sperimentale**
+**Chat BT**
 
-L’interfaccia prevede un nome personalizzato, la ricerca di un dispositivo vicino e il confronto di un codice a sei cifre. Accetta l’abbinamento solo se i codici coincidono. Uscire o bloccare chiude la sessione.
+Scegli un nome, cerca un MAX nelle vicinanze e confronta i codici di sei cifre. Accetta l’abbinamento solo se coincidono. Uscendo dall’app o bloccando il MAX interrompi la ricerca. Un collegamento sicuro già stabilito può rimanere attivo in background. Tra due eventi radio la CPU può sospendersi mentre il quarzo principale resta acceso.
 
 <img src="screens/it/bluetooth-chat.png" width="196" alt="Chat BT"> <img src="screens/it/bluetooth-name.png" width="196" alt="Nome Chat BT">
 
@@ -483,7 +483,7 @@ Apri una carta monocromatica PBM P4 fino a 224 × 240 pixel. Per mostrare la pos
 
 1. Apri **Media → RSS → Aggiungi preferito**. Inserisci l’URL diretto del feed RSS o Atom, distinto dall’indirizzo della pagina web, e tocca **Salva preferito**.
 2. Tocca l’indirizzo per aprire il feed. Se non è già in memoria, il MAX lo scarica tramite Wi-Fi o dati mobili. Tocca un titolo per leggere il riepilogo e il collegamento. Usa **Aggiorna** per richiedere la versione più recente o **Riprova** dopo un tentativo fallito.
-3. Per gli aggiornamenti automatici tocca la riga **RSS** sotto il preferito e scegli un intervallo da 1 a 1.440 minuti. Con **No** restano solo gli aggiornamenti manuali. **Massimo risparmio** sospende quelli in background. Per cancellare un indirizzo scegli **Rimuovi preferito**.
+3. Per gli aggiornamenti automatici tocca la riga **RSS** sotto il preferito e scegli un intervallo da 1 a 1.440 minuti. Con **No** restano solo gli aggiornamenti manuali. **Massimo risparmio** sospende quelli in background. Per cancellare un indirizzo scegli **Rimuovi preferito**. Se il Wi-Fi e i dati mobili sono entrambi disattivati, gli aggiornamenti programmati in background attendono che tu riattivi uno dei due servizi.
 
 Puoi salvare fino a 16 preferiti e leggere fino a 32 voci per feed, anche mentre ascolti la radio. Il lettore tiene in memoria fino a tre feed. Chiudendo RSS da [Attività](#gestione-attività) liberi la memoria della lettura e sospendi gli aggiornamenti fino alla riapertura. Preferiti e intervalli restano salvati.
 
@@ -537,7 +537,7 @@ Apri **Strumenti** e premi **P** per PING o **T** per TRACEROUTE. Entrambe le ap
 
 ### PING
 
-PING e TRACEROUTE ripetono la prova finché non li fermi. Nei profili Bilanciato e Prestazioni continuano anche in background. Con Massimo risparmio si fermano quando esci. Una sessione SSH può rimanere aperta passando a un’altra app. Chiudila esplicitamente quando hai finito.
+PING e TRACEROUTE ripetono la prova finché non li fermi. Nei profili **Bilanciato** ed **Eco rapido** continuano anche in background. Con **Massimo risparmio** si fermano quando esci dall’app. Una sessione SSH può rimanere aperta passando a un’altra app. Chiudila quando hai finito.
 
 Inserisci un nome host o un indirizzo IPv4 e tocca `Avvia`. Ogni riga indica il tempo di andata e ritorno in millisecondi. RX/TX confronta le risposte ricevute con le richieste inviate.
 
@@ -675,7 +675,15 @@ Per trovare una voce tocca **Cerca** e scrivi, ad esempio, `PIN`, `LoRa` o `USB`
 
 ### Profili energetici
 
-In **Impostazioni → Energia → Profilo energetico** scegli **Massimo risparmio** per ridurre i controlli facoltativi e il lavoro in background con le radio selezionate. La CPU può scendere a 40 MHz quando il dispositivo è inattivo e le periferiche lo consentono. **Bilanciato** è il profilo predefinito. **Eco rapido** privilegia la rapidità di risposta.
+Apri **Impostazioni → Energia → Profilo energetico**. **Bilanciato** è il profilo predefinito. Scegli **Eco rapido** per controlli più frequenti o **Massimo risparmio** per ridurre le attività in background. Tutti e tre i profili mantengono le radio che hai selezionato.
+
+| Profilo | Spegnimento luci per inattività | Minimo CPU richiesto in standby | Attesa in ricezione inattiva SSH / IRC |
+| --- | ---: | ---: | ---: |
+| Eco rapido | 45 s | 40 MHz | 30 / 50 ms |
+| Bilanciato | 30 s | 20 MHz | 125 / 125 ms |
+| Massimo risparmio | 15 s | 10 MHz | 250 / 250 ms |
+
+I valori per la CPU si riferiscono al MAX a batteria, bloccato o in riposo, senza sessioni dati mobili né trasferimenti in corso. Il MAX sceglie automaticamente una frequenza supportata e può salire fino a 240 MHz. Con una sessione dati mobile in apertura, attiva o in chiusura, solo **Massimo risparmio** richiede un minimo di 40 MHz durante le pause. I trasferimenti attivi mantengono i propri tempi.
 
 La schermata **Energia** mostra la carica e le stime di autonomia. Per una stima a schermo bloccato lascia il MAX in blocco per almeno 10 minuti con le stesse radio attive. In **Autonomia** controlla corrente e consumi a riposo. In **Risparmio energetico** puoi regolare l’intervallo di controllo del modem. Per [confrontare i consumi sul tuo MAX](energy.md) attiva **Registro energia** su microSD. Disattivalo a fine prova. In **Diagnostica** trovi le misure di dettaglio.
 
@@ -711,6 +719,8 @@ La [pagina USB](https://shapeless-knt.github.io/jacce/#it) si apre sempre su **I
 | --- | --- |
 | **Aggiornamento app** | Per conservare impostazioni, chiavi e file. Richiede un’app jacceOS riconosciuta e lo slot `app0` attivo e stabile. |
 | **Installazione completa** | Per inizializzare un MAX vuoto o ripartire da zero. **Cancella tutti i 16 MiB di flash interna.** Senza le chiavi originali i file cifrati sulla scheda possono diventare illeggibili. |
+
+**Hai già la precedente 0.5e?** Crea un backup e scegli **Aggiornamento app**. Il programma riconosce l’immagine precedente e scrive solo l’applicazione. In alternativa usa [`scripts/update-app.py`](../scripts/update-app.py) con `--port` e la porta seriale del MAX. Avvialo prima senza `--write` per verificare il dispositivo e salvare una copia privata della flash. Aggiungi `--write` per installare l’aggiornamento. Entrambe le procedure conservano impostazioni, chiavi e file.
 
 **Se sul MAX manca il menu di backup**, copia a parte i file della scheda e scegli prima **Aggiornamento app**, se compatibile. Crea il backup dalla nuova versione prima di un’eventuale installazione completa. Se non puoi aggiornare solo l’app e vuoi conservare i dati, fermati prima di cancellare la flash.
 
@@ -864,6 +874,8 @@ Apri **Impostazioni → Dispositivo → Riavvio e spegnimento** e scegli se riav
 
 **Riposo**
 
+A batteria, se la ricerca di una rete continua dopo il periodo di inattività del [profilo energetico](#profili-energetici), il simbolo sulla schermata di blocco smette di lampeggiare. Il segnale e la tecnologia di rete continuano ad aggiornarsi. L’orologio e le notifiche si aggiornano nei rispettivi riquadri.
+
 Con la schermata di blocco visibile, premi brevemente BOOT una volta. In riposo il display smette di aggiornare l’orologio e le luci si spengono. Tocca il pannello o usa il risveglio con movimento se attivo. Il dispositivo torna alla schermata di blocco. Le radio e i servizi attivi possono continuare a consumare energia.
 
 <img src="screens/it/sleep.png" width="202" alt="Riposo">
@@ -904,7 +916,7 @@ Tocca la barra di stato, poi il primo riquadro in alto a sinistra. Scegli i serv
 
 **Dati LTE.** Se il modem rifiuta ripetutamente la configurazione IPv4 su un profilo a doppia pila, il MAX può passare automaticamente a IPv4 sullo stesso APN Internet. Verifica prima la SIM, la registrazione IMS e le operazioni in corso. Il cambio riavvia brevemente la radio e può interrompere la reperibilità. Il profilo IMS resta invariato.
 
-**Il modem resta in ascolto anche a schermo bloccato.** Con il modem acceso, tutti i profili energetici mantengono attiva la UART interna del modem. Per ricevere chiamate e SMS seleziona **Voce e SMS** o **Voce, SMS e dati**. Quando il modem è inattivo, il MAX programma un controllo chiamate di riserva ogni 3 secondi. Dopo una sessione LTE ricontrolla chiamate e messaggi e può chiudere il solo canale dati. La disponibilità del servizio e di VoLTE dipende da copertura, SIM, operatore e modem.
+**Ricevere chiamate a schermo bloccato.** Scegli **Voce e SMS** o **Voce, SMS e dati**. Il modem può segnalare chiamate e messaggi anche mentre la CPU è sospesa. In **Energia → Risparmio energetico → Intervallo controllo modem** scegli il limite per il controllo di riserva. In standby l’intervallo dipende anche dal profilo energetico. Se il segnale di risveglio è intermittente, scegli **3 s** per controlli frequenti. In questo caso, con intervalli lunghi potresti perdere chiamate brevi. Il servizio e VoLTE dipendono da copertura, SIM, operatore e modem.
 
 ### Connessioni
 

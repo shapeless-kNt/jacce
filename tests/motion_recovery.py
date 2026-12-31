@@ -50,11 +50,20 @@ extern "C" int8_t bhy2_get_and_process_fifo(uint8_t*,uint32_t,bhy2_dev*){return 
 int main(){
  state.ready=true;wakeId=BHY2_SENSOR_ID_ANY_MOTION_LP_WU;
  configure(false,true,false,250);
+ assert(!idleBudgetMs(0));
+ configure(false,true,false,500);
+ lastPoll=UINT32_MAX-399;
+ assert(idleBudgetMs(lastPoll)==1000 && idleBudgetMs(0)==600 && idleBudgetMs(599)==1 && idleBudgetMs(600)==1);
+ failures=1;assert(!idleBudgetMs(10));failures=0;
+ irqHigh=true;assert(!idleBudgetMs(10));irqHigh=false;
+ gestures.motion=false;assert(!idleBudgetMs(10));gestures.motion=true;
+ lastPoll=0;
  auto before=sets;
  for(unsigned i=0;i<100;i++)configure(false,true,false,i%2?250:500);
  assert(sets==before && !confirms);
  arm=false;gestures.rearmMotion=true;poll(1000);
  assert(rawWake && rawStarts==1 && state.wake);
+ assert(!idleBudgetMs(1000));
  arm=true;
  auto disabled=stops;
  poll(2999);assert(!confirms);
@@ -64,8 +73,12 @@ int main(){
  lat=0;valid=false;poll(31040);assert(confirms==4 && rawWake && stops==disabled);
  valid=true;poll(63040);assert(confirms==5 && !rawWake && stops==disabled+1 && state.wake);
  configure(false,true,true,200);arm=false;gestures.rearmMotion=true;
+ assert(!idleBudgetMs(64000));
  for(unsigned t=64000;t<164000;t+=250)poll(t);
  assert(rawWake && confirms==5 && stops==disabled+1 && rawStarts==1);
+ configure(true,false,false,250);irqHigh=false;
+ assert(idleBudgetMs(lastPoll)==1000);
+ state.steps=false;assert(!idleBudgetMs(lastPoll));
  puts("PASS: 100 latency transitions without writes, fallback, short/rate/latency/error, recovery, fall isolation");
 }
 """

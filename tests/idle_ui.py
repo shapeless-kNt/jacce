@@ -18,9 +18,14 @@ code=r'''
 #include "power/ModemPath.h"
 bool uiWake=true,shutdownKind=false,imuMasked=false,hapticPlaying=false,imuReady=false;
 bool touchWakeReady=true,bootWakeReady=true,touchMasked=false,bootMasked=false;
-struct {bool paused=false;}touchWakeGuard;
+struct {bool paused=false,proven=false;}touchWakeGuard,imuWakeGuard;
+bool imuWakeReady=true;
+namespace jacce::hal::motion {
+ uint32_t budget=0;
+ uint32_t idleBudgetMs(uint32_t){return budget;}
+}
 uint16_t shared;
-struct {bool ready=true;bool hasReader(){return ready;}
+struct {bool ready=true,stopped=false;bool hasReader(){return ready;}bool parked(){return stopped;}
  void shareIdleTick(uint16_t value){shared=value;}}keyboard;
 namespace jacce::fw::phone {
  bool ready=true;bool modemMaySleep(){return ready;}
@@ -61,6 +66,7 @@ void uiWakeFromTask(){}
 struct {bool running=true;bool wakeWhenDone(void (*fn)()){assert(fn==uiWakeFromTask);return running;}}panel;
 uint32_t waitFor(bool busy=false,uint32_t tick=0,uint8_t why=0){
  using namespace jacce::power;
+ const uint32_t end=tick;
 '''+s[a:b]+r'''
  if(tick){
 '''+timeout+r'''
@@ -92,7 +98,8 @@ unsigned meshWait(unsigned tick){
 }
 unsigned joined(unsigned phase, bool face, bool borrow=true, bool readerLate=false){
  s.shown=face?Screen::Face:Screen::Sleep;s.sleeping=!face;
- unsigned key=phase,ui=phase,mesh=phase,events=0;
+ deadlines.due[DueKey-DueUi]=0;
+ unsigned key=(borrow&&!keyboard.stopped)?phase:UINT32_MAX,ui=phase,mesh=phase,events=0;
  for(unsigned step=0;;++step){
   unsigned at=std::min({key,ui,mesh});
   if(at>=phase+80000)break;
@@ -148,6 +155,28 @@ int main(){
  alerts.active=true;assert(waitFor()==5);alerts.active=false;
  touchWakeGuard.paused=true;assert(waitFor()==40);touchWakeGuard.paused=false;
  imuReady=true;assert(waitFor()==500&&shared);imuReady=false;
+ {
+  auto& budget=jacce::hal::motion::budget;
+  m.status.battery_pct=75;
+  imuReady=m.settings.step_counter=m.settings.motion_wake=true;
+  keyboard.stopped=imuWakeGuard.proven=true;
+  for(uint32_t n=1;n<=1000;++n){
+   budget=n;assert(waitFor(false,4000)==n);
+  }
+  for(auto flag:{&imuWakeGuard.proven,&keyboard.stopped,&alarm.dirty,&alarm.alarmBook.entries[0].enabled,
+                 &m.status.charging,&bootMasked,&touchMasked,&touchWakeReady}){
+   *flag=!*flag;assert(waitFor(false,4000)==500);*flag=!*flag;
+  }
+  imuWakeReady=false;assert(waitFor(false,4000)==250);imuWakeReady=true;
+  imuMasked=true;assert(waitFor(false,4000)==250);imuMasked=false;
+  m.settings.fall_detection=true;assert(waitFor(false,4000)==250);m.settings.fall_detection=false;
+  alerts.active=true;assert(waitFor(false,4000)==5);alerts.active=false;
+  m.call.state=jacce::model::CallState::Incoming;assert(waitFor(false,4000)==250);
+  m.call.state=jacce::model::CallState::Idle;
+  budget=0;assert(waitFor(false,4000)==500);
+  imuReady=m.settings.step_counter=m.settings.motion_wake=keyboard.stopped=imuWakeGuard.proven=false;
+  puts("Motion FIFO budget: 1000 deadlines, missing wake sources, calls, alarms and recovery OK");
+ }
  m.settings.energy_profile=EnergyProfile::Balanced;assert(waitFor()==500&&shared);
  m.settings.energy_profile=EnergyProfile::Performance;assert(waitFor()==250&&!shared);
  m.settings.lora_power=m.settings.gnss_on=false;
@@ -254,6 +283,26 @@ int main(){
     puts("Sleep UI: proven key deadline, 2000 phases, alarm, power, radio, wrap guards passed");
   }
   due=0;
+  for(unsigned phase=0;phase<2000;++phase)
+    assert(joined(phase,false,false)==(p?60u:120u));
+  keyboard.stopped=true;
+  for(unsigned phase=0;phase<2000;++phase){
+   const auto at=2000u+phase;
+   assert(waitFor(false,at)==idleTicks(at,2000));
+   assert(joined(phase,false,false)==30);
+  }
+  s.sleeping=true;s.shown=Screen::Sleep;
+  for(auto flag:{&alarm.dirty,&alarm.alarmBook.entries[3].enabled,&m.status.charging}){
+   *flag=true;assert(waitFor(false,2004)==slow-4);*flag=false;
+  }
+  s.usb.step=UsbPrompt::Pending;assert(waitFor(false,2004)==slow-4);s.usb.step=UsbPrompt::Idle;
+  s.sleeping=false;s.shown=Screen::Face;
+  alarm.time=178;assert(waitFor(false,2004)==slow-4);
+  alarm.time=180;assert(waitFor(false,2004)==1996u);
+  assert(waitFor(false,UINT32_MAX-3)==idleTicks(UINT32_MAX-3,2000));
+  s.sleeping=true;s.shown=Screen::Sleep;keyboard.stopped=false;
+  assert(waitFor(false,2004)==slow-4);
+  printf("Parked matrix: profile %u, 2000 phases, UI and service deadlines %u -> 30/min\n",p,p?60u:120u);
   unsigned past=0,current=0,frames=0;
   for(unsigned phase=0;phase<1000;phase++){
     past+=count(phase,slow,500,10000,frames);

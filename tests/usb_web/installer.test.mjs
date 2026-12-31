@@ -58,6 +58,11 @@ test('release requires exact target, partition layout and both SHA-256 hashes', 
   apps.at(-1)[2] = '0'.repeat(64);
   serve({...manifest, apps});
   await assert.rejects(release(version),/package/);
+  for (const extra of [manifest.apps.at(-1), [version,113,'1'.repeat(64)],
+                       [version,4194320,'2'.repeat(64)], [version,128,'1234'], [version], null]) {
+    serve({...manifest,apps:[extra,...manifest.apps]});
+    await assert.rejects(release(version),/package/);
+  }
   serve();
 });
 
@@ -71,6 +76,19 @@ test('0.5e USB accepts exactly the five approved 0.5c-2 builds', () => {
     [4194256,'45489a5b317968ca5890a439422c9462c9a85a36abaa1e3957043d06ecde4baa'],
     [4015280,'5e2a2466910652f4a4c8ec93100c4b1e71a53248fca107a5ec6d07c6b9c3bca5'],
   ]);
+});
+
+test('a development package is refused even when both hashes match', async () => {
+  for (const marker of ['JACCE5 ', '0.5e DEV', 'power bench ']) {
+    const bytes = full.slice();
+    bytes.set(new TextEncoder().encode(marker),appStart+112);
+    const meta = structuredClone(manifest);
+    meta.full = createHash('sha256').update(bytes).digest('hex');
+    meta.apps.at(-1)[2] = createHash('sha256').update(bytes.subarray(appStart)).digest('hex');
+    serve(meta,bytes);
+    await assert.rejects(release(version),/package/);
+  }
+  serve();
 });
 
 test('Earlier JBK1 through JBK5 builds are upgrade sources, distinct from the current image', () => {
@@ -101,7 +119,16 @@ test('Earlier JBK1 through JBK5 builds are upgrade sources, distinct from the cu
   assert.deepEqual(builds[21], ['0.5d',4156208,'463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1']);
   assert.deepEqual(builds[22], ['0.5d',4156752,'5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe']);
   assert.equal(new Set(builds.map(b => b[2])).size, 23);
-  assert.equal(firmware.apps.filter(([v]) => v === version).length, 1);
+});
+
+test('only the previous published 0.5e and this exact package share the version', () => {
+  const builds = firmware.apps.filter(([v]) => v === version);
+  const target = [version, firmware.app.length, createHash('sha256').update(firmware.app).digest('hex')];
+  assert.deepEqual(builds, [
+    ['0.5e',4179648,'8f58e41750707be6fc1ca0f1b4b17cb55d4d13d11a6cc22f936310d9444d4bbb'],
+    target,
+  ]);
+  assert.deepEqual(firmware.apps.at(-1),target);
 });
 
 test('distinguish verified builds with the same version by digest', async () => {
@@ -110,8 +137,25 @@ test('distinguish verified builds with the same version by digest', async () => 
   const size = apps.at(-1)[1];
   data[appStart+512] ^= 1;
   const hash = createHash('sha256').update(data.subarray(appStart,appStart+size)).digest('hex');
+  await assert.rejects(inspect(data, firmware), /layout/);
+  apps.splice(-1, 0, [version, size - 16, hash]);
+  await assert.rejects(inspect(data, {...firmware, apps}), /layout/);
+  apps.splice(-2,1);
   apps.splice(-1, 0, [version, size, hash]);
   assert.equal((await inspect(data, {...firmware, apps})).mode, 'update');
+  const before = data.slice();
+  const loader = ramFlasher(data);
+  const task = new Installation(loader,{...firmware, apps},()=>{});
+  assert.deepEqual(await task.examine(),{mode:'update',current:version});
+  task.choose('app');
+  await assert.rejects(task.write(true),/confirm/);
+  await task.verifyBackup(new Blob([before]));
+  await task.write(true);
+  assert.deepEqual(data,installed());
+  assert.equal((await inspect(data, firmware)).mode,'same');
+  assert.ok(!loader.events.includes('erase'));
+  await task.close();
+  data.set(before);
   data[appStart+513] ^= 1;
   await assert.rejects(inspect(data, {...firmware, apps}), /layout/);
 });

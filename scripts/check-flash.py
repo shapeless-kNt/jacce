@@ -91,7 +91,7 @@ def main():
     layout = list(slots(table, updater))
     require(len(layout) == 2, "Two OTA slots required")
     image = (folder / "jacce.bin").read_bytes()
-    require(updater["image"](image, exact=True) == updater["TARGET"], "Unexpected app version")
+    require(updater["build_image"](image) == updater["TARGET"], "Unexpected app version")
     with (folder / "jacce.elf").open("rb") as stream:
         require(image[176:208] == hashlib.sha256(stream.read()).digest(), "BIN and ELF do not match")
         stream.seek(0)

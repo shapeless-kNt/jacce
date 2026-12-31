@@ -105,11 +105,12 @@ struct State {
     lv_area_t unlock_area{};
     locknotice::Target awaiting_history;
     uint32_t history_requested_at = 0;
-    bool menu_open = false;
+    bool menu_open = false, menu_bt_connected = false;
     unsigned menu_group=0;
     uint32_t now_ms = 0;
     uint32_t last_activity = 0;
-    int last_minute = -1;
+    int64_t last_minute = -1;
+    uint32_t last_page_check = 0;
 
     std::vector<std::function<void()>> deferred;
     std::vector<Change> changes;
@@ -121,6 +122,8 @@ struct State {
     lv_obj_t* face_date = nullptr;
     lv_obj_t* face_clock = nullptr;
     lv_obj_t* face_batt = nullptr;
+    lv_obj_t* face_notice = nullptr;
+    bool notice_dirty = false, custom_face = false;
     uint32_t search_edge = 0;
     bool searching = false, blink_off = false;
     power::sd::Indicator sdIndicator;
@@ -238,8 +241,11 @@ void updateRadioIndicators() {
         s.searching = s.blink_off = false;
         return;
     }
-    // Share one blink phase when both radios are joining a network.
-    const bool searching = cellular::searching(s.m.status) || s.m.status.wifi == WifiState::Connecting;
+    // Keep signal and registration live on an idle lock screen. On battery,
+    // stop generating ink updates solely to blink a prolonged search.
+    const bool animate = !s.locked || s.m.status.charging ||
+        s.now_ms - s.last_activity < power::idleLightMs(s.m.settings.energy_profile);
+    const bool searching = animate && (cellular::searching(s.m.status) || s.m.status.wifi == WifiState::Connecting);
     if (s.searching != searching) {
         s.searching = searching;
         s.search_edge = s.now_ms;
@@ -316,7 +322,7 @@ void buildBar() {
     auto lbl=[](lv_obj_t* p,const lv_font_t* f){auto* l=lv_label_create(p);lv_obj_remove_style_all(l);lv_obj_set_style_text_font(l,f,0);lv_obj_clear_flag(l,LV_OBJ_FLAG_CLICKABLE);return l;};
     s.bar_time=lbl(s.bar,theme::fontFor(0,theme::FontRole::Small,0));lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
     s.bar_right=lbl(s.bar,theme::kFontStatusIcons);lv_obj_align(s.bar_right,LV_ALIGN_CENTER,-3,0);
-    s.bar_batt=lbl(s.bar,theme::fontFor(0,theme::FontRole::Small,0));lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-3,0);
+    s.bar_batt=lbl(s.bar,theme::fontFor(0,theme::FontRole::Small,0));lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-1,0);
 }
 void updateBar() {
     if(!s.bar)return;
@@ -332,12 +338,15 @@ void updateBar() {
     // buildBar uses fixed fonts and dimensions, independent of the selected
     // app font pack. Compare the live labels because radio activity and
     // blinking can update the middle label between status notifications.
-    if (!hidden && time == lv_label_get_text(s.bar_time) &&
-        glyphs == lv_label_get_text(s.bar_right) && battery == lv_label_get_text(s.bar_batt)) return;
     if (hidden) lv_obj_clear_flag(s.bar, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text(s.bar_time,time.c_str());lv_obj_align(s.bar_time,LV_ALIGN_LEFT_MID,4,0);
-    lv_label_set_text(s.bar_right,glyphs.c_str());lv_obj_align(s.bar_right,LV_ALIGN_CENTER,-3,0);
-    lv_label_set_text(s.bar_batt,battery.c_str());lv_obj_align(s.bar_batt,LV_ALIGN_RIGHT_MID,-1,0);
+    // Radio glyphs have fixed advance. A change of technology or signal
+    // alone does not move the clock, the icon strip or the charge indicator.
+    if (glyphs != lv_label_get_text(s.bar_right)) lv_label_set_text(s.bar_right,glyphs.c_str());
+    const bool clockChanged = time != lv_label_get_text(s.bar_time);
+    const bool chargeChanged = battery != lv_label_get_text(s.bar_batt);
+    if (!clockChanged && !chargeChanged) return;
+    if (clockChanged) lv_label_set_text(s.bar_time,time.c_str());
+    if (chargeChanged) lv_label_set_text(s.bar_batt,battery.c_str());
 
     lv_obj_update_layout(s.bar);
     const int left=lv_obj_get_x(s.bar_time)+lv_obj_get_width(s.bar_time)+3;
@@ -456,7 +465,7 @@ void buildStatusRow(lv_obj_t* parent, bool inverse=false) {
     s.face_radios=radios;
     lv_obj_add_event_cb(radios, [](lv_event_t* e) {
         if (s.face_radios == lv_event_get_target(e))
-            s.face_radios = s.face_date = s.face_clock = s.face_batt = nullptr;
+            s.face_radios = s.face_date = s.face_clock = s.face_batt = s.face_notice = nullptr;
     }, LV_EVENT_DELETE, nullptr);
     lv_obj_set_style_text_font(radios,theme::kFontStatusIcons,0);
     lv_label_set_text(radios,radioGlyphs().c_str());lv_obj_align(radios,LV_ALIGN_LEFT_MID,6,0);
@@ -557,6 +566,11 @@ std::string previewLine(const std::string& value, const char* fallback) {
 }
 
 void buildNotice(lv_obj_t* parent, bool custom) {
+    s.notice_dirty = false;
+    if (s.face_notice) {
+        lv_obj_del(s.face_notice);
+        s.face_notice = nullptr;
+    }
     const auto notice = locknotice::current(s.m);
     if (!notice.count) return;
     const auto& target = notice.target;
@@ -575,6 +589,7 @@ void buildNotice(lv_obj_t* parent, bool custom) {
     // A compact two-line card inside the artwork, clear of the clock and
     // bottom actions on both the built-in and the user wallpaper layouts.
     auto* card = lv_btn_create(parent);
+    s.face_notice = card;
     lv_obj_remove_style_all(card);
     lv_group_remove_obj(card);
     lv_obj_set_size(card, 224, 64);
@@ -718,23 +733,23 @@ void buildFace() {
         auto* open=w::button(bottom,TR("Open apps"),[]{defer(faceAction);},true);
         lv_obj_set_size(open,164,37);lv_obj_align(open,LV_ALIGN_CENTER,0,0);
     }
+    s.custom_face = custom;
     buildNotice(c, custom);
     s.face_dirty=false;
 }
 
-// On a quiet lock screen the minute tick changes only the time and possibly the date.
-// Keep the full rebuild for model events, active controls and transitions.
-void minuteOnFace() {
-    if (s.shown != Screen::Face || !s.locked || s.sleeping || s.face_dirty || !s.face_radios ||
-        !s.changes.empty() || !quietMode() || w::modalOpen() || w::focusedIndex() > 0 ||
-        radioGlyphs() != lv_label_get_text(s.face_radios) ||
-        batteryText() != lv_label_get_text(s.face_batt)) {
-        s.face_dirty = true;
-        return;
+// These fields have independent, fixed positions on both wallpaper layouts.
+void updateFaceLabels(bool minute) {
+    if (s.shown != Screen::Face || s.face_dirty || !s.face_radios) return;
+    auto update = [](lv_obj_t* label, const std::string& value) {
+        if (value != lv_label_get_text(label)) lv_label_set_text(label, value.c_str());
+    };
+    update(s.face_radios, radioGlyphs());
+    update(s.face_batt, batteryText());
+    if (minute) {
+        update(s.face_date, timeText("%A %d %b"));
+        update(s.face_clock, clockText());
     }
-    const auto date = timeText("%A %d %b");
-    if (date != lv_label_get_text(s.face_date)) lv_label_set_text(s.face_date, date.c_str());
-    lv_label_set_text(s.face_clock, clockText().c_str());
 }
 
 void clearSecret(std::string& value) {
@@ -1198,6 +1213,7 @@ void buildPin() {
 }
 
 void buildMenu() {
+    s.menu_bt_connected = s.be->btPhase() == bt::Phase::Connected;
     const int focus=w::focusedIndex();
     lv_obj_clean(s.menu_scr);
     w::newPageGroup();
@@ -1664,7 +1680,10 @@ void present() {
         lv_obj_set_style_text_opa(lv_obj_get_child(track,0),LV_OPA_TRANSP,0);
         lv_obj_set_x(lv_obj_get_child(track,1),s.unlock.x-lv_obj_get_height(track)/2+2);
     }
-    if (s.shown == Screen::Face && s.face_dirty && !s.unlock.armed) buildFace();
+    if (s.shown == Screen::Face && !s.unlock.armed) {
+        if (s.face_dirty) buildFace();
+        else if (s.notice_dirty) buildNotice(lv_obj_get_child(s.face_scr, 0), s.custom_face);
+    }
     if (s.shown == Screen::Pin && s.pin_dirty) buildPin();
     if (s.shown == Screen::Menu && s.menu_dirty) buildMenu();
     updateCallNote();
@@ -1724,9 +1743,7 @@ void handle(const Change& c) {
             return;
         case Change::Status:
         case Change::Settings:
-            updateBar();
-            s.menu_dirty = true;
-            s.face_dirty = true;
+            if (c.what == Change::Settings) s.menu_dirty = s.face_dirty = true;
             if (s.m.status.battery_pct >= 0 && s.m.status.battery_pct <= 10 && !s.low_batt_warned &&
                 !s.m.status.charging) {
 
@@ -1741,9 +1758,10 @@ void handle(const Change& c) {
             break;
         case Change::Conversations:
         case Change::Message:
-        case Change::Mesh:
             s.menu_dirty = true;
-            s.face_dirty = true;
+            s.notice_dirty = true;
+            break;
+        case Change::Mesh:
             break;
         case Change::Call:
             if (s.m.call.state != s.prev_call) {
@@ -1759,7 +1777,7 @@ void handle(const Change& c) {
             break;
         case Change::Rrc:
         case Change::RrcLines:
-            s.face_dirty = true;
+            s.notice_dirty = true;
             s.menu_dirty = true;
             if (c.incoming) {
                 const auto room=c.room.empty()?s.m.rrc.open_room:c.room;
@@ -1782,7 +1800,7 @@ void handle(const Change& c) {
             break;
         case Change::CallLog:
             s.menu_dirty = true;
-            s.face_dirty = true;
+            s.notice_dirty = true;
             if (s.m.features.cellular && !s.m.call_log.empty() && s.m.call_log.front().dir == CallDir::Missed &&
                 s.m.call_log.front().time != s.last_missed_seen) {
                 const auto& e = s.m.call_log.front();
@@ -2063,7 +2081,11 @@ void tick(uint32_t now_ms) {
                   TR("Network change not confirmed. Refresh to check."));
     }
     s.be->alarmTick(now_ms);
-    for (const auto& c : s.changes) handle(c);
+    bool statusChanged = false;
+    for (const auto& c : s.changes) {
+        if (c.what == Change::Status || c.what == Change::Settings) statusChanged = true;
+        handle(c);
+    }
     if (s.usb.step == UsbPrompt::Unlock &&
         (s.usb.session != s.m.status.usb_session || s.m.call.preparing)) {
         if (s.auth_active) s.auth_discard = true;
@@ -2084,15 +2106,20 @@ void tick(uint32_t now_ms) {
     }
 
     const int64_t t = s.be->now();
-    const int minute = t > 0 ? int((t / 60) % 1440) : -1;
-    if (minute != s.last_minute) {
-        s.last_minute = minute;
+    const int64_t minute = t > 0 ? t / 60 : -1;
+    const bool minuteChanged = minute != s.last_minute;
+    if (minuteChanged || statusChanged) {
         if(!s.sleeping)updateBar();
-        minuteOnFace();
-        if (s.m.call.state == CallState::Active) s.call_dirty = true;
+        updateFaceLabels(minuteChanged);
+        // The BT unread badge is scoped to the current connection. A
+        // disconnect can clear it without a new conversation event.
+        if (s.shown == Screen::Menu && s.menu_bt_connected != (s.be->btPhase() == bt::Phase::Connected))
+            s.menu_dirty = true;
+        if (minuteChanged && s.m.call.state == CallState::Active) s.call_dirty = true;
+        s.last_minute = minute;
     }
 
-    if (s.toast && now_ms >= s.toast_until) hideToast();
+    if (s.toast && int32_t(now_ms - s.toast_until) >= 0) hideToast();
 
     if(s.sos_open && now_ms-s.last_activity>=30000){s.sos_open=false;s.pin_visible=false;}
     if(s.emergency_open && now_ms-s.last_activity>=30000){
@@ -2115,8 +2142,11 @@ void tick(uint32_t now_ms) {
     updateRadioIndicators();
     if(s.bar_time&&(s.shown==Screen::App||s.shown==Screen::Menu)&&
        (std::strcmp(lv_label_get_text(s.bar_time),"REC")==0)!=s.be->recording())updateBar();
+    // Page stacks age after a day. Active jobs still get every service pass.
+    const bool agePages = now_ms - s.last_page_check >= 1000;
+    if (agePages) s.last_page_check = now_ms;
     for (auto& app : s.apps) {
-        if(app.get()!=s.app)app->ageState(now_ms);
+        if(agePages && app.get()!=s.app)app->ageState(now_ms);
         app->background(now_ms, app.get()==s.app && s.shown==Screen::App);
     }
     if (s.app && s.shown == Screen::App) {
@@ -2129,7 +2159,7 @@ void tick(uint32_t now_ms) {
         s.pressure=false;
         taskManager();
     }
-    w::keyboardSync();
+    if (!keysPaused() || w::modalOpen()) w::keyboardSync();
 }
 
 bool keysPaused() {

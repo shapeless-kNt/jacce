@@ -20,6 +20,7 @@ esp_netif_t* netif = nullptr;
 // init() runs on the modem task. Publish only a fully attached, long-lived
 // interface to network consumers and the asynchronous event handlers.
 std::atomic<esp_netif_t*> published{nullptr};
+void (*wakeOwner)() = nullptr;
 std::mutex lifecycle;
 uint32_t session = 0;
 Driver driver{};
@@ -44,11 +45,14 @@ void clearAddress() {
 }
 
 void ended(bool requested) {
-    std::lock_guard<std::mutex> lock(lifecycle);
-    if (!active() && !closingNow) return;
-    st = requested || closingNow ? State::Down : State::Failed;
-    clearAddress();
-    closingNow = false;
+    {
+        std::lock_guard<std::mutex> lock(lifecycle);
+        if (!active() && !closingNow) return;
+        st = requested || closingNow ? State::Down : State::Failed;
+        clearAddress();
+        closingNow = false;
+    }
+    if (wakeOwner) wakeOwner();
 }
 
 esp_err_t transmit(void*, void* buffer, size_t len) {
@@ -124,6 +128,7 @@ void onIp(void*, esp_event_base_t, int32_t id, void* data) {
             linkDns[1] = d2.ip.u_addr.ip4.addr;
             st = State::Up;
         }
+        if (wakeOwner) wakeOwner();
 
         Serial.printf("[lte] PPP up (IPv4 assigned), DNS " IPSTR " / " IPSTR ", default netif %s\n",
                       IP2STR(&d1.ip.u_addr.ip4), IP2STR(&d2.ip.u_addr.ip4),
@@ -146,7 +151,7 @@ void onPpp(void*, esp_event_base_t, int32_t id, void* data) {
 }
 
 utility::Bytes takeTraffic(){portENTER_CRITICAL(&trafficLock);auto b=traffic;traffic={};portEXIT_CRITICAL(&trafficLock);return b;}
-bool init() {
+bool init(void (*notifyOwner)()) {
     if (netif) return true;
     esp_err_t e = esp_netif_init();
     if (e != ESP_OK && e != ESP_ERR_INVALID_STATE) return false;
@@ -159,6 +164,7 @@ bool init() {
     if (esp_netif_attach(netif, &driver) == ESP_OK &&
         esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, onIp, nullptr) == ESP_OK) {
         if (esp_event_handler_register(NETIF_PPP_STATUS, ESP_EVENT_ANY_ID, onPpp, nullptr) == ESP_OK) {
+            wakeOwner = notifyOwner;
             published = netif;
             return true;
         }

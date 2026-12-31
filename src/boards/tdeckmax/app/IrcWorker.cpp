@@ -296,7 +296,7 @@ const char* connect(Job& j, esp_tls_t* tls) {
         if(retry(n,c.tls)) {
             if(direct.file.connected() || direct.download.connected()) vTaskDelay(1);
             else if(!s.ready || link.processing || reverse.fd>=0) vTaskDelay(pdMS_TO_TICKS(50));
-            else pm::networkWait(power(c.network),50);
+            else pm::receiveWait(power(c.network),50);
             continue;
         }
         if(n<=0) break;

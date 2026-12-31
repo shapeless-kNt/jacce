@@ -10,7 +10,7 @@ inline void hold(Hold,bool value) {
     const bool previous=awake.exchange(value);
     assert(previous!=value);
 }
-inline void networkWait(Hold owner,unsigned ms) {
+inline void receiveWait(Hold owner,unsigned ms) {
     assert(ms==30);
     hold(owner,false);
     ++waits;

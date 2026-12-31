@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 CASES = """
 archive_idle audio_pause audio_pins boot_rails charger_frame codec_bus contact_mirror empty_queues gauge_view gnss_slice gnss_store
-identity_display idle_ui inbox_offline irq_restore keyboard_task light_timer lora_boot
+energy_matrix identity_display idle_ui inbox_offline irq_restore keyboard_lock keyboard_task light_timer lora_boot
 motion_recovery network_wait node_snapshot panel_bus power_log_retry radio_idle rail_guard rrc_catalog rrc_offline_wait
 sd_activity service_task side_wake storage_status touch_standby wifi_snapshot test_energy_log
 """.split()

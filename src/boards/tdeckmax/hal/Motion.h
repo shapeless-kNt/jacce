@@ -8,6 +8,7 @@ bool begin();
 void end();
 void configure(bool step,bool wake,bool fall,uint32_t latency);
 void poll(uint32_t now);
+uint32_t idleBudgetMs(uint32_t now);
 Reading reading();
 bool rawActive();
 void resetSteps();

@@ -6,10 +6,8 @@
 #include <SPI.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
-#include <esp_random.h>
 
 #include <atomic>
-#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -33,7 +31,6 @@
 #include <esp_timer.h>
 #include "app/PowerManager.h"
 #include "storage/FlashStore.h"
-#include "storage/Hex.h"
 #include "storage/MessageStore.h"
 #include "storage/SDStore.h"
 #include "app/DataLink.h"
@@ -200,7 +197,7 @@ bool applyHub(const NetSettings& ns) {
     hubSet = !ns.hub_host.empty() && ns.hub_port;
     if (!hub) {
         if (!hubSet) {
-            Serial.println("[lte] no Reticulum hub set (Settings > Connections > Reticulum, or console: hub <host> <port>)");
+            Serial.println("[lte] no Reticulum hub set (Settings > Connections > Reticulum)");
             return true;
         }
         TCPClientInterface::setLinkUp([] { return appliedUplink != net::Uplink::None && !switchingUplink; });
@@ -246,11 +243,6 @@ jacce::motion::Fix navFix;uint32_t navFixAt=0;
 bool fallSampling=false,fallLocationWas=false;
 uint32_t fallWindowStart=0,fallNext=0;
 
-std::atomic<uint32_t> gnssHoldMs{0};
-std::atomic<bool> gnssRelease{false};
-
-std::atomic<uint8_t> gnssWhy{0};
-std::atomic<uint32_t> gnssNextMin{0};
 jacce::power::PowerTransition gnssRail;
 
 const char* posixTz() {
@@ -336,62 +328,10 @@ void pollScheduledAnnounces() {
                       unsigned(ev.attempt));
 }
 
-std::mutex probeLock;
-uint8_t probeDest[16];
-// Multiple console requests coalesce to the latest destination. The service
-// alone owns probeWaiting. Only a command needs the mutex protecting its bytes.
-std::atomic<bool> probeAsked{false};
-bool probeWaiting = false;
-constexpr uint32_t kProbeTimeoutMs = 20000;
-
-void pollProbe() {
-    if (!probeWaiting && !probeAsked.load(std::memory_order_acquire)) return;
-    static uint8_t dest[16];
-    static uint32_t sentAt = 0;
-    rs_handheld_rns_t* ctx = protocolRuntime.context();
-    if (!ctx) return;
-    const uint32_t now = millis();
-    if (!probeWaiting) {
-        {
-            std::lock_guard<std::mutex> g(probeLock);
-            std::memcpy(dest, probeDest, sizeof dest);
-            probeAsked.store(false, std::memory_order_release);
-        }
-        uint8_t tag[16];
-        esp_fill_random(tag, sizeof tag);
-        rs_handheld_rns_drop_path(ctx, dest);
-        const auto st = rs_handheld_rns_request_path(ctx, dest, tag, RustInterfacePump::LORA_IFACE_ID, now);
-        if (st != RS_HANDHELD_OK && st != RS_HANDHELD_PENDING) {
-            Serial.printf("[probe] path request refused: %d\n", int(st));
-            return;
-        }
-        probeWaiting = true;
-        sentAt = now;
-        Serial.printf("[probe] path request on LoRa%s\n", st == RS_HANDHELD_PENDING ? " (stamp first)" : "");
-        return;
-    }
-    int32_t has = 0;
-    if (rs_handheld_rns_has_path(ctx, dest, now, &has) == RS_HANDHELD_OK && has) {
-        rs_handheld_route_t route{};
-        rs_handheld_rns_route(ctx, dest, now, &route);
-        auto& pump = protocolRuntime.pump();
-        const bool lora = route.interface_id == RustInterfacePump::LORA_IFACE_ID;
-        Serial.printf("[probe] reply in %lu ms, %u hops, via %s", (unsigned long)(now - sentAt), unsigned(route.hops),
-                      lora ? "LoRa" : "TCP");
-        if (lora) Serial.printf(", rssi %d dBm snr %.1f dB", pump.lastLoraRssi(), double(pump.lastLoraSnr()));
-        Serial.println();
-        probeWaiting = false;
-    } else if (now - sentAt > kProbeTimeoutMs) {
-        Serial.printf("[probe] no reply in %lu s\n", (unsigned long)(kProbeTimeoutMs / 1000));
-        probeWaiting = false;
-    }
-}
-
 void networkPoll() {
     const int64_t pollStart = esp_timer_get_time();
     uint32_t protoUs = 0;
     bool protoRan = false;
-    pollProbe();
     static bool bootRecorded = false;
     if (!bootRecorded && backend->pollRadioBeforeBlockingWork()) {
         bootRecorded = true;
@@ -463,7 +403,6 @@ void networkPoll() {
     static const char* appliedGpsTZ = nullptr;
     {
         const uint32_t now = millis();
-        if (const uint32_t hold = gnssHoldMs.exchange(0)) gnssPolicy.hold(now, hold);
         jacce::power::GnssInputs in;
         in.time_enabled = us.gpsTimeEnabled;
         in.conserve = currentEnergy().standby;
@@ -473,11 +412,11 @@ void networkPoll() {
         fallLocationWas=fallWanted;
         if(fallWanted&&!fallSampling&&int32_t(now-fallNext)>=0){fallSampling=true;fallWindowStart=now;}
         if(fallSampling&&now-fallWindowStart>=90000){fallSampling=false;fallNext=now+10*60000;}
-        in.location_enabled = us.gpsLocationEnabled || fallSampling || navWanted.load();
+        // Navigation and fall sampling own their location windows in standby.
+        in.location_enabled = (us.gpsLocationEnabled && !in.conserve) || fallSampling || navWanted.load();
         in.network_syncs = handheld::ClockConfidence::networkSyncCount();
         in.clock_synced = handheld::ClockConfidence::synchronized();
         in.gnss_syncs = gps.timeSyncCount();
-        if (gnssRelease.exchange(false)) gnssPolicy.release(in, now);
         const bool want = gnssPolicy.step(in, now, gnssAllowed.load());
         if (gnssRail.due(want, now)) {
             gps.setPowerControl(jacceGnssPower);
@@ -497,8 +436,6 @@ void networkPoll() {
             gps.setTimeEnabled(in.time_enabled);
             gps.setLocationEnabled(in.location_enabled);
         }
-        gnssWhy.store(uint8_t(gnssPolicy.why()));
-        gnssNextMin.store(gnssPolicy.msUntilNextWindow(now) / 60000);
     }
     bool fullGpsSlice = false;
     if (gps.isRunning()) {
@@ -517,16 +454,27 @@ void networkPoll() {
 
     jacce::fw::pm::hold(jacce::fw::pm::Hold::Gnss, gps.isRunning());
     {
-        const bool probing = probeWaiting || probeAsked.load(std::memory_order_acquire);
-        const uint16_t why = uint16_t(
+        uint16_t why = uint16_t(
             (gps.isRunning() ? 1 : 0) | (loraIface.busy() ? 2 : 0) | (appliedUplink != net::Uplink::None ? 4 : 0) |
-            (announceRequested ? 8 : 0) | (probing ? 16 : 0) |
+            (announceRequested ? 8 : 0) |
             (protocolRuntime.stampBusy() ? 32 : 0) |
             (protocolRuntime.pump().pathRequestStampBusy() ? 512 : 0) |
             (protocolRuntime.incomingPending() ? 64 : 0) | (messageStore.writeQueue().drainCount() > 0 ? 128 : 0) |
             (!protocolRuntime.voiceDrained() ? 256 : 0));
         // The radio IRQ and mailbox wake the service before this timeout.
         const auto policy = currentEnergy();
+        const auto& st = deviceService.ownerStatus();
+        // An IP route alone has no mesh socket to poll. Keep fast passes
+        // while a transport changes or the mesh has outstanding work.
+        if ((why == 4 || why == 5) && policy.standby && wanted == appliedUplink &&
+            !hubSet.load() && !hubUp.load() && !switchingUplink && !addressChanged.load() &&
+            !netPending.load() && !deviceService.settingsApplyPending() &&
+            st.state == handheld::ServiceState::Running && st.ready &&
+            !st.links && !st.resources && !st.queued && !st.scanRunning &&
+            !st.maintenancePending && !st.maintenanceFailedPending &&
+            !st.propagation.busy && !st.tcpUp && protocolRuntime.rrcAllowsOfflineWait(1000)) {
+            why &= ~4u;
+        }
         // The slow path is only for a settled, disconnected mesh. A
         // change of transport, settings or input notifies the service.
         const bool offline = !why && policy.standby && !allowed && !loraIface.isOnline() &&
@@ -537,7 +485,6 @@ void networkPoll() {
         // Only skip alternate background passes once the owner has seen
         // three idle cycles. All standby profiles wake on commands and IRQ.
         static uint8_t quietPasses = 0;
-        const auto& st = deviceService.ownerStatus();
         if (offline && !gnssAllowed.load() &&
             st.state == handheld::ServiceState::Running && st.ready &&
             !st.links && !st.resources && !st.queued && !st.scanRunning &&
@@ -819,125 +766,5 @@ Gnss gnss() {
 }
 
 handheld::ServiceClient& client() { return serviceClient; }
-
-bool command(const char* line) {
-    if (!started) return false;
-    if (std::strncmp(line, "probe ", 6) == 0) {
-        uint8_t d[16];
-        if (std::strlen(line + 6) != 32 || !handheld::storage::decodeHex(line + 6, 32, d, sizeof d)) {
-            Serial.println("[probe] usage: probe <32-hex destination>");
-            return true;
-        }
-        {
-            std::lock_guard<std::mutex> g(probeLock);
-            std::memcpy(probeDest, d, sizeof d);
-            probeAsked.store(true, std::memory_order_release);
-        }
-        handheld::serviceWake();
-        return true;
-    }
-    if (std::strcmp(line, "mesh") == 0) {
-        const auto& s = serviceClient.status();
-        Serial.printf("[mesh] ready %d transport %d lora %d paths %lu links %lu queued %ld unread %ld dest %s\n",
-                      s.ready, s.transport, s.lora, (unsigned long)s.paths, (unsigned long)s.links, (long)s.queued,
-                      (long)s.unread, serviceClient.protocol.destinationHashHex().c_str());
-        return true;
-    }
-    if (std::strcmp(line, "hub") == 0) {
-        const NetSettings ns = netSettings();
-        Serial.printf("[net] hub %s, TCP %s; access code (IFAC) hub %s, LoRa %s\n", hubSet ? "set" : "(none)",
-                      hubUp ? "connected" : "not connected",
-                      ns.hub_ifac_name.empty() && ns.hub_ifac_pass.empty() ? "off" : "stored",
-                      ns.lora_ifac_name.empty() && ns.lora_ifac_pass.empty() ? "off" : "stored");
-        return true;
-    }
-
-    if (std::strcmp(line, "gps off") == 0) {
-        gnssRelease.store(true);
-        handheld::serviceWake();
-        Serial.println("[gps] window ended from the console");
-        return true;
-    }
-    if (std::strcmp(line, "gps on") == 0) {
-        gnssHoldMs.store(15u * 60000u);
-        handheld::serviceWake();
-        Serial.println("[gps] held on for 15 min");
-        return true;
-    }
-    if (std::strcmp(line, "gps ubx") == 0) {
-        if (!gps.isRunning()) gnssHoldMs.store(5u * 60000u);
-        gps.requestUbxTime();
-        handheld::serviceWake();
-        Serial.println("[gps] UBX-NAV-TIMEUTC polled; `gps` shows the answer");
-        return true;
-    }
-    if (std::strcmp(line, "gps") == 0) {
-        Serial.printf("[gps] power: %s, next window in %lu min\n",
-                      jacce::power::GnssPolicy::name(jacce::power::GnssPolicy::Why(gnssWhy.load())),
-                      (unsigned long)gnssNextMin.load());
-        const auto& u = gps.ubxLast();
-        Serial.printf("[gps] UBX time answers %lu, last flags 0x%02x (TOW %d, WKN %d, UTC %d), accuracy %lu ns, trusted %d\n",
-                      (unsigned long)gps.ubxAnswers(), unsigned(u.flags), u.flags & 1, (u.flags >> 1) & 1,
-                      (u.flags >> 2) & 1, (unsigned long)u.accuracyNs, u.trusted());
-
-        Serial.printf("[gps] running %d, baud %lu (detected %d), chars %lu, sentences %lu, sats %d, fix quality %u, "
-                      "time fix %d, location fix %d, time syncs %lu\n",
-                      gps.isRunning(), (unsigned long)gps.baudRate(), gps.baudDetected(),
-                      (unsigned long)gps.charsProcessed(), (unsigned long)gps.sentencesParsed(), gps.satellites(),
-                      unsigned(gps.fixQuality()), gps.hasTimeFix(), gps.hasLocationFix(),
-                      (unsigned long)gps.timeSyncCount());
-        return true;
-    }
-    if (std::strcmp(line, "announce") == 0) {
-        announceRequested = true;
-        handheld::serviceWake();
-        return true;
-    }
-
-    if (std::strcmp(line, "prop") == 0) {
-        const auto& p = serviceClient.status().propagation;
-        char hex[33];
-        handheld::storage::encodeHex(p.node, 16, hex);
-        Serial.printf("[prop] sync %s%s, node %s, received %u\n", handheld::propagation::syncLabel(p.status),
-                      p.busy ? " (busy)" : "", hex, unsigned(p.received));
-        serviceClient.requestPropagationNodes(
-            [](const handheld::Result& r, const handheld::propagation::NodeView* v, size_t n) {
-                Serial.printf("[prop] %u candidates (outcome %d)\n", unsigned(n), int(r.outcome));
-                for (size_t i = 0; i < n; ++i) {
-                    char h[33];
-                    handheld::storage::encodeHex(v[i].address, 16, h);
-                    Serial.printf("[prop]   %s \"%.31s\" interface %u hops %u cost %u%s%s\n", h, v[i].name,
-                                  unsigned(v[i].interface), unsigned(v[i].hops), unsigned(v[i].cost),
-                                  v[i].usable ? " usable" : " NOT usable", v[i].active ? " active" : "");
-                }
-            });
-        return true;
-    }
-    if (std::strcmp(line, "nodes") == 0) {
-        const auto& nodes = serviceClient.nodes.nodes();
-        Serial.printf("[mesh] %u nodes\n", unsigned(nodes.size()));
-        for (const auto& n : nodes)
-            Serial.printf("[mesh]   %s \"%s\" rssi %d snr %.1f hops %u seen %lus ago\n", n.hash.toHex().c_str(),
-                          n.name.c_str(), n.rssi, n.snr, unsigned(n.hops),
-                          (unsigned long)((millis() - n.lastSeen) / 1000));
-        return true;
-    }
-    if (std::strncmp(line, "send ", 5) == 0) {
-        const char* p = line + 5;
-        const char* sp = std::strchr(p, ' ');
-        if (!sp || sp - p != 32) {
-            Serial.println("[mesh] usage: send <32-hex destination> <text>");
-            return true;
-        }
-        const std::string dest(p, sp - p);
-        serviceClient.action(handheld::Operation::Send, dest, std::string(sp + 1), 0,
-                             [](const handheld::Result& r) {
-                                 Serial.printf("[mesh] send: outcome %d\n", int(r.outcome));
-                             });
-        Serial.println("[mesh] send submitted");
-        return true;
-    }
-    return false;
-}
 
 }

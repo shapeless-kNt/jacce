@@ -1,6 +1,5 @@
-// Included in ModemCore.cpp. Only a single-use diagnostic request can
-// enter this branch. All AT traffic remains on the modem task. Never carry
-// a network identifier, an AT command or a band mask in a receipt.
+// The modem task owns each restore. The receipt contains no operator,
+// command or band mask.
 namespace {
 constexpr char maxBands[]="0X0000000000000180,0X00000000000800D5,0X0000";
 constexpr char maxDcs[]  ="0X0000000000000080,0X00000000000800D5,0X0000";
@@ -36,6 +35,7 @@ bool dcsCell(std::string_view line,std::string& home,bool lte,bool& channel) {
     return true;
 }
 
+#if !defined(ESP_PLATFORM)
 bool gsmPacketHome(std::string_view line) {
     std::string_view rest;
     at::Field f[at::kLimitFields];
@@ -46,6 +46,7 @@ bool gsmPacketHome(std::string_view line) {
         !at::parseIntRange(f[0],0,2,n) || !at::parseIntRange(f[1],1,1,n)) return false;
     return count<5 || (at::parseIntRange(f[4],0,3,n) && (n==0 || n==3));
 }
+#endif
 
 bool trialOperator(std::string_view row,at::Cops& op) {
     if (at::parseCops(row,op)) return true;
@@ -63,18 +64,12 @@ bool trialOperator(std::string_view row,at::Cops& op) {
 }
 }
 
+#if !defined(ESP_PLATFORM)
 bool Modem::packetSampleReady() const {
     return !packet_sample_.home.empty() && trial_==GsmTrial::DcsOwned &&
         state_==ModemState::Idle && registered_ && creg_==1 && (cereg_==0 || cereg_==11) &&
         digest_valid_ && !powering_off_ && !supply_alarm_ && !snapshot_.active &&
         (radio_tech_=="GSM" || radio_tech_=="GPRS" || radio_tech_=="EDGE");
-}
-
-uint32_t Modem::trialGsmFlags() const {
-    if (!(trial_flags_&PacketHome)) return trial_flags_;
-    const auto now=d_.clock.nowMs();
-    return packetSampleReady() && uint32_t(now-packet_sample_.last_ok)<PacketSample::valid &&
-        int32_t(now-packet_sample_.end)<0 ? trial_flags_ : trial_flags_&~PacketHome;
 }
 
 void Modem::stopPacketSample() {
@@ -133,6 +128,7 @@ void Modem::pollPacketSample() {
     cell.arg=1;
     push(std::move(cell));
 }
+#endif
 
 void Modem::dcsGuard(DcsOp op) {
     pdp_.dcs=op;
@@ -196,7 +192,12 @@ void Modem::dcsNext(DcsOp op,uint32_t delay) {
         case D::Mode: case D::FinalMode:
             c.text="AT+CNMP?"; c.prefix="+CNMP:"; break;
         case D::Name: case D::RestoreName: case D::FinalName: c.text="AT+COPS=3,0"; break;
-        case D::Packet: c.text="AT+CGREG?"; c.prefix="+CGREG:"; break;
+        case D::Packet:
+#if !defined(ESP_PLATFORM)
+            c.text="AT+CGREG?"; c.prefix="+CGREG:"; break;
+#else
+            return pdpInterrupt();
+#endif
         case D::Join: c.text="AT+COPS=0"; c.timeout_ms=65000; break;
     }
     if (!push(std::move(c),true)) pdpInterrupt();
@@ -357,10 +358,12 @@ void Modem::dcsResult(const Result& r,const Pending& p) {
             if (registered_ && creg_==1 && (cereg_==0 || cereg_==11) &&
                 radio_tech_!="GPRS" && radio_tech_!="EDGE" && radio_tech_!="GSM")
                 reportCell(at::ServingCell{"GSM"});
+#if !defined(ESP_PLATFORM)
             packet_sample_.home=w.home;
             packet_sample_.cell_at=now_;
             packet_sample_.next=now_+PacketSample::interval;
             packet_sample_.end=now_+165000u;
+#endif
             return dcsNext(D::Mode);
         case D::Mode:
             if (!at::parseSingleInt(row,"+CNMP:",n) || n!=w.target.mode) return failed();
@@ -375,7 +378,9 @@ void Modem::dcsResult(const Result& r,const Pending& p) {
             // Circuit service and packet registration are independent.
             // An unsupported query cannot invalidate verified GSM.
             if (creg_==5 || cereg_==5) return failed();
+#if !defined(ESP_PLATFORM)
             samplePacket(row);
+#endif
             if (w.manual_trial) trial_flags_|=ManualGsm;
             return pdpFinish(true,"GSM");
         case D::RestoreName:

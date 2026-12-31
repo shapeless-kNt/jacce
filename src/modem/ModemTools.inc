@@ -48,20 +48,6 @@ void Modem::startRecoveryMode() {
     pdpNext(PdpOp::ReadMode);
 }
 
-bool Modem::trialGsm(bool manual) {
-    now_=d_.clock.nowMs();
-    return state_==ModemState::Idle && registered_ && creg_==1 && cereg_==1 &&
-        a7682e_ && qualifiedAudio_ && radio_tech_=="LTE" && !powering_off_ && !recovery_mode_ &&
-        !pdp_.busy && !queued(Cmd::Tool) && !queued(Cmd::RadioMode) &&
-        radio_mode_=="AUTO" && trial_==GsmTrial::None &&
-        startTool(SimAction::RadioMode,manual ? "2" : "13",{},true,manual);
-}
-
-void Modem::cancelTrialGsm() {
-    // Let the already sent AT command drain. Never cancel the rollback.
-    if (pdp_.startingTrial()) pdpInterrupt();
-}
-
 bool Modem::startTool(SimAction action, std::string_view code, std::string_view next,
                       bool trial,bool manual) {
     if (trial_!=GsmTrial::None && (action!=SimAction::RadioMode || code!="2")) return false;

@@ -17,6 +17,7 @@ const messages = {
   empty: ['Flash vuota. È disponibile solo l’installazione completa.','Blank flash. Only full installation is available.', 'Memoria vacía. Solo está disponible la instalación completa.'],
   replace: ['Altro firmware rilevato. È disponibile solo l’installazione completa.','Different firmware detected. Only full installation is available.', 'Se ha detectado otro firmware. Solo está disponible la instalación completa.'],
   update: ['App riconosciuta. Salva la copia prima di continuare.', 'App recognized. Save your backup first.', 'Aplicación reconocida. Guarda la copia para continuar.'],
+  revision: ['Nuova revisione di jacceOS', 'New revision of jacceOS', 'Nueva revisión de jacceOS'],
   full: ['Installazione completa selezionata. Dopo il backup serviranno due conferme per cancellare tutta la flash.', 'Full installation selected. After backup you must confirm twice to erase the entire flash.', 'Instalación completa seleccionada. Tras guardar la copia deberás confirmar dos veces el borrado de toda la memoria flash.'],
   same: ['Questa versione è già installata e verificata. Riavvio senza scrittura.', 'This version is already installed and verified. Restarting without writing.', 'Esta versión ya está instalada y verificada. Reiniciando sin escribir.'],
   saving: ['Verifica della copia privata…', 'Verifying your private backup…', 'Verificando tu copia privada…'],
@@ -117,8 +118,11 @@ function render() {
   $('cancelInstall').disabled = busy;
   $('configureNext').hidden = !complete;
   const revision = task?.plan?.current;
-  const prefix = complete ? 'jacceOS ' + version + '\n' : revision && mode === 'update' ?
-    revision + '  →  ' + version + '\n' : '';
+  let prefix = '';
+  if (complete) prefix = 'jacceOS ' + version + '\n';
+  else if (revision && mode === 'update') {
+    prefix = (revision === version ? message('revision') + ' ' + version : revision + '  →  ' + version) + '\n';
+  }
   $('flashState').dataset.error = String(error);
   $('flashState').textContent = prefix + message(code) + (complete && offerRestore ? '\n' + message('sdRestore') : '');
   $('flashMeter').hidden = value === null;

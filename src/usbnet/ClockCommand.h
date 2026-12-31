@@ -3,15 +3,14 @@
 #include <cstring>
 
 namespace jacce::fw::usbserial {
-// The two aggregate probes work on a retained session. UTC commands also
-// require an unlocked owner for the whole line and a fresh RX boundary.
-class Probe {
+// Accept a UTC request only inside an uninterrupted, unlocked serial session.
+class ClockCommand {
     char buf[21]{};
     unsigned n=0;
     uint32_t last=0,session_=0,started_=0,epoch_=0;
     bool sent=false,clockReady_=false;
 public:
-    enum Op {None, Health, Rss, Clock, SetClock};
+    enum Op {None, Clock, SetClock};
     void reset(){n=0;session_=0;clockReady_=false;epoch_=0;}
     void beginFrame(uint32_t session,bool owner,bool buffered) {
         if (session_!=session) { reset();session_=session; }
@@ -31,7 +30,7 @@ public:
         const auto len=n;n=0;
         if(!len || len>=sizeof buf || (sent&&uint32_t(now-last)<1000u))return None;
         buf[len]=0;
-        auto op=std::strcmp(buf,"JACCE5 STATUS")==0?Health:std::strcmp(buf,"JACCE5 RSS")==0?Rss:None;
+        auto op=None;
         if(clockReady_ && uint32_t(now-started_)<=2000u) {
             if(!std::strcmp(buf,"clock")) op=Clock;
             if(len==20 && !std::memcmp(buf,"clock set ",10)) {

@@ -14,6 +14,12 @@ struct {struct {int int_type;bool wakeup_enable;bool int_ena=false;} pin[2];} GP
 int level, nWake, nCpu;
 bool wakeFail,cpuFail,interrupt;
 volatile bool masked;
+constexpr int TOUCH_INT=0,IMU_INT=1;
+bool touchWakeReady=false, imuReady=false, imuWakeReady=false, attachOk=false, readback=true;
+volatile bool touchMasked=false,imuMasked=false;
+unsigned attaches[2]={},detaches[2]={};
+void onImuInt(){imuMasked=true;}
+void onTouchInt(){touchMasked=true;}
 int digitalRead(int){return level;}
 int gpio_wakeup_enable(int pin,int pol){
     ++nWake;
@@ -21,15 +27,23 @@ int gpio_wakeup_enable(int pin,int pol){
     GPIO.pin[pin]={pol,true};return 0;
 }
 int gpio_wakeup_disable(int pin){GPIO.pin[pin].wakeup_enable=false;return 0;}
-int gpio_intr_enable(int){
+int gpio_intr_enable(int pin){
     ++nCpu;
     if(cpuFail)return -1;
+    GPIO.pin[pin].int_ena=!interrupt;
     if(interrupt)masked=true;
     return 0;
 }
 namespace jacce::fw::pm{
 void keepInSleep(int,bool){}
-""" + pm[pm.index('bool wakeArmed('):pm.index('void keepInSleep(')] + "}" + ui[ui.index('struct LevelWakeGuard'):ui.index('void rearmUiWakePins')] + r"""
+void wakeDetach(int pin){++detaches[pin];GPIO.pin[pin]={};}
+bool wakeAttach(int pin,bool high,void(*handler)()){
+    assert((pin==TOUCH_INT&&!high&&handler==onTouchInt)||(pin==IMU_INT&&high&&handler==onImuInt));
+    ++attaches[pin];GPIO.pin[pin]={high?5:4,true,readback&&!interrupt};
+    if(interrupt)handler();
+    return attachOk;
+}
+""" + pm[pm.index('bool wakeArmed('):pm.index('void keepInSleep(')] + "}" + ui[ui.index('struct LevelWakeGuard'):ui.index('constexpr int16_t kW')] + r"""
 int main(){
     for(int mask=0;mask<16;mask++){
         GPIO.pin[1]={mask&1?5:4,bool(mask&2),bool(mask&4)};
@@ -63,10 +77,46 @@ int main(){
         guard.service(51,1,high,masked);
         assert(!guard.paused && !masked && GPIO.pin[1].wakeup_enable);
     }
+    rearmUiWakePins(1,false);
+    assert(!attaches[0]&&!attaches[1]);
+    imuReady=true;
+    rearmUiWakePins(UINT32_MAX-1999,true);
+    assert(!touchWakeReady&&!imuWakeReady&&!GPIO.pin[0].int_ena&&!GPIO.pin[1].wakeup_enable);
+    assert(touchWakeGuard.paused&&imuWakeGuard.paused);
+    for(unsigned t=0;t<2000;++t)rearmUiWakePins(UINT32_MAX-1999+t,true);
+    assert(attaches[0]==1&&attaches[1]==1);
+    attachOk=interrupt=true;
+    rearmUiWakePins(0,true);
+    assert(attaches[0]==2&&attaches[1]==2);
+    assert(touchWakeReady&&imuWakeReady&&touchMasked&&imuMasked);
+    interrupt=false;level=0;
+    rearmUiWakePins(1,true);
+    assert(imuWakeGuard.proven&&!imuMasked&&touchMasked);
+    level=1;rearmUiWakePins(2,true);
+    assert(!touchMasked&&touchWakeGuard.proven);
+    for(unsigned n=3;n<10003;++n)rearmUiWakePins(n,true);
+    assert(attaches[0]==2&&attaches[1]==2);
+    GPIO.pin[0].int_ena=false;
+    GPIO.pin[1].int_type=4;
+    rearmUiWakePins(10003,true);
+    assert(attaches[0]==3&&attaches[1]==3&&!imuWakeGuard.proven&&!touchWakeGuard.proven);
+    assert(jacce::fw::pm::wakeArmed(TOUCH_INT,false)&&jacce::fw::pm::wakeArmed(IMU_INT,true));
+    GPIO.pin[1].wakeup_enable=false;
+    imuReady=false;rearmUiWakePins(10004,true);
+    assert(attaches[1]==3);
+    imuReady=true;rearmUiWakePins(10005,true);
+    assert(attaches[1]==4);
+    GPIO.pin[0].wakeup_enable=false;
+    readback=false;rearmUiWakePins(10006,true);
+    assert(!touchWakeReady && touchWakeGuard.paused && attaches[0]==4);
+    for(unsigned n=10007;n<12006;++n)rearmUiWakePins(n,true);
+    assert(attaches[0]==4 && !GPIO.pin[0].wakeup_enable);
+    readback=true;rearmUiWakePins(12006,true);
+    assert(touchWakeReady&&!touchWakeGuard.paused&&attaches[0]==5);
 }
 """
 with tempfile.TemporaryDirectory() as d:
  exe=Path(d)/'irq'
  subprocess.run(['g++','-std=c++17','-Wall','-Werror','-fsanitize=address,undefined','-no-pie','-x','c++','-','-o',str(exe)],input=cpp,text=True,check=True)
  subprocess.run([exe],check=True)
-print('64 level wake cases PASS')
+print('64 level wake cases, reattach, synchronous IRQ, 10000 quiet polls and wrap PASS')

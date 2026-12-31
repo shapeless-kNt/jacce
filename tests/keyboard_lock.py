@@ -68,17 +68,20 @@ int main(){
         assert(k.poll()=='q' && k.poll()==0);
         fifo={0x81,1};
         k.setPaused(true);
+        assert(!k.parked());
         assert(!k.poll() && !regs[29] && !regs[30] && !regs[31] && fifo.empty());
+        assert(k.parked());
         const int quiet=bus;
         for(int i=0;i<1000;++i){k.setPaused(true);assert(!k.poll());}
         assert(bus==quiet && !token);
         fail=true;fifo={0x8a,10};k.setPaused(false);
+        assert(!k.parked());
         assert(!k.poll());fail=false;
         now+=249;assert(!k.poll() && !fifo.empty());
         ++now;assert(!k.poll() && fifo.empty() && regs[29]==15 && regs[30]==255 && regs[31]==3);
         fifo={0x8a};assert(k.poll()=='q' && k.held('q'));
         k.setPaused(true);k.setPaused(false);
-        assert(!k.poll() && !k.held('q'));
+        assert(!k.parked() && !k.poll() && !k.held('q') && !k.parked());
         if(online)break;
     }
     Keyboard k;task=true;assert(k.begin());
