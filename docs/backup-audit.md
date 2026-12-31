@@ -1,4 +1,4 @@
-# Audit del backup di jacceOS 0.5d · T-Deck MAX
+# Audit del backup di jacceOS 0.5e · T-Deck MAX
 
 [Procedura di salvataggio e ripristino](backup.md) · [Contratto per la generazione da 8 MiB](backup-format.md)
 
@@ -41,4 +41,4 @@ I dati custoditi unicamente dalla SIM, dalla memoria privata del modem o da espo
 
 Il file FAT è limitato a 4 GiB meno un byte. I limiti dei percorsi, dei singoli file e dei registri rimangono quelli della piattaforma. Lo stato temporaneo è limitato a 256 KiB e comprende fino a 8 gruppi di 24 risposte private e 64 bozze di sessione. Se la copia non può essere completata o verificata, il salvataggio si interrompe. I dati eliminati o scaduti prima dell’avvio del backup restano fuori dalla copia.
 
-**La prova decisiva richiede la versione effettiva da 8 MiB e una microSD fisica.** Il firmware futuro deve conservare il lettore JBK5, la compatibilità delle app e i valori predefiniti della 0.5d per le chiavi assenti, oppure migrare esplicitamente questi dati. Prima di cambiare partizioni, tenere due copie indipendenti di `jacce.txt` e conservare il codice. Eseguire il [collaudo sul MAX](backup.md#collaudo-su-un-max-di-prova) e controllare anche un secondo avvio prima di dismettere il dispositivo di origine.
+**La prova decisiva richiede la versione effettiva da 8 MiB e una microSD fisica.** Il firmware futuro deve conservare il lettore JBK5, la compatibilità delle app e i valori predefiniti della 0.5e per le chiavi assenti, oppure migrare esplicitamente questi dati. Prima di cambiare partizioni, tenere due copie indipendenti di `jacce.txt` e conservare il codice. Eseguire il [collaudo sul MAX](backup.md#collaudo-su-un-max-di-prova) e controllare anche un secondo avvio prima di dismettere il dispositivo di origine.

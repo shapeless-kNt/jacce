@@ -22,7 +22,7 @@
 #include "lvgl.h"
 
 #ifndef JACCE_VERSION
-#define JACCE_VERSION "0.5d"
+#define JACCE_VERSION "0.5e"
 #endif
 
 namespace {
@@ -543,7 +543,7 @@ int main(int argc, char** argv) {
                             break;
                         }
                         g.mouse_down = e.type == SDL_MOUSEBUTTONDOWN && inside;
-                        if (g.mouse_down) jacce::ui::shell::activity();
+                        if (g.mouse_down && !jacce::ui::shell::keysPaused()) jacce::ui::shell::activity();
                         g.mouse_x = px;
                         g.mouse_y = py;
                         break;

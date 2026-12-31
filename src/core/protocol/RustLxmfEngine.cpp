@@ -9,6 +9,7 @@
 #include "storage/MessageStore.h"
 #include "storage/PreparedEnvelope.h"
 #include <Arduino.h>
+#include <nvs.h>
 #include <algorithm>
 
 namespace {
@@ -66,6 +67,7 @@ bool RustLxmfEngine::begin(const Deps& deps) {
     if (!drained() || _identityGeneration == UINT32_MAX || !deps.ctx || !deps.clock ||
         !deps.store || !deps.pump || !deps.ourDestHash) return false;
     _d = deps;
+    _timeLoaded = false;
     ++_identityGeneration;
     _accepting = true; _recovering = true; _recoverAgain = false; _recoveryCursor = {};
     RustIncomingDelivery::Deps incoming;
@@ -174,6 +176,36 @@ handheld::storage::Submission RustLxmfEngine::requestRetry(const handheld::stora
     return submission;
 }
 
+bool RustLxmfEngine::nextTimestamp(double& seconds) {
+    // Open NVS only for the first allocation and when extending the range.
+    const auto* id = _d.ourDestHash;
+    char key[15];
+    snprintf(key, sizeof key, "m_%02x%02x%02x%02x%02x%02x", id[0], id[1], id[2], id[3], id[4], id[5]);
+    constexpr char space[] = "jacce_ts";
+    if (!_timeLoaded) {
+        nvs_handle_t handle;
+        if (nvs_open(space, NVS_READWRITE, &handle) != ESP_OK) return false;
+        uint64_t mark = 0;
+        const auto result = nvs_get_u64(handle, key, &mark);
+        nvs_close(handle);
+        if (result != ESP_OK && result != ESP_ERR_NVS_NOT_FOUND) return false;
+        _timestamps.restore(mark);
+        _timeLoaded = true;
+    }
+    const auto save = [&](uint64_t mark) {
+        nvs_handle_t handle;
+        if (nvs_open(space, NVS_READWRITE, &handle) != ESP_OK) return false;
+        const bool ok = nvs_set_u64(handle, key, mark) == ESP_OK && nvs_commit(handle) == ESP_OK;
+        nvs_close(handle);
+        return ok;
+    };
+    const uint64_t epoch = RustClock::epochMs();
+    uint64_t value;
+    if (!_timestamps.next(epoch ? epoch : _d.clock->nowMs(), save, value)) return false;
+    seconds = handheld::outgoing::timestampSeconds(value);
+    return true;
+}
+
 RustLxmfEngine::Submission RustLxmfEngine::submitMedia(const uint8_t dest[16], const uint8_t* title,
     size_t titleLength, const uint8_t* content, size_t contentLength, bool preferLink,
     const handheld::storage::AudioMetadata& audio, const uint8_t* audioBytes) {
@@ -190,8 +222,10 @@ RustLxmfEngine::Submission RustLxmfEngine::submitMedia(const uint8_t dest[16], c
         return {{}, exhausted ? Rejection::Exhausted : Rejection::Busy};
     }
     memcpy(value->peer, dest, 16);
-    const uint64_t epoch = RustClock::epochSecs();
-    value->timestamp = epoch ? double(epoch) : double(_d.clock->nowMs()) / 1000.0;
+    if (!nextTimestamp(value->timestamp)) {
+        retire(ticket);
+        return {{}, Rejection::Unavailable};
+    }
     value->flags = preferLink ? PreferLink : 0;
     handheld::storage::Request request;
     request.operation = Operation::CreateOutgoing;

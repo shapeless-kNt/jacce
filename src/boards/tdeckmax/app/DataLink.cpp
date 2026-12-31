@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <mutex>
+#include "app/LinkDns.h"
 
 namespace jacce::fw::datalink {
 namespace {
@@ -94,6 +95,9 @@ void onIp(void*, esp_event_base_t, int32_t id, void* data) {
         if (!d1.ip.u_addr.ip4.addr && d2.ip.u_addr.ip4.addr) {
             d1 = d2;
             d2 = {};
+#if CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF
+            esp_netif_set_dns_info(netif, ESP_NETIF_DNS_MAIN, &d1);
+#endif
         }
         if (d1.ip.u_addr.ip4.addr == 0) {
 
@@ -176,6 +180,9 @@ void start(Writer toModem) {
         clearAddress();
         st = State::Starting;
     }
+#if CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF
+    linkdns::clear(netif);
+#endif
     esp_netif_action_start(netif, nullptr, 0, nullptr);
 }
 

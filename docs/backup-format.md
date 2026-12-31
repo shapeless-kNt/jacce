@@ -2,7 +2,7 @@
 
 [Uso e ripristino](backup.md) · [Lettore e transazione](../src/boards/tdeckmax/app/BackupTransaction.h) · [Test di migrazione](../tests/host/backup/roundtrip.cpp)
 
-Il lettore della 0.5d accetta JBK1, JBK2, JBK3, JBK4 e JBK5. Lo scrittore produce solo il file di testo cifrato JBK5. Ogni versione nuova che dichiari la migrazione dalla 0.5d deve continuare a leggere questi formati e interpretare i dati delle applicazioni. Il numero di versione del firmware, l’indirizzo della partizione sorgente e il numero degli slot non sono criteri di compatibilità dell’archivio.
+Il lettore della 0.5e accetta JBK1, JBK2, JBK3, JBK4 e JBK5. Lo scrittore produce solo il file di testo cifrato JBK5. Ogni versione nuova che dichiari la migrazione dalla 0.5e deve continuare a leggere questi formati e interpretare i dati delle applicazioni. Il numero di versione del firmware, l’indirizzo della partizione sorgente e il numero degli slot non sono criteri di compatibilità dell’archivio.
 
 ## Cambiare dimensione all’applicazione
 
@@ -90,4 +90,6 @@ Le prove in [roundtrip.cpp](../tests/host/backup/roundtrip.cpp) utilizzano la li
 | 8 MiB | `0x810000` | 64 KiB | Volume insufficiente per i file di prova. Nessuna scrittura attiva |
 | 8 MiB | `0x800000` | 64 KiB | Area sovrapposta all’app. Nessuna scrittura attiva |
 
-Queste tabelle simulano destinazioni possibili. Il pacchetto della 0.5d conserva i due slot da 4 MiB. Il collaudo finale dovrà usare l’immagine da 8 MiB effettiva, la sua tabella definitiva, una microSD fisica e dati di prova.
+Queste tabelle simulano destinazioni possibili. Il pacchetto della 0.5e conserva i due slot da 4 MiB. Il collaudo finale dovrà usare l’immagine da 8 MiB effettiva, la sua tabella definitiva, una microSD fisica e dati di prova.
+
+Il namespace `jacce_ts` conserva il limite temporale riservato da ciascuna identità LXMF. Fa parte del blocco delle preferenze. Un archivio meno recente che non contiene il limite resta leggibile. I nuovi invii iniziano una nuova sequenza, i tentativi relativi ai messaggi esistenti riusano il valore memorizzato.

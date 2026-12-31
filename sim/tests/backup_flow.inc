@@ -60,7 +60,7 @@ static void checkBackup(FakeBackend::Config config) {
     };
 
     settingsRoot();
-    click("Find"); fill("backup"); tick(); click("microSD backup");
+    click("Find"); fill("backup"); tick(); click("Backup & restore");
     CHECK(findLabel(lv_scr_act(), "Restore backup"));
     CHECK(hasLabelText(lv_scr_act(), "/jacce.txt"));
     CHECK(std::strstr(backupMessage(R::Saved), "/jacce.txt"));
@@ -86,18 +86,18 @@ static void checkBackup(FakeBackend::Config config) {
     profile(M::Waiting,"Waiting for the modem and the original SIM.");
     m.status.internet_apn=previousApn;
     m.status.sim_provider=previousProvider;
-    click("SIM");CHECK(findLabel(lv_scr_act(),"Modem diagnostics"));shell::back();tick();
+    click("SIM");CHECK(findLabel(lv_scr_act(),"State"));shell::back();tick();
     profile(M::Applying,"Applying modem profile…");
     profile(M::Applied,"Modem profile restored and verified.");
     profile(M::Unavailable,"This older backup has no modem profile.");
     profile(M::Mismatch,"Check IMS and network mode on the new modem.");
-    click("Modem diagnostics");CHECK(findLabel(lv_scr_act(),"Internet APN"));shell::back();tick();
+    click("Diagnostics");CHECK(findLabel(lv_scr_act(),"Registration"));shell::back();tick();
     profile(M::Failed,"Modem profile not applied. Restart the modem with the original SIM to retry.");
     snap("backup-modem-failed");
     profile(M::Incomplete,"Insert the original SIM to read the modem profile before backup.");
-    click("Mobile network");CHECK(findLabel(lv_scr_act(),"Voice & data"));shell::back();tick();
+    click("Cellular");CHECK(findLabel(lv_scr_act(),"Cellular services"));shell::back();tick();
     m.status.modem_restore=M::None;tick();
-    CHECK(!findLabel(lv_scr_act(),"Mobile network") && findLabel(lv_scr_act(),"Create backup"));
+    CHECK(!findLabel(lv_scr_act(),"Cellular") && findLabel(lv_scr_act(),"Create backup"));
     click("Restore backup"); confirm("835190", "835190"); click("Restart");
     CHECK(findLabel(lv_layer_top(), backupMessage(R::NoFile))); click("OK");
     shell::back(); tick();
@@ -165,7 +165,7 @@ static void checkBackup(FakeBackend::Config config) {
     CHECK(shell::ownerUnlocked());
     shell::openApp("settings"); tick();
     CHECK(!*lv_textarea_get_text(code("Current code")) && !*lv_textarea_get_text(code("Backup code")));
-    settingsRoot(); click("Security & privacy"); click("microSD backup"); click("Restore backup");
+    settingsRoot(); click("Device"); click("Backup & restore"); click("Restore backup");
     snap("backup-restore");
     fillField("Current code", "new phrase");
     lv_group_focus_obj(code("Current code"));
@@ -204,12 +204,12 @@ static void checkBackup(FakeBackend::Config config) {
     CHECK(backend.backupResult()==R::Idle && findLabel(lv_scr_act(),"Create backup"));
     startRead(); shell::back(); tick();
     CHECK(backend.backupResult()==R::Idle);
-    click("microSD backup");
+    click("Backup & restore");
     startRead(); shell::lock(); tick();
     CHECK(!shell::ownerUnlocked() && backend.backupResult()==R::Idle);
     dragUnlock(); fill("835190"); shell::key(LV_KEY_ENTER); tick();
     CHECK(shell::ownerUnlocked());
-    settingsRoot(); click("Security & privacy"); click("microSD backup");
+    settingsRoot(); click("Device"); click("Backup & restore");
     startRead();
     for (unsigned i=0;i<8;++i) tick();
     checkResult(R::ModemError);

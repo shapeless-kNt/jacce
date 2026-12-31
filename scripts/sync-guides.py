@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- guide:start -->"
 END = "<!-- guide:end -->"
 TITLES = {
-    "it": ("README.md", "Apri questo capitolo nella guida", "Comunicare", "App e strumenti", "Dispositivo e reti"),
-    "en": ("README.en.md", "Open this chapter in the guide", "Communication", "Apps and tools", "Device and networks"),
+    "en": ("README.md", "Open this chapter in the guide", "Communication", "Apps and tools", "Device and networks"),
+    "it": ("README.it.md", "Apri questo capitolo nella guida", "Comunicare", "App e strumenti", "Dispositivo e reti"),
     "es": ("README.es.md", "Abrir este capítulo en la guía", "Comunicación", "Aplicaciones y herramientas", "Dispositivo y redes"),
 }
 

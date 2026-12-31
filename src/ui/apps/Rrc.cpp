@@ -294,9 +294,23 @@ class Rooms final : public PagedApp {
     }
     void restoreDraft(std::string address) {
         draftAddress_=std::move(address);
+        recoveryKey_ = "!" + draftAddress_;
         const auto& drafts=shell::model().rrc.drafts;
         const auto draft=drafts.find(draftAddress_);
         lv_textarea_set_text(compose_,draft==drafts.end()?"":draft->second.c_str());
+    }
+    // Keep an unsaved post separate from the next edit, which can be a
+    // private command. Only its original room may consume it, once.
+    void recoverPost() {
+        auto& drafts = shell::model().rrc.drafts;
+        if (drafts.empty() || !compose_ || top().kind != kRoom || !query_.empty() || draftAddress_.empty()) return;
+        const auto pending = drafts.find(recoveryKey_);
+        if (pending == drafts.end()) return;
+        const char* typed = lv_textarea_get_text(compose_);
+        if (*typed && pending->second != typed) return;
+        if (!*typed) lv_textarea_set_text(compose_, pending->second.c_str());
+        drafts[draftAddress_] = std::move(pending->second);
+        drafts.erase(pending);
     }
     unsigned windowNumber() const {
         const auto& rooms=shell::model().rrc.rooms;
@@ -327,7 +341,7 @@ class Rooms final : public PagedApp {
     uint32_t cleared_ = 0, privateClear_ = 0, nextSend_ = 0;
     struct Pending {std::string room,prefix,body;bool forced=false,held=false;};
     std::vector<Pending> queue_;
-    std::string queuedHub_,draftAddress_;
+    std::string queuedHub_,draftAddress_,recoveryKey_;
     void clearQueue() {
         queue_.clear();
         shell::model().rrc.queued=false;
@@ -461,6 +475,7 @@ public:
     void background(uint32_t,bool visible)override{if(terminal_&&!visible)flushQueue(lv_tick_get());}
     void tick(uint32_t now) override {
         PagedApp::tick(now);
+        recoverPost();
         if (author_) pollAuthor();
         if (!terminal_ && lines_ && top().kind == kRoom) {
             const auto time = shell::now();
@@ -1527,7 +1542,17 @@ private:
                        [name] { shell::backend().rrcJoin(name, true); });
             return;
         }
-        shell::backend().rrcSend(txt);
+        // The completion belongs to this post even after navigating away.
+        // It must never touch a widget or send the text automatically.
+        if (draftAddress_.empty() || draftAddress_ != draftAddress() ||
+            !shell::backend().rrcQueuedText(r.hub, room_, txt, [key = recoveryKey_, txt] {
+                auto& saved = shell::model().rrc.drafts[key];
+                if (saved.empty()) saved = txt;
+                else if (saved != txt) saved += "\n" + txt;
+            })) {
+            w::notice(TR("Not sent"), TR("Busy; try again"));
+            return;
+        }
         clearEditor();
         updateRoomStatus();
     }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Aggiorna solo app0 alla 0.5d sul T-Deck MAX con A7682E e flash da 16 MiB.
+"""Aggiorna solo app0 alla 0.5e sul T-Deck MAX con A7682E e flash da 16 MiB.
 
 Chiudi il monitor seriale, salva la microSD e collega un solo dispositivo.
 Controlla il modello fisico. La porta USB identifica il chip e il software.
-Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29, 0.5c, 0.5c-1 e 0.5c-2 per il T-Deck MAX.
+Sono accettate le app originali dalla e2 alla e22 e le versioni 0.5b, 0.5b-1, 0.5b-2, 0.5b-3, 0.5b-4, 0.5b-5, 0.5b-6, 0.5b-7, 0.5b-8, 0.5b-9, 0.5b-10, 0.5b-11, 0.5b-12, 0.5b-13, 0.5b-14, 0.5b-15, 0.5b-29, 0.5c, 0.5c-1, 0.5c-2 e 0.5d per il T-Deck MAX.
 Per la 0.5c-2 sono riconosciute anche la revisione grafica, GridDaily, AudioPause e Compact.
 La procedura opera sulla flash dell'ESP32-S3. La baseband del modem è separata.
 La verifica riavvia la scheda e salva un backup privato della flash.
@@ -27,8 +27,8 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "jacce-0.5d-T-Deck-MAX-app.bin"
-TARGET = b"0.5d"
+APP = "jacce-0.5e-T-Deck-MAX-app.bin"
+TARGET = b"0.5e"
 BOARD_ID = b"JACCE:TDECKMAX:A7682E:V1"
 (E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12,
  E13, E14, E15, E16, E17, E18, E19, E20, E21, E22) = (
@@ -78,6 +78,7 @@ ORIGINALS = {
     b"0.5c": (4008736, "141a1d0918cdcf07492571ac37cda68ff5d58c491ad6f3a68600dfdff929d445"),
     b"0.5c-1": (4042016, "677858086a295ef8fe308f15ba936a3526ed09f5143797fb1b23a687efb9bd5e"),
     b"0.5c-2": (4187920, "36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f"),
+    b"0.5d": (4158944, "6a1a3c1f3c248f90a0b1c164ec5399ce257a4cbad6f675a50855fb30d09c41cb"),
 }
 # Lo stesso identificatore IDF comprende immagini diverse. L'elenco è condiviso
 # con il sito USB. Nessuna corrispondenza basata soltanto sulla versione.
@@ -87,6 +88,31 @@ VARIANTS = {
         (4192576, "c2c6450f5dc8b469ad6105697ecc252d1a2dc3001735f39cc64bd93984ac5219"),  # GridDaily
         (4194256, "45489a5b317968ca5890a439422c9462c9a85a36abaa1e3957043d06ecde4baa"),  # AudioPause
         (4015280, "5e2a2466910652f4a4c8ec93100c4b1e71a53248fca107a5ec6d07c6b9c3bca5"),  # Compact
+    ),
+    b"0.5d": (
+        (4055344, "460c0c29ef0e6521cd9bad3f4cb7b7923f6227fe62e5b409e678241f14b3d81a"),
+        (4067936, "62a5fc9066bf74bbdc0a8c0d739d8f001cfdf809b5e2e563ab91d13708d0906d"),
+        (4076432, "8db867a11819fa5c15abe6f8a0c3f403cfe38a43cd0ad5fa3c477e21c1d5d017"),
+        (4095520, "296c2e7a06620475e8d2d17bbeaf336ebbd99910f4f1071247ddc71a138b4895"),
+        (4104688, "65ca0afd045f4fab75af744ddea0125f0cc2610e0ea71fca78849473cb703093"),
+        (4114992, "ce0632bcbb64cc5d0decdacb836e05956a05024e100c89cd247d0fb9d13071be"),
+        (4143744, "cadf9082bc8671266d23f8dc1b5f3c18ec7f0888e98e15ef3b9123f665d20a11"),
+        (4153696, "3d87ef25701bdf0235c3fabb9c5a04f7724d4a0f3fda83dd630bf11b54fd1034"),
+        (4156800, "c74d7ef6c73e7696739cf7d180f798298646699ab6ffa4a66b9bdb1c5d841468"),
+        (4157504, "17cb895b3ed00f27090dc321737d2a26ab81ad855d1663f81e38b3c7e65d580c"),
+        (4158480, "8d155cda59c36858c4360dae8c9a6ed88b7c0e80c087d661c16977987d908b4a"),
+        (4165024, "cd7fa0edae5bdcaeba89f5464ef4accfdbe2ede2c665bb63a96a62528b81feb0"),
+        (4166512, "88401f1929a22839d0d22ded6be3296004518b09bcc68b52888da9ada379477f"),
+        (4167776, "47d03780523bb08d3251ca6afda74432bbbbd3430ff032ef10a001d7a6af8bdf"),
+        (4172736, "3b4cf2324fea0e2319bc7e35fbb1f19e0369a5eeb4bf71937383c30cce09eadc"),
+        (4137840, "11433cf499b92b3cc69f8564e8f01b17ad0f5bffbd6aba7030b388cd24be9c37"),
+        (4143776, "6577b94fcdf4bc3cd8faef8c34db69959e9dd9f517a83b79ba9322fe9e337c03"),
+        (4146496, "db843ead2af690c7c411ed599cb3fb55155e583b55d00479bad6d833c49f5262"),
+        (4146704, "1dd5ffe2a98e20bf8c41a4a8ae109dee6cd1e3382562d581629db8332311d742"),
+        (4153712, "bf78e466245d72f480f4555e629ff41b4c00c1435cedcbe9277d66784558a63c"),
+        (4155808, "5e8252a9db76246c4c12a69f0ac1fffc2e398f5c9db24b2ca9e241bb603b3cfb"),
+        (4156208, "463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1"),
+        (4156752, "5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe"),
     ),
 }
 VERSIONS = (*ORIGINALS, TARGET)
@@ -128,7 +154,7 @@ def image(data, exact=False):
     version = bytes(data[48:80]).split(b"\0")[0]
     if version == TARGET:
         check(BOARD_ID in data[:end] and b"T-Deck MAX" in data[:end] and b"jacceOS " + TARGET in data[:end]
-              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5d per T-Deck MAX")
+              and b"JACCE-CONFIG/1 READY" in data[:end], "App diversa da jacceOS 0.5e per T-Deck MAX")
     else:
         check(version in ORIGINALS, "Versione precedente non supportata")
         # Ignora i byte oltre il limite dell'immagine nel suo slot.
@@ -284,7 +310,7 @@ def update(api, app, port, folder, write=False, baud=460800, *, temporary_app=No
             readback = api.read_flash(esp, 0, OFFSET + len(app))
             check(readback[:OFFSET] == data[:OFFSET], "Verifica di bootloader, partizioni, NVS o OTA fallita")
             check(readback[OFFSET:] == app, "Rilettura di app0 diversa dal file")
-            print(f"Aggiornamento verificato byte per byte. Controlla {version.decode('ascii')} in Impostazioni > Dispositivo e tasti > Info.")
+            print(f"Aggiornamento verificato byte per byte. Controlla {version.decode('ascii')} in Impostazioni > Dispositivo > Generali > Info.")
         api.reset_chip(esp)
 
 

@@ -43,14 +43,16 @@ public:
     void send(const std::string& text);
     bool author(uint32_t id, std::function<void(std::string,std::string)> done);
     bool resolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done);
-    bool queuedText(const std::string& hub,const std::string& room,const std::string& text);
+    bool queuedText(const std::string& hub, const std::string& room, const std::string& text,
+                    std::function<void()> refused);
 
     bool roomOpen() const { return !room_.empty(); }
     void closeRoom() { openRoom(""); }
 
 private:
     jacce::airtime::AirTimeHour air_;
-    void command(uint8_t action, const char* room, std::string_view body, bool track_send = false);
+    void command(uint8_t action, const char* room, std::string_view body, bool track_send = false,
+                 std::function<void()> refused = {});
     void pollStatus(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, bool standby);
     void pollLines(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out);
     void pollRead(uint32_t now_ms);

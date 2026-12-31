@@ -61,9 +61,9 @@ test('release requires exact target, partition layout and both SHA-256 hashes', 
   serve();
 });
 
-test('0.5d USB accepts exactly the five approved 0.5c-2 builds', () => {
+test('0.5e USB accepts exactly the five approved 0.5c-2 builds', () => {
   const builds = manifest.apps.filter(([v]) => v === '0.5c-2');
-  assert.equal(version, '0.5d');
+  assert.equal(version, '0.5e');
   assert.deepEqual(builds.map(([,size,hash]) => [size,hash]), [
     [4187920,'36516cfe56ed5043584da816567e97d04c0785de1835e55b4e889ad177bc804f'],
     [4187888,'12eafbf228b518247c0e8b326a10ce384e88abebd249eb70adb1fe208f3e72aa'],
@@ -76,6 +76,7 @@ test('0.5d USB accepts exactly the five approved 0.5c-2 builds', () => {
 test('Earlier JBK1 through JBK5 builds are upgrade sources, distinct from the current image', () => {
   const builds = firmware.apps.filter(([v]) => v === '0.5d');
   assert.equal(builds.length, 24);
+  assert.deepEqual(builds.shift(), ['0.5d', 4158944, '6a1a3c1f3c248f90a0b1c164ec5399ce257a4cbad6f675a50855fb30d09c41cb']);
   assert.deepEqual(builds[0], ['0.5d',4055344,'460c0c29ef0e6521cd9bad3f4cb7b7923f6227fe62e5b409e678241f14b3d81a']);
   assert.deepEqual(builds[1], ['0.5d',4067936,'62a5fc9066bf74bbdc0a8c0d739d8f001cfdf809b5e2e563ab91d13708d0906d']);
   assert.deepEqual(builds[2], ['0.5d',4076432,'8db867a11819fa5c15abe6f8a0c3f403cfe38a43cd0ad5fa3c477e21c1d5d017']);
@@ -99,7 +100,8 @@ test('Earlier JBK1 through JBK5 builds are upgrade sources, distinct from the cu
   assert.deepEqual(builds[20], ['0.5d',4155808,'5e8252a9db76246c4c12a69f0ac1fffc2e398f5c9db24b2ca9e241bb603b3cfb']);
   assert.deepEqual(builds[21], ['0.5d',4156208,'463b115b4e2ff9262c258c0b71d1f2e858c686a1d85a450c4c44ebe85e0f8db1']);
   assert.deepEqual(builds[22], ['0.5d',4156752,'5118565faf195441bed978cf9c350a49aaebafc8e46870edd1792bea0c85ddfe']);
-  assert.equal(new Set(builds.map(b => b[2])).size, 24);
+  assert.equal(new Set(builds.map(b => b[2])).size, 23);
+  assert.equal(firmware.apps.filter(([v]) => v === version).length, 1);
 });
 
 test('distinguish verified builds with the same version by digest', async () => {

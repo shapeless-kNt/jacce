@@ -61,6 +61,7 @@ public:
     bool isOnline() const { return _online && _radio && _radio->isRadioOnline(); }
 
     void pauseForReconfigure(bool pause) { _reconfigurePending = pause; }
+    bool beginNewNetwork();
 
     bool busy() const { return _txPending || _splitTxPending || _splitRxPending || _txCount != 0; }
     bool canReconfigure() const {

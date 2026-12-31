@@ -436,7 +436,7 @@ public:
             pppTx_ = false;
         }
         data_ = Data::Idle;
-        redial_ = false;
+        redial_ = cancelledDial_ = false;
         mux_ = false;
         opening_ = MuxOpening{};
         pending_.clear();
@@ -545,6 +545,7 @@ public:
         }
 
         static const char kDns[] = "AT+CGCONTRDP\r";
+        cancelledDial_ = false;
         line_.clear();
         dns_[0] = dns_[1] = 0;
         datalink::setModemDns(0, 0); // A timed out probe must not reuse a previous SIM's DNS.
@@ -558,7 +559,7 @@ public:
     void dial() {
         // A SIM change may arrive between the DNS probe and its final reply.
         // Do not dial the old context while the new SIM is being configured.
-        if (!theModem || !theModem->registered() || theModem->state() != ModemState::Idle ||
+        if (cancelledDial_ || !theModem || !theModem->registered() || theModem->state() != ModemState::Idle ||
             theModem->autoNetworkPending()) {
             line_.clear();
             data_ = Data::Idle;
@@ -618,6 +619,12 @@ public:
     void dataDown(bool onlyIfStarting = false) {
         redial_ = false;
         if (data_ == Data::Closing) return;
+        // A final result still belongs to this request. Keep the data DLCI
+        // reserved until it arrives or the existing deadline expires.
+        if (data_ == Data::Dns || data_ == Data::Dialing) {
+            cancelledDial_=true;
+            return;
+        }
         if (data_ == Data::Ppp) {
             if (!datalink::stop(onlyIfStarting) && onlyIfStarting) return;
             if (datalink::closing()) {
@@ -640,7 +647,7 @@ public:
             data_ = Data::Idle;
         }
         if (data_ == Data::Dns && millis() - dial_at_ > 10000) {
-            Serial.println("[lte] no answer to AT+CGCONTRDP within 10 s; dialling anyway");
+            Serial.println("[lte] data DNS request timed out");
             dial();
         }
         if (data_ == Data::Command && millis() - dial_at_ > 10000) {
@@ -697,7 +704,7 @@ private:
             if (data_ == Data::Dns) {
                 readDnsRow();
                 if (line_ == "OK" || line_ == "ERROR" || line_.rfind("+CME ERROR", 0) == 0) {
-                    if (line_ == "OK") datalink::setModemDns(dns_[0], dns_[1]);
+                    if (!cancelledDial_ && line_ == "OK") datalink::setModemDns(dns_[0], dns_[1]);
                     line_.clear();
                     dial();
                 }
@@ -729,6 +736,9 @@ private:
                     });
 
                     if (i + 1 < n) receivePpp(d + i + 1, n - i - 1);
+                    // A late CONNECT still switches the modem into PPP.
+                    // End that session before reusing its channel for AT.
+                    if (cancelledDial_) dataDown();
                     line_.clear();
                     return;
                 }
@@ -751,7 +761,7 @@ private:
     IpcpGuard ipcp_;
     std::string line_;
     uint32_t dns_[2] = {};
-    bool redial_ = false;
+    bool redial_ = false, cancelledDial_ = false;
     uint32_t dial_at_ = 0;
     bool mux_ = false;
     bool recoverySent_ = false;

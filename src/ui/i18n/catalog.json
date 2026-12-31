@@ -575,6 +575,10 @@
     "es": "Puntos de acceso",
     "it": "Punti di accesso"
   },
+  "Active": {
+    "es": "Activo",
+    "it": "Attivo"
+  },
   "Active IMS profile": {
     "es": "Perfil IMS activo",
     "it": "Profilo IMS attivo"
@@ -639,6 +643,10 @@
     "es": "Avanzado",
     "it": "Avanzate"
   },
+  "Airplane mode": {
+    "es": "Modo avión",
+    "it": "Modalità aereo"
+  },
   "Alarm": {
     "es": "Alarma",
     "it": "Sveglia"
@@ -670,6 +678,10 @@
   "All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Advanced if RI is unreliable.": {
     "es": "Todos permiten el reposo de CPU y LTE si es posible. Llamadas y SMS usan RI. Ahorro máximo agrupa muestras de movimiento. Si RI falla, elige 3 s en Avanzado.",
     "it": "Tutti i profili consentono il riposo di CPU e LTE se possibile. Chiamate e SMS usano il segnale RI. Massimo risparmio raggruppa i campioni di movimento. Se RI è incerto, imposta 3 s in Avanzate."
+  },
+  "All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Power saving if RI is unreliable.": {
+    "es": "Todos los perfiles permiten suspender CPU y LTE cuando es seguro. Las llamadas y SMS activan el teléfono mediante RI. Ahorro máximo agrupa las muestras de movimiento. Si RI falla, elige 3 s en Ahorro de energía.",
+    "it": "Tutti i profili consentono la sospensione di CPU e LTE quando possibile. Chiamate e SMS riattivano il telefono tramite RI. Massimo risparmio raggruppa i campioni di movimento. Se RI non è affidabile, imposta 3 s in Risparmio energetico."
   },
   "All rooms": {
     "es": "Todas las salas",
@@ -755,6 +767,10 @@
     "es": "Anuncia tu nodo para que otros lo encuentren. Revisa las interfaces para ver el estado de la radio y del servidor. En Avanzado puedes ver rutas o cambiar los anuncios automáticos.",
     "it": "Annuncia il nodo per farti trovare. Controlla le interfacce per lo stato di radio e hub. In Avanzate puoi vedere i percorsi o modificare gli annunci automatici."
   },
+  "Announcements": {
+    "es": "Anuncios",
+    "it": "Annunci"
+  },
   "Announcements let other nodes find you. A propagation node can hold messages until you sync. Fewer automatic announcements reduce radio activity.": {
     "es": "Los anuncios permiten que otros nodos te encuentren. Un nodo de propagación puede guardar mensajes hasta que sincronices. Menos anuncios reducen la actividad de radio.",
     "it": "Gli annunci permettono agli altri nodi di trovarti. Un nodo di propagazione può conservare messaggi fino alla sincronizzazione. Annunci meno frequenti riducono l'attività radio."
@@ -770,6 +786,10 @@
   "Any connected computer can change files when storage starts.": {
     "es": "En modo de almacenamiento, cualquier ordenador conectado puede modificar los archivos.",
     "it": "In modalità archivio qualsiasi computer collegato può modificare i file."
+  },
+  "Appearance": {
+    "es": "Aspecto",
+    "it": "Aspetto"
   },
   "Applications": {
     "es": "Aplicaciones",
@@ -919,6 +939,10 @@
     "es": "Hub disponibles",
     "it": "Hub disponibili"
   },
+  "Available networks": {
+    "es": "Redes disponibles",
+    "it": "Reti disponibili"
+  },
   "Average current": {
     "es": "Corriente media",
     "it": "Corrente media"
@@ -947,6 +971,10 @@
     "es": "Actividad en segundo plano",
     "it": "Attività in background"
   },
+  "Backup & restore": {
+    "es": "Copia y restauración",
+    "it": "Backup e ripristino"
+  },
   "Backup code": {
     "es": "Código de la copia",
     "it": "Codice del backup"
@@ -971,6 +999,10 @@
     "es": "Vetado en este canal",
     "it": "Bannato da questo canale"
   },
+  "Banners & previews": {
+    "es": "Avisos y vistas previas",
+    "it": "Banner e anteprime"
+  },
   "Baseband": {
     "es": "Banda base",
     "it": "Baseband"
@@ -990,6 +1022,18 @@
   "Battery (BQ27220)": {
     "es": "Batería (BQ27220)",
     "it": "Batteria (BQ27220)"
+  },
+  "Battery and usage": {
+    "es": "Batería y consumo",
+    "it": "Batteria e consumi"
+  },
+  "Battery controller": {
+    "es": "Controlador de batería",
+    "it": "Controller batteria"
+  },
+  "Battery life": {
+    "es": "Autonomía",
+    "it": "Autonomia"
   },
   "Battery low": {
     "es": "Batería baja",
@@ -1046,6 +1090,10 @@
   "CHECKING": {
     "es": "VERIFICANDO",
     "it": "VERIFICA IN CORSO"
+  },
+  "CPU & memory": {
+    "es": "CPU y memoria",
+    "it": "CPU e memoria"
   },
   "CPU light sleep": {
     "es": "CPU en reposo",
@@ -1130,6 +1178,10 @@
   "Calling...": {
     "es": "Llamando...",
     "it": "Chiamata..."
+  },
+  "Calls": {
+    "es": "Llamadas",
+    "it": "Chiamate"
   },
   "Calls & messages": {
     "es": "Llamadas y mensajes",
@@ -1235,9 +1287,33 @@
     "es": "Difusión celular, ID %u",
     "it": "Cell broadcast, ID %u"
   },
+  "Cellular": {
+    "es": "Red móvil",
+    "it": "Cellulare"
+  },
+  "Cellular diagnostics": {
+    "es": "Diagnóstico móvil",
+    "it": "Diagnostica cellulare"
+  },
+  "Cellular only": {
+    "es": "Solo red móvil",
+    "it": "Solo cellulare"
+  },
+  "Cellular services": {
+    "es": "Servicios móviles",
+    "it": "Servizi cellulari"
+  },
+  "Cellular, then Wi-Fi": {
+    "es": "Red móvil, luego Wi-Fi",
+    "it": "Cellulare, poi Wi-Fi"
+  },
   "Centre (circle)": {
     "es": "Centro (círculo)",
     "it": "Centro (cerchio)"
+  },
+  "Change network technology before selecting this network.": {
+    "es": "Cambia la tecnología de red antes de seleccionar esta red.",
+    "it": "Cambia tecnologia di rete prima di selezionare questa rete."
   },
   "Change passcode": {
     "es": "Cambiar código",
@@ -1723,6 +1799,10 @@
     "es": "Conecta USB y usa LTE como conexión de datos activa. Finaliza llamadas y operaciones del módem.",
     "it": "Collega USB e usa LTE come connessione dati attiva. Termina le chiamate e le operazioni del modem."
   },
+  "Connect USB and use mobile data as the active connection. Finish calls and modem operations first.": {
+    "es": "Conecta el cable USB y usa los datos móviles como conexión activa. Finaliza antes las llamadas y las operaciones del módem.",
+    "it": "Collega il cavo USB e usa i dati mobili come connessione attiva. Termina prima le chiamate e le operazioni del modem."
+  },
   "Connect USB to a trusted computer. Review before applying.": {
     "es": "Conecta por USB a un equipo de confianza. Revisa antes de aplicar.",
     "it": "Collega via USB a un computer fidato. Verifica prima di applicare."
@@ -1923,9 +2003,17 @@
     "es": "Se requiere código actual",
     "it": "Serve codice attuale"
   },
+  "Current internet connection": {
+    "es": "Conexión a Internet actual",
+    "it": "Connessione Internet attuale"
+  },
   "Current local time": {
     "es": "Hora local actual",
     "it": "Ora locale attuale"
+  },
+  "Current mode": {
+    "es": "Modo actual",
+    "it": "Modalità attuale"
   },
   "Current month": {
     "es": "Mes actual",
@@ -2111,6 +2199,10 @@
     "es": "Módem detectado",
     "it": "Modem rilevato"
   },
+  "Device": {
+    "es": "Dispositivo",
+    "it": "Dispositivo"
+  },
   "Device & controls": {
     "es": "Dispositivo y teclas",
     "it": "Dispositivo e tasti"
@@ -2138,6 +2230,10 @@
   "Device passcode": {
     "es": "Código del dispositivo",
     "it": "Codice di sblocco"
+  },
+  "Diagnostics": {
+    "es": "Diagnóstico",
+    "it": "Diagnostica"
   },
   "Direct MP3 stream over Wi-Fi": {
     "es": "Emisión MP3 directa por Wi-Fi",
@@ -2175,6 +2271,10 @@
     "es": "Pantalla y fuentes",
     "it": "Schermo e font"
   },
+  "Display & text": {
+    "es": "Pantalla y texto",
+    "it": "Schermo e testo"
+  },
   "Display name": {
     "es": "Nombre visible",
     "it": "Nome visualizzato"
@@ -2190,6 +2290,10 @@
   "Drive": {
     "es": "Unidad",
     "it": "Unità"
+  },
+  "Duration": {
+    "es": "Duración",
+    "it": "Durata"
   },
   "E-paper retains the last image even after power-off. Use counts or hide previews for privacy.": {
     "es": "La tinta electrónica conserva la última imagen aun apagada. Usa recuentos u oculta vistas previas por privacidad.",
@@ -2227,6 +2331,10 @@
     "es": "Editar contacto",
     "it": "Modifica contatto"
   },
+  "Effective settings": {
+    "es": "Valores efectivos",
+    "it": "Valori effettivi"
+  },
   "Eight alarms maximum.": {
     "es": "Máximo ocho alarmas.",
     "it": "Massimo otto sveglie."
@@ -2242,6 +2350,10 @@
   "Emergency": {
     "es": "Emergencia",
     "it": "Emergenza"
+  },
+  "Emergency & SOS": {
+    "es": "Emergencia y SOS",
+    "it": "Emergenza e SOS"
   },
   "Emergency call": {
     "es": "Llamada de emergencia",
@@ -2338,6 +2450,14 @@
   "Energy": {
     "es": "Energía",
     "it": "Energia"
+  },
+  "Energy diagnostics": {
+    "es": "Diagnóstico de energía",
+    "it": "Diagnostica energia"
+  },
+  "Energy log": {
+    "es": "Registro de energía",
+    "it": "Registro energia"
   },
   "Energy management": {
     "es": "Gestión de energía",
@@ -2539,6 +2659,10 @@
     "es": "Detección de caídas",
     "it": "Rilevamento cadute"
   },
+  "Fall detection also uses this sensor. See Notifications > Emergency & SOS.": {
+    "es": "La detección de caídas también usa este sensor. Consulta Notificaciones > Emergencia y SOS.",
+    "it": "Anche il rilevamento cadute usa questo sensore. Vedi Notifiche > Emergenza e SOS."
+  },
   "Fallback tone": {
     "es": "Tono de reserva",
     "it": "Suoneria di riserva"
@@ -2735,6 +2859,10 @@
     "es": "Puerta de enlace",
     "it": "Gateway"
   },
+  "General": {
+    "es": "General",
+    "it": "Generali"
+  },
   "Genre": {
     "es": "Género",
     "it": "Genere"
@@ -2774,6 +2902,10 @@
   "HTTPS failed. Check the connection, URL and certificate.": {
     "es": "Error de HTTPS. Revisa la conexión, la URL y el certificado.",
     "it": "Errore HTTPS. Controlla connessione, URL e certificato."
+  },
+  "Hardware": {
+    "es": "Componentes",
+    "it": "Componenti"
   },
   "Hardware RESET (RST)": {
     "es": "RESET físico (RST)",
@@ -3019,6 +3151,10 @@
     "es": "Identificación",
     "it": "Identificazione"
   },
+  "Identity": {
+    "es": "Identidad",
+    "it": "Identità"
+  },
   "If RI fails, longer checks may miss short calls.": {
     "es": "Si falla RI, los intervalos largos pueden hacer que pierdas llamadas breves.",
     "it": "Con 3 s il modem può restare sveglio. Se manca RI, con intervalli lunghi puoi perdere chiamate brevi."
@@ -3158,6 +3294,10 @@
   "Internet APN": {
     "es": "APN de Internet",
     "it": "APN Internet"
+  },
+  "Internet priority": {
+    "es": "Prioridad de Internet",
+    "it": "Priorità Internet"
   },
   "Interrupt": {
     "es": "Interrumpir",
@@ -3342,6 +3482,10 @@
   "Keyboard": {
     "es": "Teclado",
     "it": "Tastiera"
+  },
+  "Keyboard & buttons": {
+    "es": "Teclado y botones",
+    "it": "Tastiera e pulsanti"
   },
   "Keyboard & touch": {
     "es": "Teclado y táctil",
@@ -3543,6 +3687,10 @@
     "es": "Último error de registro",
     "it": "Ultimo errore di registrazione"
   },
+  "Last standby": {
+    "es": "Último reposo",
+    "it": "Ultima sospensione"
+  },
   "Last sync": {
     "es": "Última sinc.",
     "it": "Ultimo sync"
@@ -3590,6 +3738,10 @@
   "Lifetime": {
     "es": "Total histórico",
     "it": "Totale storico"
+  },
+  "Light timeout": {
+    "es": "Apagado de la luz",
+    "it": "Spegnimento luce"
   },
   "Limit": {
     "es": "Límite",
@@ -3799,6 +3951,10 @@
     "es": "Micrófono",
     "it": "Microfono"
   },
+  "Microphone & voice notes": {
+    "es": "Micrófono y notas de voz",
+    "it": "Microfono e note vocali"
+  },
   "Microphone capture interrupted. Check audio hardware or microSD speed.": {
     "es": "Grabación interrumpida. Comprueba el audio o la velocidad de la microSD.",
     "it": "Registrazione interrotta. Controlla audio o velocità della microSD."
@@ -3874,6 +4030,10 @@
   "Modem capabilities": {
     "es": "Funciones del módem",
     "it": "Funzioni del modem"
+  },
+  "Modem check interval": {
+    "es": "Intervalo de control del módem",
+    "it": "Intervallo controllo modem"
   },
   "Modem diagnostics": {
     "es": "Diagnóstico del módem",
@@ -3975,6 +4135,10 @@
     "es": "Mañana",
     "it": "Mattino"
   },
+  "Motion": {
+    "es": "Movimiento",
+    "it": "Movimento"
+  },
   "Motion sensor": {
     "es": "Sensor de movimiento",
     "it": "Sensore di movimento"
@@ -4039,6 +4203,10 @@
     "es": "Red",
     "it": "Rete"
   },
+  "Network & signal": {
+    "es": "Red y señal",
+    "it": "Rete e segnale"
+  },
   "Network change not confirmed. Refresh to check.": {
     "es": "Cambio de red sin confirmar. Actualiza para comprobarlo.",
     "it": "Cambio rete non confermato. Aggiorna per verificare."
@@ -4055,6 +4223,10 @@
     "es": "Nombre de red (SSID)",
     "it": "Nome rete (SSID)"
   },
+  "Network recovery": {
+    "es": "Recuperación de red",
+    "it": "Ripristino rete"
+  },
   "Network search interrupted.": {
     "es": "Búsqueda de redes interrumpida.",
     "it": "Ricerca reti interrotta."
@@ -4066,6 +4238,10 @@
   "Network selection": {
     "es": "Selección de red",
     "it": "Selezione rete"
+  },
+  "Network technology": {
+    "es": "Tecnología de red",
+    "it": "Tecnologia di rete"
   },
   "Network time": {
     "es": "Hora de red",
@@ -4082,6 +4258,10 @@
   "Network unavailable": {
     "es": "Red no disponible",
     "it": "Rete non disponibile"
+  },
+  "Networks": {
+    "es": "Redes",
+    "it": "Reti"
   },
   "Never": {
     "es": "Nunca",
@@ -4194,6 +4374,10 @@
   "No calls yet.": {
     "es": "No hay llamadas.",
     "it": "Nessuna chiamata."
+  },
+  "No connection": {
+    "es": "Sin conexión",
+    "it": "Nessuna connessione"
   },
   "No contacts yet.": {
     "es": "No hay contactos.",
@@ -4394,6 +4578,10 @@
   "Nothing heard yet. LoRa RX is continuous; announces arrive over time.": {
     "es": "No se ha oído ningún nodo. LoRa recibe continuamente; espera anuncios.",
     "it": "Nessun nodo rilevato. LoRa riceve in continuo; attendi gli annunci."
+  },
+  "Notification sources": {
+    "es": "Fuentes de notificaciones",
+    "it": "Origini delle notifiche"
   },
   "Notifications": {
     "es": "Notificaciones",
@@ -4671,6 +4859,10 @@
     "es": "Rendimiento realiza controles más frecuentes. Equilibrado agrupa las tareas. Ahorro máximo reduce la actividad en segundo plano y los controles opcionales. Con el módem encendido, todos los perfiles mantienen activa la recepción de llamadas y SMS. El servicio depende de la red.",
     "it": "Prestazioni esegue controlli più frequenti. Bilanciato raggruppa le attività. Massimo risparmio riduce il lavoro in background e i controlli facoltativi. Con il modem acceso, tutti i profili mantengono attiva la ricezione di chiamate e SMS. Il servizio dipende dalla rete."
   },
+  "Periodic sync": {
+    "es": "Sincronización periódica",
+    "it": "Sync periodico"
+  },
   "Permissions": {
     "es": "Permisos",
     "it": "Autorizzazioni"
@@ -4690,6 +4882,10 @@
   "Phone number": {
     "es": "Número de teléfono",
     "it": "Numero di telefono"
+  },
+  "Phone, Wi-Fi, USB": {
+    "es": "Teléfono, Wi-Fi, USB",
+    "it": "Telefono, Wi-Fi, USB"
   },
   "Plain IRC by default. Use +host for TLS.": {
     "es": "IRC sin cifrar. Usa +host para TLS.",
@@ -4755,6 +4951,10 @@
     "es": "Registro de consumo",
     "it": "Registro consumi"
   },
+  "Power management locks": {
+    "es": "Bloqueos de suspensión",
+    "it": "Blocchi di sospensione"
+  },
   "Power off": {
     "es": "Apagar",
     "it": "Spegni"
@@ -4762,6 +4962,10 @@
   "Power profile": {
     "es": "Perfil energético",
     "it": "Profilo energetico"
+  },
+  "Power saving": {
+    "es": "Ahorro de energía",
+    "it": "Risparmio energetico"
   },
   "Preferences were not saved": {
     "es": "Preferencias no guardadas",
@@ -4887,6 +5091,10 @@
     "es": "Carga usada",
     "it": "Carica usata"
   },
+  "Quality & storage": {
+    "es": "Calidad y espacio",
+    "it": "Qualità e spazio"
+  },
   "Quality (RSRQ)": {
     "es": "Calidad (RSRQ)",
     "it": "Qualità (RSRQ)"
@@ -4974,6 +5182,10 @@
   "Radio silence is active.": {
     "es": "Silencio de radio activo.",
     "it": "Silenzio radio attivo."
+  },
+  "Radio silence is active. Change it in Connections.": {
+    "es": "Silencio de radio activo. Desactívalo en Conexiones.",
+    "it": "Silenzio radio attivo. Disattivalo in Connessioni."
   },
   "Radio silence is active. Change it in Privacy.": {
     "es": "Silencio de radio activo. Cámbialo en Privacidad.",
@@ -5123,6 +5335,10 @@
     "es": "Registrando",
     "it": "In registrazione"
   },
+  "Registration": {
+    "es": "Registro",
+    "it": "Registrazione"
+  },
   "Reject": {
     "es": "Rechazar",
     "it": "Rifiuta"
@@ -5183,6 +5399,10 @@
     "es": "Repite el código nuevo.",
     "it": "Ripeti il nuovo codice."
   },
+  "Replace": {
+    "es": "Sustituir",
+    "it": "Sostituisci"
+  },
   "Replace PIN, data,\n/.jacce051, /jacce, /Voice? Keep SD in.\nRestore automatic call recording rules. Same SIM for APN, IPv4/IPv6, IMS and network. Radio may restart.": {
     "es": "¿Sustituir PIN, datos,\n/.jacce051, /jacce y /Voice? Deja la SD.\nRestaura reglas de grabación automática de llamadas. Misma SIM para APN, IPv4/IPv6, IMS y red. La radio puede reiniciarse.",
     "it": "Sostituire PIN, dati,\n/.jacce051, /jacce e /Voice? Lascia la SD.\nRipristina regole di registrazione automatica chiamate. Stessa SIM per APN, IPv4/IPv6, IMS e rete. La radio può riavviarsi."
@@ -5190,6 +5410,10 @@
   "Replace data and the device passcode.": {
     "es": "Sustituye los datos y el código del dispositivo.",
     "it": "Sostituisci i dati e il codice di sblocco."
+  },
+  "Replace saved network?": {
+    "es": "¿Sustituir la red guardada?",
+    "it": "Sostituire la rete salvata?"
   },
   "Request accepted. Refresh to verify the mode.": {
     "es": "Petición aceptada. Actualiza para comprobar el modo.",
@@ -5242,6 +5466,10 @@
   "Restart": {
     "es": "Reiniciar",
     "it": "Riavvia"
+  },
+  "Restart & power off": {
+    "es": "Reinicio y apagado",
+    "it": "Riavvio e spegnimento"
   },
   "Restart and replace /jacce.txt? Leave the SD inserted.": {
     "es": "¿Reiniciar y sustituir /jacce.txt? Deja la SD insertada.",
@@ -5402,6 +5630,10 @@
   "Route preferences": {
     "es": "Preferencias de ruta",
     "it": "Preferenze di percorso"
+  },
+  "Routing": {
+    "es": "Enrutamiento",
+    "it": "Instradamento"
   },
   "Run ended": {
     "es": "Partida terminada",
@@ -5595,6 +5827,10 @@
     "es": "SOS a contactos guardados.\nDesliza a la derecha para cancelar.",
     "it": "SOS ai contatti salvati.\nScorri a destra per annullare."
   },
+  "SSH BT Chat ESP-NOW": {
+    "es": "SSH BT Chat ESP-NOW",
+    "it": "SSH BT Chat ESP-NOW"
+  },
   "SSH negotiation failed": {
     "es": "Error de negociación SSH",
     "it": "Negoziazione SSH fallita"
@@ -5606,6 +5842,10 @@
   "SSH shell unavailable": {
     "es": "Shell SSH no disponible",
     "it": "Shell SSH non disponibile"
+  },
+  "Safety": {
+    "es": "Protección",
+    "it": "Protezione"
   },
   "Sample rate": {
     "es": "Frecuencia de muestreo",
@@ -5703,6 +5943,10 @@
     "es": "Bloqueo de pantalla",
     "it": "Blocco schermo"
   },
+  "Screen, PIN, backup": {
+    "es": "Pantalla, PIN, copia",
+    "it": "Schermo, PIN, backup"
+  },
   "Scroll to read the entire reply. Known members is a partial local list. Only the hub can confirm membership. A timeout does not mean the command failed. Check before repeating it.": {
     "es": "Desplázate para leer la respuesta completa. Miembros conocidos es una lista local parcial. Solo el hub puede confirmar quién está presente. Si no llega una respuesta, comprueba el resultado antes de repetir el comando.",
     "it": "Scorri per leggere tutta la risposta. Membri noti è un elenco locale parziale. Solo l’hub può confermare chi è presente. Se non arriva risposta, verifica l’esito prima di ripetere il comando."
@@ -5722,6 +5966,14 @@
   "Seconds": {
     "es": "Segundos",
     "it": "Secondi"
+  },
+  "Security": {
+    "es": "Seguridad",
+    "it": "Sicurezza"
+  },
+  "Security & data": {
+    "es": "Seguridad y datos",
+    "it": "Sicurezza e dati"
   },
   "Security & privacy": {
     "es": "Seguridad y privacidad",
@@ -5770,6 +6022,10 @@
   "Selection": {
     "es": "Selección",
     "it": "Selezione"
+  },
+  "Selection timeout": {
+    "es": "Tiempo de selección",
+    "it": "Tempo di scelta"
   },
   "Send": {
     "es": "Enviar",
@@ -5822,6 +6078,10 @@
   "Serial": {
     "es": "Serie",
     "it": "Seriale"
+  },
+  "Services": {
+    "es": "Servicios",
+    "it": "Servizi"
   },
   "Serving cell": {
     "es": "Celda actual",
@@ -5911,6 +6171,10 @@
     "es": "Compartiendo LTE",
     "it": "LTE condiviso"
   },
+  "Sharing mobile data": {
+    "es": "Compartiendo datos móviles",
+    "it": "Dati mobili condivisi"
+  },
   "Shift": {
     "es": "Mayús",
     "it": "Maiusc"
@@ -5991,6 +6255,10 @@
     "es": "Algunas respuestas anteriores no están disponibles.",
     "it": "Alcune risposte precedenti non sono disponibili."
   },
+  "Sound": {
+    "es": "Sonido",
+    "it": "Suono"
+  },
   "Sound & vibration": {
     "es": "Sonido y vibración",
     "it": "Suono e vibrazione"
@@ -5998,6 +6266,14 @@
   "Sound only": {
     "es": "Solo sonido",
     "it": "Solo suono"
+  },
+  "Sounds & haptics": {
+    "es": "Sonidos y vibración",
+    "it": "Suoni e vibrazione"
+  },
+  "Sounds, alerts, SOS": {
+    "es": "Sonidos, avisos, SOS",
+    "it": "Suoni, avvisi e SOS"
   },
   "Space": {
     "es": "Espacio",
@@ -6131,6 +6407,10 @@
     "es": "¿Dejar de compartir y reiniciar este dispositivo?",
     "it": "Interrompere la condivisione e riavviare questo dispositivo?"
   },
+  "Stop sharing and restart to change USB mode.": {
+    "es": "Detén el uso compartido y reinicia para cambiar el modo USB.",
+    "it": "Per cambiare modalità USB interrompi la condivisione e riavvia."
+  },
   "Stopped": {
     "es": "Detenido",
     "it": "Arrestato"
@@ -6203,6 +6483,10 @@
     "es": "Domingo",
     "it": "Domenica"
   },
+  "Supported features": {
+    "es": "Funciones compatibles",
+    "it": "Funzioni supportate"
+  },
   "Sydney": {
     "es": "Sídney",
     "it": "Sydney"
@@ -6222,6 +6506,14 @@
   "Syncs on the active IP link. Wi-Fi is preferred by default. Never opens LTE data just for time. NTP is not authenticated; GNSS and manual time remain available.": {
     "es": "Sincroniza en el enlace IP activo. Wi-Fi preferido. No abre LTE solo para la hora. NTP no está autenticado; GNSS y ajuste manual siguen disponibles.",
     "it": "Sincronizza sul link IP attivo. Wi-Fi preferito. Non apre LTE solo per l'ora. NTP non è autenticato; GNSS e ora manuale restano disponibili."
+  },
+  "System": {
+    "es": "Sistema",
+    "it": "Sistema"
+  },
+  "System alerts": {
+    "es": "Avisos del sistema",
+    "it": "Avvisi di sistema"
   },
   "TCP transport": {
     "es": "Transporte TCP",
@@ -6487,6 +6779,10 @@
     "es": "Esta copia anterior no incluye el perfil del módem.",
     "it": "Questo vecchio backup non include il profilo modem."
   },
+  "This priority applies to all apps. Enable each connection separately.": {
+    "es": "La prioridad se aplica a todas las apps. Activa cada conexión por separado.",
+    "it": "La priorità vale per tutte le app. Attiva le singole connessioni separatamente."
+  },
   "This search disconnects the network for up to several minutes. Calls, including SOS, may be delayed.": {
     "es": "La búsqueda desconecta la red hasta varios minutos. Puede retrasar llamadas, incluso SOS.",
     "it": "La ricerca disconnette la rete anche per alcuni minuti. Può ritardare le chiamate, anche SOS."
@@ -6518,6 +6814,10 @@
   "Timed sync every": {
     "es": "Sinc. periódica cada",
     "it": "Sync periodico ogni"
+  },
+  "Timers & activity": {
+    "es": "Temporizadores y actividad",
+    "it": "Timer e attività"
   },
   "To": {
     "es": "Para",
@@ -6586,6 +6886,10 @@
   "Transmit power": {
     "es": "Potencia TX",
     "it": "Potenza TX"
+  },
+  "Transport": {
+    "es": "Transporte",
+    "it": "Trasporto"
   },
   "Try again": {
     "es": "Reintentar",
@@ -7011,6 +7315,10 @@
     "es": "Patrón de vibración",
     "it": "Schema vibrazione"
   },
+  "View energy log": {
+    "es": "Ver registro de energía",
+    "it": "Apri registro energia"
+  },
   "VoLTE": {
     "es": "VoLTE",
     "it": "VoLTE"
@@ -7026,6 +7334,10 @@
   "Voice": {
     "es": "Voz",
     "it": "Voce"
+  },
+  "Voice & IMS": {
+    "es": "Voz e IMS",
+    "it": "Voce e IMS"
   },
   "Voice & data": {
     "es": "Voz y datos",
@@ -7179,6 +7491,10 @@
     "es": "Esperando fecha válida",
     "it": "In attesa di una data valida"
   },
+  "Wake sources": {
+    "es": "Fuentes de activación",
+    "it": "Cause di risveglio"
+  },
   "Wallpaper": {
     "es": "Fondo",
     "it": "Sfondo"
@@ -7198,6 +7514,10 @@
   "Wednesday": {
     "es": "Miércoles",
     "it": "Mercoledì"
+  },
+  "When power is stable, turn the modem off and on in Cellular services.": {
+    "es": "Cuando la alimentación sea estable, apaga y enciende el módem en Servicios móviles.",
+    "it": "Quando l’alimentazione è stabile, spegni e riaccendi il modem in Servizi cellulari."
   },
   "When power is stable, turn the modem off and on in Voice & data.": {
     "es": "Cuando la alimentación sea estable, apaga y enciende el módem en Voz y datos.",
@@ -7222,6 +7542,18 @@
   "Wi-Fi, then LTE": {
     "es": "Wi-Fi, luego LTE",
     "it": "Wi-Fi, poi LTE"
+  },
+  "Wi-Fi, then cellular": {
+    "es": "Wi-Fi, luego red móvil",
+    "it": "Wi-Fi, poi cellulare"
+  },
+  "Wired": {
+    "es": "Por cable",
+    "it": "Via cavo"
+  },
+  "Wireless & mesh": {
+    "es": "Redes inalámbricas y mesh",
+    "it": "Wireless e mesh"
   },
   "Wrong backup passcode or damaged file.": {
     "es": "Código de copia incorrecto o archivo dañado.",

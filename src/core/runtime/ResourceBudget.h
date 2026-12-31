@@ -23,8 +23,12 @@ struct ResourceBudget {
     static constexpr size_t RelayPreparation = 512;
     static constexpr size_t PropagationInbox = 256;
     static constexpr size_t RecipientStampCosts = 1344;
-    static constexpr size_t RrcSessionMicro = 8704;
-    static constexpr size_t RrcSessionSmall = 14336;
+    // Separate working and published directories keep the previous list
+    // readable while notices arrive. Both live in ProtocolRuntime in PSRAM.
+    static constexpr size_t RrcDirectoryGrowth = 2 * 2048 - 431 + 64;
+    static constexpr size_t RrcSessionMicro = 8704 + RrcDirectoryGrowth;
+    static constexpr size_t RrcSessionSmall = 14336 + RrcDirectoryGrowth;
+    static_assert(RrcSessionSmall <= 18 * 1024);
 
     static constexpr size_t RrcIncrementMicro = 12288;
     static constexpr size_t RrcIncrementSmall = 24576;

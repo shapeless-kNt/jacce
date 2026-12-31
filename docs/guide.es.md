@@ -1,6 +1,6 @@
 [Italiano](guide.it.md) · [English](guide.en.md) · [**Español**](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.es.md)
 
-# Guía ilustrada · jacceOS 0.5d
+# Guía ilustrada · jacceOS 0.5e
 
 > [!CAUTION]
 > **En una emergencia, no dependas únicamente de jacceOS para pedir ayuda.** Ten a mano un teléfono que funcione. Las llamadas de emergencia, incluido el 112, y los avisos SOS aún no se han probado de principio a fin en un dispositivo físico. El modo Almacenamiento suspende la telefonía. **Nunca llames a los números de emergencia para hacer pruebas.**
@@ -33,7 +33,7 @@ Las imágenes proceden del simulador y muestran datos de ejemplo. Selecciona una
 
 ### Ayuda e idiomas
 
-Elige español, italiano o inglés en **Ajustes → Dispositivo y teclas → Idioma**. Toca **?** en la pantalla o **Ayuda** en los menús de selección. Las opciones de uso menos frecuente están en **Avanzado**. El [configurador USB](https://shapeless-knt.github.io/jacce/#es) también ofrece los tres idiomas.
+Elige español, italiano o inglés en **Ajustes → Dispositivo → General → Idioma**. Toca **Buscar** en la primera pantalla de Ajustes para localizar una opción. Pulsa **?** para consultar la ayuda de la pantalla actual. El [configurador USB](https://shapeless-knt.github.io/jacce/#es) también ofrece los tres idiomas.
 
 ### Inicio de jacceOS
 
@@ -49,7 +49,7 @@ Elige un PIN de seis cifras o una contraseña de 6 a 64 caracteres ASCII imprimi
 
 **Pantalla de bloqueo**
 
-Desliza el dedo desde la flecha hacia la derecha hasta recorrer unos tres cuartos de la barra. Tienes 5 segundos desde el gesto para empezar a introducir el PIN. Después, el teclado se cierra tras 20 segundos de inactividad. Pulsa BOOT una vez en la pantalla de bloqueo para activar el reposo.
+Apoya el dedo en el botón con la flecha a la izquierda. Arrástralo hacia la derecha al menos tres cuartos de la barra y suelta el dedo. Empieza a introducir el PIN en 5 segundos. El teclado se cierra tras 20 segundos de inactividad. Con el campo vacío, pulsa **Retroceso** para volver al instante a la pantalla de bloqueo. Pulsa BOOT una vez en esa pantalla para activar el reposo.
 
 <img src="screens/es/lockscreen.png" width="182" alt="Pantalla de bloqueo"> <img src="screens/es/lock-sliding.png" width="182" alt="Desliza para desbloquear"> <img src="screens/es/lock-pin.png" width="182" alt="Desbloquear con PIN">
 
@@ -171,9 +171,9 @@ Toca **Ocultar teclas** o pulsa **Esc** o **Atrás** para volver a los controles
 
 ### Grabación de llamadas
 
-La grabación está desactivada al instalar. Configura un PIN, inserta una microSD y abre **Ajustes → Teléfono → Grabación de llamadas**. Lee el aviso. Comprueba los permisos necesarios para cada llamada, aunque ya tengas una autorización guardada. El tono local no acredita el consentimiento.
+La grabación está desactivada al instalar. Configura un PIN, inserta una microSD y abre **Ajustes → Conexiones → Red móvil → Teléfono → Grabación de llamadas**. Lee el aviso. Comprueba los permisos necesarios para cada llamada, aunque ya tengas una autorización guardada. El tono local no acredita el consentimiento.
 
-Elige **Manual** o **Automática** con filtros por dirección, números desconocidos o contactos. Revisa la confirmación por llamada y la exclusión de emergencias. Elige AMR para ahorrar espacio o WAV para PCM. Con la llamada conectada, **R** inicia o detiene y **P** pausa. Al reanudar se crea otro segmento. Comprueba **REC** y abre **Teléfono → Recientes → Grabaciones** para escuchar.
+Elige **Manual** o **Automática** con filtros por dirección, números desconocidos o contactos. Revisa la confirmación por llamada y la exclusión de emergencias. Elige AMR para ahorrar espacio o WAV para PCM. Con la llamada conectada, **R** inicia o detiene y **P** pausa. Al reanudar se crea otro segmento. Comprueba **REC** y abre **Teléfono → Recientes → Grabaciones** para escuchar. También puedes abrir **Grabaciones** en **Conexiones → Red móvil → Teléfono** de Ajustes.
 
 <img src="screens/es/call-legal.png" width="184" alt="Aviso"> <img src="screens/es/call-recording.png" width="184" alt="Grabación en curso">
 
@@ -288,7 +288,7 @@ Comprueba la frecuencia, el ancho de banda y el estado de la radio. Revisa Wi-Fi
 
 ### Conectarse al Chat RRC
 
-1. Abre **Mensajes → LoRa → Chat RRC**. Elige un hub anunciado o introduce el destino del servicio RRC de 32 dígitos hexadecimales que te facilite el administrador. Para usar TCP, configura también el host y el puerto en **Conexiones → Reticulum → Reticulum por IP**.
+1. Abre **Mensajes → LoRa → Chat RRC**. Elige un hub anunciado o introduce el destino del servicio RRC de 32 dígitos hexadecimales que te facilite el administrador. Para usar TCP, configura también el host y el puerto en **Ajustes → Conexiones → Reticulum → Transporte IP**.
 2. Entra en las salas que quieras seguir. Por defecto, el MAX busca el servicio guardado primero por Wi-Fi, después por LTE y por último por LoRa. Respeta las radios habilitadas, la prioridad IP elegida, la desactivación de datos móviles y el silencio de radio.
 3. Tras un reinicio o un corte, el MAX intenta restablecer la conexión y vuelve a entrar en las salas guardadas en cuanto es posible. El perfil energético influye en la espera entre intentos. Para entregar mensajes hacen falta una ruta y un servicio accesible.
 
@@ -453,7 +453,7 @@ Guarda hasta 64 notas locales de 120 caracteres cada una. Toca una nota para edi
 
 En Notas → Notas de voz elige la memoria interna, la microSD o el cambio automático entre ambas. Permite el acceso al micrófono y pulsa Grabar. La radio y el reproductor se detienen. La grabación sigue en segundo plano. Pulsa Detener para guardarla en `/Voice/`. Las notas con U25 usan AU con G.711 µ-law mono a 8 kHz, unos 480 kB por minuto. HW indica compresión I²S y SW la alternativa por software.
 
-En Notas y Ajustes selecciona **U25** para notas comprimidas o **U22** para notas WAV cortas con el módem encendido. U22 usa espacio temporal sin cifrar en el módem. Comprueba el tiempo estimado para cada destino.
+En Notas o en **Ajustes → Dispositivo → Micrófono y notas de voz** selecciona **U25** para notas comprimidas o **U22** para notas WAV cortas con el módem encendido. U22 usa espacio temporal sin cifrar en el módem. Comprueba el tiempo estimado para cada destino.
 
 Abre una nota AU o una grabación WAV anterior para reproducir, pausar, detener o saltar 10 o 60 segundos en ambos sentidos. Para eliminar una grabación, pulsa Eliminar, marca la casilla de confirmación y pulsa OK. La eliminación es irreversible. Las grabaciones locales están separadas de los mensajes LXMF.
 
@@ -592,7 +592,7 @@ Elige una meta de 1000 a 20 000 pasos. Puedes pausar y reanudar el conteo sin pe
 
 **Activación por movimiento**
 
-La activación por movimiento funciona aunque el podómetro esté en pausa. Para recibir avisos de caídas, configura primero un destinatario de SMS o LXMF en Ajustes → Alertas y SOS → Emergencia. Vuelve a Podómetro → Avanzado, toca `Detectar caídas` y confirma.
+La activación por movimiento funciona aunque el podómetro esté en pausa. Puedes ajustarla en **Ajustes → Dispositivo → Movimiento**. Para activar las alertas de caída, abre **Ajustes → Notificaciones → Emergencia y SOS**, configura un destinatario de SMS o LXMF y confirma la activación del detector.
 
 <img src="screens/es/motion.png" width="202" alt="Activación por movimiento">
 
@@ -652,17 +652,36 @@ Cada juego guarda las diez mejores puntuaciones. Si entras en la clasificación,
 
 ## 9. Ajustes, USB y autonomía
 
-[Perfiles de energía](#perfiles-de-energía) · [Elegir el modo USB](#elegir-el-modo-usb) · [Instalar o actualizar desde el navegador](#instalar-o-actualizar-desde-el-navegador) · [Configurar el MAX desde el navegador](#configurar-el-max-desde-el-navegador) · [Transferir archivos por USB](#transferir-archivos-por-usb) · [Buscar un ajuste](#buscar-un-ajuste) · [Zona horaria y GNSS](#zona-horaria-y-gnss) · [Respuesta de las teclas](#respuesta-de-las-teclas) · [Autorizar la configuración USB](#autorizar-la-configuración-usb) · [Iluminación y refresco](#iluminación-y-refresco) · [Reiniciar y apagar](#reiniciar-y-apagar)
+[Buscar un ajuste](#buscar-un-ajuste) · [Perfiles de energía](#perfiles-de-energía) · [Elegir el modo USB](#elegir-el-modo-usb) · [Instalar o actualizar desde el navegador](#instalar-o-actualizar-desde-el-navegador) · [Configurar el MAX desde el navegador](#configurar-el-max-desde-el-navegador) · [Transferir archivos por USB](#transferir-archivos-por-usb) · [Zona horaria y GNSS](#zona-horaria-y-gnss) · [Respuesta de las teclas](#respuesta-de-las-teclas) · [Autorizar la configuración USB](#autorizar-la-configuración-usb) · [Iluminación y refresco](#iluminación-y-refresco) · [Reiniciar y apagar](#reiniciar-y-apagar)
+
+### Buscar un ajuste
+
+Pulsa `S` en la pantalla de aplicaciones para abrir **Ajustes**. Las cuatro secciones, **Buscar** y **?** caben en la primera pantalla. Entra en cada sección y desplázate para ver más opciones. La flecha superior izquierda te devuelve al nivel anterior.
+
+- **Dispositivo** reúne el idioma, el reloj, la pantalla, las teclas, el movimiento y el micrófono. Aquí puedes cambiar el PIN, crear una copia de seguridad o apagar el MAX.
+- **Conexiones** gestiona las radios, la SIM y las llamadas, la prioridad de Internet, el GNSS y los modos USB.
+- **Notificaciones** permite elegir sonidos, vibraciones y vistas previas en la pantalla de bloqueo. Aquí también se configuran los contactos SOS.
+- **Energía** muestra el estado de la batería, la autonomía y el consumo. Aquí puedes elegir el perfil energético.
+
+Toca **Buscar** y escribe, por ejemplo, `PIN`, `LoRa` o `USB`. Toca un resultado para abrir la página correspondiente. Pulsa **?** para consultar la ayuda.
+
+<img src="screens/es/settings.png" width="196" alt="Menú de ajustes"> <img src="screens/es/settings-search.png" width="196" alt="Búsqueda">
+
+| Dispositivo | Conexiones |
+| :---: | :---: |
+| <img src="screens/es/settings-device.png" width="196" alt="Dispositivo"> | <img src="screens/es/settings-connections.png" width="196" alt="Conexiones"> |
+| **Notificaciones** | **Energía** |
+| <img src="screens/es/settings-notifications.png" width="196" alt="Notificaciones"> | <img src="screens/es/settings-energy.png" width="196" alt="Energía"> |
 
 ### Perfiles de energía
 
-En **Ajustes → Gestión de energía → Perfil energético**, elige **Ahorro máximo** para reducir las comprobaciones opcionales y la actividad en segundo plano conservando las radios seleccionadas. En reposo, la CPU puede bajar a 40 MHz si los periféricos lo permiten. **Equilibrado** es el perfil predeterminado. **Rendimiento** da prioridad a la rapidez de respuesta.
+En **Ajustes → Energía → Perfil energético**, elige **Ahorro máximo** para reducir las comprobaciones opcionales y la actividad en segundo plano conservando las radios seleccionadas. En reposo, la CPU puede bajar a 40 MHz si los periféricos lo permiten. **Equilibrado** es el perfil predeterminado. **Eco rápido** da prioridad a la rapidez de respuesta.
 
-Selecciona **Solo datos** o **Voz, SMS y datos** para acceder a **Gestión de energía → Actividad en segundo plano → Conexión**. Elige **Bajo demanda** para conectarte cuando lo necesites. **Siempre activo** consume más batería. Si solo necesitas llamadas y SMS, elige **Voz y SMS** en los controles rápidos. En **Gestión de energía → Avanzado** puedes consultar la corriente y la carga restante. El registro de la microSD permite [comparar el consumo en tu MAX](energy.md) (en italiano). La autonomía real depende de la red y las aplicaciones.
+La pantalla **Energía** muestra la carga restante y las estimaciones de autonomía. Para estimar la duración en reposo, deja el MAX bloqueado al menos 10 minutos con las mismas radios activas. En **Autonomía** verás la corriente y el consumo en reposo. Ajusta el intervalo de comprobación del módem en **Ahorro de energía**. Activa **Registro de energía** en la microSD para [comparar el consumo en tu MAX](energy.md) (en italiano). Desactívalo al terminar. En **Diagnóstico** encontrarás las mediciones detalladas.
 
-En **Utilidades → Podómetro**, toca **Detener conteo** para conservar el total actual. Para apagar el sensor por completo, desactiva también la activación por movimiento y la detección de caídas en **Avanzado**. Así también se desactivan las alertas automáticas de caídas.
+En **Utilidades → Podómetro**, toca **Detener conteo** para conservar el total actual. Para apagar el sensor por completo desactiva también la activación por movimiento en **Dispositivo → Movimiento** y la detección de caídas en **Notificaciones → Emergencia y SOS**. Así se desactivan las alertas automáticas de caída.
 
-<img src="screens/es/energy.png" width="158" alt="Gestión de energía"> <img src="screens/es/energy-profiles.png" width="158" alt="Perfil energético"> <img src="screens/es/steps-stopped.png" width="158" alt="Podómetro detenido"> <img src="screens/es/energy-help.png" width="158" alt="Ayuda">
+<img src="screens/es/energy.png" width="158" alt="Energía"> <img src="screens/es/energy-profiles.png" width="158" alt="Perfil energético"> <img src="screens/es/steps-stopped.png" width="158" alt="Podómetro detenido"> <img src="screens/es/energy-help.png" width="158" alt="Ayuda">
 
 ### Elegir el modo USB
 
@@ -670,10 +689,10 @@ En **Utilidades → Podómetro**, toca **Detener conteo** para conservar el tota
 
 El MAX muestra el selector cuando detecta alimentación en el puerto USB, incluso al conectar un cargador de pared. Puedes dejar el MAX bloqueado para cargarlo. Para transferir datos, usa un ordenador de confianza y un cable de datos.
 
-En **Ajustes → Dispositivo y teclas → Configuración USB** puedes ajustar el comportamiento del MAX al conectarlo. Usa **Elegir modo USB** para volver a abrir el selector.
+En **Ajustes → Conexiones → USB** puedes ajustar el comportamiento del MAX al conectarlo. Usa **Modo actual** para volver a abrir el selector.
 
 - En **Modo predeterminado**, lee el aviso de seguridad y confirma si quieres que el MAX active **Serie** o **Almacenamiento** por defecto. Con el MAX desbloqueado, el ordenador podría acceder automáticamente al puerto o a los archivos al terminar la cuenta atrás.
-- **Espera USB** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
+- **Tiempo de selección** tiene un valor inicial de 10 segundos. Elige entre 1 y 120 segundos o indica **0** para mantener abierto el selector sin cuenta atrás ni selección automática.
 - En **Acceso a archivos** puedes exigir el código de desbloqueo o una contraseña USB independiente para **Almacenamiento**, o desactivar esta comprobación adicional. Si la activas, se aplica incluso al terminar la cuenta atrás. Para cambiar la protección necesitas el código de desbloqueo. Usa de 6 a 64 caracteres ASCII imprimibles para la contraseña independiente, con al menos dos caracteres distintos y sin espacios al principio ni al final. El control de acceso USB no cifra los archivos.
 
 **Desbloquea el MAX con el PIN para autorizar Serie o Almacenamiento.** También se aplica al terminar la cuenta atrás. El bloqueo cierra la configuración desde el navegador. Si ya has autorizado **Serie**, el puerto sigue disponible con el MAX bloqueado y puede reactivarse tras un reinicio de software o USB con la misma conexión. El MAX arranca bloqueado. Espera a que el ordenador vuelva a detectar el puerto y ábrelo de nuevo en el programa.
@@ -693,15 +712,15 @@ La [página USB](https://shapeless-knt.github.io/jacce/#es) siempre se abre en *
 | **Actualización de la aplicación** | Para conservar ajustes, claves y archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable. |
 | **Instalación completa** | Para inicializar un MAX vacío o empezar de cero. **Borra los 16 MiB de memoria flash interna.** Sin las claves originales, los archivos cifrados de la tarjeta podrían quedar ilegibles. |
 
-**Si usas una versión anterior a la 0.5d**, guarda aparte los archivos de la tarjeta y elige primero **Actualización de la aplicación**, si es compatible. Una vez instalada la 0.5d, crea la copia en microSD. Solo entonces vuelve a la página USB para la instalación completa si aún quieres borrar el MAX. Si no puedes actualizar solo la aplicación y quieres conservar los datos, detente antes de borrar la memoria flash.
+**Si el MAX no tiene menú de copias de seguridad**, guarda aparte los archivos de la tarjeta y elige primero **Actualización de la aplicación**, si es compatible. Crea la copia desde la nueva versión antes de una instalación completa. Si no puedes actualizar solo la aplicación y quieres conservar los datos, detente antes de borrar la memoria flash.
 
 **Antes de una instalación completa**
 
 La opción **Crear una copia en microSD antes de instalar** está activada por defecto. Completa estos pasos **antes de pulsar Conectar y comprobar**.
 
-1. En el MAX, abre **Ajustes → Seguridad y privacidad → [Copia en microSD](#copia-en-microsd) → Crear copia**. Introduce el código solo en el MAX, pulsa **Siguiente → Reiniciar** y deja la tarjeta insertada. Cuando vuelva la pantalla de bloqueo, desbloquea el dispositivo y comprueba que en la página de la copia aparezca **Copia guardada en /jacce.txt.**
+1. En el MAX, abre **Ajustes → Dispositivo → [Copia y restauración](#copia-en-microsd) → Crear copia**. Introduce el código solo en el MAX, pulsa **Siguiente → Reiniciar** y deja la tarjeta insertada. Cuando vuelva la pantalla de bloqueo, desbloquea el dispositivo y comprueba que en la página de la copia aparezca **Copia guardada en /jacce.txt.**
 2. Elige [**Almacenamiento**](#transferir-archivos-por-usb). En el navegador, usa **Selecciona jacce.txt** para abrir `/jacce.txt` en la raíz de **jacce microSD**, o selecciona una copia local del mismo archivo. Guarda un duplicado aparte. La página comprueba en el ordenador la estructura del archivo cifrado sin pedirte el PIN ni enviar el archivo. El MAX autentica el contenido al restaurarlo.
-3. Si has usado Almacenamiento, expulsa de forma segura todas las unidades del MAX desde el ordenador. Espera al reinicio y desbloquea el dispositivo. Crear la copia cierra la sesión serie aunque el cable siga conectado. Vuelve a elegir **Serie** en **Configuración USB → Elegir modo USB**. Ahora marca la casilla del navegador para confirmar que es la copia más reciente de **este MAX** y que has vuelto al modo Serie.
+3. Si has usado Almacenamiento, expulsa de forma segura todas las unidades del MAX desde el ordenador. Espera al reinicio y desbloquea el dispositivo. Crear la copia cierra la sesión serie aunque el cable siga conectado. Vuelve a elegir **Serie** en **Conexiones → USB → Modo actual**. Ahora marca la casilla del navegador para confirmar que es la copia más reciente de **este MAX** y que has vuelto al modo Serie.
 
 Si no tienes datos que conservar, por ejemplo en un MAX vacío, desactiva **Crear una copia en microSD antes de instalar** y confirma **Continuar sin copia en microSD** solo si aceptas perder los datos y las claves. La copia privada de la memoria flash sigue siendo obligatoria.
 
@@ -710,13 +729,13 @@ Si no tienes datos que conservar, por ejemplo en un MAX vacío, desactiva **Crea
 1. Mantén la batería conectada, cierra los monitores serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Confirma el modelo, pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del MAX. La comprobación reinicia el dispositivo y suspende las llamadas y los mensajes.
 2. Antes de cada escritura, pulsa **Guardar y verificar la copia de la flash · 16 MiB** para guardar en el ordenador los 16 MiB de memoria flash en un archivo `.bin`. Puede contener claves y contraseñas. Si el navegador lo descarga, vuelve a seleccionarlo para compararlo en el ordenador. Este archivo no incluye la microSD.
 3. Revisa la operación elegida. Para actualizar, pulsa **Actualizar solo la aplicación**. La instalación completa requiere dos confirmaciones. Pulsa **Lo entiendo, continuar**, escribe `MAX` y pulsa **Borrar toda la memoria flash e instalar** solo si quieres eliminar todos los datos internos.
-4. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Tras el reinicio, comprueba la versión en **Ajustes → Dispositivo y teclas → Acerca de**. Para recuperar los datos después de una instalación completa, crea un código local y elige [**Restaurar copia**](#copia-en-microsd) en el MAX.
+4. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Tras el reinicio, comprueba la versión en **Ajustes → Dispositivo → General → Acerca de**. Para recuperar los datos después de una instalación completa, crea un código local y elige [**Restaurar copia**](#copia-en-microsd) en el MAX.
 
 ### Configurar el MAX desde el navegador
 
-1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX. Usa la versión 0.5d para acceder a todos los campos.
+1. Elige **Configurar**. Rellena solo las secciones que quieras cambiar, incluso antes de conectar el dispositivo. **Comprobar ajustes** revisa el formato en el ordenador. El navegador no lee los ajustes guardados en el MAX.
 2. Puedes añadir una red Wi-Fi por envío y configurar los servicios LTE, el perfil de energía, los sensores, la pantalla, las teclas y los avisos. En **Reticulum y chat RRC** indica el host y el puerto TCP, los datos IFAC si hacen falta y el destino RRC de 32 dígitos hexadecimales. **Eliminar** borra el IFAC solo de la interfaz elegida. En **LoRa** encontrarás los ajustes de radio y su propio IFAC.
-3. Desbloquea el MAX y elige **Serie**. Inicia la conexión en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí**.
+3. Desbloquea el MAX y elige **Serie**. Inicia la conexión en el navegador y selecciona el puerto. En el MAX, abre **Ajustes → Conexiones → USB**. En **Configurar desde el ordenador**, pulsa **Iniciar → Sí**.
 4. Cuando el MAX esté listo, pulsa **Enviar configuración**. Revisa los cambios en el dispositivo y toca **Aplicar** antes de que transcurran dos minutos desde que pulsaste **Iniciar**. Pulsa **Cancelar** para descartarlos. Los ajustes se transfieren por cable con `JACCE-CONFIG/1`. Gestiona el PIN, el acceso a las unidades, la antena y la activación de avisos de caídas en el MAX.
 
 ### Transferir archivos por USB
@@ -735,40 +754,27 @@ Sin tarjeta, el ordenador solo ve **jacce Internal**. Si el MAX reconoce la tarj
 
 <img src="screens/es/drive-single.png" width="196" alt="Solo memoria interna"> <img src="screens/es/drive-double.png" width="196" alt="Memoria interna y microSD">
 
-**Para terminar la transferencia**, espera a que finalice la escritura y expulsa de forma segura **todas** las unidades del MAX desde el ordenador. Si hay dos unidades, puedes expulsar una y seguir usando la otra. Cuando el MAX confirma al ordenador la expulsión de la última unidad, se reinicia en **Solo carga**. Puedes dejar el cable conectado. El selector USB permanece cerrado durante esta conexión aunque hayas elegido **Almacenamiento** como opción predeterminada. Para volver a abrirlo, ve a **Configuración USB → Elegir modo USB**.
+**Para terminar la transferencia**, espera a que finalice la escritura y expulsa de forma segura **todas** las unidades del MAX desde el ordenador. Si hay dos unidades, puedes expulsar una y seguir usando la otra. Cuando el MAX confirma al ordenador la expulsión de la última unidad, se reinicia en **Solo carga**. Puedes dejar el cable conectado. El selector USB permanece cerrado durante esta conexión aunque hayas elegido **Almacenamiento** como opción predeterminada. Para volver a abrirlo, ve a **Conexiones → USB → Modo actual**.
 
 Algunos ordenadores completan la expulsión sin enviar el comando al MAX. Si la pantalla de **Almacenamiento** sigue abierta, desconecta el USB **solo cuando** el ordenador confirme que puedes retirar todas las unidades con seguridad.
 
 [Detalles de almacenamiento](T-Deck-MAX.md#file-e-modalità-usb).
 
-### Buscar un ajuste
-
-En Inicio pulsa `S`. Las ocho secciones de **Ajustes** caben en una sola pantalla. En los submenús, desplázate para ver las demás opciones.
-
-- **Red móvil** permite configurar el módem y la SIM. **Conexiones** también incluye Wi-Fi, BLE, LoRa y Reticulum.
-- **Teléfono** incluye los ajustes de llamadas. **Alertas y SOS** agrupa las notificaciones y las opciones de emergencia.
-- **Seguridad y privacidad** incluye el bloqueo de pantalla y las copias en microSD. **Gestión de energía** permite ajustar el consumo y los sensores.
-- **Pantalla y fuentes** permite personalizar el texto y el fondo. En **Dispositivo y teclas** encontrarás el idioma, el reloj, la versión, las teclas, el USB y los registros.
-
-Abajo puedes bloquear el MAX, abrir el menú de apagado o silenciar y activar el sonido. Para localizar un ajuste, toca **Buscar**. Escribe una palabra como «hora», «fuente» o «PIN» para ir a la página correspondiente. El botón `?` abre la ayuda de la pantalla.
-
-<img src="screens/es/settings.png" width="196" alt="Menú de ajustes"> <img src="screens/es/settings-search.png" width="196" alt="Búsqueda">
-
 **Idioma**
 
-En **Dispositivo y teclas → Idioma** elige español, italiano o inglés. El cambio se aplica al instante y queda guardado. El buscador de ajustes reconoce las etiquetas del idioma seleccionado.
+En **Dispositivo → General → Idioma** elige español, italiano o inglés. El cambio se aplica al instante y queda guardado. El buscador de ajustes reconoce las etiquetas del idioma seleccionado.
 
 <img src="screens/es/language.png" width="196" alt="Elegir idioma"> <img src="screens/es/language-help.png" width="196" alt="Ayuda sobre el idioma de los menús">
 
 **Nombre y accesos rápidos**
 
-En **Dispositivo y teclas → Nombre del dispositivo** elige un nombre de hasta 16 caracteres. LXMF, RRC, Chat BT y ESP-NOW lo usan si no defines otro en la aplicación. Puedes ocultar las letras de acceso rápido de los iconos.
+En **Dispositivo → General → Acerca de → Nombre del dispositivo** elige un nombre de hasta 16 caracteres. LXMF, RRC, Chat BT y ESP-NOW lo usan si no defines otro en la aplicación. En **Dispositivo → Teclado y botones** puedes ocultar las letras de acceso rápido de los iconos.
 
-<img src="screens/es/device.png" width="196" alt="Dispositivo y teclas"> <img src="screens/es/device-name.png" width="196" alt="Nombre del dispositivo">
+<img src="screens/es/device.png" width="196" alt="General"> <img src="screens/es/device-name.png" width="196" alt="Nombre del dispositivo">
 
 ### Zona horaria y GNSS
 
-En **Dispositivo y teclas → Fecha y hora** elige la zona horaria local para el calendario y las alarmas. Activa GNSS para ajustar el reloj mediante los satélites. Si el MAX se queda sin alimentación, comprueba la hora antes de programar una alarma.
+En **Dispositivo → General → Fecha y hora** elige la zona horaria local para el calendario y las alarmas. Activa GNSS para ajustar el reloj mediante los satélites. Si el MAX se queda sin alimentación, comprueba la hora antes de programar una alarma.
 
 <img src="screens/es/clock.png" width="196" alt="Fecha y hora"> <img src="screens/es/time-zone.png" width="196" alt="Zona horaria">
 
@@ -786,7 +792,7 @@ Activa NTP automático, comprueba la sincronización y elige un servidor por nom
 
 ### Respuesta de las teclas
 
-Configura por separado la vibración y el sonido de las teclas y controles. Los perfiles de notificación son independientes. Pulsa `Restaurar valores` para recuperar las funciones originales de los botones.
+Abre **Notificaciones → Sonidos y vibración** para configurar por separado la vibración y el sonido de las teclas y los controles. Los perfiles de notificación son independientes. En **Dispositivo → Teclado y botones**, pulsa `Restaurar valores` para recuperar las funciones originales de los botones.
 
 <img src="screens/es/keys.png" width="196" alt="Teclas"> <img src="screens/es/keys-reset.png" width="196" alt="Restaurar valores">
 
@@ -810,7 +816,7 @@ El botón de encendido actúa sobre el circuito de alimentación. RST reinicia e
 
 ### Autorizar la configuración USB
 
-Conecta un ordenador de confianza, desbloquea el MAX y elige `Serie`. Selecciona el puerto en el navegador. En el MAX abre Dispositivo y teclas → Configuración USB. Pulsa `Iniciar` y confirma. La ventana de recepción dura dos minutos y admite una sola configuración.
+Conecta un ordenador de confianza, desbloquea el MAX y elige `Serie`. Selecciona el puerto en el navegador. En el MAX abre Conexiones → USB → Configurar desde el ordenador. Pulsa `Iniciar` y confirma. La ventana de recepción dura dos minutos y admite una sola configuración.
 
 <img src="screens/es/usb-settings.png" width="196" alt="Configuración USB"> <img src="screens/es/usb-consent.png" width="196" alt="Autorización">
 
@@ -822,7 +828,7 @@ Comprueba en el MAX los valores recibidos. Las claves y contraseñas aparecen oc
 
 ### Iluminación y refresco
 
-Ajusta por separado la luz frontal y la del teclado. Si quedan rastros de una imagen anterior, pulsa `Limpiar pantalla` para forzar un refresco completo del panel de tinta electrónica.
+Ajusta la luz frontal en **Dispositivo → Pantalla y texto**. Para el teclado, abre **Dispositivo → Teclado y botones → Luz del teclado**. Si quedan rastros de una imagen anterior, pulsa `Limpiar pantalla` para forzar un refresco completo del panel de tinta electrónica.
 
 <img src="screens/es/display.png" width="196" alt="Pantalla y fuentes"> <img src="screens/es/refresh.png" width="196" alt="Refresco completo">
 
@@ -846,13 +852,13 @@ Prepara un BMP monocromo de 240 × 320 píxeles y un bit con [`scripts/lockscree
 
 **Acerca de**
 
-En **Ajustes → Dispositivo y teclas → Acerca de** verás la versión de jacceOS y el modelo del módem. Desplázate hasta el final de los créditos para comprobar el nivel de batería y si hay una microSD.
+En **Ajustes → Dispositivo → General → Acerca de** verás la versión de jacceOS y el modelo del módem. Desplázate hasta el final de los créditos para comprobar el nivel de batería y si hay una microSD.
 
 <img src="screens/es/about.png" width="202" alt="Acerca de">
 
 ### Reiniciar y apagar
 
-En el menú de energía puedes reiniciar o apagar. Para apagar por completo desconecta la alimentación USB. La pantalla conserva la última imagen sin corriente. Mantén pulsado el botón de encendido para volver a arrancar.
+En **Ajustes → Dispositivo → Reinicio y apagado** puedes reiniciar o apagar. Para apagar por completo desconecta la alimentación USB. La pantalla conserva la última imagen sin corriente. Mantén pulsado el botón de encendido para volver a arrancar.
 
 <img src="screens/es/power.png" width="196" alt="Menú de energía"> <img src="screens/es/off.png" width="196" alt="Apagado">
 
@@ -881,7 +887,7 @@ Pulsa BOOT una vez en la pantalla de bloqueo. El reloj deja de actualizarse en p
 
 ### LTE en los controles rápidos
 
-Toca la barra de estado y después el primer botón de la esquina superior izquierda. Elige los servicios o, con el módem encendido, abre **Tecnología de radio** para cambiar tu preferencia. También puedes elegir los servicios en **Ajustes → Red móvil → Voz y datos**.
+Toca la barra de estado y después el primer botón de la esquina superior izquierda. Elige los servicios o, con el módem encendido, abre **Tecnología de red** para cambiar la preferencia. También puedes elegir los servicios en **Ajustes → Conexiones → Red móvil → Servicios móviles**.
 
 | Opción | Servicios en el MAX |
 | --- | --- |
@@ -902,7 +908,7 @@ Toca la barra de estado y después el primer botón de la esquina superior izqui
 
 ### Conexiones
 
-Para LoRa, Wi-Fi y BLE, abre **Ajustes → Conexiones**. Para el módem y la SIM, abre **Ajustes → Red móvil**. En una instalación nueva, Wi-Fi, el módem y los datos móviles están desactivados. Activa los enlaces que necesites.
+Abre **Ajustes → Conexiones** para activar Wi-Fi, BLE, LoRa y GNSS. En **Red móvil** encontrarás el módem y la SIM. En una instalación nueva, el Wi-Fi, el módem y los datos móviles están desactivados. Activa las conexiones que necesites y elige cuál deben usar primero las aplicaciones en **Prioridad de Internet**.
 
 <img src="screens/es/connections.png" width="202" alt="Conexiones">
 
@@ -926,11 +932,11 @@ DHCP asigna la dirección y el DNS automáticamente. Para configurarlos a mano, 
 
 ### Módem y registro de red
 
-En **Ajustes → Red móvil** comprueba la red actual y la señal. Si el módem está apagado, elige un servicio en **Voz y datos**. Para cambiar de red usa una SIM desbloqueada y espera a que terminen las llamadas y otras operaciones del módem.
+En **Ajustes → Conexiones → Red móvil** comprueba la red actual y la señal. Si el módem está apagado, elige un servicio en **Servicios móviles**. Para cambiar de red usa una SIM desbloqueada y espera a que terminen las llamadas y otras operaciones del módem.
 
-**Tecnología de radio** determina qué redes puede usar el módem. Elige **Automático** para permitir 4G LTE y 2G GSM, **Solo LTE 4G** para limitar la conexión a celdas LTE o **Solo GSM 2G** para usar celdas GSM. Toca **Aplicar** para confirmar. En modo solo LTE, las llamadas requieren VoLTE. La red GSM negocia GPRS o EDGE para los datos. No se seleccionan por separado. Las opciones disponibles dependen del módem.
+**Tecnología de red** determina qué redes puede usar el módem. Elige **Automático** para permitir 4G LTE y 2G GSM, **Solo LTE 4G** para limitar la conexión a celdas LTE o **Solo GSM 2G** para usar celdas GSM. Toca **Aplicar** para confirmar. En modo solo LTE, las llamadas requieren VoLTE. La red GSM negocia GPRS o EDGE para los datos. No se seleccionan por separado. Las opciones disponibles dependen del módem.
 
-La marca indica la preferencia confirmada por el módem. **Red actual** y la sigla en la esquina superior izquierda de las barras indican la tecnología detectada. **2G** significa GSM, **G** GPRS, **E** EDGE y **4G** LTE. La sigla desaparece si se pierde el registro o si los datos del módem no coinciden durante un cambio de red. Para comprobar el acceso a Internet, consulta **Enlace de datos** en **Diagnóstico del módem** y actualiza una fuente mediante datos móviles con el Wi-Fi apagado.
+La marca indica la preferencia confirmada por el módem. **Red actual** y la sigla en la esquina superior izquierda de las barras indican la tecnología detectada. **2G** significa GSM, **G** GPRS, **E** EDGE y **4G** LTE. La sigla desaparece si se pierde el registro o si los datos del módem no coinciden durante un cambio de red. Para comprobar el acceso a Internet, consulta **Enlace de datos** en **Diagnóstico** y actualiza una fuente mediante datos móviles con el Wi-Fi apagado.
 
 **Disponibilidad de 2G.** Necesitas cobertura GSM, acceso autorizado para la SIM y, para los datos, el servicio de paquetes del operador. La confirmación de la preferencia no garantiza el registro. Si el módem deja de responder tras elegir 2G, el MAX puede intentar recuperar el servicio en modo **Automático**. Comprueba la red actual antes de contar con el servicio.
 
@@ -939,19 +945,19 @@ La marca indica la preferencia confirmada por el módem. **Red actual** y la sig
 1. Para que el módem y la SIM elijan, toca **Automático** y confirma.
 2. Para elegir a mano, toca **Buscar redes**. El módem comprueba su estado, se desconecta temporalmente e intenta recuperar la selección anterior al terminar. **Puede tardar varios minutos y retrasar llamadas, incluso SOS.** Inicia la búsqueda cuando puedas quedarte sin servicio.
 3. Comprueba el nombre, el código numérico y la tecnología de cada red. Un mismo operador puede aparecer varias veces. Toca una red que se pueda seleccionar, confirma y espera el resultado. La SIM debe tener permiso para acceder a la red y la itinerancia puede generar cargos.
-4. La selección manual queda asociada a la SIM. Si sales de la zona de cobertura, vuelve a **Automático**. Si sigues sin señal, comprueba también **Tecnología de radio**.
+4. La selección manual queda asociada a la SIM. Si sales de la zona de cobertura, vuelve a **Automático**. Si sigues sin señal, comprueba también **Tecnología de red**.
 
-Para elegir una red GSM concreta sin limitar las tecnologías permitidas, mantén **Tecnología de radio → Automático**. En **Selección de red → Buscar redes**, elige la fila **GSM** o **EDGE** de tu operador y toca **Aplicar**. Una fila disponible indica que el MAX ha detectado la red. Espera al registro antes de usar los datos. Para volver a dejar la elección al módem, elige **Automático** también en **Selección de red**.
+Para elegir una red GSM concreta sin limitar las tecnologías permitidas, mantén **Tecnología de red → Automático**. En **Selección de red → Buscar redes**, elige la fila **GSM** o **EDGE** de tu operador y toca **Aplicar**. Una fila disponible indica que el MAX ha detectado la red. Espera al registro antes de usar los datos. Para volver a dejar la elección al módem, elige **Automático** también en **Selección de red**.
 
-Si el módem se apaga de forma inesperada, **Reiniciar módem** permite reintentar sin cambiar los ajustes de voz y datos. Si hay una alerta de tensión, revisa antes la batería y la alimentación. Si el módem sigue encendido, espera a que la alimentación sea estable antes de apagarlo y encenderlo de nuevo en **Voz y datos**.
+Si el módem se apaga de forma inesperada, **Reiniciar módem** permite reintentar sin cambiar los ajustes de voz y datos. Si hay una alerta de tensión, revisa antes la batería y la alimentación. Si el módem sigue encendido, espera a que la alimentación sea estable antes de apagarlo y encenderlo de nuevo en **Servicios móviles**.
 
-Consulta **IMS y llamadas** para comprobar la disponibilidad de VoLTE. **Datos móviles** incluye los [ajustes de APN y conexión](#apn-y-datos), el consumo y la conexión compartida por USB.
+Consulta **Teléfono → Voz e IMS** para comprobar la disponibilidad de VoLTE. **Datos móviles** incluye los [ajustes de APN y conexión](#apn-y-datos) y el **Uso de datos**.
 
-Ejemplos del simulador 0.5d con redes ficticias.
+Las redes de las imágenes son ejemplos del simulador.
 
-<img src="screens/es/radio-technology.png" width="196" alt="Tecnología de radio"> <img src="screens/es/operator-scan.png" width="196" alt="Selección de red"> <img src="screens/es/quick-gsm.png" width="196" alt="Controles rápidos GSM">
+<img src="screens/es/radio-technology.png" width="196" alt="Tecnología de red"> <img src="screens/es/operator-scan.png" width="196" alt="Selección de red"> <img src="screens/es/quick-gsm.png" width="196" alt="Controles rápidos GSM">
 
-Si el módem deja de responder durante el registro, abre **Red móvil → Tecnología de radio** o **Selección de red → Recuperar red móvil**. Elige **Automático** o **Solo LTE 4G** y confirma. El módem guarda esta selección. El teléfono comprueba la SIM, aplica la selección en cuanto responde el módem y vuelve a leerla. Confirmar el modo no garantiza la cobertura. Si la búsqueda termina bien pero falla la reconexión, la lista sigue visible con un aviso hasta que cambie la sesión o la SIM.
+Si el módem deja de responder durante el registro, abre **Red móvil → Tecnología de red** o **Selección de red → Recuperación de red**. Elige **Automático** o **Solo LTE 4G** y confirma. El módem guarda esta selección. El teléfono comprueba la SIM, aplica la selección en cuanto responde el módem y vuelve a leerla. Confirmar el modo no garantiza la cobertura. Si la búsqueda termina bien pero falla la reconexión, la lista sigue visible con un aviso hasta que cambie la sesión o la SIM.
 
 <img src="screens/es/recover-network.png" width="196" alt="Recuperación de la red móvil">
 
@@ -959,43 +965,43 @@ Si el módem deja de responder durante el registro, abre **Red móvil → Tecnol
 
 ### APN y datos
 
-1. Abre **Ajustes → Red móvil → Datos móviles → Punto de acceso** para consultar el perfil. Antes de cambiarlo, elige **Voz y datos → Voz y SMS**, termina las llamadas y espera a que se desconecten los datos. Mantén el módem encendido y la SIM desbloqueada.
+1. Abre **Ajustes → Conexiones → Red móvil → Datos móviles → Punto de acceso** para consultar el perfil. Antes de cambiarlo, elige **Servicios móviles → Voz y SMS**, termina las llamadas y espera a que se desconecten los datos. Mantén el módem encendido y la SIM desbloqueada.
 2. Elige **Revisar APN** para la comprobación automática o **APN manual** para introducir el APN de Internet del operador. Usa hasta 62 caracteres entre letras, cifras, puntos y guiones. Omite las contraseñas y los perfiles IMS y MMS. Guarda y confirma. La radio puede reiniciarse.
 3. Comprueba el valor leído del módem y vuelve a activar los servicios de datos que necesites. **IPv4 para PPP** limita el perfil a IPv4 y puede interrumpir IPv6 y VoLTE. Usa **Revisar APN** para restablecer IPv4 e IPv6 en el perfil guardado.
 
 **Datos móviles bajo demanda**
 
-Elige `Solo datos` o `Voz, SMS y datos`. En Ajustes → Red móvil → Datos móviles → Conexión elige `Bajo demanda`. Si la prioridad de red lo permite, las aplicaciones, la sincronización y los mensajes en cola durante 15 segundos pueden activar los datos LTE. La sincronización periódica viene desactivada. Puedes elegir 15 o 30 minutos, una hora o dos.
+Elige **Solo datos** o **Voz, SMS y datos**. En **Ajustes → Conexiones → Red móvil → Datos móviles → Conexión** selecciona **Bajo demanda**. Si la prioridad de Internet lo permite, las aplicaciones, la sincronización y los mensajes en cola durante 15 segundos pueden activar los datos móviles. La **Sincronización periódica** viene desactivada. Puedes elegir 15 o 30 minutos, una hora o dos. Para mantener la conexión, elige **Siempre activo**, que consume más batería.
 
 <img src="screens/es/mobile-data.png" width="202" alt="Datos móviles bajo demanda">
 
 ### Estado de la SIM, PIN y PUK
 
-Abre **Ajustes → Red móvil → SIM**. Actualiza la información de la SIM para consultar la red, el operador y los intentos restantes si están disponibles. Introduce el PIN cuando se solicite. Para desbloquear la SIM, usa el PUK del operador y confirma un PIN nuevo. Los errores repetidos pueden bloquearla de forma permanente.
+Abre **Ajustes → Conexiones → Red móvil → SIM**. Actualiza la información de la SIM para consultar la red, el operador y los intentos restantes si están disponibles. Introduce el PIN cuando se solicite. Para desbloquear la SIM, usa el PUK del operador y confirma un PIN nuevo. Los errores repetidos pueden bloquearla de forma permanente.
 
 <img src="screens/es/sim.png" width="182" alt="Estado de la SIM"> <img src="screens/es/sim-pin.png" width="182" alt="PIN de la SIM"> <img src="screens/es/sim-puk.png" width="182" alt="PUK de la SIM">
 
 **Diagnóstico del módem**
 
-En **Ajustes → Red móvil → Diagnóstico del módem** elige radio, SMS, eventos recientes, software del módem, punto de acceso o IMS y llamadas. Actualiza las lecturas si hace falta. La imagen muestra datos simulados.
+Abre **Ajustes → Conexiones → Red móvil → Diagnóstico**. Consulta el operador, la tecnología en uso, el enlace de datos, el APN y la disponibilidad de VoLTE. Para más detalles, elige **Red y señal**, **Registro**, **SMS** o **Eventos recientes**. Actualiza las lecturas si hace falta.
 
 <img src="screens/es/modem.png" width="202" alt="Diagnóstico del módem">
 
 ### Software del módem
 
-Abre **Ajustes → Red móvil → Diagnóstico del módem → Software del módem** para consultar el modelo y la revisión. Toca **Funciones del módem** para ver los comandos que ha reconocido. **+** significa disponible, **−** no disponible y **?** sin comprobar. Que el módem reconozca un comando GSM o IMS no garantiza el servicio de red.
+Abre **Ajustes → Conexiones → Red móvil → Módem** para consultar el modelo y la revisión. Toca **Funciones compatibles** para ver qué comandos ha reconocido el módem. **+** significa disponible, **−** no disponible y **?** sin comprobar. Que el módem reconozca un comando GSM o IMS no garantiza el servicio de red.
 
 Actualizar jacceOS conserva el software del módem. Para modificarlo necesitas un paquete diferencial LFOTA oficial, llamado *delta*, para la variante de hardware y las revisiones exactas de origen y destino. Volver a una versión anterior o cambiar de rama requiere un delta específico y la autorización del fabricante. Una imagen completa MADL requiere el puerto USB nativo del módem. Nunca la uses como delta.
 
-1. Termina las llamadas, las operaciones de la SIM y la conexión compartida. Elige **Voz y datos → Voz y SMS**, espera a que se desconecten los datos y conecta el USB con la batería al 60 % como mínimo. Durante el mantenimiento se suspenden todas las llamadas, incluidas las de emergencia. Ten otro teléfono a mano.
-2. Elige un solo método de transferencia.
+1. Termina las llamadas, las operaciones de la SIM y la conexión compartida. Elige **Servicios móviles → Voz y SMS**, espera a que se desconecten los datos y conecta el USB con la batería al 60 % como mínimo. Durante el mantenimiento se suspenden todas las llamadas, incluidas las de emergencia. Ten otro teléfono a mano.
+2. Abre **Módem → Firmware** y elige un método de transferencia.
    - **Desde la microSD**, prepara `/lfota.bin` y `/jacce/lfota.txt` con la [utilidad de mantenimiento](baseband-cli.md) y elige **Verificar delta de microSD**. Si el manifiesto indica una dirección HTTPS, también puedes comprobar la fecha, la hora y la conexión y elegir **Descargar delta**. Comprueba **Versión verificada** antes de elegir **Instalar delta → Iniciar**.
    - **Por el puerto serie**, elige **Serie**, cierra los demás programas que usan el puerto y toca **Banda base USB → Iniciar**. Ejecuta `scripts/jacce-baseband.py` con `--port` y el nombre del puerto. Añade `--offline` para consultar solo la revisión y la compatibilidad con LFOTA. Para transferir un paquete, sigue las [instrucciones del catálogo](baseband-cli.md#con-il-computer). Autoriza cada sesión nueva en el MAX.
 3. Antes de escribir, compara la operación, las revisiones y el SHA-256 de la pantalla con los datos del proveedor recibidos por un canal independiente. Si todo coincide, mantén pulsado **BOOT** durante 3 segundos antes de que transcurran 90 segundos. En caso de duda, deja que caduque la solicitud. Mantén conectados la alimentación, el cable y la tarjeta hasta la comprobación final de la revisión.
 
 ### Consola AT
 
-Abre **Ajustes → Red móvil → Consola AT**. **Lista de comandos** ofrece 30 consultas en cinco grupos. También puedes escribir o editar una línea de hasta 160 caracteres ASCII. Usa mayúsculas para el nombre del comando. Prueba `AT+CSQ` para consultar la señal o `AT+CGPADDR=1` para la dirección IP del primer contexto. Toca **Enviar** y lee la respuesta. La compatibilidad depende de la versión del módem.
+Abre **Ajustes → Conexiones → Red móvil → Módem → Consola AT**. **Lista de comandos** ofrece 30 consultas en cinco grupos. También puedes escribir o editar una línea de hasta 160 caracteres ASCII. Usa mayúsculas para el nombre del comando. Prueba `AT+CSQ` para consultar la señal o `AT+CGPADDR=1` para la dirección IP del primer contexto. Toca **Enviar** y lee la respuesta. La compatibilidad depende de la versión del módem.
 
 <img src="screens/es/at-console.png" width="196" alt="Comando AT"> <img src="screens/es/at-groups.png" width="196" alt="Categorías AT"> <img src="screens/es/at-reply.png" width="196" alt="Respuesta del módem">
 
@@ -1009,9 +1015,13 @@ Introduce el código facilitado por tu operador. Lee la respuesta o cancela la p
 
 **Uso de datos**
 
-Consulta los bytes PPP recibidos y enviados por la red móvil. Hay contadores separados para el total, el mes y el uso desde el último reinicio del contador. `Restablecer contador` solo borra este último. El mes requiere una fecha válida. Las cifras excluyen Wi-Fi, voz y SMS y pueden diferir de la factura.
+Abre **Red móvil → Datos móviles → Uso de datos**. Consulta los bytes PPP recibidos y enviados por la red móvil. Hay contadores separados para el total, el mes y el uso desde el último reinicio del contador. `Restablecer contador` solo borra este último. El mes requiere una fecha válida. Las cifras excluyen Wi-Fi, voz y SMS y pueden diferir de la factura.
 
 <img src="screens/es/data-totals.png" width="196" alt="Datos enviados y recibidos"> <img src="screens/es/data-reset.png" width="196" alt="Reinicio del contador parcial">
+
+**Compartir por USB**
+
+Con los datos móviles activos y el cable USB conectado, termina las llamadas y las operaciones del módem. En **Ajustes → Conexiones → USB → Compartir por USB**, elige **RNDIS** o **ECM** según admita tu ordenador y confirma. Compartir la conexión interrumpe el puerto serie USB y puede generar cargos por datos. Para finalizar, vuelve a la misma opción y confirma el reinicio.
 
 [↑ Índice](#índice) · [Italiano](guide.it.md#10-wi-fi-lte-e-sim) · [English](guide.en.md#10-wi-fi-lte-and-sim)
 
@@ -1021,53 +1031,53 @@ Consulta los bytes PPP recibidos y enviados por la red móvil. Hay contadores se
 
 ### Gravity y las rutas de Reticulum
 
-Abre **Ajustes → Conexiones → Reticulum → Avanzado → Gravity**. Introduce un número entero de 32 bits con signo para **LoRa**, **TCP por Wi-Fi** y **TCP por LTE**. Pulsa **Guardar**. Los tres valores empiezan en `0`. Déjalos a cero si quieres conservar las preferencias predeterminadas.
+Abre **Ajustes → Conexiones → Reticulum → Enrutamiento**. Introduce un número entero de 32 bits con signo para **LoRa**, **TCP por Wi-Fi** y **TCP por LTE**. Pulsa **Guardar**. Los tres valores empiezan en `0`. Déjalos a cero si quieres conservar las preferencias predeterminadas.
 
 En el ejemplo, LoRa tiene el valor `1`, TCP por Wi-Fi `2` y TCP por LTE `-1`. En rutas equivalentes, el MAX prefiere TCP a LoRa cuando usa Wi-Fi y LoRa a TCP cuando usa LTE.
 
-Cuando dos anuncios tienen la misma marca temporal de emisión y la ruta nueva tiene los mismos saltos o menos, un valor de Gravity estrictamente mayor puede dar preferencia a la nueva ruta. Un anuncio más reciente sigue teniendo prioridad. **Prioridad de enlace** determina por separado la conexión IP. Para TCP solo cuenta el enlace activo.
+Cuando dos anuncios tienen la misma marca temporal de emisión y la ruta nueva tiene los mismos saltos o menos, un valor de Gravity estrictamente mayor puede dar preferencia a la nueva ruta. Un anuncio más reciente sigue teniendo prioridad. **Conexiones → Prioridad de Internet** determina por separado la conexión IP. Para TCP solo cuenta el enlace activo.
 
 <img src="screens/es/quick-controls.png" width="196" alt="Controles rápidos con voz, SMS y datos"> <img src="screens/es/gravity.png" width="196" alt="Gravity para LoRa y TCP">
 
 ### Radio y perfil LoRa
 
-Puedes mantener la recepción y desactivar la transmisión por separado. Revisa región, frecuencia, ancho de banda, factor de expansión y tasa de codificación. Los nodos requieren parámetros compatibles. La pantalla muestra el perfil del firmware.
+Abre **Ajustes → Conexiones → LoRa**. Puedes mantener la recepción y desactivar la transmisión por separado. Revisa región, frecuencia, ancho de banda, factor de expansión y tasa de codificación. Los nodos requieren parámetros compatibles. La pantalla muestra el perfil del firmware.
 
 <img src="screens/es/lora.png" width="196" alt="Radio LoRa"> <img src="screens/es/lora-profile.png" width="196" alt="Perfil de radio">
 
 **Antena y potencia**
 
-Si usas SMA, conecta una antena adecuada para la banda antes de seleccionarla. Comprueba qué antena, potencia radiada y tiempo de transmisión están permitidos en tu zona. Los valores de las imágenes son ejemplos del simulador.
+En **Conexiones → LoRa** están **Potencia TX** y **Antena**. Si usas SMA, conecta una antena adecuada para la banda antes de seleccionarla. Comprueba qué antena, potencia radiada y tiempo de transmisión están permitidos en tu zona. Los valores de las imágenes son ejemplos del simulador.
 
 <img src="screens/es/lora-power.png" width="196" alt="Potencia de transmisión"> <img src="screens/es/lora-antenna.png" width="196" alt="Elección de antena">
 
 **Identidad y anuncios**
 
-Comprueba el nombre y la dirección LXMF. Puedes anunciar el nodo cada 30 minutos o cada una, dos o seis horas. Si desactivas los anuncios periódicos, puedes enviar uno desde el panel del nodo LXMF.
+Abre **Conexiones → Reticulum**. Comprueba el nombre y la dirección LXMF. En **Anuncios** puedes anunciar el nodo cada 30 minutos o cada una, dos o seis horas. Si desactivas los anuncios periódicos, puedes enviar uno desde el panel del nodo LXMF.
 
 <img src="screens/es/reticulum.png" width="196" alt="Ajustes de Reticulum"> <img src="screens/es/announce.png" width="196" alt="Intervalo de anuncios">
 
 ### Nodo de transporte TCP
 
-En Conexiones → Reticulum → Reticulum por IP introduce el host y el puerto proporcionados por el administrador. Este enlace transporta tráfico de Reticulum. Para entrar en una sala también necesitas elegir un hub RRC. Borra el campo del host para eliminar el nodo TCP.
+En Ajustes → Conexiones → Reticulum → Transporte IP introduce el host y el puerto proporcionados por el administrador. Este enlace transporta tráfico de Reticulum. Para entrar en una sala también necesitas elegir un hub RRC. Borra el campo del host para eliminar el nodo TCP.
 
 <img src="screens/es/reticulum-ip.png" width="196" alt="Reticulum por IP"> <img src="screens/es/tcp-node.png" width="196" alt="Transporte TCP">
 
-**Prioridad de enlace**
+**Prioridad de Internet**
 
-Da preferencia al Wi-Fi o a LTE y deja el otro como alternativa, o limita el tráfico IP a uno de ellos. Reticulum usa un solo enlace IP a la vez. Gravity permite ajustar la elección entre rutas anunciadas.
+Abre **Ajustes → Conexiones → Prioridad de Internet**. Consulta la conexión activa y elige si prefieres el Wi-Fi o la red móvil. También puedes limitar el acceso a una de las dos. La elección se aplica a todas las aplicaciones. Activa cada conexión por separado. Reticulum usa un solo enlace IP a la vez.
 
-<img src="screens/es/uplink.png" width="202" alt="Prioridad de enlace">
+<img src="screens/es/uplink.png" width="202" alt="Prioridad de Internet">
 
 **Nodo de propagación**
 
-La selección automática busca un nodo capaz de guardar mensajes LXMF cuando no estás disponible. Comprueba qué nodo ha encontrado y pulsa `Sinc. ahora` para obtener los mensajes sin esperar a la próxima sincronización.
+Abre **Reticulum → Nodo de propagación**. La selección automática busca un nodo capaz de guardar mensajes LXMF cuando no estás disponible. Comprueba qué nodo ha encontrado y pulsa `Sinc. ahora` para obtener los mensajes sin esperar a la próxima sincronización.
 
 <img src="screens/es/propagation.png" width="202" alt="Nodo de propagación">
 
 ### Claves de acceso IFAC
 
-En `Avanzado`, define por separado el nombre de red y la clave para LoRa y TCP. Deben coincidir con los de los demás nodos de cada interfaz. Deja ambos campos vacíos para desactivar IFAC en esa interfaz.
+En **Conexiones → Reticulum → Seguridad**, define por separado el nombre de red y la clave para LoRa y TCP. Deben coincidir con los de los demás nodos de cada interfaz. Deja ambos campos vacíos para desactivar IFAC en esa interfaz.
 
 <img src="screens/es/ifac-lora.png" width="196" alt="IFAC de LoRa"> <img src="screens/es/ifac-tcp.png" width="196" alt="IFAC de TCP">
 
@@ -1075,7 +1085,7 @@ En `Avanzado`, define por separado el nombre de red y la clave para LoRa y TCP. 
 
 Si exiges sellos, se descartan anuncios y solicitudes de ruta sin un sello válido. Por defecto se exige una clave de tipo ratchet para los mensajes dirigidos a ti, excepto en enlaces ya establecidos. Algunos equipos podrían ser incompatibles.
 
-<img src="screens/es/reticulum-advanced.png" width="196" alt="Opciones avanzadas"> <img src="screens/es/ratchet-help.png" width="196" alt="Ayuda sobre sellos y claves">
+<img src="screens/es/reticulum-advanced.png" width="196" alt="Seguridad"> <img src="screens/es/ratchet-help.png" width="196" alt="Ayuda sobre sellos y claves">
 
 [↑ Índice](#índice) · [Italiano](guide.it.md#11-lora-e-impostazioni-reticulum) · [English](guide.en.md#11-lora-and-reticulum-settings)
 
@@ -1087,19 +1097,19 @@ Si exiges sellos, se descartan anuncios y solicitudes de ruta sin un sello váli
 
 <img src="screens/es/lockscreen.png" width="158" alt="Pantalla de bloqueo"> <img src="screens/es/lock-message.png" width="158" alt="Notificación"> <img src="screens/es/unlock.png" width="158" alt="Desbloquear"> <img src="screens/es/lock-opened.png" width="158" alt="Mensaje">
 
-- **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca la tarjeta, arrastra la flecha hacia la derecha e introduce el PIN para abrir el mensaje. En **Ajustes → Alertas y SOS → Notificaciones → Inicio y bloqueo** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
+- **Notificaciones en la pantalla de bloqueo.** El fondo queda despejado hasta que llega un aviso. Toca la tarjeta, arrastra la flecha hacia la derecha e introduce el PIN para abrir el mensaje. En **Ajustes → Notificaciones → Avisos y vistas previas** puedes ocultar los avisos, mostrar solo el número de mensajes o incluir una vista previa del texto.
 
 Con el MAX desbloqueado, elige **Toca para ver detalles** en un aviso largo del sistema para leer el texto completo. Los avisos de mensajes abren la conversación.
 
 ### Alertas y SOS
 
-Abre Notificaciones para ajustar llamadas, mensajes, salas y avisos del dispositivo. También puedes silenciar el sonido y elegir si aparecen avisos de mensajes. La vibración configurada sigue activa en silencio si la habilitas en Gestión de energía → Sonido y vibración → Vibración.
+Abre **Ajustes → Notificaciones**. En **Sonidos y vibración** ajusta el sonido y la vibración generales y la respuesta de las teclas. Al silenciar el sonido, los avisos pueden seguir vibrando si activas la vibración tanto aquí como en el perfil del evento.
 
-<img src="screens/es/alerts.png" width="196" alt="Alertas y SOS"> <img src="screens/es/notifications.png" width="196" alt="Ajustes de notificaciones">
+<img src="screens/es/alerts.png" width="196" alt="Notificaciones"> <img src="screens/es/notifications.png" width="196" alt="Ajustes de notificaciones">
 
 **Vistas previas**
 
-En `Inicio y bloqueo` puedes ocultar avisos, mostrar solo cantidades o incluir texto. La tinta electrónica puede conservar la última imagen durante el reposo.
+En **Avisos y vistas previas** decide si quieres ver avisos de mensajes. En la pantalla de bloqueo puedes ocultar las notificaciones, mostrar solo cantidades o incluir una línea de texto. La tinta electrónica puede conservar la última imagen durante el reposo.
 
 <img src="screens/es/lock-settings.png" width="196" alt="Notificaciones"> <img src="screens/es/lock-options.png" width="196" alt="Vistas previas">
 
@@ -1111,31 +1121,31 @@ Abre un evento y elige silencio, solo sonido, solo vibración o ambos. Pulsa `Pr
 
 **SMS, LXMF y Chat BT**
 
-Asigna avisos distintos a los SMS, los mensajes privados de la malla y el Chat BT. Así podrás reconocer el canal por el sonido o el ritmo incluso con la pantalla bloqueada.
+Abre **Notificaciones → Mensajes**. Asigna avisos distintos a los SMS, los mensajes privados de la malla y el Chat BT. Así podrás reconocer el canal por el sonido o el ritmo incluso con la pantalla bloqueada.
 
 <img src="screens/es/alert-sms.png" width="182" alt="Perfil de SMS"> <img src="screens/es/alert-lxmf.png" width="182" alt="Perfil LXMF"> <img src="screens/es/alert-bluetooth.png" width="182" alt="Perfil de Chat BT">
 
 **Perfiles por sala RRC**
 
-Elige un perfil común y personaliza cada sala después de entrar. jacceOS guarda hasta 12 excepciones por dirección de hub y nombre de sala. Para quitar una excepción, restablece el perfil predeterminado del canal.
+Abre **Notificaciones → Canales RRC**. Elige un perfil común y personaliza cada sala después de entrar. jacceOS guarda hasta 12 excepciones por dirección de hub y nombre de sala. Para quitar una excepción, restablece el perfil predeterminado del canal.
 
 <img src="screens/es/room-alerts.png" width="196" alt="Excepciones por sala"> <img src="screens/es/alert-rrc.png" width="196" alt="Perfil RRC">
 
 **Llamadas entrantes y perdidas**
 
-Elige un tono de llamada y otro aviso para llamadas perdidas. Mientras suena el teléfono, pulsa una tecla física para silenciarlo sin responder.
+Abre **Notificaciones → Llamadas**. Elige un tono de llamada y otro aviso para llamadas perdidas. Mientras suena el teléfono, pulsa una tecla física para silenciarlo sin responder.
 
 <img src="screens/es/alert-call.png" width="196" alt="Llamada entrante"> <img src="screens/es/alert-missed.png" width="196" alt="Llamada perdida">
 
 **Batería y carga**
 
-En los avisos del dispositivo, distingue el nivel bajo de batería del inicio de la carga. Puedes silenciar un evento y asignar una melodía o vibración al otro.
+En **Notificaciones → Avisos del sistema**, distingue el nivel bajo de batería del inicio de la carga. Puedes silenciar un evento y asignar una melodía o vibración al otro.
 
 <img src="screens/es/device-alerts.png" width="196" alt="Avisos del dispositivo"> <img src="screens/es/alert-battery.png" width="196" alt="Batería baja">
 
 **Avisos públicos, caídas y errores de envío**
 
-Personaliza la señal de cada aviso. El perfil determina cómo se te avisa. Configura la detección de caídas y los destinatarios por separado en Emergencia.
+Personaliza los avisos de alertas públicas o posibles caídas en **Avisos del sistema**. Para los mensajes que no se entregan, abre **Mensajes → Envío fallido**. Configura la detección de caídas y los destinatarios por separado en **Emergencia y SOS**.
 
 <img src="screens/es/alert-public.png" width="182" alt="Aviso público"> <img src="screens/es/alert-fall.png" width="182" alt="Posible caída"> <img src="screens/es/alert-failed.png" width="182" alt="Error de envío">
 
@@ -1183,7 +1193,7 @@ Alterna pulsos y pausas de 60 a 1500 milisegundos. Por ejemplo, `250,100,250` pr
 
 ### Copia en microSD
 
-Inserta una microSD con permiso de escritura antes del arranque. Conecta la alimentación y comprueba que la batería tenga al menos un 20 % de carga y 3,5 V. Guarda los cambios y termina las llamadas, grabaciones, sesiones de chat y transferencias. Abre **Ajustes → Seguridad y privacidad → Copia en microSD**. Permanece en esa página durante la lectura. El reinicio de mantenimiento suspende la telefonía y las radios. Mantén la alimentación conectada y la tarjeta insertada hasta que vuelva la pantalla de bloqueo.
+Inserta una microSD con permiso de escritura antes del arranque. Conecta la alimentación y comprueba que la batería tenga al menos un 20 % de carga y 3,5 V. Guarda los cambios y termina las llamadas, grabaciones, sesiones de chat y transferencias. Abre **Ajustes → Dispositivo → Copia y restauración**. Permanece en esa página durante la lectura. El reinicio de mantenimiento suspende la telefonía y las radios. Mantén la alimentación conectada y la tarjeta insertada hasta que vuelva la pantalla de bloqueo.
 
 <img src="screens/es/backup-menu.png" width="196" alt="Copia en microSD"> <img src="screens/es/backup-restore.png" width="196" alt="Código actual y código de la copia"> <img src="screens/es/backup-confirm.png" width="196" alt="Confirmar la restauración">
 
@@ -1191,7 +1201,7 @@ Inserta una microSD con permiso de escritura antes del arranque. Conecta la alim
 2. Elige **Restaurar copia** e introduce el código actual y el de la copia, aunque coincidan. En un MAX nuevo, crea primero el código local. Comprueba la tarjeta antes de confirmar. Se perderán los cambios posteriores a la copia.
 3. Desbloquea el MAX con **el código de la copia**. Vuelve a esta página para consultar el resultado. Si se interrumpe la restauración, vuelve a insertar la misma tarjeta, conecta la alimentación y espera a que termine.
 
-La versión 0.5d guarda los ajustes y los datos en un único archivo de texto cifrado **JBK5**, `/jacce.txt`. Conserva una segunda copia en un lugar seguro y transfiere el archivo sin editarlo ni convertir los finales de línea. Solo si falta el archivo, el MAX busca `/jacce.jbk` en los formatos JBK1 a JBK4. La restauración también recupera las reglas de grabación automática de llamadas autorizadas y activas en la copia.
+La versión 0.5e guarda los ajustes y los datos en un único archivo de texto cifrado **JBK5**, `/jacce.txt`. Conserva una segunda copia en un lugar seguro y transfiere el archivo sin editarlo ni convertir los finales de línea. Solo si falta el archivo, el MAX busca `/jacce.jbk` en los formatos JBK1 a JBK4. La restauración también recupera las reglas de grabación automática de llamadas autorizadas y activas en la copia.
 
 **APN y volumen de llamada.** Con la SIM original insertada, jacce los lee automáticamente tras la confirmación. No hace falta llamar ni volver a introducir el APN. Si el módem estaba apagado, se enciende temporalmente y puede conectarse a la red. El silencio de radio lo mantiene apagado y solo permite usar los valores ya verificados. Puedes cancelar durante la lectura. El perfil de la SIM también guarda la tecnología de radio y la selección automática o manual de red. Una copia anterior no puede recuperar ajustes que nunca registró.
 
@@ -1199,14 +1209,14 @@ La restauración sustituye los ajustes, identidades, claves, mensajes, datos int
 
 ### Cambio de generación
 
-1. Crea una copia actualizada con la versión 0.5d y comprueba el resultado en la página de la copia. Guarda la tarjeta original. Para el primer arranque, prepara otra microSD con solo `/jacce.txt` y espacio libre suficiente para reconstruir los datos.
-2. Para pasar de un espacio de aplicación de 4 MiB a uno de 8 MiB, sigue el procedimiento de instalación de la versión de destino. Debe admitir expresamente **JBK5** y los datos de la versión 0.5d. Actualizar solo la aplicación conserva la tabla de particiones existente.
+1. Crea una copia actualizada con la versión 0.5e y comprueba el resultado en la página de la copia. Guarda la tarjeta original. Para el primer arranque, prepara otra microSD con solo `/jacce.txt` y espacio libre suficiente para reconstruir los datos.
+2. Para pasar de un espacio de aplicación de 4 MiB a uno de 8 MiB, sigue el procedimiento de instalación de la versión de destino. Debe admitir expresamente **JBK5** y los datos de la versión 0.5e. Actualizar solo la aplicación conserva la tabla de particiones existente.
 3. Crea un código local si se solicita, restaura la copia y desbloquea el MAX con el código de la copia. Comprueba mensajes, identidades, ajustes de LoRa, alarmas y grabaciones. Evita usar la misma identidad en dos dispositivos a la vez.
 4. La página de la copia muestra por separado el resultado local y el estado del módem. Con la SIM original insertada y el módem encendido, espera a que se comprueben el APN, la familia IP y las preferencias de red antes de usar los datos o hacer llamadas. Si hay varios perfiles, inserta las SIM por turnos. Cada perfil queda pendiente hasta que esté presente la SIM correspondiente.
 
 ### Bloqueo automático
 
-En Seguridad y privacidad → Bloqueo de pantalla elige 30 segundos, un minuto o cinco minutos. Para bloquear de inmediato usa el botón de bloqueo o BOOT con su función predeterminada.
+En **Dispositivo → Seguridad y privacidad → Bloqueo automático** elige 30 segundos, un minuto o cinco minutos. Para bloquear de inmediato usa el botón de bloqueo o BOOT con su función predeterminada.
 
 <img src="screens/es/security.png" width="196" alt="Menú de seguridad"> <img src="screens/es/lock-timeout.png" width="196" alt="Espera de bloqueo">
 
@@ -1224,13 +1234,13 @@ El bloqueo restringe el acceso a la interfaz. jacceOS cifra con AES-GCM las nuev
 
 ### Silencio de radio
 
-Bloquea nuevas transmisiones LoRa, apaga el Wi-Fi y solicita apagar el módem. Una transmisión LoRa ya iniciada puede terminar. Una llamada de emergencia confirmada puede reactivar temporalmente el módem.
+Activa **Ajustes → Conexiones → Silencio de radio** para bloquear nuevas transmisiones LoRa, apagar el Wi-Fi y solicitar el apagado del módem. Una transmisión LoRa en curso puede terminar. Una llamada de emergencia confirmada puede reactivar temporalmente el módem.
 
-<img src="screens/es/privacy.png" width="196" alt="Privacidad"> <img src="screens/es/privacy-help.png" width="196" alt="Ayuda sobre silencio de radio">
+<img src="screens/es/privacy.png" width="196" alt="Silencio de radio"> <img src="screens/es/privacy-help.png" width="196" alt="Ayuda sobre silencio de radio">
 
 **Micrófono de notas de voz**
 
-Puedes impedir nuevas grabaciones mediante este ajuste de software. El micrófono sigue conectado físicamente. El módem gestiona por separado el micrófono de las llamadas.
+Abre **Dispositivo → Micrófono y notas de voz**. Puedes impedir nuevas grabaciones mediante este ajuste de software. El micrófono sigue conectado físicamente. El módem gestiona por separado el micrófono de las llamadas.
 
 <img src="screens/es/microphone-help.png" width="202" alt="Micrófono de notas de voz">
 
@@ -1245,7 +1255,7 @@ Puedes impedir nuevas grabaciones mediante este ajuste de software. El micrófon
 
 **Contacto de emergencia**
 
-Elige un número de Contactos o introduce entre 6 y 15 cifras con un `+` inicial opcional. Se usará en el deslizador SOS y, si lo activas, para enviar SMS por caída. El número se oculta en la pantalla de bloqueo.
+Abre **Ajustes → Notificaciones → Emergencia y SOS**. Elige un número de Contactos o introduce entre 6 y 15 cifras con un `+` inicial opcional. Se usará en el deslizador SOS y, si lo activas, para enviar SMS por caída. El número se oculta en la pantalla de bloqueo.
 
 <img src="screens/es/emergency-contact.png" width="196" alt="Elegir contacto"> <img src="screens/es/emergency-number.png" width="196" alt="Número de emergencia">
 
@@ -1269,7 +1279,7 @@ Para marcar desde la pantalla del PIN, toca [Emergency](#emergency). La llamada 
 
 ### Detección de caídas
 
-Configura al menos un destinatario y selecciona SMS, LXMF o ambos. El sensor busca una disminución de la aceleración seguida de un impacto y un periodo de inmovilidad. Puede pasar por alto una caída o activarse si se cae el MAX. No es un dispositivo médico.
+Abre **Notificaciones → Emergencia y SOS**. Configura al menos un destinatario y selecciona SMS, LXMF o ambos. El sensor busca una disminución de la aceleración seguida de un impacto y un periodo de inmovilidad. Puede pasar por alto una caída o activarse si se cae el MAX. No es un dispositivo médico.
 
 <img src="screens/es/fall-alerts.png" width="202" alt="Detección de caídas">
 

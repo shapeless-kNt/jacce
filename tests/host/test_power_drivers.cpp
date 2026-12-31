@@ -120,6 +120,19 @@ TEST(radio_standby_and_rearm) {
     r.sleep();
 }
 
+TEST(retire_rx_ends_on_irq_clear_and_rearms_after_retuning) {
+    SPIClass spi;
+    SX1262 r(&spi, 1, 2, 3, 4, 5, 6, 27);
+    r.receive();
+    r.packetAvailable = true;
+    r.retireRx();
+    CHECK_EQ(spi.op, OP_CLEAR_IRQ_STATUS_6X);
+    CHECK(!r.packetAvailable);
+    r.receive();
+    CHECK_EQ(spi.op, OP_RX_6X);
+    r.sleep();
+}
+
 TEST(sleep_observation_never_toggles_spi) {
     SPIClass spi;
     SX1262 r(&spi, 1, 2, 3, 4, 5, 6, 27);

@@ -13,7 +13,7 @@ Ogni coppia indica memoria libera e dimensione del blocco libero più grande, in
 
 I valori per app sono stime basate su allocazioni grafiche attribuite alla pagina, navigazione, buffer e cache misurabili e stack noti dei lavori attivi. Non comprendono tutti gli oggetti C++, i servizi condivisi, i driver, i buffer di rete o il picco temporaneo di TLS. I valori non sono sommabili per ricostruire il consumo di sistema. Una riserva fissa smette di essere occupata dal lavoro e torna riutilizzabile per la stessa funzione, senza aumentare il totale generale. Le pagine grafiche liberano spazio nel pool UI.
 
-La 0.5d separa le allocazioni grafiche a vita breve in un’area da 384 KiB. Se necessario, la grafica può usare altra PSRAM. RSS ha uno stack da 14 KiB dedicato e limita la cache XML a tre feed da 64 KiB ciascuno. La chiusura di RSS interrompe gli aggiornamenti fino alla riapertura, conservando abbonamenti e intervalli. La radio web riutilizza lo stack di ingresso e la coda audio. Il [servizio modem](baseband-cli.md) prepara il delta in pagine da 16 KiB.
+La 0.5e separa le allocazioni grafiche a vita breve in un’area da 384 KiB. Se necessario, la grafica può usare altra PSRAM. RSS ha uno stack da 14 KiB dedicato e limita la cache XML a tre feed da 64 KiB ciascuno. La chiusura di RSS interrompe gli aggiornamenti fino alla riapertura, conservando abbonamenti e intervalli. La radio web riutilizza lo stack di ingresso e la coda audio. Il [servizio modem](baseband-cli.md) prepara il delta in pagine da 16 KiB.
 
 ## Verifica da seriale
 

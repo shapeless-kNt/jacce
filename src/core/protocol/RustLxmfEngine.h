@@ -1,4 +1,5 @@
 #pragma once
+#include "protocol/OutgoingTimestamp.h"
 
 #include <stdint.h>
 #include "ratspeak_protocol.h"
@@ -175,6 +176,9 @@ private:
     uint32_t _identityGeneration = 0, _statusRevision = 0;
     uint8_t _cursor = 0;
     bool _propagationWasEnabled = false;
+    handheld::outgoing::TimestampAllocator _timestamps;
+    bool _timeLoaded = false;
+    bool nextTimestamp(double& value);
     bool _accepting = false, _recovering = false, _polling = false, _deleting = false, _recoverAgain = false;
     SourceRequest _sourceRequests[SOURCE_REQUEST_SLOTS];
     RustIncomingDelivery _incoming;

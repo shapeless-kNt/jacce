@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = ROOT / "src/boards/tdeckmax"
 REL = ROOT / "release"
+HOMES = {"README.md": "en", "README.it.md": "it", "README.es.md": "es"}
 OLD = re.compile(rb"t[-_ ]?deck[-_ ]?pr[o]", re.I)
 
 
@@ -39,15 +40,15 @@ class CheckMax(unittest.TestCase):
         upd = runpy.run_path(str(ROOT / "scripts/update-app.py"))
         app = upd["load_app"](REL)
         self.assertIn(upd["BOARD_ID"], app)
-        self.assertEqual(upd["TARGET"], b"0.5d")
-        self.assertIn('PROJECT_VER "0.5d"', text("CMakeLists.txt"))
-        self.assertIn('RSDECK_VERSION_STRING "0.5d"', text("src/core/config/FirmwareVersion.h"))
+        self.assertEqual(upd["TARGET"], b"0.5e")
+        self.assertIn('PROJECT_VER "0.5e"', text("CMakeLists.txt"))
+        self.assertIn('RSDECK_VERSION_STRING "0.5e"', text("src/core/config/FirmwareVersion.h"))
         self.assertEqual({p.name for p in REL.glob("*.bin")},
-                         {"jacce-0.5d-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
-        self.assertIn("0.5d", text(".github/workflows/release.yml"))
+                         {"jacce-0.5e-T-Deck-MAX-" + img + ".bin" for img in ("app", "full")})
+        self.assertIn("0.5e", text(".github/workflows/release.yml"))
 
     def test_target_names(self):
-        for name in (".gitignore", "platformio.ini", "README.md", "README.en.md", "README.es.md", "CMakeLists.txt",
+        for name in (".gitignore", "platformio.ini", *HOMES, "CMakeLists.txt",
                      "THIRD_PARTY_NOTICES.md", "web", "docs", "scripts", "boards", "release", "src",
                      "sim", "tests", ".github", "config"):
             item = ROOT / name
@@ -61,13 +62,30 @@ class CheckMax(unittest.TestCase):
                     self.assertIsNone(OLD.search(file.read_bytes()), rel)
 
     def test_docs(self):
-        for name in ("README.md", "README.en.md", "README.es.md", "docs/T-Deck-MAX.md", "release/NOTES.md"):
+        for name in (*HOMES, "docs/T-Deck-MAX.md", "release/NOTES.md"):
             doc = ROOT / name
             data = text(doc)
             self.assertIn("T-Deck MAX", data)
             if name.startswith("README"):
-                self.assertIn("0.5d", data)
-                for home in ("README.md", "README.en.md", "README.es.md"):
+                language = HOMES[name]
+                banner = "](docs/jacceos-0.5e.svg)"
+                button = f"](web/configure-{language}.svg)](https://shapeless-knt.github.io/jacce/#{language})"
+                intro = data.split("## ", 1)[0]
+                self.assertIn(banner, intro)
+                self.assertIn(button, intro)
+                self.assertLess(intro.index(banner), intro.index(button))
+                story, caution, warning = intro.partition("> [!CAUTION]")
+                self.assertTrue(caution, name)
+                self.assertIn("112", warning)
+                self.assertNotIn("<img ", warning)
+                gallery = re.findall(r'<img src="([^"]+)"[^>]* alt="([^"]+)">', story)
+                self.assertEqual(len(gallery), story.count("<img "))
+                self.assertGreaterEqual(len({src for src, _ in gallery}), 8, name)
+                self.assertLess(story.index(button), story.index("<img "))
+                self.assertIn("[Bothy](https://github.com/Metro-Olografix/bothy)", story.split("<img ", 1)[0])
+                for src, alt in gallery:
+                    self.assertTrue(alt.strip() and src.startswith(f"docs/screens/{language}/"), (name, src))
+                for home in HOMES:
                     self.assertIn(f"]({home})", data.splitlines()[0])
                 sections = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
                             for h in re.findall(r"^## (.+)$", data, re.M)}
@@ -81,12 +99,12 @@ class CheckMax(unittest.TestCase):
                     continue
                 self.assertTrue((doc.parent / path).exists(), (name, path))
         notices = text("THIRD_PARTY_NOTICES.md")
-        self.assertIn("release/jacce-0.5d-library-sources.tar.xz", notices)
+        self.assertIn("release/jacce-0.5e-library-sources.tar.xz", notices)
         self.assertTrue((ROOT / "web/configure-es.svg").is_file())
         web = text("web/index.html")
         self.assertIn("T-Deck MAX", web)
         self.assertIn("/jacce/tree/main/release", web)
-        self.assertIn("0.5d", web)
+        self.assertIn("0.5e", web)
         card = (ROOT / "web/jacce-social.png").read_bytes()
         self.assertEqual(card[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack(">II", card[16:24]), (1280, 640))
@@ -98,6 +116,7 @@ class CheckMax(unittest.TestCase):
         sync = runpy.run_path(str(ROOT / "scripts/sync-guides.py"))
         expected = None
         by_language = {}
+        self.assertEqual({name: lang for lang, (name, *_) in sync["TITLES"].items()}, HOMES)
         for lang, (name, *_) in sync["TITLES"].items():
             home = text(name)
             guide = text(f"docs/guide.{lang}.md")
@@ -105,10 +124,10 @@ class CheckMax(unittest.TestCase):
             for page in (home, guide):
                 self.assertIn("> [!CAUTION]", page.split("## ", 1)[0])
                 self.assertIn("112", page.split("## ", 1)[0])
-            self.assertGreaterEqual(guide.count("> [!CAUTION]"), 2)
-            for section in re.findall(r"<details>(.*?)</details>", home, re.S):
-                self.assertNotRegex(section, r"(?m)^> \[![A-Z]+\]")
                 self.assertEqual(page.count("<details>"), page.count("</details>"))
+                for section in re.findall(r"<details>(.*?)</details>", page, re.S):
+                    self.assertNotRegex(section, r"(?m)^> \[![A-Z]+\]")
+            self.assertGreaterEqual(guide.count("> [!CAUTION]"), 2)
             index = home.split(sync["START"], 1)[1].split(sync["END"], 1)[0]
             self.assertEqual(re.findall(r"^- \[(\d{2}) · ", index, re.M), [f"{i:02}" for i in range(1, 14)])
             self.assertEqual(index.count(f"](docs/guide.{lang}.md#"), 13)
@@ -141,7 +160,7 @@ class CheckMax(unittest.TestCase):
     def test_illustrated_guides(self):
         chapters = set()
         anchor_cache = {}
-        for home, lang in (("README.md", "it"), ("README.en.md", "en"), ("README.es.md", "es")):
+        for home, lang in HOMES.items():
             guide = f"docs/guide.{lang}.md"
             self.assertIn(f"]({guide})", text(home))
             self.assertIn(f"](../{home})", text(guide))

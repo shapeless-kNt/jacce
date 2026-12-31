@@ -59,15 +59,20 @@ public:
     int attachTcp(TCPClientInterface* tcp);
     void detachTcpAll();
     void replaceTcp(size_t index);
+    void replaceLoRa();
     void attachAuto(RnsAutoInterface* autoIface);
     void attachWifiAp(WiFiInterface* wifiAp);
 
     bool loraOnline() const;
     bool anyInterfaceOnline() const { return liveTargets() != 0; }
     bool loraTxAllowed() const;
-    void transmitGenerations(uint32_t (&out)[WIFI_AP_IFACE_ID + 1]) const {
+    uint8_t transmitTargets() const {
         uint8_t mask = liveTargets();
         if (!loraTxAllowed()) mask &= uint8_t(~(1u << LORA_IFACE_ID));
+        return mask;
+    }
+    void transmitGenerations(uint32_t (&out)[WIFI_AP_IFACE_ID + 1]) const {
+        const uint8_t mask = transmitTargets();
         for (uint8_t id = 0; id <= WIFI_AP_IFACE_ID; ++id)
             out[id] = mask & (1u << id) ? _generations[id] : 0;
     }
@@ -86,6 +91,7 @@ public:
 
     bool sendTo(uint8_t ifaceId, const uint8_t* data, size_t len);
     bool sendAll(const uint8_t* data, size_t len);
+    uint8_t sendTargets(const uint8_t* data, size_t len, uint8_t targets);
 
     bool captureLease(uint8_t ifaceId, const uint8_t* data, size_t len,
                       handheld::TxLease& lease);
@@ -106,7 +112,6 @@ public:
 private:
     void ingest(const uint8_t* data, size_t len, uint8_t ifaceId);
     void drainOutbound();
-    bool sendAllExcept(const uint8_t* data, size_t len, uint8_t excludedIface);
     int32_t interfaceMode(uint8_t ifaceId) const;
     bool writeLeased(const uint8_t* data, size_t len, const handheld::TxLease& lease);
     uint8_t liveTargets() const;

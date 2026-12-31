@@ -491,6 +491,15 @@ size_t SX1262::write(const uint8_t* buffer, size_t size) {
     return size;
 }
 
+void SX1262::retireRx() {
+    // Complete the network boundary in standby so no old RX_DONE can follow
+    // the frequency change into the new receive generation.
+    standby();
+    uint8_t clear[2] = {0xFF, 0xFF};
+    executeOpcode(OP_CLEAR_IRQ_STATUS_6X, clear, sizeof clear);
+    packetAvailable = false;
+}
+
 void SX1262::receive(int size) {
     standby();
     if (!ensureLoRaMode("receive")) return;

@@ -59,15 +59,31 @@ void recordOptions(lv_obj_t* pg,const Page& page){
   });
  });
  link(body_,TR("Legal notice"),"",kCallNotice);
- link(body_,TR("Recordings"),"PIN",kCallFiles);
  if(be.passcodeState()!=PasscodeState::Enrolled)w::label(body_,TR("Set a device PIN first."),theme::kFontSmall);
  if(!be.callStatus().supported)w::label(body_,TR("Compatible modem unavailable"),theme::kFontSmall);
  if(!shell::model().status.storage_ok)w::label(body_,TR("Insert a microSD card to record voice notes."),theme::kFontSmall);
  if(!pref.accepted)return;
- const char* filters[]={TR("All authorized calls"),TR("Incoming only"),TR("Outgoing only"),TR("Unknown numbers"),TR("Selected contacts"),TR("Except selected contacts")};
- option(body_,TR("Automatic"),filters[pref.filter],[this]{
-  auto p=pref;p.filter=(p.filter+1)%6;storeCall(p);
- });
+ sectionTitle(TR("Safety"));
+ auto choosePolicy=[this](const char* title, unsigned selected, std::vector<std::string> values,
+                          void (*set)(decltype(pref)&, unsigned)){
+  option(body_,title,values.at(selected),[this,title,selected,values,set]{
+   std::vector<std::pair<std::string,w::Fn>> choices;
+   for(unsigned i=0;i<values.size();++i){
+    choices.emplace_back((selected==i?LV_SYMBOL_OK " ":"")+values[i],[this,selected,i,set]{
+     if(selected==i)return;
+     auto p=pref;
+     set(p,i);
+     if(p.retention!=pref.retention && p.days())
+      w::confirm(TR("Keep"),std::to_string(p.days())+" "+TR("days")+". "+TR("Older recordings will be deleted permanently."),TR("Confirm"),[this,p]{storeCall(p);});
+     else storeCall(p);
+    });
+   }
+   w::choose(title,choices);
+  });
+ };
+ choosePolicy(TR("Automatic"),pref.filter,
+    {TR("All authorized calls"),TR("Incoming only"),TR("Outgoing only"),TR("Unknown numbers"),TR("Selected contacts"),TR("Except selected contacts")},
+    [](decltype(pref)& p,unsigned v){p.filter=v;});
  link(body_,TR("Permissions"),std::to_string(pref.rules.size()),kCallRules);
  option(body_,TR("Confirm each call"),onOff(pref.confirm),[this]{
   auto p=pref;p.confirm=!p.confirm;
@@ -77,6 +93,7 @@ void recordOptions(lv_obj_t* pg,const Page& page){
  option(body_,TR("Exclude emergency numbers"),onOff(pref.exclude),[this]{auto p=pref;p.exclude=!p.exclude;storeCall(p);});
  option(body_,TR("Local tone"),onOff(pref.beep),[this]{auto p=pref;p.beep=!p.beep;storeCall(p);});
  w::label(body_,TR("The local tone depends on modem support. It does not establish consent."),theme::kFontSmall);
+ sectionTitle(TR("Quality & storage"));
  option(body_,TR("Audio quality"),pref.amr?TR("AMR · Compact"):TR("WAV · PCM"),[this]{
   w::choose(TR("Audio quality"),{
    {TR("AMR · Compact"),[this]{auto p=pref;p.amr=true;storeCall(p);}},
@@ -85,10 +102,12 @@ void recordOptions(lv_obj_t* pg,const Page& page){
  });
  w::label(body_,TR("Mode 3 requests both voices. AMR saves space. WAV uses uncompressed audio. Pause saves a separate file. R starts or stops, P pauses."),theme::kFontSmall);
  info(body_,TR("Encryption"),"AES-256-GCM");
- option(body_,TR("Limit"),std::to_string(pref.limit()>>20)+" MiB",[this]{auto p=pref;p.quota=(p.quota+1)%5;storeCall(p);});
- option(body_,TR("Keep"),pref.days()?std::to_string(pref.days())+" "+TR("days"):TR("Forever"),[this]{
-  auto p=pref;p.retention=(p.retention+1)%5;
-  if(p.days())w::confirm(TR("Keep"),std::to_string(p.days())+" "+TR("days")+ ". "+TR("Older recordings will be deleted permanently."),TR("Confirm"),[this,p]{storeCall(p);});
-  else storeCall(p);
- });
+ std::vector<std::string> quota,keep;
+ for(unsigned i=0;i<5;++i){
+  auto p=pref;p.quota=i;p.retention=i;
+  quota.push_back(std::to_string(p.limit()>>20)+" MiB");
+  keep.push_back(p.days()?std::to_string(p.days())+" "+TR("days"):TR("Forever"));
+ }
+ choosePolicy(TR("Limit"),pref.quota,quota,[](decltype(pref)& p,unsigned v){p.quota=v;});
+ choosePolicy(TR("Keep"),pref.retention,keep,[](decltype(pref)& p,unsigned v){p.retention=v;});
 }

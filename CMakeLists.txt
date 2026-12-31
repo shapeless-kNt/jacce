@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16.0)
-set(PROJECT_VER "0.5d")
+set(PROJECT_VER "0.5e")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 option(JACCE_COMPACT_APP "Share code across MAX presentation units and Newlib formatters" ON)

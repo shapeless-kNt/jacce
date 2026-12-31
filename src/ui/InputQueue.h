@@ -36,6 +36,7 @@ public:
     }
 
     bool idle() const { return pending_.empty() && !for_lvgl_; }
+    void clear() { pending_.clear(); for_lvgl_=0; }
 
 private:
     static constexpr uint32_t kTouchBit = 0x80000000u;

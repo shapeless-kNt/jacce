@@ -5,7 +5,7 @@ src=Path(__file__).resolve().parents[1]/'src'
 m=(src/'boards/tdeckmax/app/Mesh.cpp').read_text()
 start=m.index('bool begin(void (*historyWake)())')
 body=m[start:m.index('    serviceRunner.start();',start)]
-apply=m[m.index('void applyRadio('):m.index('String displayName()')]
+apply=m[m.index('void refreshRadioCosts('):m.index('String displayName()')]
 settings=(src/'core/radio/RadioSettings.h').read_text().split('enum class RadioApply')[1]
 code=r"""
 #include <cassert>
@@ -14,6 +14,7 @@ code=r"""
 #include <ctime>
 #include <cstring>
 #include "power/LoRaRest.h"
+#include "core/radio/RnodePreamble.h"
 namespace power=jacce::power;
 int fail;
 bool enabled,allowed,working,configured;
@@ -39,7 +40,7 @@ struct BoardRadio {
  SETTING(SignalBandwidth,125)
  SETTING(CodingRate4,5)
  SETTING(TxPower,10)
- SETTING(PreambleLength,8)
+ SETTING(PreambleLength,18)
 } radio;
 struct LoRaInterface {
  bool up=false;

@@ -64,7 +64,7 @@ RustLinkManager::Link* RustLinkManager::findByDest(const uint8_t dest[16], Owner
 
 RustLinkManager::Link* RustLinkManager::findByLinkId(const uint8_t linkId[16]) {
     for (auto& l : _links) {
-        if (l.state != State::Free && l.state != State::Closed &&
+        if (!l.stamping && l.state != State::Free && l.state != State::Closed &&
             memcmp(l.linkId, linkId, 16) == 0)
             return &l;
     }
@@ -99,9 +99,14 @@ void RustLinkManager::closeLink(Link& l) {
     const bool notifyVoice = l.owner == Owner::Voice && l.state != State::Free && l.state != State::Closed;
     const bool notifyRrc = l.owner == Owner::Rrc && l.state != State::Free && l.state != State::Closed;
     if (l.owner == Owner::Delivery && _d.lxmf) _d.lxmf->incoming().dropLink(uint8_t(&l - _links), _generations[&l - _links]);
-    if (l.state != State::Free && l.state != State::Closed) {
+    if (_stampOwner.slot == oldHandle.slot && _stampOwner.generation == oldHandle.generation) {
+        _stampSearch.clear();
+        _stampOwner = {};
+    }
+    if (!l.stamping && l.state != State::Free && l.state != State::Closed) {
         rs_handheld_rns_link_unregister(_d.ctx, l.linkId);
     }
+    l.stamping = false;
     secureZero(l.sessionKey, sizeof(l.sessionKey));
     secureZero(l.ephPriv, sizeof(l.ephPriv));
     secureZero(l.signingSeed, sizeof(l.signingSeed));
@@ -127,6 +132,12 @@ void RustLinkManager::failSetup(Link& l) {
     if (l.hasNextHop) memcpy(failedRoute.next_hop, l.nextHop, 16);
     closeLink(l);
     if (l.owner == Owner::Delivery && _d.lxmf) _d.lxmf->onLinkSetupFailure(l.peerDest, failedRoute);
+}
+
+void RustLinkManager::closeInterface(uint8_t iface) {
+    for (auto& link : _links)
+        if (link.iface == iface && link.state != State::Free && link.state != State::Closed)
+            closeLink(link);
 }
 
 void RustLinkManager::endAll() {
@@ -214,7 +225,7 @@ bool RustLinkManager::ensureOwnedLink(const uint8_t dest[16], const uint8_t pubk
     }
     if (l && l->state == State::Active) return true;
     if (l && l->state == State::InitRequested) {
-        if (uint32_t(uint32_t(millis()) - l->requestMs) < l->establishmentTimeoutMs)
+        if (l->stamping || uint32_t(uint32_t(millis()) - l->requestMs) < l->establishmentTimeoutMs)
             return false;
         failSetup(*l);
         return false;
@@ -232,33 +243,15 @@ bool RustLinkManager::startOwnedLink(Link* l, const uint8_t dest[16], const uint
                                     const rs_handheld_route_t& route, Owner owner) {
     if (!l) return false;
 
-    uint8_t x25519[32], ed25519[32];
-    RustEntropy::fill(x25519, sizeof(x25519));
-    RustEntropy::fill(ed25519, sizeof(ed25519));
-    uint8_t req[RS_HANDHELD_LINK_REQUEST_LEN];
-    size_t reqLen = 0;
-    if (rs_handheld_rns_link_request_build(x25519, ed25519, 1, 500, req, sizeof(req), &reqLen) !=
-        RS_HANDHELD_OK) {
-        secureZero(x25519, sizeof x25519);
-        secureZero(ed25519, sizeof ed25519);
-        return false;
-    }
-    uint8_t linkId[16];
-    if (rs_handheld_rns_link_id(dest, req, reqLen, linkId) != RS_HANDHELD_OK) {
-        secureZero(x25519, sizeof x25519);
-        secureZero(ed25519, sizeof ed25519);
-        return false;
-    }
-
     *l = Link{};
     l->owner = owner;
     l->state = State::InitRequested;
     l->initiator = true;
+    l->stamping = true;
     memcpy(l->peerDest, dest, 16);
-    memcpy(l->linkId, linkId, 16);
     memcpy(l->pubkey, pubkey, 64);
-    memcpy(l->ephPriv, x25519, 32);
-    memcpy(l->signingSeed, ed25519, 32);
+    RustEntropy::fill(l->ephPriv, sizeof l->ephPriv);
+    RustEntropy::fill(l->signingSeed, sizeof l->signingSeed);
     l->iface = route.interface_id;
     l->interfaceGeneration = _d.pump ? _d.pump->interfaceGeneration(l->iface) : 0;
     l->hops = route.hops;
@@ -270,22 +263,60 @@ bool RustLinkManager::startOwnedLink(Link* l, const uint8_t dest[16], const uint
         (_d.pump ? _d.pump->interfaceTxWaitMs(l->iface, 2) : 0);
     l->requestMs = millis();
     l->lastInboundMs = l->requestMs;
-    if (rs_handheld_rns_link_register(_d.ctx, linkId) != RS_HANDHELD_OK) {
-        secureZero(x25519, sizeof(x25519));
-        secureZero(ed25519, sizeof(ed25519));
-        closeLink(*l);
-        return false;
-    }
-
-    const bool accepted = frameToDest(l->iface, dest, route.header_type, route.next_hop, RustWire::PT_LINKREQUEST,
-                RustWire::DT_SINGLE, RustWire::CTX_NONE, req, reqLen);
-    secureZero(x25519, sizeof(x25519));
-    secureZero(ed25519, sizeof(ed25519));
-    if (!accepted) { closeLink(*l); return false; }
-    Serial.printf("[RUST-LINK] initiator LINKREQUEST sent (bitrate=%lu timeout=%lums)\n",
-                  (unsigned long)firstHopBitrate,
-                  (unsigned long)l->establishmentTimeoutMs);
     return true;
+}
+
+// One bounded job owns a slot generation. Registration and the establishment
+// timeout start only when the protocol core has checked the final key pair.
+void RustLinkManager::pollStamps() {
+    constexpr uint32_t SliceMs = 8, LimitMs = 60000;
+    if (!stampBusy() || !_d.pump || !_d.pump->pollRadioBeforeBlockingWork()) return;
+    uint8_t req[RS_HANDHELD_LINK_REQUEST_LEN];
+    size_t len = 0;
+    if (!_stampOwner.valid()) {
+        Link* next = nullptr;
+        for (auto& link : _links) {
+            if (!link.stamping || link.state != State::InitRequested) continue;
+            if (!next || link.owner == Owner::Voice) next = &link;
+        }
+        if (!next) return;
+        if (rs_handheld_rns_link_request_build(next->ephPriv, next->signingSeed, 1, 500, req, sizeof req, &len) !=
+            RS_HANDHELD_OK || len < 64) { closeLink(*next); return; }
+        _stampOwner = handle(*next);
+        _stampStartMs = uint32_t(millis());
+        _stampSearch.begin(next->peerDest, req + 32, next->ephPriv);
+        return;
+    }
+    Link& link = _links[_stampOwner.slot];
+    if (!link.stamping || _generations[_stampOwner.slot] != _stampOwner.generation) {
+        _stampSearch.clear();
+        _stampOwner = {};
+        return;
+    }
+    if (!link.interfaceGeneration || _d.pump->interfaceGeneration(link.iface) != link.interfaceGeneration) {
+        closeLink(link);
+        return;
+    }
+    const uint32_t began = uint32_t(millis());
+    while (!_stampSearch.step() && uint32_t(millis()) - began < SliceMs) {}
+    if (!_stampSearch.found()) {
+        if (uint32_t(millis()) - _stampStartMs >= LimitMs) failSetup(link);
+        return;
+    }
+    memcpy(link.ephPriv, _stampSearch.privateKey(), sizeof link.ephPriv);
+    const bool ready = rs_handheld_rns_link_request_build(link.ephPriv, link.signingSeed, 1, 500, req,
+            sizeof req, &len) == RS_HANDHELD_OK && len >= 64 && !memcmp(req, _stampSearch.publicKey(), 32) &&
+        rs_handheld_rns_link_id(link.peerDest, req, len, link.linkId) == RS_HANDHELD_OK;
+    _stampSearch.clear();
+    _stampOwner = {};
+    if (!ready || rs_handheld_rns_link_register(_d.ctx, link.linkId) != RS_HANDHELD_OK) {
+        closeLink(link);
+        return;
+    }
+    link.stamping = false;
+    link.requestMs = link.lastInboundMs = uint32_t(millis());
+    if (!frameToDest(link.iface, link.peerDest, link.hasNextHop ? 1 : 0, link.nextHop, RustWire::PT_LINKREQUEST,
+                     RustWire::DT_SINGLE, RustWire::CTX_NONE, req, len)) closeLink(link);
 }
 
 void RustLinkManager::onLrProof(Link& l, const rs_handheld_local_frame_t& f) {
@@ -904,13 +935,14 @@ void RustLinkManager::loop() {
                 Serial.println("[RUST-LINK] responder link never activated; closing");
                 closeLink(l);
             }
-        } else if (l.state == State::InitRequested) {
+        } else if (l.state == State::InitRequested && !l.stamping) {
             if (now - l.requestMs > l.establishmentTimeoutMs) {
                 Serial.println("[RUST-LINK] link establishment timed out");
                 failSetup(l);
             }
         }
     }
+    pollStamps();
 }
 
 const RustLinkManager::Link* RustLinkManager::rrcLink(Handle h) const {

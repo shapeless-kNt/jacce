@@ -22,17 +22,23 @@ uint32_t millis(){return clockMs;}
 bool touchMasked=false;
 jacce::hal::TouchReport lastTouch;
 jacce::ui::PointerQueue pointerQueue;
-void uiBusy(){}
-void touchClick(){}
+unsigned busy=0,clicks=0;
+void uiBusy(){++busy;}
+void touchClick(){++clicks;}
 struct {void printf(const char*,...) {}} Serial;
 struct {void touch(uint8_t){}} input;
 namespace jacce::ui::shell {
-    bool consume=false;
+    bool consume=false,ignore=false,paused=false;
+    bool keysPaused(){return paused;}
     unsigned inputs=0,samples=0;
     void activity(){}
     void userInput(){++inputs;}
     bool ownerUnlocked(){return false;}
-    bool pointerSample(int,int,bool){++samples;return consume;}
+    bool pointerSample(int,int,bool,bool* skipped=nullptr){
+        if(skipped)*skipped=ignore;
+        ++samples;
+        return consume||ignore;
+    }
 }
 struct {
     bool online=true, ack=true, physical=false;
@@ -139,6 +145,24 @@ int main(){
         const auto point=pointerQueue.read(more);
         assert(!more && point==jacce::ui::PointerSample{});
     };
+    shell::paused=shell::ignore=true;
+    const unsigned startBusy=busy,startClicks=clicks,startInputs=shell::inputs;
+    const int standby=touch.attempts;
+    sample(true,150);
+    for(unsigned x=0;x<240;++x){sample(true,x);call(true);}
+    sample(false,200);
+    for(unsigned id=0;id<3;++id)for(bool pressed:{true,false}){
+        jacce::hal::TouchReport r;
+        r.key=true;r.key_id=id;r.key_down=pressed;
+        touch.reports.push_back(r);pollTouch();
+    }
+    sample(true,175);
+    clockMs+=jacce::ui::TouchKeyFilter::kSilenceMs+1;
+    pollTouch();
+    assert(!lastTouch.down && touch.physical && touch.attempts==standby);
+    assert(busy==startBusy && clicks==startClicks && shell::inputs==startInputs);
+    empty();
+    shell::ignore=false;
     for (bool timedOut:{false,true}) {
         const unsigned before=shell::inputs;
         const unsigned samples=shell::samples;
@@ -163,6 +187,8 @@ int main(){
     }
 
     // Normal LVGL pointer gestures still receive the original path.
+    assert(clicks==startClicks+2);
+    shell::paused=false;
     shell::consume=false;
     const unsigned before=shell::inputs;
     sample(true,35);sample(true,95);sample(false,95);

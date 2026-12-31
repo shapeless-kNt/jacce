@@ -12,7 +12,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
     auto page = [title](const char* key) { return title == TR(key); };
     if (page("Quick controls"))
         return TR("Tap the first tile to choose voice, SMS, data or radio technology. The bars show 2G for GSM, G for GPRS, E for EDGE and 4G for LTE. Data only blocks ordinary outgoing calls and SMS. Incoming calls and SMS stay silent. Open Tasks to manage memory.");
-    if (page("Radio technology"))
+    if (page("Network technology"))
         return TR("The check mark shows your preference. The bars show the current network. On GSM (2G), the network negotiates GPRS (G) or EDGE (E). LTE appears as 4G.");
     if (page("Power"))
         return TR("Restart reloads the system. Power off shuts the device down. Save your work first.");
@@ -148,23 +148,23 @@ inline const char* guide(std::string_view app, std::string_view title) {
         return TR("Enter your server and account details. Check the host fingerprint independently before connecting. Close ends the session.");
     }
     if (app == "settings") {
-        if (page("Energy management"))
+        if (page("Energy") || page("Battery life") || page("Energy log"))
             return TR("Choose a profile for standby, then review sensors, sounds and background work. Tap the status bar to control radios and lights separately.");
-        if (page("Power profile"))
-            return TR("All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Advanced if RI is unreliable.");
-        if (page("Motion sensor"))
+        if (page("Power saving") || page("Power profile") || page("Modem check interval"))
+            return TR("All profiles allow CPU and LTE sleep when safe. Calls and SMS wake the phone via RI. Maximum savings batches motion samples. Set a 3 s backup in Power saving if RI is unreliable.");
+        if (page("Motion"))
             return TR("Counting, wake gestures and fall detection share a sensor. Switch off all three to power it down. Touch still wakes the screen.");
-        if (page("Sound & vibration"))
+        if (page("Sounds & haptics"))
             return TR("Adjust key sounds, vibration and voice recording independently. Switching off vibration also affects alarms and calls.");
-        if (page("Background activity") || page("Timed sync every") || page("Mobile data"))
+        if (page("Timed sync every"))
             return TR("On demand and fewer syncs save battery. Choose Voice and SMS to keep calls and turn off data.");
         if (page("Language"))
             return TR("Choose the language for all menus, buttons and guides.");
         if (page("Find a setting"))
             return TR("Enter part of a setting name or a related word. Tap a result to open the corresponding page.");
-        if (page("Display & fonts") || page("Font family") || page("Text size") || page("Wallpaper"))
+        if (page("Display & text") || page("Font family") || page("Text size") || page("Wallpaper"))
             return TR("Adjust the typeface, text size or wallpaper. For screen lighting, tap the status bar.");
-        if (page("Device & controls") || page("Key help") || page("Side button"))
+        if (page("Device") || page("General") || page("Keyboard & buttons") || page("Key help") || page("Side button"))
             return TR("Set the device name, clock and key actions. Shortcuts show the letter you can press to open each app.");
         if (page("Date & time") || page("Time zone") || page("Set clock") || page("Network time") || page("NTP server"))
             return TR("Select the time zone first. Use network time with an internet connection or set the local date and time manually.");
@@ -172,13 +172,13 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Choose a radio to adjust its settings. Reticulum over IP uses a hub over Wi-Fi or mobile data.");
         if (page("Bluetooth"))
             return TR("Turn Bluetooth on, then open BT Chat in Messaging to connect to a nearby device.");
-        if (page("Reticulum over IP") || page("Connect over") || page("Reticulum hub"))
+        if (page("IP transport") || page("Internet priority") || page("Reticulum hub"))
             return TR("Set the hub address and port, then choose which connection to try first. Both Wi-Fi and LTE must be enabled separately to use both.");
         if (page("LoRa") || page("Transmit power") || page("Antenna"))
             return TR("Choose the antenna in use. Lower transmit power can save energy when nearby nodes are still reachable.");
         if (page("Access point") || page("Manual APN") || page("Internet APN"))
             return TR("Use the internet APN supplied by your mobile operator. Check the spelling before saving.");
-        if (page("Modem") || page("Modem diagnostics") || page("Modem software") || page("IMS and calls") || page("Radio") || page("Recent events") || page("Baseband"))
+        if (page("Modem") || page("Network & signal") || page("Firmware") || page("Voice & IMS") || page("Registration") || page("Recent events") || page("Baseband"))
             return TR("Refresh to check registration and signal. Use the sections to inspect voice service, messages and data. A signal alone does not confirm IMS registration.");
         if (page("SIM") || page("Enter SIM PIN") || page("Unblock SIM (PUK)") || page("USSD services"))
             return TR("Use only the PIN, PUK or service codes provided for this SIM. Check remaining attempts before sending a code.");
@@ -188,7 +188,7 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Automatic lets your SIM choose. Scan to select a network manually. Unavailable networks cannot be selected.");
         if (page("AT console") || page("Command list") || page("Response"))
             return TR("Choose a command or type one. Check the command before sending. The response may contain private data.");
-        if (page("Mobile network") || page("Voice & data") || page("Mobile data"))
+        if (page("Cellular") || page("Cellular services") || page("Mobile data"))
             return TR("Voice includes SMS. Choose the radio and operator separately. Data only blocks normal outgoing calls and SMS. The phone stays silent without rejecting incoming calls, so you may miss them. Received SMS are saved without alerts. You can still try SOS and 112. Data modes remember On demand or Always on. Charges may apply.");
         if (page("Data usage"))
             return TR("Check the SIM and network before enabling data. Tethering shares mobile data over USB. Your operator may charge for traffic.");
@@ -198,27 +198,27 @@ inline const char* guide(std::string_view app, std::string_view title) {
             return TR("Use automatic addressing unless your network requires a fixed address. For a static address check the gateway, subnet and DNS.");
         if (page("Reticulum") || page("Propagation node") || page("Announce every"))
             return TR("Announcements let other nodes find you. A propagation node can hold messages until you sync. Fewer automatic announcements reduce radio activity.");
-        if (page("Gravity"))
+        if (page("Routing"))
             return TR("For equivalent announcements, Reticulum prefers the interface with the higher value. Zero is the default. Negative values lower preference. TCP uses the value for the active connection. Uplink priority still chooses Wi-Fi or LTE. Tap Save to apply all three values.");
         if (page("Device name") || page("LXMF name"))
             return TR("The device name is the default for communication apps. Leave an app's name blank to reuse the default.");
-        if (page("USB Configuration") || page("Default mode") || page("USB timeout"))
+        if (page("USB") || page("Default mode") || page("Selection timeout"))
             return TR("Charge only disables USB data. The timer selects the default mode. Set it to 0 to choose manually. Unlock this device to use Serial or Storage, even after the timer expires. For setup, choose Serial and tap Start. You have two minutes.\n\nStorage restarts this device and pauses calls. Internal holds personal files and may be empty. Private settings and databases stay hidden.\n\nSafely eject all drives on the computer. This device restarts automatically. Leave the cable connected unless Storage stays open after safe ejection.");
         if (page("File access"))
             return TR("Protect USB storage with the device passcode or a separate password. Use 6 to 64 printable characters without accents or spaces at the ends. Avoid a single repeated character. To change protection, enter your device passcode. This does not encrypt files.");
-        if (page("microSD backup") || page("Create backup") || page("Restore backup"))
+        if (page("Backup & restore") || page("Create backup") || page("Restore backup"))
             return TR("The backup includes settings, messages, credentials, identities, internal files and /jacce, /Voice and /.jacce051 on microSD. Your device passcode encrypts the text file /jacce.txt. Choose a long code and keep it for restore. Only if /jacce.txt is missing will the device read /jacce.jbk. Calls pause during restart.");
         if (page("LoRa access code") || page("Hub access code"))
             return TR("Use the same network name and passphrase as the other participants. Mismatched settings can stop communication.");
-        if (page("Alerts & SOS") || page("Emergency") || page("Emergency contact") || page("Fall alerts") || page("LXMF recipient"))
+        if (page("Emergency & SOS") || page("Emergency") || page("Emergency contact") || page("Fall detection") || page("LXMF recipient"))
             return TR("Check the recipient and delivery method before enabling fall alerts. Disabling detection stops automatic fall alerts.");
-        if (page("Privacy") || page("Security & privacy"))
-            return TR("Review radio silence and voice recording permissions. Screen lock controls when the passcode is required.");
-        if (page("Notifications") || page("Show on both screens") || page("Device alerts") || page("Calls & messages") || page("RRC channels") || page("Alert mode") || page("Select WAV from SD") || page("Ringtone") || page("Vibration pattern") || page("Alert sounds"))
+        if (page("Microphone & voice notes"))
+            return TR("Blocks new voice-note recordings; this is not a hardware microphone disconnect. The call microphone belongs to the modem.");
+        if (page("Notifications") || page("Calls") || page("Banners & previews") || page("System alerts") || page("Messages") || page("RRC channels") || page("Alert mode") || page("Select WAV from SD") || page("Ringtone") || page("Vibration pattern") || page("Alert sounds"))
             return TR("Choose the event or channel, select an alert mode and test the result. Check the global vibration setting if you feel no vibration.");
         if (page("Vibration composer") || page("Melody composer"))
             return TR("Build a pattern in order, preview it and save the result. Keep the sequence within the displayed limits.");
-        if (page("Screen lock") || page("Auto-lock after") || page("Change passcode"))
+        if (page("Security & privacy") || page("Auto-lock after") || page("Change passcode"))
             return TR("Choose the inactivity delay before locking. To change the passcode, enter the current one and confirm the new one.");
         if (page("About"))
             return TR("Check the installed version and device information here before reporting a problem.");

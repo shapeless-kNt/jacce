@@ -72,7 +72,7 @@ def main():
                          "tx-cms332", "tx-reset", "tx-config", "tx-en", "tx-no-bat",
                          "tx-gauge-fail", "tx-no-i2c", "ims-data",
                          "pdp-owner", "apn-read", "apn-auto-boot", "apn-manual", "apn-recheck",
-                         "apn-dns-ring", "apn-ppp-retry", "ims-no-call", "ims-csfb", "sms-only", "tx-reset-guard"):
+                         "apn-dns-ring", "apn-ppp-retry", "apn-cancel", "ims-no-call", "ims-csfb", "sms-only", "tx-reset-guard"):
             subprocess.run([output, scenario], timeout=30, check=True)
 
 

@@ -8,6 +8,7 @@
 #include <esp_wifi.h>
 
 #include "Text.h"
+#include "app/LinkDns.h"
 
 namespace jacce::fw::wifi {
 namespace {
@@ -78,6 +79,9 @@ void begin(size_t i, uint32_t now) {
     joined = nets[i].ssid;
     displayName = text::sanitizeUntrusted(joined, 32);
     WiFi.disconnect();
+#if CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF
+    linkdns::clear(WiFi.STA.netif());
+#endif
     const auto& ip=nets[i].ip;
     auto parse=[](const std::string& v){ IPAddress a(uint32_t(0)); if(!v.empty())a.fromString(v.c_str());return a; };
     const IPAddress zero(uint32_t(0));
@@ -156,6 +160,10 @@ void poll(uint32_t now) {
                             WiFi.status() == WL_CONNECTED;
     const IPAddress ip = associated ? WiFi.localIP() : IPAddress(uint32_t(0));
     if (uint32_t(ip) && WiFi.SSID().c_str() == joined) {
+        if (st != State::Connected || uint32_t(ip) != lastIp) {
+            dnsAddr[0] = uint32_t(WiFi.dnsIP(0));
+            dnsAddr[1] = uint32_t(WiFi.dnsIP(1));
+        }
         if (uint32_t(ip) != lastIp) {
             displayIp = ip.toString().c_str();
             lastIp = displayIp.empty() ? 0 : uint32_t(ip);
@@ -170,8 +178,6 @@ void poll(uint32_t now) {
             st = State::Connected;
             failedRounds = 0;
             triedInRound = 0;
-            dnsAddr[0] = uint32_t(WiFi.dnsIP(0));
-            dnsAddr[1] = uint32_t(WiFi.dnsIP(1));
             Serial.printf("[wifi] connected, RSSI %d dBm\n", int(lastRssi));
         }
         return;
@@ -219,9 +225,9 @@ const std::string& address() { return st == State::Connected ? displayIp : empty
 int8_t rssi() { return st == State::Connected ? lastRssi : 0; }
 esp_netif_obj* netif() { return radioOn ? reinterpret_cast<esp_netif_obj*>(WiFi.STA.netif()) : nullptr; }
 bool dns(uint32_t out[2]) {
-    out[0] = dnsAddr[0];
-    out[1] = dnsAddr[1];
-    return dnsAddr[0] != 0;
+    out[0] = st == State::Connected ? dnsAddr[0] : 0;
+    out[1] = st == State::Connected ? dnsAddr[1] : 0;
+    return out[0] != 0;
 }
 
 bool cancelScan() {

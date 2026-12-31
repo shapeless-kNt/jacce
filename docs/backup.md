@@ -1,10 +1,10 @@
-# Backup e ripristino su microSD · jacceOS 0.5d
+# Backup e ripristino su microSD · jacceOS 0.5e
 
-[Guida illustrata](guide.it.md#backup-su-microsd) · [Note della versione](../release/NOTES.md#italiano) · [Aggiornamento del MAX](../README.md#aggiornamento-da-usb)
+[Guida illustrata](guide.it.md#backup-su-microsd) · [Note della versione](../release/NOTES.md#italiano) · [Aggiornamento del MAX](../README.it.md#da-dove-cominciare)
 
 **Il ripristino sostituisce i dati di jacce sul MAX e sulla scheda.** Tornano anche il codice di sblocco, le chiavi e le autorizzazioni della copia. Se vuoi conservare lo stato corrente, prima fanne una copia su un’altra microSD. Evita di attivare contemporaneamente la stessa identità Reticulum su due apparati.
 
-**Il solo file da trasferire è `/jacce.txt`.** La 0.5d lo crea e lo legge direttamente. È testo ASCII cifrato con il codice del MAX. Copialo senza modificarlo o convertirne i fine riga. I nomi delle impostazioni, i messaggi e i contenuti dei file sono all’interno della parte cifrata. Non occorre estrarre file o eseguire un convertitore su PC.
+**Il solo file da trasferire è `/jacce.txt`.** La 0.5e lo crea e lo legge direttamente. È testo ASCII cifrato con il codice del MAX. Copialo senza modificarlo o convertirne i fine riga. I nomi delle impostazioni, i messaggi e i contenuti dei file sono all’interno della parte cifrata. Non occorre estrarre file o eseguire un convertitore su PC.
 
 ## Prima di installare da USB
 
@@ -12,10 +12,10 @@ La [pagina USB](https://shapeless-knt.github.io/jacce/#it) si apre sempre su **I
 
 | Copia | Dove si crea | A cosa serve |
 | --- | --- | --- |
-| `/jacce.txt` su microSD | Sul MAX, con il codice di sblocco | Trasferire impostazioni e dati a un firmware compatibile. Puoi ripristinarla dal menu **Backup su microSD**. |
+| `/jacce.txt` su microSD | Sul MAX, con il codice di sblocco | Trasferire impostazioni e dati a un firmware compatibile. Puoi ripristinarla dal menu **Backup e ripristino**. |
 | `.bin` da 16 MiB | Sul computer, prima di ogni scrittura USB | Conservare la flash interna di quel MAX. Può contenere chiavi e password. Non comprende la microSD e non si apre con **Ripristina backup**. |
 
-**Se la versione installata precede la 0.5d**, copia a parte i file della scheda e usa prima **Aggiornamento app**, se compatibile. Conserva la copia privata della flash richiesta dal browser. Dopo il riavvio nella 0.5d, crea il backup su microSD seguendo i passaggi qui sotto. Se vuoi conservare i dati e l’aggiornamento app non è disponibile, fermati prima di cancellare la flash.
+**Se la versione installata precede la 0.5d**, copia a parte i file della scheda e usa prima **Aggiornamento app**, se compatibile. Conserva la copia privata della flash richiesta dal browser. Dopo il riavvio nella 0.5e, crea il backup su microSD seguendo i passaggi qui sotto. Se vuoi conservare i dati e l’aggiornamento app non è disponibile, fermati prima di cancellare la flash.
 
 **Installazione completa** cancella tutti i dati interni, comprese le chiavi. L’opzione **Salva su microSD prima di installare** è già attiva. Prima di premere **Connetti e verifica**, crea e controlla la copia sul MAX. Se il dispositivo è vuoto o accetti di perdere dati e chiavi, puoi disattivare l’opzione e confermare **Procedi senza backup su microSD**. La copia privata della flash resta obbligatoria.
 
@@ -25,19 +25,19 @@ Lascia inserita la SIM originale. jacce legge l’APN e il volume a riposo, anch
 
 1. Inserisci una microSD scrivibile prima dell’avvio. Se il MAX è partito senza scheda, inseriscila e riavvia. Collega l’alimentazione. La batteria deve essere rilevata, con almeno il 20% di carica e 3,5 V.
 2. Sblocca il MAX. Termina chiamate, registrazioni, trasferimenti USB e sessioni attive di chat o terminale. Salva le modifiche aperte negli editor di note, calendario o contatti. Attendi che i messaggi in uscita e le modifiche in corso siano stati registrati.
-3. Apri **Impostazioni → Sicurezza e privacy → Backup su microSD → Crea backup**. Inserisci il codice di sblocco attuale solo sul MAX e scegli **Avanti → Riavvia**. Resta nella schermata di lettura fino al completamento. Prima del riavvio puoi annullare la lettura. Il blocco dello schermo o l’uscita dalla pagina la interrompono. Durante il riavvio di servizio la telefonia e le radio sono sospese.
+3. Apri **Impostazioni → Dispositivo → Backup e ripristino → Crea backup**. Inserisci il codice di sblocco attuale solo sul MAX e scegli **Avanti → Riavvia**. Resta nella schermata di lettura fino al completamento. Prima del riavvio puoi annullare la lettura. Il blocco dello schermo o l’uscita dalla pagina la interrompono. Durante il riavvio di servizio la telefonia e le radio sono sospese.
 4. Lascia alimentazione e scheda collegate fino al ritorno alla schermata di blocco. Sblocca il MAX e riapri la pagina di backup. Attendi la conferma **Backup salvato in /jacce.txt.** Il MAX rilegge e verifica l’archivio prima di sostituire la copia precedente. Conserva anche un duplicato su un altro supporto e custodisci il codice usato al momento del salvataggio.
 
 ### Controllare il file nella pagina USB
 
 1. Per accedere alla scheda dal computer scegli [**Archivio**](guide.it.md#trasferire-file-via-usb) sul MAX. Puoi anche usare un lettore di schede o una copia locale di `jacce.txt`.
 2. Nella pagina USB usa **Seleziona jacce.txt** e apri il file dalla radice di **jacce microSD** o il duplicato appena creato. Il browser controlla localmente la struttura del testo cifrato senza inviare il file né chiedere il PIN. Il controllo non stabilisce a quale MAX appartenga la copia, quanto sia recente o se il contenuto sia autentico. Il MAX autentica i dati al ripristino.
-3. Se hai usato Archivio, espelli tutte le unità del MAX dal computer e attendi il riavvio. Il backup chiude la sessione seriale anche se il cavo resta inserito. Sblocca il MAX e scegli di nuovo **Seriale** in **Configurazione USB → Scegli modalità USB**.
+3. Se hai usato Archivio, espelli tutte le unità del MAX dal computer e attendi il riavvio. Il backup chiude la sessione seriale anche se il cavo resta inserito. Sblocca il MAX e scegli di nuovo **Seriale** in **Connessioni → USB → Modalità attuale**.
 4. Conferma nel browser che il file è l’ultima copia di questo MAX e che sei tornato in Seriale. Premi **Connetti e verifica**. Prima della scrittura scegli **Salva e verifica la copia della flash · 16 MiB**. Se hai già aggiornato solo l’app, salva il nuovo `.bin` separatamente dalla copia precedente. [Completa l’installazione](guide.it.md#installazione-e-aggiornamento-dal-browser) e ripristina i dati dal MAX.
 
 ## Ripristinare
 
-1. Usa questa revisione di jacceOS 0.5d o un firmware MAX che supporti esplicitamente JBK5. Questa revisione legge anche gli archivi JBK1, JBK2, JBK3 e JBK4 delle precedenti 0.5d. Su un MAX inizializzato da zero, imposta prima un codice locale. Per trasferire la copia basta il file `jacce.txt` nella radice di una scheda con spazio libero sufficiente.
+1. Usa questa revisione di jacceOS 0.5e o un firmware MAX che supporti esplicitamente JBK5. Questa revisione legge anche gli archivi JBK1, JBK2, JBK3 e JBK4 delle precedenti 0.5d. Su un MAX inizializzato da zero, imposta prima un codice locale. Per trasferire la copia basta il file `jacce.txt` nella radice di una scheda con spazio libero sufficiente.
 2. Seleziona **Ripristina backup**. Se manca `/jacce.txt`, il MAX può leggere una vecchia copia `/jacce.jbk`. Un file di testo presente ma illeggibile blocca il ripristino. Inserisci prima il codice attuale del MAX, poi il codice che usavi al momento del salvataggio, anche se sono uguali. Controlla la scheda prima di confermare. I dati più recenti verranno sostituiti, compresi i file aggiunti nelle cartelle gestite.
 3. Attendi i riavvii. Sblocca il MAX con **il codice del backup**. Controlla l’esito nella pagina di backup prima di creare una nuova copia. Verifica le impostazioni radio e le autorizzazioni ripristinate prima dell’uso.
 
@@ -54,16 +54,16 @@ Lascia inserita la SIM originale. jacce legge l’APN e il volume a riposo, anch
 - Con la SIM corrispondente e la telefonia attiva, jacce verifica il profilo, applica le differenze supportate e rilegge i valori. Anche dopo un secondo riavvio o il ritorno di una SIM già importata, jacce ricontrolla l’APN e la famiglia IP. La radio può scollegarsi e riavviarsi. Attendi prima di avviare dati o chiamate.
 - Senza la SIM corretta la richiesta resta in attesa anche dopo il riavvio. Con più profili, inserisci le altre SIM a turno. Se l’applicazione fallisce, controlla la SIM, l’alimentazione e lo stato della radio, chiudi le sessioni dati e riaccendi il modem. In caso di discordanza verifica le impostazioni del modem di destinazione.
 - L’APN può essere quello digitato o quello trovato dalla ricerca automatica. jacce conserva nome effettivo e famiglia IP. Può riattivare IMS e confronta gli altri stati IMS senza forzare disattivazioni.
-- **Tecnologia radio** e **Selezione rete** sono due preferenze distinte. La prima consente l’uso di entrambe le tecnologie o limita il modem al solo 4G LTE o al solo 2G GSM. La seconda lascia la scelta dell’operatore alla SIM e al modem oppure indica il codice numerico della rete scelta a mano e, quando disponibile, la tecnologia di accesso. jacce controlla la scelta manuale anche al riavvio con la stessa SIM. Se la rete scelta non è più disponibile, apri **Impostazioni → Rete cellulare → Selezione rete** e scegli **Automatico**. Verifica anche **Tecnologia radio**.
+- **Tecnologia di rete** e **Selezione rete** sono due preferenze distinte. La prima consente l’uso di entrambe le tecnologie o limita il modem al solo 4G LTE o al solo 2G GSM. La seconda lascia la scelta dell’operatore alla SIM e al modem oppure indica il codice numerico della rete scelta a mano e, quando disponibile, la tecnologia di accesso. jacce controlla la scelta manuale anche al riavvio con la stessa SIM. Se la rete scelta non è più disponibile, apri **Impostazioni → Connessioni → Cellulare → Selezione rete** e scegli **Automatico**. Verifica anche **Tecnologia di rete**.
 - I profili sono associati a un massimo di otto SIM. Esauriti gli otto posti, jacce rifiuta modifiche persistenti per un’ulteriore SIM e conserva le otto esistenti. Il volume scelto è comune al dispositivo e viene riapplicato alla prima chiamata ordinaria con scala audio supportata. Il salvataggio avviene anche senza chiamate. Il silenziamento del microfono dura solo per la chiamata corrente.
 - La **Console AT** consente interventi diretti sul modem. L’archivio non è una copia della memoria privata del modem. Le modifiche a parametri esterni al profilo gestito da jacce non vengono ricostruite eseguendo nuovamente i comandi.
 
 ## Passare da 4 a 8 MiB
 
-I 4 e gli 8 MiB sono lo spazio riservato all’applicazione. La [tabella attuale](../partitions/jacce-16mb.csv) ha due slot da 4 MiB e un’area separata per i dati. La 0.5d continua a usare questi slot. Gli indirizzi di scrittura del ripristino dipendono solo dalla tabella locale del MAX.
+I 4 e gli 8 MiB sono lo spazio riservato all’applicazione. La [tabella attuale](../partitions/jacce-16mb.csv) ha due slot da 4 MiB e un’area separata per i dati. La 0.5e continua a usare questi slot. Gli indirizzi di scrittura del ripristino dipendono solo dalla tabella locale del MAX.
 
-1. Prima di cambiare firmware crea un nuovo backup con **questa 0.5d**. Attendi la conferma di verifica, poi copia `jacce.txt` su un secondo supporto. Tieni l’originale da parte fino alla verifica sul nuovo sistema.
-2. Usa la procedura di installazione della versione da 8 MiB quando sarà disponibile. Deve includere il lettore JBK5 e supportare i dati della 0.5d. L’aggiornatore 0.5d serve solo per la tabella attuale. Non usare un aggiornamento della sola app per cambiare le partizioni.
+1. Prima di cambiare firmware crea un nuovo backup con **questa 0.5e**. Attendi la conferma di verifica, poi copia `jacce.txt` su un secondo supporto. Tieni l’originale da parte fino alla verifica sul nuovo sistema.
+2. Usa la procedura di installazione della versione da 8 MiB quando sarà disponibile. Deve includere il lettore JBK5 e supportare i dati della 0.5e. L’aggiornatore 0.5e serve solo per la tabella attuale. Non usare un aggiornamento della sola app per cambiare le partizioni.
 3. Per il primo avvio della nuova generazione usa una scheda con **il solo file di backup**, così il sistema non può importare in anticipo configurazioni o identità dalle vecchie cartelle. Crea un codice locale se richiesto. Ripristina la copia e sblocca il MAX con il codice del backup.
 4. Verifica anche il profilo modem con le SIM originali. Controlla identità, profili LoRa, chat, bozze, registrazioni, sveglie e luminosità. La conferma iniziale ripristina anche le regole di registrazione automatica già autorizzate. Un profilo già sospeso rimane sospeso. I controlli per numero e contatto restano attivi.
 

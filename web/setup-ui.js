@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
-  const local = document.querySelectorAll('[data-en]');
+  const local = document.querySelectorAll('[data-it]');
   const fields = byId('fields');
   const form = byId('config');
   const connect = byId('connect');
@@ -24,7 +24,7 @@
     paste: ['Incolla un solo valore senza interruzioni di riga.', 'Paste a single value without line breaks.', 'Pega un solo valor sin saltos de línea.'],
     select: ['Seleziona la porta USB del T-Deck MAX.', 'Select the T-Deck MAX USB port.', 'Selecciona el puerto USB del T-Deck MAX.'],
     opening: ['Apertura della porta USB…', 'Opening USB port…', 'Abriendo el puerto USB…'],
-    ready: ['Porta USB aperta. Compila i campi e poi sul MAX sbloccato apri Impostazioni → Dispositivo e tasti → Configurazione USB → Avvia → Sì. Se avevi già premuto Avvia, annulla sul MAX e riavvia la configurazione.', 'USB port open. Fill in the form, then on the unlocked MAX choose Settings → Device & controls → USB Configuration → Start → Yes. If already listening, cancel on the MAX and start USB configuration again.', 'Puerto USB abierto. Rellena el formulario y, con el MAX desbloqueado, abre Ajustes → Dispositivo y teclas → Configuración USB → Iniciar → Sí. Si ya pulsaste Iniciar, cancela en el MAX y vuelve a iniciar la configuración.'],
+    ready: ['Porta USB aperta. Compila il modulo e apri Impostazioni → Connessioni → USB sul MAX sbloccato. Sotto Configura dal computer tocca Avvia → Sì. Se avevi già premuto Avvia, annulla sul MAX e ripeti il passaggio.', 'USB port open. Fill in the form and open Settings → Connections → USB on the unlocked MAX. Under Configure from computer, tap Start → Yes. If already listening, cancel on the MAX and repeat this step.', 'Puerto USB abierto. Rellena el formulario y abre Ajustes → Conexiones → USB en el MAX desbloqueado. En Configurar desde el ordenador, pulsa Iniciar → Sí. Si ya pulsaste Iniciar, cancela en el MAX y repite el paso.'],
     armed: ['MAX pronto. Premi Invia configurazione e conferma sul dispositivo entro due minuti da Avvia.', 'MAX ready. Click Send settings and confirm on the device within two minutes of tapping Start.', 'MAX listo. Pulsa Enviar configuración y confirma en el dispositivo antes de que transcurran dos minutos desde que pulsaste Iniciar.'],
     blocked: ['Il browser blocca la porta. Apri la pagina in una scheda dedicata e consenti l’accesso alle porte seriali nelle impostazioni del sito.', 'The browser blocked serial access. Open this page in its own tab and allow serial ports in the site settings.', 'El navegador bloquea el puerto. Abre la página en su propia pestaña y permite el acceso a los puertos serie en la configuración del sitio.'],
     busy: ['Impossibile aprire la porta. Chiudi i monitor seriali e le altre schede collegate al MAX, quindi riprova.', 'Cannot open the port. Close serial monitors and other tabs connected to the MAX, then retry.', 'No se puede abrir el puerto. Cierra los monitores serie y las demás pestañas conectadas al MAX. Vuelve a intentarlo.'],
@@ -42,7 +42,7 @@
     error: ['Configurazione non confermata. Controlla il dispositivo, il cavo e la porta USB prima di riprovare.', 'Configuration was not confirmed. Check the device, cable and USB port before retrying.', 'No se ha confirmado la configuración. Comprueba el dispositivo, el cable y el puerto USB antes de volver a intentarlo.']
   };
   let language, message = '', kind = '', active = null;
-  for (const el of local) el.dataset.it = el.tagName === 'INPUT' ? el.placeholder : el.textContent;
+  for (const el of local) el.dataset.en = el.tagName === 'INPUT' ? el.placeholder : el.textContent;
 
   function updateTitle() {
     document.title = 'jacceOS · ' + document.querySelector('main:not([hidden]) h1').textContent;
@@ -67,7 +67,11 @@
       if (el.tagName === 'INPUT') el.placeholder = el.dataset[lang];
       else el.textContent = el.dataset[lang];
     }
-    const file = lang === 'it' ? 'README.md' : 'README.' + lang + '.md';
+    const file = {
+      en: 'README.md#illustrated-guide',
+      it: 'README.it.md#guida-illustrata',
+      es: 'README.es.md#guía-ilustrada'
+    }[lang];
     byId('manual').href = 'https://github.com/shapeless-kNt/jacce/blob/main/' + file;
     updateTitle();
     render();
@@ -292,15 +296,15 @@
   window.addEventListener('pageshow', event => {
     if (event.persisted) selectMode(true);
   });
-  const requestedLanguage = () => location.hash.slice(1).toLowerCase();
+  function requestedLanguage() {
+    const lang = location.hash.slice(1).toLowerCase();
+    return languages.includes(lang) ? lang : 'en';
+  }
   window.addEventListener('hashchange', () => {
-    const lang = requestedLanguage();
-    if (languages.includes(lang)) translate(lang);
+    translate(requestedLanguage());
     selectMode(true);
   });
-  const requested = requestedLanguage();
-  const preferred = navigator.language.toLowerCase().split('-')[0];
-  translate(languages.includes(requested) ? requested : languages.includes(preferred) ? preferred : 'en');
+  translate(requestedLanguage());
   sync();
   byId('usbModes').hidden = false;
   if (!available) show('unsupported', 'error');

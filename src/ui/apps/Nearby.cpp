@@ -66,7 +66,7 @@ protected:
   rooms_ = shell::model().rrc.unreadTotal();
   w::iconRow(body_,0xE118,TR("LXMF Direct"),TR("Private messages"),LV_SYMBOL_RIGHT,[]{shell::openApp("lxmf");}, direct_);
   w::iconRow(body_,0xE119,TR("RRC Chat"),TR("Chat rooms"),LV_SYMBOL_RIGHT,[]{shell::openApp("rrc");}, rooms_);
-  w::section(body_,TR("Device & controls"));
+  w::section(body_,TR("Device"));
   w::iconRow(body_,0xE11A,TR("LXMF node"),TR("Announce and network status"),LV_SYMBOL_RIGHT,[]{shell::openApp("mesh");});
   w::row(body_,TR("LXMF name"),shell::model().settings.nameFor(shell::model().settings.lxmf_name),LV_SYMBOL_RIGHT,[this]{push(1);});
  }

@@ -1,4 +1,4 @@
-# jacce 0.5d · Third-party notices
+# jacce 0.5e · Third-party notices
 
 ## BitchR and BitchX
 
@@ -12,7 +12,7 @@ The device stack includes a subset of [TinyUSB 0.20.0](https://github.com/hathac
 
 The [Reticulum License](LICENSE) and [original copyright notice](NOTICE) apply to the firmware and its derivatives. The protocol bindings and the core include work by [Ratspeak](https://github.com/ratspeak/ratspeak-handheld) and ports of [Reticulum](https://github.com/markqvist/Reticulum) and [LXMF](https://github.com/markqvist/LXMF) by Mark Qvist. The notices in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt) and the [dependency manifest](licenses/manifest.json) accompany that code. They cover additional configurations of the upstream software. jacceOS does not include rsLXST or RNode firmware. Voice notes use Codec2.
 
-The [Xtensa archive](protocol/prebuilt/jacce-xtensa-esp32s3/small/libratspeak_protocol.a) uses the small profile. Its embedded diagnostic path prefix is mapped to `/jacce/jacce/`. The [source identifiers and archive digest](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) identify the included component. The [routing patch](protocol/patches/rns-interface-routing.patch) adds interface gravity, targeted discovery and a temporary IP route for RRC. The [preparation script](scripts/prepare-rns.sh) checks the patched dependency against its pinned commit. Unicode casing data in `protocol/src/rrc_unicode.rs` is adapted from Rust core with checked indexing. Copyright The Rust Project Developers, MIT or Apache-2.0. See the Rust core entry in the bundled notices.
+The [Xtensa archive](protocol/prebuilt/jacce-xtensa-esp32s3/small/libratspeak_protocol.a) uses the small profile. Its embedded diagnostic path prefix is mapped to `/jacce/jacce/`. The [source identifiers and archive digest](protocol/prebuilt/jacce-xtensa-esp32s3/PROVENANCE.txt) identify the included component. The [routing patch](protocol/patches/rns-interface-routing.patch) adds interface gravity, selection of nearer validated routes at equal gravity, targeted discovery and a temporary IP route for RRC. The [preparation script](scripts/prepare-rns.sh) checks the patched dependency against its pinned commit. Unicode casing data in `protocol/src/rrc_unicode.rs` is adapted from Rust core with checked indexing. Copyright The Rust Project Developers, MIT or Apache-2.0. See the Rust core entry in the bundled notices.
 
 ## Internet APN directory
 
@@ -38,14 +38,14 @@ The [APN directory](docs/apn-directory.md) includes adapted data under Apache 2.
 
 ## Rebuilding and relinking
 
-The [library source bundle](release/jacce-0.5d-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. For exclusive USB storage it includes [DiskPort.inc](src/usbnet/DiskPort.inc) in the build copy of the LittleFS port. The native file operations use the existing mount and its lock. Run `python3 tests/usbnet/run.py --deps ../jacce-deps` to test interrupted writes against the pinned filesystem. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
+The [library source bundle](release/jacce-0.5e-library-sources.tar.xz) contains the Arduino core, ESP32-S3 variant, Arduino libraries and Codec2 sources for this target. It retains their copyright notices. The [build script](scripts/build-local-idf.py) applies Arduino component dependency and USB build settings in the output tree. It also gives the PPP connection timeout diagnostic a descriptive label in the local copy of the ESP-IDF network interface. For exclusive USB storage it includes [DiskPort.inc](src/usbnet/DiskPort.inc) in the build copy of the LittleFS port. The native file operations use the existing mount and its lock. Run `python3 tests/usbnet/run.py --deps ../jacce-deps` to test interrupted writes against the pinned filesystem. The [dependency installer](scripts/setup-idf.py) records URLs and SHA-256 digests for complete upstream packages. The [Codec2 generator](scripts/fetch-codec2.sh) derives the codebooks.
 
 You may modify the linked LGPL libraries for your own use and reverse engineer the combined work to debug those modifications under the LGPL. Keep all notices with redistributed copies. To relink, install the dependencies once, unpack the source bundle into the dependency directory, edit the library sources under `../jacce-deps/fw/`, then build into a fresh output directory. If you change codebook inputs, regenerate and review the corresponding checksums in the generator.
 
 ```bash
 bash scripts/fetch-bhi260ap.sh
 python3 scripts/setup-idf.py --deps ../jacce-deps
-tar -xJf release/jacce-0.5d-library-sources.tar.xz -C ../jacce-deps/fw
+tar -xJf release/jacce-0.5e-library-sources.tar.xz -C ../jacce-deps/fw
 ```
 
 After applying your changes, run the following command.
@@ -61,3 +61,7 @@ The installer serves unmodified distributions of [esptool-js 0.7.1](https://gith
 ## OpenCORE AMR-NB
 
 The T-Deck MAX player uses the narrowband decoder from OpenCORE AMR 0.1.6 (PacketVideo). The [decoder sources](src/audio/opencore-amrnb-0.1.6.tar.gz) are included with the project under the [Apache License 2.0](licenses/OpenCORE-AMR.txt). The [build recipe](src/audio/amr.cmake) records the source archive digest. The modem handles call encoding.
+
+## Bothy
+
+This project is a fork of [Bothy](https://github.com/Metro-Olografix/bothy). It includes work by Michelangelo and the Bothy contributors through [8f0b7f8](https://github.com/Metro-Olografix/bothy/commit/8f0b7f8473ed5b45fb7f0d4a95e1c3b3599099bb), adapted for jacceOS under the [Reticulum License](LICENSE). See [NOTICE](NOTICE) for the original credits.

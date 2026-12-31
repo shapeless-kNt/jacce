@@ -1,35 +1,35 @@
-# jacceOS 0.5d · Gestione energia sul T-Deck MAX
+# jacceOS 0.5e · Energia sul T-Deck MAX
 
-Apri **Impostazioni → Gestione energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
+Apri **Impostazioni → Energia → Profilo energetico**. Il MAX salva la scelta e mantiene abilitate le radio che hai selezionato. Per cambiare radio e luci, tocca la barra di stato.
 
-Questa guida descrive il ramo Energy in sviluppo. Le immagini precedenti della stessa versione possono avere criteri diversi. I tempi indicano le impostazioni del firmware e non costituiscono misure di autonomia o garanzie di ricezione.
+I tempi in tabella descrivono le impostazioni del firmware. L’autonomia effettiva e la ricezione dipendono anche dalla rete, dalla batteria e dalle attività in corso.
 
 | Profilo | Luce su pagina inattiva | Controllo LTE di riserva con limite 90 s | Con limite 5 min | Attesa massima tra cicli Wi-Fi falliti |
 |---|---:|---:|---:|---:|
-| Prestazioni | 45 s | 30 s | 30 s | 1 min |
+| Eco rapido | 45 s | 30 s | 30 s | 1 min |
 | Bilanciato (predefinito) | 30 s | 60 s | 60 s | 2 min |
 | Massimo risparmio | 15 s | 90 s | 5 min | 8 min |
 
-In **Gestione energia → Avanzate → Limite LTE**, il valore iniziale è **90 s**. Scegliendo **3 s**, il controllo di riserva resta a 3 s in tutti i profili. La verifica frequente può impedire al modem di restare a riposo. **Se RI non funziona, un intervallo lungo può far perdere chiamate brevi.** Prima di fare affidamento su un intervallo lungo verifica la ricezione con il tuo operatore e lo schermo bloccato.
+In **Energia → Risparmio energetico → Intervallo controllo modem**, il valore iniziale è **90 s**. Scegliendo **3 s**, il controllo di riserva resta a 3 s in tutti i profili. La verifica frequente può impedire al modem di restare a riposo. **Se RI non funziona, un intervallo lungo può far perdere chiamate brevi.** Prima di fare affidamento su un intervallo lungo verifica la ricezione con il tuo operatore e lo schermo bloccato.
 
-Con **solo LTE voce** registrato, schermo bloccato, sensori di movimento inattivi e risvegli disponibili, il controllo dell’interfaccia può allinearsi al secondo in tutti i profili. Prestazioni mantiene 500 ms quando il controllo intermedio è necessario, ad esempio in presenza di una sveglia abilitata o di batteria al 15% o meno. La tastiera richiede otto verifiche pulite prima di passare al secondo. Se manca il primo interrupt di un tasto, il recupero può richiedere fino a un secondo. Dopo una pressione confermata il controllo di sicurezza della tastiera resta a due secondi. Chiamate e SMS continuano a notificare direttamente l’interfaccia.
+Con la sola **Voce e SMS** su LTE, schermo bloccato, sensori di movimento inattivi e risvegli disponibili, il controllo dell’interfaccia può allinearsi al secondo in tutti i profili. **Eco rapido** mantiene 500 ms quando il controllo intermedio è necessario, ad esempio in presenza di una sveglia abilitata o di batteria al 15% o meno. Chiamate e SMS continuano a notificare direttamente l’interfaccia.
 
-**A radio spente**, con GNSS e sensori di movimento disabilitati, i tre profili possono far coincidere il controllo dell’interfaccia con quello della tastiera ogni due secondi. Serve una pressione già rilevata tramite interrupt. Il MAX deve essere in Riposo o sulla schermata dell’orologio bloccata. La cadenza normale resta attiva con sveglie abilitate o rinviate, batteria al 15% o meno, ricarica, richiesta USB o scadenza della tastiera non confermata. L’orologio mantiene il controllo più frequente negli ultimi due secondi del minuto. Gli interrupt continuano a svegliare il dispositivo.
+**In blocco**, il MAX sospende la scansione della matrice della tastiera, ne esclude l’interrupt dal risveglio e spegne la retroilluminazione. Per distinguere un tocco sul pomello dai contatti indesiderati deve leggere il primo rapporto del sensore tattile. Un gesto iniziato fuori dal pomello resta escluso fino al rilascio, senza vibrazione né apertura della finestra di attività rapida. Il [tastierino PIN](T-Deck-MAX.md#blocco-e-sblocco), gli avvisi attivi e il comando fisico di emergenza conservano la propria gestione.
 
 **Autonomia sul MAX.** La voce **Uso attuale** mostra la previsione del misuratore. Per **In blocco**, il MAX richiede almeno 10 minuti di campionamento stabile a batteria per ogni profilo. La stima usa la capacità residua aggiornata e il consumo osservato. Rimane in RAM per un’ora dall’ultimo aggiornamento valido. USB, variazioni delle radio o cambi di rete rilevati possono azzerarla. Un valore assente indica che mancano dati utilizzabili. Un consumo variabile riduce la precisione della previsione.
 
-Per ricevere chiamate e SMS scegli **LTE voce** o **LTE v+d**. Il blocco dello schermo e la modalità Riposo lasciano attivi i servizi selezionati. La reperibilità dipende anche dalla SIM, dalla copertura e dalla rete. Il profilo energetico lascia invariati i parametri IMS e non garantisce VoLTE.
+Per ricevere chiamate e SMS scegli **Voce e SMS** o **Voce, SMS e dati**. Il blocco dello schermo e la modalità Riposo lasciano attivi i servizi selezionati. La reperibilità dipende anche dalla SIM, dalla copertura e dalla rete. Il profilo energetico lascia invariati i parametri IMS e non garantisce VoLTE.
 
 ## Scegliere quando usare i dati LTE
 
-La modalità LTE e il profilo energetico si scelgono separatamente. Tocca la barra di stato e poi il riquadro LTE per passare da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. In alternativa apri **Gestione energia → Attività in background → Modalità LTE** oppure **Impostazioni → Connessioni → Rete mobile → Modalità LTE**.
+Servizi cellulari, tecnologia di rete e profilo energetico si scelgono separatamente. Tocca la barra di stato e il riquadro cellulare oppure apri **Impostazioni → Connessioni → Cellulare → Servizi cellulari**. Il [riquadro](T-Deck-MAX.md#connessione-e-servizi) mostra la famiglia della rete attiva quando è nota.
 
-- Scegli **LTE off** per spegnere il modem.
-- Scegli **LTE dati** per sospendere sul MAX l’accesso alle chiamate ordinarie e agli SMS. La rete può continuare a consegnarli. Il MAX conserva gli SMS senza avvisi e silenzia le chiamate senza rifiutarle. Possono risultare perse. I comandi di emergenza restano disponibili.
-- Scegli **LTE voce** per usare chiamate e SMS senza sessioni dati PPP.
-- Scegli **LTE v+d** per chiamate, SMS e dati mobili.
+- Scegli **Spento** per spegnere il modem.
+- Scegli **Solo dati** per sospendere sul MAX l’accesso alle chiamate ordinarie e agli SMS. La rete può continuare a consegnarli. Il MAX conserva gli SMS senza avvisi e silenzia le chiamate senza rifiutarle. Possono risultare perse. I comandi di emergenza restano disponibili.
+- Scegli **Voce e SMS** per usare chiamate e SMS senza sessioni dati PPP.
+- Scegli **Voce, SMS e dati** per chiamate, SMS e dati mobili.
 
-Solo **LTE dati** e **LTE v+d** mostrano il controllo **Dati mobili**. Il MAX ricorda la scelta quando riattivi i dati. La prima volta usa **Su richiesta**.
+Con **Solo dati** o **Voce, SMS e dati** puoi impostare **Cellulare → Dati cellulare → Connessione**. Il MAX ricorda la scelta quando riattivi i dati. La prima volta usa **Su richiesta**.
 
 | Scelta | Effetto |
 |---|---|
@@ -40,11 +40,11 @@ Solo **LTE dati** e **LTE v+d** mostrano il controllo **Dati mobili**. Il MAX ri
 
 Il MAX cerca il servizio RRC salvato di norma prima su Wi-Fi, poi su LTE e infine su LoRa. Rispetta le radio abilitate, la priorità IP esplicita, i dati disattivati e il silenzio radio. Se il collegamento rimane inattivo, il MAX attende l’esito dell’ultima verifica prima di ricreare la sessione. Una risposta in tempo evita una riconnessione inutile. Durante un’interruzione la ricezione dei messaggi può fermarsi. Il MAX distanzia i tentativi in base al profilo energetico e rientra nelle stanze salvate appena possibile. La consegna richiede un servizio raggiungibile. Se non ti serve restare collegato, **Disconnetti** sospende il ripristino automatico della sessione.
 
-**Gravity** in **Connessioni → Reticulum → Avanzate** modifica la preferenza tra percorsi Reticulum. La [guida ai percorsi](guide.it.md#gravity-e-percorsi-reticulum) illustra i valori per LoRa, TCP via Wi-Fi e TCP via LTE. Per scegliere quale rete IP usare apri **Reticulum su IP → Priorità uplink**.
+**Gravity** in **Connessioni → Reticulum → Instradamento** modifica la preferenza tra percorsi Reticulum. La [guida ai percorsi](guide.it.md#gravity-e-percorsi-reticulum) illustra i valori per LoRa, TCP via Wi-Fi e TCP via LTE. Per scegliere quale rete IP usare apri **Connessioni → Priorità Internet**.
 
 ### Confrontare i consumi LTE
 
-Il modem può consumare energia anche senza registrazione IMS. Per capire quanto incide la rete, confronta nello stesso luogo LTE con **Modalità LTE → Voce e SMS**, LTE prima e dopo una sessione **Su richiesta** e LTE con **Sempre attivo**. Controlla segnale, registrazione e stato del collegamento in [Diagnostica modem](T-Deck-MAX.md#connessione-e-servizi). Una variazione dell’1% nell’indicatore della batteria, da sola, non identifica la causa.
+Il modem può consumare energia anche senza registrazione IMS. Per capire quanto incide la rete, confronta nello stesso luogo LTE con **Servizi cellulari → Voce e SMS**, LTE prima e dopo una sessione **Su richiesta** e LTE con **Sempre attivo**. Controlla segnale, registrazione e stato del collegamento in [Cellulare → Diagnostica](T-Deck-MAX.md#connessione-e-servizi). Una variazione dell’1% nell’indicatore della batteria, da sola, non identifica la causa.
 
 ### Se i dati LTE non si collegano
 
@@ -52,13 +52,15 @@ Se il modem rifiuta ripetutamente la configurazione IPv4, il MAX interrompe il t
 
 Il messaggio seriale `IPCP refusal loop stopped` indica che durante l'avvio di PPP sono arrivati almeno 32 rifiuti o controproposte IPv4 in meno di 3 secondi senza conferma intermedia. Il controllo verifica le trame [PPP](https://www.rfc-editor.org/rfc/rfc1662) e riconosce le risposte [IPCP](https://www.rfc-editor.org/rfc/rfc1332). Per altri casi senza IPv4 rimane il limite di 45 secondi. Controlla la [configurazione dati](apn-directory.md) prima di intervenire sul profilo della SIM.
 
+Se disattivi i dati durante l’apertura della connessione, il MAX attende che il modem completi la richiesta in corso o che scada il tempo previsto. Se riceve `CONNECT` dopo la disattivazione, avvia la chiusura ordinata di PPP sul canale dati. Attendi che **Cellulare → Dati cellulare → Link dati** sia inattivo prima di cambiare l’APN. Per il passaggio fra Wi-Fi e rete mobile consulta [Connessioni e DNS](USB-LTE.md#connessioni-e-dns).
+
 ## Altri controlli
 
-- **Strumenti → Contapassi → Ferma conteggio** conserva il totale. Scegli **Avvia conteggio** per riprendere. In **Avanzate** gestisci il risveglio con movimento e il rilevamento cadute. Il sensore si spegne solo con tutte e tre le funzioni disattivate. Se disattivi il rilevamento cadute perdi gli avvisi automatici.
-- **Gestione energia → Sensore di movimento** riunisce contapassi, risveglio con movimento e rilevamento cadute.
-- **Gestione energia → Suono e vibrazione** controlla anche la risposta dei tasti. Disattivare la vibrazione la esclude per chiamate, notifiche e sveglie. La preferenza del microfono riguarda le nuove registrazioni delle note vocali. Il modem gestisce a parte il microfono delle chiamate.
-- **Gestione energia → Attività in background** gestisce anche NTP automatico, annunci e nodo di propagazione.
-- **Gestione energia → Avanzate** mostra corrente, tensione e carica residua quando il misuratore è disponibile. Il **Registro consumi** è disattivato su una nuova installazione. Attivalo per le misure e spegnilo alla fine.
+- In **Dispositivo → Movimento** trovi contapassi e risveglio con movimento. Puoi anche usare **Strumenti → Contapassi → Ferma conteggio** per conservare il totale e **Avvia conteggio** per riprendere.
+- **Notifiche → Emergenza e SOS** contiene il rilevamento cadute. Il sensore si spegne solo con tutte e tre le funzioni di movimento disattivate. Se disattivi il rilevamento cadute perdi gli avvisi automatici.
+- **Notifiche → Suoni e vibrazione** controlla anche la risposta dei tasti. Disattivare la vibrazione la esclude per chiamate, notifiche e sveglie. La preferenza in **Dispositivo → Microfono e note vocali** riguarda le nuove registrazioni delle note vocali. Il modem gestisce a parte il microfono delle chiamate.
+- Gestisci la sincronizzazione automatica in **Dispositivo → Generali → Data e ora → Ora di rete (NTP)**. Per impostare l’ora dal computer usa la [seriale autorizzata](T-Deck-MAX.md#sincronizzare-lorologio-dal-computer). Annunci e nodo di propagazione si regolano in **Connessioni → Reticulum**.
+- **Energia → Autonomia** mostra corrente, tensione e carica residua quando il misuratore è disponibile. Il **Registro consumi** in **Energia → Registro energia** è disattivato su una nuova installazione. Attivalo per le misure e spegnilo alla fine.
 
 ## Come il MAX mantiene la ricezione
 
@@ -80,7 +82,7 @@ Con DTR alto confermato, RI armato e UART libera, il MAX può consentire il *lig
 | SX1262 e rete mesh | Con mesh scollegata e stabile il servizio può attendere 1 s. In tutti e tre i profili, dopo tre passaggi senza lavoro in standby, può attendere 2 s se anche GNSS è disabilitato e non ci sono trasferimenti o attività di manutenzione segnalati. Le notifiche interrompono l’attesa. Il lavoro periodico senza notifica può slittare di un secondo. La sincronizzazione automatica della posta tramite nodo di propagazione resta in attesa finché torna disponibile un’interfaccia. Le richieste manuali restano abilitate. Con la sola connessione IP attiva le attese sono 20, 40 e 80 ms rispettivamente. Una sessione RRC o altro lavoro di rete può richiedere tempi più brevi. Conserva risveglio radio e priorità al traffico. LoRa disattivata usa il sonno già presente. In ricezione continua non impone finestre che richiederebbero preamboli compatibili. [Semtech SX1262 e AN1200.36](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262). |
 | MIA-M10Q | Ricerca iniziale per l'ora fino a 6 min, aggiornamento con ora già valida fino a 90 s, poi attese progressive o aggiornamento giornaliero. In standby nei tre profili, in assenza di altri lavori prioritari, i limiti scendono rispettivamente a 120 e 45 s. Localizzazione continua, navigazione e richieste di soccorso mantengono le proprie finestre. Valutare il tempo di acquisizione in condizioni difficili. [Manuale u-blox](https://content.u-blox.com/sites/default/files/documents/MIA-M10Q_IntegrationManual_UBX-21028173.pdf). |
 | BHI260AP | Se disponibile l'evento di movimento a basso consumo con risveglio, evita il flusso accelerometrico ordinario. Restano i campioni a 50 Hz per cadute e il percorso alternativo quando manca il sensore dedicato. [Bosch, FIFO e HIRQ](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bhi260ap-ds000.pdf). |
-| E-paper, luci e input | Dopo ogni aggiornamento invia POF e attende BUSY prima di riscrivere il piano di riferimento. Mantiene i refresh differenziali, le luci automatiche e il risveglio da touch, tasto e tastiera. [Driver di riferimento UC8253](https://github.com/ZinggJM/GxEPD2/blob/master/src/gdeq/GxEPD2_310_GDEQ031T10.cpp) e [TI TCA8418](https://www.ti.com/product/TCA8418). |
+| E-paper, luci e input | Dopo ogni aggiornamento invia POF e attende BUSY prima di riscrivere il piano di riferimento. Mantiene gli aggiornamenti differenziali e le luci automatiche. Al ritorno dalla sospensione della tastiera scarta gli eventi precedenti e ripristina la matrice di scansione. [Driver di riferimento UC8253](https://github.com/ZinggJM/GxEPD2/blob/master/src/gdeq/GxEPD2_310_GDEQ031T10.cpp) e [TI TCA8418](https://www.ti.com/product/TCA8418). |
 | Riproduzione in pausa | Il lettore conserva la coda PCM e attende una notifica. Il mixer chiude il codec quando nessun altro canale lo richiede. Una radio in riproduzione o una sveglia possono mantenere attiva l’uscita. Il blocco Utility resta attivo se altri lavori lo richiedono. |
 | Audio, vibrazione, alimentazione | Tra le sessioni audio il MAX applica resistenze interne verso massa sulle linee I²S senza uscita abilitata e senza altre resistenze configurate. Le rilascia prima di inizializzare I²S. Conserva lo spegnimento del codec e la gestione dell'amplificatore, lo standby del DRV2605 e il controllo delle alimentazioni XL9555. Nessuna modifica alle protezioni o alla taratura del caricatore. [ES8311](https://files.waveshare.com/wiki/common/ES8311.user.Guide.pdf) e [TI DRV2605](https://www.ti.com/lit/an/sloa189/sloa189.pdf). |
 
@@ -96,7 +98,7 @@ Con DTR alto confermato, RI armato e UART libera, il MAX può consentire il *lig
 
 ## Lettura dei consumi
 
-In **Gestione energia → Avanzate**, **BQ SLEEP** indica quante letture di fine intervallo hanno trovato attivo il bit SLEEP del misuratore sul totale delle letture nel rapporto RAM. Per esempio, 4 / 6 significa quattro riscontri su sei letture. Il dato non misura la durata della sospensione. Uno zero non esclude il riposo tra le letture perché il bit si azzera anche durante le conversioni del sensore. Il conteggio funziona senza microSD e non riguarda lo stato della CPU o del modem.
+In **Energia → Diagnostica → Controller batteria**, **BQ SLEEP** indica quante letture di fine intervallo hanno trovato attivo il bit SLEEP del misuratore sul totale delle letture nel rapporto RAM. Per esempio, 4 / 6 significa quattro riscontri su sei letture. Il dato non misura la durata della sospensione. Uno zero non esclude il riposo tra le letture perché il bit si azzera anche durante le conversioni del sensore. Il conteggio funziona senza microSD e non riguarda lo stato della CPU o del modem.
 
 **microSD nella barra superiore.** L'icona barrata indica una scheda non disponibile, quella grigia a retino una scheda montata a riposo e quella nera normale un accesso SPI in corso o appena concluso. Anche le verifiche di stato della scheda possono attivarla. Il segnale rimane visibile per circa 1,5 s dopo la fine rilevata, senza avviare un timer di risveglio. In sospensione dello schermo non viene forzato un aggiornamento. La barra non può indicare che le scritture memorizzate nella cache siano tutte concluse. Spegni il dispositivo prima di rimuovere la scheda.
 
@@ -110,8 +112,8 @@ Il riepilogo separa anche frequenza minima, presenza della SD e stato delle alim
 
 Una corrente negativa indica scarica. Per periodi continui dividi il calo di `rem_mah` per le ore trascorse per stimare la corrente media in mA. Il campionamento può perdere picchi. Se i risultati divergono, confrontali con uno strumento esterno.
 
-- `profile` vale 0 per Prestazioni, 1 per Bilanciato e 2 per Massimo risparmio.
+- `profile` vale 0 per Eco rapido, 1 per Bilanciato e 2 per Massimo risparmio.
 - `cpu_mhz` riporta il limite inferiore configurato per la CPU. La frequenza istantanea può essere maggiore.
-- `sleep_pct` misura il tempo in *light sleep* della CPU. Con il modem acceso è previsto un valore vicino a zero. `modem_sleep` registra il livello DTR, che resta a 0 durante il normale funzionamento del modem nella 0.5d.
+- `sleep_pct` misura il tempo in *light sleep* della CPU. `modem_sleep` rappresenta il livello DTR. Un valore alto segnala che il MAX consente la sospensione sulla UART diretta. Da solo non dimostra lo stato interno del modem.
 - `awake` registra i blocchi osservati anche solo per un istante. `ri` conta gli interrupt cumulativi, inclusi quelli estranei alle chiamate. `standby` indica l’idoneità al profilo. `ble` indica attività del servizio.
 - `modem=3` indica un modem inattivo, `data=2` PPP attivo, `wifi=2` Wi-Fi connesso. Il vecchio registro non distingue blocco e BLE. Confronta solo finestre note. I cambi inferiori a 5 s possono essere aggregati.

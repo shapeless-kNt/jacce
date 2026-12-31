@@ -138,7 +138,8 @@ public:
     uint32_t rrcCostMs(unsigned) override;
     bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) override;
     bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
-    bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
+    bool rrcQueuedText(const std::string& hub, const std::string& room, const std::string& text,
+                       std::function<void()> refused) override;
 
     void wifiScan() override;
     BasebandState basebandState() const override;

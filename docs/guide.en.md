@@ -1,6 +1,6 @@
-[Italiano](guide.it.md) · [**English**](guide.en.md) · [Español](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.en.md)
+[Italiano](guide.it.md) · [**English**](guide.en.md) · [Español](guide.es.md) &nbsp; · &nbsp; [← jacceOS](../README.md)
 
-# Illustrated guide · jacceOS 0.5d
+# Illustrated guide · jacceOS 0.5e
 
 > [!CAUTION]
 > **Do not rely on jacceOS as your only way to get help in an emergency.** Keep a working phone within reach. Emergency calls, including 112, and SOS alerts have not been tested end to end on physical hardware. Storage mode suspends phone service. **Never make test calls to emergency numbers.**
@@ -33,7 +33,7 @@ The images come from the simulator and use sample data. Select an image to enlar
 
 ### Help and languages
 
-Choose English, Italian or Spanish in **Settings → Device & controls → Language**. Tap **?** on a screen or **Help** in a selection menu. Look under **Advanced** for less common options. The [USB configurator](https://shapeless-knt.github.io/jacce/#en) also supports all three languages.
+Choose English, Italian or Spanish in **Settings → Device → General → Language**. Tap **Find** on the first page of Settings to look up an option. Use **?** for help with the current screen. The [USB configurator](https://shapeless-knt.github.io/jacce/#en) also supports all three languages.
 
 ### Starting jacceOS
 
@@ -49,7 +49,7 @@ On first use, choose a six-digit PIN or a longer passphrase. Use 6–64 printabl
 
 **Lock screen**
 
-Start on the arrow and swipe right about three quarters of the way along the track. Start entering your PIN within 5 seconds of the swipe. The keypad then closes after 20 seconds of inactivity. Press BOOT once on the lock screen to put the device to sleep.
+Start on the arrow handle at the left. Drag it to the right at least three quarters of the way along the track, then lift your finger. Start entering your PIN within 5 seconds. The keypad closes after 20 seconds of inactivity. Press **Backspace** with the field empty to return to the lock screen immediately. Press BOOT once on the lock screen to put the MAX to sleep.
 
 <img src="screens/en/lockscreen.png" width="182" alt="Lock screen"> <img src="screens/en/lock-sliding.png" width="182" alt="Slide to unlock"> <img src="screens/en/lock-pin.png" width="182" alt="Unlock with PIN">
 
@@ -171,9 +171,9 @@ Tap **Hide keys** or press **Esc** or **Back** to return to the audio and record
 
 ### Call recording
 
-Recording is off on first install. Set a PIN, insert a microSD card and open **Settings → Phone → Call recording**. Read the notice. Check that you have all necessary permissions for each call, even if you saved prior permission. A local tone does not establish consent.
+Recording is off on first install. Set a PIN, insert a microSD card and open **Settings → Connections → Cellular → Phone → Call recording**. Read the notice. Check that you have all necessary permissions for each call, even if you saved prior permission. A local tone does not establish consent.
 
-Choose **Manual** or **Automatic** with filters for direction, unknown numbers or contacts. Review per-call confirmation and emergency number exclusion. Choose AMR to save space or WAV for PCM. During a connected call, press **R** to start or stop and **P** to pause. Resuming starts a new segment. Look for **REC** and use **Phone → Recent → Recordings** for playback.
+Choose **Manual** or **Automatic** with filters for direction, unknown numbers or contacts. Review per-call confirmation and emergency number exclusion. Choose AMR to save space or WAV for PCM. During a connected call, press **R** to start or stop and **P** to pause. Resuming starts a new segment. Look for **REC** and use **Phone → Recent → Recordings** for playback. You can also open **Recordings** under **Connections → Cellular → Phone** in Settings.
 
 <img src="screens/en/call-legal.png" width="184" alt="Notice"> <img src="screens/en/call-recording.png" width="184" alt="Active recording">
 
@@ -288,7 +288,7 @@ Read the frequency, bandwidth and radio state. Check Wi-Fi, LTE and the TCP node
 
 ### Connecting to RRC Chat
 
-1. Open **Messaging → LoRa → RRC Chat**. Choose an announced hub or enter the 32-digit hexadecimal RRC service destination supplied by the operator. For TCP, also set the host and port under **Connections → Reticulum → Reticulum over IP**.
+1. Open **Messaging → LoRa → RRC Chat**. Choose an announced hub or enter the 32-digit hexadecimal RRC service destination supplied by the operator. For TCP, also set the host and port under **Settings → Connections → Reticulum → IP transport**.
 2. Join the rooms you want to follow. By default, the MAX looks for the saved service over Wi-Fi, then LTE, then LoRa. It respects your enabled radios, IP priority, disabled mobile data and radio silence.
 3. After a restart or an interruption, the MAX tries to reconnect and rejoins saved rooms when possible. The power profile affects the delay between attempts. Delivery requires a working route to a reachable service.
 
@@ -453,7 +453,7 @@ Save up to 64 local notes of 120 characters each. Tap a note to edit it. Open `V
 
 In Notes → Voice notes choose internal storage, microSD or automatic rollover. Allow microphone access and tap Record. Radio and player stop. Recording continues in the background. Tap Stop to save in `/Voice/`. U25 notes use AU with 8 kHz mono G.711 µ-law at about 480 kB per minute. HW indicates I²S compression and SW indicates software fallback.
 
-In Notes and Settings choose **U25** for compressed notes or **U22** for short WAV notes with the modem on. U22 uses temporary unencrypted modem storage. Check the estimated time for each destination before you start.
+In Notes or **Settings → Device → Microphone & voice notes**, choose **U25** for compressed notes or **U22** for short WAV notes with the modem on. U22 uses temporary unencrypted modem storage. Check the estimated time for each destination before you start.
 
 Open an AU clip or a previous WAV recording to play, pause, stop or skip 10 or 60 seconds in either direction. To delete a recording, tap Delete, check the confirmation box and press OK. Deletion is irreversible. Local recordings are separate from LXMF messages.
 
@@ -592,7 +592,7 @@ Choose a target between 1,000 and 20,000 steps. Stop and start counting without 
 
 **Motion wake**
 
-Motion wake works independently of step counting. To enable fall alerts, first set an SMS or LXMF recipient under Settings → Alerts & SOS → Emergency. Return to Steps → Advanced, tap `Detect falls` and confirm.
+Motion wake works even when step counting is off. Adjust it in **Settings → Device → Motion**. To enable fall alerts, open **Settings → Notifications → Emergency & SOS**, set an SMS or LXMF recipient and confirm that you want to enable fall detection.
 
 <img src="screens/en/motion.png" width="202" alt="Motion controls">
 
@@ -652,17 +652,36 @@ Each game keeps its ten highest scores. If you qualify, enter three letters or d
 
 ## 9. Settings, USB and battery life
 
-[Power profiles](#power-profiles) · [Choose a USB mode](#choose-a-usb-mode) · [Install or update from your browser](#install-or-update-from-your-browser) · [Configure your MAX in the browser](#configure-your-max-in-the-browser) · [Transfer files over USB](#transfer-files-over-usb) · [Find a setting](#find-a-setting) · [Time zone and GNSS](#time-zone-and-gnss) · [Key feedback and defaults](#key-feedback-and-defaults) · [Authorize USB setup](#authorize-usb-setup) · [Lighting and screen refresh](#lighting-and-screen-refresh) · [Restart and power off](#restart-and-power-off)
+[Find a setting](#find-a-setting) · [Power profiles](#power-profiles) · [Choose a USB mode](#choose-a-usb-mode) · [Install or update from your browser](#install-or-update-from-your-browser) · [Configure your MAX in the browser](#configure-your-max-in-the-browser) · [Transfer files over USB](#transfer-files-over-usb) · [Time zone and GNSS](#time-zone-and-gnss) · [Key feedback and defaults](#key-feedback-and-defaults) · [Authorize USB setup](#authorize-usb-setup) · [Lighting and screen refresh](#lighting-and-screen-refresh) · [Restart and power off](#restart-and-power-off)
+
+### Find a setting
+
+Press `S` on the Applications screen to open **Settings**. All four sections, **Find** and **?** fit on the first page. Open a section and scroll to see more options. The top-left arrow takes you back one level.
+
+- **Device** covers language, clock, display, keys, motion and microphone. Change the PIN, create a backup or shut down the MAX here.
+- **Connections** controls radios, SIM and calls, internet priority, GNSS and USB modes.
+- **Notifications** lets you choose sounds, vibrations and lock screen previews. Set your SOS contacts here too.
+- **Energy** shows battery status, runtime and power use. Choose a power profile here.
+
+Tap **Find** and enter a term such as `PIN`, `LoRa` or `USB`. Tap a result to open the corresponding page. Use **?** for help.
+
+<img src="screens/en/settings.png" width="196" alt="Settings menu"> <img src="screens/en/settings-search.png" width="196" alt="Settings search">
+
+| Device | Connections |
+| :---: | :---: |
+| <img src="screens/en/settings-device.png" width="196" alt="Device"> | <img src="screens/en/settings-connections.png" width="196" alt="Connections"> |
+| **Notifications** | **Energy** |
+| <img src="screens/en/settings-notifications.png" width="196" alt="Notifications"> | <img src="screens/en/settings-energy.png" width="196" alt="Energy"> |
 
 ### Power profiles
 
-Choose **Maximum savings** in **Settings → Energy management → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Performance** prioritizes responsiveness.
+Choose **Maximum savings** in **Settings → Energy → Power profile** to reduce optional checks and background activity while keeping your selected radios enabled. The CPU can drop to 40 MHz when idle if the peripherals allow it. **Balanced** is the default. **Eco quick** prioritizes responsiveness.
 
-Select **Data only** or **Voice, SMS and data** to access **Energy management → Background activity → Connection**. Choose **On demand** to connect when needed. **Always on** uses more battery. For calls and SMS only, choose **Voice and SMS** in Quick controls. Check current and remaining charge in **Energy management → Advanced**. Use the microSD log to [compare battery use on your MAX](energy.md) (in Italian). Actual battery life depends on your network and apps.
+The **Energy** screen shows the remaining charge and estimated runtime. For a standby estimate, leave the MAX locked for at least 10 minutes with the same radios active. Open **Battery life** to check current and standby consumption. Adjust the modem check interval in **Power saving**. Enable **Energy log** on microSD to [compare battery use on your MAX](energy.md) (in Italian). Turn it off after testing. See **Diagnostics** for detailed readings.
 
-In **Utilities → Steps**, tap **Stop counting** to keep your current total. To power down the sensor completely, also turn off motion wake and fall detection under **Advanced**. This disables automatic fall alerts.
+In **Utilities → Steps**, tap **Stop counting** to keep your current total. To turn off the sensor completely, also disable motion wake in **Device → Motion** and fall detection in **Notifications → Emergency & SOS**. This disables automatic fall alerts.
 
-<img src="screens/en/energy.png" width="158" alt="Energy management"> <img src="screens/en/energy-profiles.png" width="158" alt="Power profile"> <img src="screens/en/steps-stopped.png" width="158" alt="Steps paused"> <img src="screens/en/energy-help.png" width="158" alt="Help">
+<img src="screens/en/energy.png" width="158" alt="Energy"> <img src="screens/en/energy-profiles.png" width="158" alt="Power profile"> <img src="screens/en/steps-stopped.png" width="158" alt="Steps paused"> <img src="screens/en/energy-help.png" width="158" alt="Help">
 
 ### Choose a USB mode
 
@@ -670,10 +689,10 @@ In **Utilities → Steps**, tap **Stop counting** to keep your current total. To
 
 The MAX shows the USB prompt when it detects power at the port, even from a wall charger. You can leave the MAX locked to charge it. For data transfers, use a trusted computer and a data cable.
 
-Open **Settings → Device & controls → USB Configuration** to adjust how the MAX handles a connection. Use **Choose USB mode** to reopen the prompt.
+Open **Settings → Connections → USB** to adjust how the MAX handles a connection. Use **Current mode** to reopen the prompt.
 
 - Under **Default mode**, read the security warning and confirm before setting **Serial** or **Storage** as the default. If the MAX is unlocked, the computer could gain access to the port or files automatically when the countdown ends.
-- **USB timeout** starts at 10 seconds. Choose 1 to 120 seconds or set it to **0** to keep the prompt open without a countdown or automatic selection.
+- **Selection timeout** starts at 10 seconds. Choose 1 to 120 seconds or set it to **0** to keep the prompt open without a countdown or automatic selection.
 - Under **File access**, you can require the device passcode or a separate USB password for **Storage**, or turn off this extra check. If enabled, the check applies even after the timeout. Changing protection requires the device passcode. Use 6–64 printable ASCII characters for the separate password, with at least two distinct characters and no leading or trailing spaces. USB access control does not encrypt files.
 
 **Unlock the MAX with your PIN to authorize Serial or Storage.** This also applies when the timer expires. Locking the MAX ends browser setup. If you have already authorized **Serial**, the port remains available while the MAX is locked and can resume after a software or USB reset on the same connection. The MAX starts locked. Wait for the computer to detect the port again, then reopen it in your program.
@@ -693,15 +712,15 @@ The [USB page](https://shapeless-knt.github.io/jacce/#en) always opens on **Inst
 | **App update** | To keep settings, keys and files. Requires a recognized jacceOS app and a stable, active `app0` slot. |
 | **Full installation** | To initialize a blank MAX or start over. **Erases all 16 MiB of internal flash.** Losing the original keys can make encrypted files on the card unreadable. |
 
-**If you are running a version earlier than 0.5d**, copy the card’s files separately and choose **App update** first, if compatible. Once 0.5d is running, create the microSD backup. Only then return to the USB page for a full installation if you still want to erase the MAX. If App update is unavailable and you want to keep your data, stop before erasing flash.
+**If the MAX has no backup menu**, copy the card’s files separately and choose **App update** first, if compatible. Back up from the updated version before proceeding with a full installation. If App update is unavailable and you want to keep your data, stop before erasing flash.
 
 **Before a full installation**
 
 **Back up to microSD before installation** is on by default. Complete these steps **before clicking Connect and check**.
 
-1. On the MAX, go to **Settings → Security & privacy → [microSD backup](#microsd-backup) → Create backup**. Enter the passcode only on the MAX, choose **Next → Restart** and keep the card inserted. When the lock screen returns, unlock the device and look for “Backup saved to /jacce.txt.” on the backup page.
+1. On the MAX, go to **Settings → Device → [Backup & restore](#microsd-backup) → Create backup**. Enter the passcode only on the MAX, choose **Next → Restart** and keep the card inserted. When the lock screen returns, unlock the device and look for “Backup saved to /jacce.txt.” on the backup page.
 2. Choose [**Storage**](#transfer-files-over-usb). In the browser, use **Select jacce.txt** to open `/jacce.txt` at the root of **jacce microSD**, or select a local copy of the same file. Keep a separate copy. The page checks the encrypted file’s structure on your computer without asking for your PIN or uploading the file. The MAX authenticates the contents during restore.
-3. If you used Storage, safely eject every MAX drive from your computer. Wait for the restart and unlock the device. Creating a backup ends the serial session even if the cable stays connected. Select **Serial** again under **USB Configuration → Choose USB mode**. Now check the box in the browser to confirm that this is the latest backup from **this MAX** and that you have switched back to Serial.
+3. If you used Storage, safely eject every MAX drive from your computer. Wait for the restart and unlock the device. Creating a backup ends the serial session even if the cable stays connected. Select **Serial** again under **Connections → USB → Current mode**. Now check the box in the browser to confirm that this is the latest backup from **this MAX** and that you have switched back to Serial.
 
 If you have no data to keep, for example on a blank MAX, clear **Back up to microSD before installation** and confirm **Proceed without a microSD backup** only if you accept losing your data and keys. The private flash backup is still required.
 
@@ -710,13 +729,13 @@ If you have no data to keep, for example on a blank MAX, clear **Back up to micr
 1. Keep the battery attached, close serial monitors and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. Confirm the model, click **Connect and check** and select the MAX USB Serial/JTAG port. The check restarts the device and pauses calls and messaging.
 2. Before each write, click **Save and verify flash copy · 16 MiB** to save the 16 MiB flash image as a `.bin` file on your computer. It can contain keys and passwords. If the browser downloads it, select it again for a local comparison. This file excludes the microSD.
 3. Review your selection. To update, click **Update only the app**. A full installation requires two confirmations. Click **I understand, continue**, then type `MAX` and click **Erase all flash and install** only if you intend to delete all internal data.
-4. Keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. After restart, check **Settings → Device & controls → About**. To recover your data after a full installation, set a local passcode and choose [**Restore backup**](#microsd-backup) on the MAX.
+4. Keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. After restart, check **Settings → Device → General → About**. To recover your data after a full installation, set a local passcode and choose [**Restore backup**](#microsd-backup) on the MAX.
 
 ### Configure your MAX in the browser
 
-1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX. Use version 0.5d for the full set of fields.
+1. Choose **Configure**. Fill in only the sections you want to change, even before connecting. **Check settings** validates the format locally. The browser does not read the settings stored on your MAX.
 2. You can add one Wi-Fi network per transfer and configure LTE services, power profiles, sensors, display, keys and alerts. Under **Reticulum and RRC chat**, enter the TCP host and port, IFAC credentials if needed, and the 32-digit hexadecimal RRC destination. **Remove** clears IFAC on the selected interface only. **LoRa** has separate radio and IFAC settings.
-3. Unlock the MAX and choose **Serial**. Start the connection in the browser and select the port. On the MAX, go to **Settings → Device & controls → USB Configuration → Start → Yes**.
+3. Unlock the MAX and choose **Serial**. Connect in the browser and select the port. On the MAX, go to **Settings → Connections → USB**. Under **Configure from computer**, tap **Start → Yes**.
 4. Once the MAX is ready, click **Send settings**. Review the changes on the device and tap **Apply** within two minutes of tapping **Start**. Tap **Cancel** to discard them. Settings travel over the cable using `JACCE-CONFIG/1`. Manage your PIN, storage access, antenna selection and fall alert activation directly on the MAX.
 
 ### Transfer files over USB
@@ -735,40 +754,27 @@ Without a card, the computer sees only **jacce Internal**. If the MAX detects a 
 
 <img src="screens/en/drive-single.png" width="196" alt="Internal only"> <img src="screens/en/drive-double.png" width="196" alt="Internal and microSD">
 
-**To finish transferring files**, wait for writes to complete and safely eject **all** MAX drives on the computer. If you see two drives, you can eject one and keep using the other. Once the MAX confirms ejection of the last drive to the computer, it restarts in **Charge only**. You can leave the cable connected. The USB prompt stays closed for this connection even if you set **Storage** as the default. To reopen it, go to **USB Configuration → Choose USB mode**.
+**To finish transferring files**, wait for writes to complete and safely eject **all** MAX drives on the computer. If you see two drives, you can eject one and keep using the other. Once the MAX confirms ejection of the last drive to the computer, it restarts in **Charge only**. You can leave the cable connected. The USB prompt stays closed for this connection even if you set **Storage** as the default. To reopen it, go to **Connections → USB → Current mode**.
 
 Some computers finish ejecting the drives without sending the eject command to the MAX. If the **Storage** screen stays open, unplug USB **only after** the computer confirms it is safe to remove all drives.
 
 [Storage details](T-Deck-MAX.md#file-e-modalità-usb).
 
-### Find a setting
-
-Press `S` on Home. All eight **Settings** sections fit on one screen. Scroll within each section to see more options.
-
-- **Mobile network** controls the modem and SIM. **Connections** also includes Wi-Fi, BLE, LoRa and Reticulum.
-- **Phone** includes call settings. **Alerts & SOS** groups notifications and emergency options.
-- **Security & privacy** includes screen lock and microSD backup. **Energy management** lets you adjust power use and sensors.
-- **Display & fonts** lets you change text and wallpaper. **Device & controls** includes language, clock, version, keys, USB and logs.
-
-Use the bottom buttons to lock the MAX, open the power menu or mute and unmute audio. To search for a setting, tap **Find**. Type a term such as “time”, “font” or “PIN” to jump to a matching page. The `?` button opens help for the current screen where available.
-
-<img src="screens/en/settings.png" width="196" alt="Settings menu"> <img src="screens/en/settings-search.png" width="196" alt="Settings search">
-
 **Language**
 
-In **Device & controls → Language**, choose Italian, English or Spanish. Your choice takes effect immediately and is saved. Settings search also recognizes labels in the selected language.
+In **Device → General → Language**, choose Italian, English or Spanish. Your choice takes effect immediately and is saved. Settings search also recognizes labels in the selected language.
 
 <img src="screens/en/language.png" width="196" alt="Language choices"> <img src="screens/en/language-help.png" width="196" alt="Help with menu languages">
 
 **Device name and shortcuts**
 
-In **Device & controls → Device name**, choose a name of up to 16 characters. LXMF, RRC, BT Chat and ESP-NOW use it unless you set a separate name. You can hide the shortcut letters on app icons.
+In **Device → General → About → Device name**, choose a name of up to 16 characters. LXMF, RRC, BT Chat and ESP-NOW use it unless you set a separate name. In **Device → Keyboard & buttons**, you can hide the shortcut letters on app icons.
 
-<img src="screens/en/device.png" width="196" alt="Device and controls"> <img src="screens/en/device-name.png" width="196" alt="Device name">
+<img src="screens/en/device.png" width="196" alt="General"> <img src="screens/en/device-name.png" width="196" alt="Device name">
 
 ### Time zone and GNSS
 
-In **Device & controls → Date & time**, select your local time zone for the calendar and alarms. Enable the GNSS receiver to correct the clock from satellites. After a complete loss of power, check the time before setting an alarm.
+In **Device → General → Date & time**, select your local time zone for the calendar and alarms. Enable the GNSS receiver to correct the clock from satellites. After a complete loss of power, check the time before setting an alarm.
 
 <img src="screens/en/clock.png" width="196" alt="Date and time"> <img src="screens/en/time-zone.png" width="196" alt="Time zone">
 
@@ -786,7 +792,7 @@ Enable automatic NTP, check the sync status and choose a server by name or IPv4 
 
 ### Key feedback and defaults
 
-Set vibration and sound for typing and controls separately. Notification profiles remain independent. Choose `Restore defaults` to restore the initial button assignments.
+Open **Notifications → Sounds & haptics** to set vibration and sound for typing and controls separately. Notification profiles remain independent. Under **Device → Keyboard & buttons**, choose `Restore defaults` to restore the initial button assignments.
 
 <img src="screens/en/keys.png" width="196" alt="Key settings"> <img src="screens/en/keys-reset.png" width="196" alt="Restore defaults">
 
@@ -810,7 +816,7 @@ The power button acts on the power circuit. `RST` resets the hardware and cannot
 
 ### Authorize USB setup
 
-Connect a trusted computer, unlock the MAX and choose `Serial`. Select the port in the browser. On the MAX, open Device & controls → USB Configuration. Tap `Start` and confirm. The receiving window lasts two minutes and accepts one configuration.
+Connect a trusted computer, unlock the MAX and choose `Serial`. Select the port in the browser. On the MAX, open Connections → USB → Configure from computer. Tap `Start` and confirm. The receiving window lasts two minutes and accepts one configuration.
 
 <img src="screens/en/usb-settings.png" width="196" alt="USB configuration"> <img src="screens/en/usb-consent.png" width="196" alt="USB consent">
 
@@ -822,7 +828,7 @@ Check the received values on the MAX. Passwords and passphrases are hidden. Tap 
 
 ### Lighting and screen refresh
 
-Set the frontlight and keyboard lighting separately. If traces of an earlier screen remain, choose `Clean the screen` to force a full e-paper refresh.
+Adjust the frontlight in **Device → Display & text**. For the keyboard, open **Device → Keyboard & buttons → Keyboard light**. If traces of an earlier screen remain, choose `Clean the screen` to force a full e-paper refresh.
 
 <img src="screens/en/display.png" width="196" alt="Display and fonts"> <img src="screens/en/refresh.png" width="196" alt="Full display refresh">
 
@@ -846,13 +852,13 @@ Prepare a 240 × 320 one-bit monochrome BMP with [`scripts/lockscreen-wallpaper.
 
 **About**
 
-Open **Settings → Device & controls → About** to see the jacceOS version and modem model. Scroll past the credits to check the battery level and whether a microSD card is present.
+Open **Settings → Device → General → About** to see the jacceOS version and modem model. Scroll past the credits to check the battery level and whether a microSD card is present.
 
 <img src="screens/en/about.png" width="202" alt="About jacceOS">
 
 ### Restart and power off
 
-Use the power menu to restart or shut down. Unplug USB power for a full shutdown. The panel retains its last image without power. Hold the power button to start again.
+Open **Settings → Device → Restart & power off** to restart or shut down. Unplug USB power for a full shutdown. The panel retains its last image without power. Hold the power button to start again.
 
 <img src="screens/en/power.png" width="196" alt="Power menu"> <img src="screens/en/off.png" width="196" alt="Shutdown screen">
 
@@ -881,7 +887,7 @@ Press BOOT once on the lock screen. In sleep, the clock stops refreshing on scre
 
 ### LTE in Quick controls
 
-Tap the status bar, then the top-left tile. Choose your services or, with the modem on, open **Radio technology** to change your preference. The same services are available under **Settings → Mobile network → Voice & data**.
+Tap the status bar, then the top-left tile. Choose your services or, with the modem on, open **Network technology** to change your preference. The same services are available under **Settings → Connections → Cellular → Cellular services**.
 
 | Choice | Services on the MAX |
 | --- | --- |
@@ -902,7 +908,7 @@ Tap the status bar, then the top-left tile. Choose your services or, with the mo
 
 ### Connections
 
-For LoRa, Wi-Fi and BLE, open **Settings → Connections**. For the modem and SIM, open **Settings → Mobile network**. On a fresh setup, Wi-Fi, modem power and mobile data start off. Enable the links you need.
+Open **Settings → Connections** to turn on Wi-Fi, BLE, LoRa and GNSS. Select **Cellular** for the modem and SIM. On a fresh setup, Wi-Fi, modem power and mobile data start off. Enable the connections you need, then choose which one apps should try first in **Internet priority**.
 
 <img src="screens/en/connections.png" width="202" alt="Connections menu">
 
@@ -926,11 +932,11 @@ DHCP assigns the address and DNS automatically. For a manual configuration enter
 
 ### Modem and network registration
 
-Open **Settings → Mobile network** to check the current network and signal. If the modem is off, choose a service under **Voice & data**. To change networks, use an unlocked SIM and wait for calls and other modem operations to finish.
+Open **Settings → Connections → Cellular** to check the current network and signal. If the modem is off, choose a service under **Cellular services**. To change networks, use an unlocked SIM and wait for calls and other modem operations to finish.
 
-**Radio technology** sets the networks the modem may use. Choose **Automatic** for both 4G LTE and 2G GSM, **4G LTE only** for LTE cells or **2G GSM only** for GSM cells. Tap **Apply** to confirm. Calls on LTE alone require VoLTE. The GSM network negotiates GPRS or EDGE for data. There is no separate switch for either one. Available choices depend on the modem.
+**Network technology** sets the networks the modem may use. Choose **Automatic** for both 4G LTE and 2G GSM, **4G LTE only** for LTE cells or **2G GSM only** for GSM cells. Tap **Apply** to confirm. Calls on LTE alone require VoLTE. The GSM network negotiates GPRS or EDGE for data. There is no separate switch for either one. Available choices depend on the modem.
 
-The check mark shows the preference confirmed by the modem. **Current network** and the label at the top left of the signal bars show the detected technology. **2G** means GSM, **G** means GPRS, **E** means EDGE and **4G** means LTE. The label disappears if registration is lost or the modem reports conflicting information during a handover. To check internet access, look at **Data link** in **Modem diagnostics** and refresh a feed over mobile data with Wi-Fi off.
+The check mark shows the preference confirmed by the modem. **Current network** and the label at the top left of the signal bars show the detected technology. **2G** means GSM, **G** means GPRS, **E** means EDGE and **4G** means LTE. The label disappears if registration is lost or the modem reports conflicting information during a handover. To check internet access, look at **Data link** in **Diagnostics** and refresh a feed over mobile data with Wi-Fi off.
 
 **2G availability.** You need GSM coverage, access for your SIM and packet service from your carrier for data. A confirmed preference does not guarantee registration. If the modem stops responding after a 2G selection, the MAX may try to recover using **Automatic**. Check the actual network before relying on service.
 
@@ -939,63 +945,63 @@ The check mark shows the preference confirmed by the modem. **Current network** 
 1. Tap **Automatic** and confirm to let the modem and SIM choose.
 2. For manual selection, tap **Scan networks**. The modem checks its status, disconnects temporarily and tries to restore the previous selection after the search. **This may take several minutes and delay calls, including SOS.** Start when you can do without service.
 3. Check each network’s name, numeric code and technology. The same carrier can appear more than once. Tap a selectable network, confirm and wait for the result. Your SIM needs permission to join. Roaming charges may apply.
-4. Manual selection stays with that SIM. If you leave coverage, return to **Automatic**. If you still have no signal, check **Radio technology** too.
+4. Manual selection stays with that SIM. If you leave coverage, return to **Automatic**. If you still have no signal, check **Network technology** too.
 
-To choose a particular GSM network while allowing both radio technologies, leave **Radio technology → Automatic** selected. Under **Network selection → Scan networks**, choose your carrier’s **GSM** or **EDGE** entry and tap **Apply**. An available entry means the MAX detected the network. Wait for registration before using data. To let the modem choose freely again, set **Network selection** to **Automatic** as well.
+To choose a particular GSM network while allowing both radio technologies, leave **Network technology → Automatic** selected. Under **Network selection → Scan networks**, choose your carrier’s **GSM** or **EDGE** entry and tap **Apply**. An available entry means the MAX detected the network. Wait for registration before using data. To let the modem choose freely again, set **Network selection** to **Automatic** as well.
 
-If the modem shuts down unexpectedly, **Restart modem** lets you try again without changing your voice or data settings. For a voltage alert, check the battery and power first. If the modem is still on, wait for stable power before switching it off and back on in **Voice & data**.
+If the modem shuts down unexpectedly, **Restart modem** lets you try again without changing your voice or data settings. For a voltage alert, check the battery and power first. If the modem is still on, wait for stable power before switching it off and back on in **Cellular services**.
 
-Check **IMS and calls** for VoLTE availability. **Mobile data** includes [APN and connection settings](#apn-and-mobile-data), data usage and USB tethering.
+Check **Phone → Voice & IMS** for VoLTE availability. **Mobile data** includes [APN and connection settings](#apn-and-mobile-data) and **Data usage**.
 
-The 0.5d simulator shows sample networks.
+The screenshots show sample networks in the simulator.
 
-<img src="screens/en/radio-technology.png" width="196" alt="Radio technology"> <img src="screens/en/operator-scan.png" width="196" alt="Network selection"> <img src="screens/en/quick-gsm.png" width="196" alt="GSM quick controls">
+<img src="screens/en/radio-technology.png" width="196" alt="Network technology"> <img src="screens/en/operator-scan.png" width="196" alt="Network selection"> <img src="screens/en/quick-gsm.png" width="196" alt="GSM quick controls">
 
-If the modem stops responding during registration, open **Mobile network → Radio technology** or **Network selection → Recover mobile service**. Choose **Automatic** or **4G LTE only** and confirm. The modem saves this choice. The phone checks the SIM, applies the choice as soon as the modem responds and reads it back. Confirming the mode does not guarantee coverage. If a search succeeds but reconnection fails, the list stays visible with a warning until the session or SIM changes.
+If the modem stops responding during registration, open **Cellular → Network technology** or **Network selection → Network recovery**. Choose **Automatic** or **4G LTE only** and confirm. The modem saves this choice. The phone checks the SIM, applies the choice as soon as the modem responds and reads it back. Confirming the mode does not guarantee coverage. If a search succeeds but reconnection fails, the list stays visible with a warning until the session or SIM changes.
 
 <img src="screens/en/recover-network.png" width="196" alt="Mobile network recovery">
 
-<img src="screens/en/mobile.png" width="196" alt="Mobile network"> <img src="screens/en/modem-off.png" width="196" alt="Modem shutdown">
+<img src="screens/en/mobile.png" width="196" alt="Cellular"> <img src="screens/en/modem-off.png" width="196" alt="Modem shutdown">
 
 ### APN and mobile data
 
-1. Open **Settings → Mobile network → Mobile data → Access point** to check the profile. Before changing it, select **Voice & data → Voice and SMS**, finish any calls and wait for data to disconnect. Keep the modem on and the SIM unlocked.
+1. Open **Settings → Connections → Cellular → Mobile data → Access point** to check the profile. Before changing it, select **Cellular services → Voice and SMS**, finish any calls and wait for data to disconnect. Keep the modem on and the SIM unlocked.
 2. Choose **Recheck APN** for an automatic check or **Manual APN** to enter your carrier’s internet APN. Use up to 62 letters, digits, dots or hyphens. Leave out passwords, IMS and MMS profiles. Save and confirm. The radio may restart.
 3. Check the value read back from the modem, then enable the data services you want. **IPv4 for PPP** limits the profile to IPv4 and may interrupt IPv6 and VoLTE. Use **Recheck APN** to restore IPv4 and IPv6 on the saved profile.
 
 **On-demand mobile data**
 
-Select `Data only` or `Voice, SMS and data`. Choose `On demand` under `Settings → Mobile network → Mobile data → Connection`. If network priority allows, apps, syncs and messages queued for 15 seconds can start Data only. `Timed sync` is off by default. Choose 15 or 30 minutes, 1 hour or 2 hours.
+Select **Data only** or **Voice, SMS and data**. Choose **On demand** under **Settings → Connections → Cellular → Mobile data → Connection**. If your internet priority allows it, apps, syncs and messages queued for 15 seconds can start a mobile data session. **Periodic sync** is off by default. Choose 15 or 30 minutes, one hour or two hours. To keep the connection open, choose **Always on**, which uses more battery.
 
 <img src="screens/en/mobile-data.png" width="202" alt="Mobile data modes">
 
 ### SIM status, PIN and PUK
 
-Open **Settings → Mobile network → SIM**. Refresh SIM information to check the network, provider and remaining attempts where available. Enter the SIM PIN when requested. To unblock the SIM use the carrier’s PUK and confirm a new PIN. Repeated mistakes can permanently block the card.
+Open **Settings → Connections → Cellular → SIM**. Refresh SIM information to check the network, provider and remaining attempts where available. Enter the SIM PIN when requested. To unblock the SIM use the carrier’s PUK and confirm a new PIN. Repeated mistakes can permanently block the card.
 
 <img src="screens/en/sim.png" width="182" alt="SIM status"> <img src="screens/en/sim-pin.png" width="182" alt="SIM PIN"> <img src="screens/en/sim-puk.png" width="182" alt="SIM PUK">
 
 **Modem diagnostics**
 
-Under **Settings → Mobile network → Modem diagnostics** choose Radio, SMS, Recent events, Modem software, Access point or IMS and calls. Refresh the readings as needed. The image shows simulated data.
+Open **Settings → Connections → Cellular → Diagnostics**. Check the carrier, active technology, data link, APN and VoLTE availability. For details, select **Network & signal**, **Registration**, **SMS** or **Recent events**. Refresh the readings as needed.
 
 <img src="screens/en/modem.png" width="202" alt="Simulated modem diagnostics">
 
 ### Modem software
 
-Open **Settings → Mobile network → Modem diagnostics → Modem software** to read the model and revision. Tap **Modem capabilities** to see which commands the modem recognized. **+** means available, **−** unavailable and **?** untested. Support for a GSM or IMS command does not guarantee network service.
+Open **Settings → Connections → Cellular → Modem** to read the model and revision. Tap **Supported features** to see which commands the modem recognized. **+** means available, **−** unavailable and **?** untested. Support for a GSM or IMS command does not guarantee network service.
 
 Updating jacceOS leaves modem software unchanged. To update the modem, obtain an official LFOTA differential package, called a *delta*, for the exact hardware variant, source revision and target revision. Downgrades and branch changes require a dedicated delta and manufacturer approval. A full MADL image requires the modem’s native USB port. Never use it as a delta.
 
-1. Finish calls, SIM operations and tethering. Select **Voice & data → Voice and SMS**, wait for data to disconnect and connect USB with the battery at 60% or higher. Maintenance suspends all calls, including emergency calls. Keep another phone available.
-2. Choose one transfer method.
+1. Finish calls, SIM operations and tethering. Select **Cellular services → Voice and SMS**, wait for data to disconnect and connect USB with the battery at 60% or higher. Maintenance suspends all calls, including emergency calls. Keep another phone available.
+2. Open **Modem → Firmware** and choose one transfer method.
    - **From microSD**, prepare `/lfota.bin` and `/jacce/lfota.txt` with the [maintenance utility](baseband-cli.md) and choose **Check microSD delta**. If the manifest specifies an HTTPS address, you can instead check the date, time and connection and choose **Download delta**. Check **Verified target** before choosing **Install delta → Start**.
    - **Over serial**, select **Serial**, close other programs using the port and tap **Baseband USB → Start**. Run `scripts/jacce-baseband.py` with `--port` and the port name. Add `--offline` to read only the revision and LFOTA support. For a transfer, follow the [catalog instructions](baseband-cli.md#con-il-computer). Authorize each new session on the MAX.
 3. Before writing, compare the operation, revisions and SHA-256 on the display with information obtained from the supplier through an independent channel. If all details match, hold **BOOT** for 3 seconds within 90 seconds. When in doubt, let the prompt expire. Keep power, cable and card connected until the final revision check.
 
 ### AT console
 
-Open **Settings → Mobile network → AT console**. **Command list** offers 30 queries in five groups. You can also type or edit a single line of up to 160 ASCII characters. Use uppercase for the command name. Try `AT+CSQ` for signal strength or `AT+CGPADDR=1` for the IP address of the first context. Tap **Send** and read the reply. Support varies by modem version.
+Open **Settings → Connections → Cellular → Modem → AT console**. **Command list** offers 30 queries in five groups. You can also type or edit a single line of up to 160 ASCII characters. Use uppercase for the command name. Try `AT+CSQ` for signal strength or `AT+CGPADDR=1` for the IP address of the first context. Tap **Send** and read the reply. Support varies by modem version.
 
 <img src="screens/en/at-console.png" width="196" alt="AT command"> <img src="screens/en/at-groups.png" width="196" alt="Command categories"> <img src="screens/en/at-reply.png" width="196" alt="Modem response">
 
@@ -1009,9 +1015,13 @@ Enter a carrier-provided code to query a service. Read the reply or cancel the r
 
 **Data usage**
 
-Check PPP bytes received and sent over the mobile network. Lifetime, current month and resettable totals are separate. `Reset counter` clears only the resettable figure. The monthly total needs a valid date. Counts exclude Wi-Fi, voice and SMS and can differ from carrier billing.
+Open **Cellular → Mobile data → Data usage**. Check PPP bytes received and sent over the mobile network. Lifetime, current month and resettable totals are separate. `Reset counter` clears only the resettable figure. The monthly total needs a valid date. Counts exclude Wi-Fi, voice and SMS and can differ from carrier billing.
 
 <img src="screens/en/data-totals.png" width="196" alt="Received and transmitted bytes"> <img src="screens/en/data-reset.png" width="196" alt="Confirm partial reset">
+
+**USB tethering**
+
+With mobile data active and the USB cable connected, finish calls and modem operations. In **Settings → Connections → USB → USB tethering**, choose **RNDIS** or **ECM** according to your computer’s support, then confirm. Sharing stops USB serial and may incur data charges. To stop sharing, reopen the same option and confirm the restart.
 
 [↑ Contents](#contents) · [Italiano](guide.it.md#10-wi-fi-lte-e-sim) · [Español](guide.es.md#10-wi-fi-lte-y-sim)
 
@@ -1021,53 +1031,53 @@ Check PPP bytes received and sent over the mobile network. Lifetime, current mon
 
 ### Gravity and Reticulum routes
 
-Open **Settings → Connections → Reticulum → Advanced → Gravity**. Enter a signed 32-bit integer for **LoRa**, **TCP via Wi-Fi** and **TCP via LTE**, then tap **Save**. All three default to `0`. Keep them at zero to use the default route preferences.
+Open **Settings → Connections → Reticulum → Routing**. Enter a signed 32-bit integer for **LoRa**, **TCP via Wi-Fi** and **TCP via LTE**, then tap **Save**. All three default to `0`. Keep them at zero to use the default route preferences.
 
 In this example, LoRa is set to `1`, TCP via Wi-Fi to `2` and TCP via LTE to `-1`. On equivalent routes the MAX favors TCP over LoRa when using Wi-Fi, and LoRa over TCP when using LTE.
 
-When two announces have the same emission timestamp and the new route has the same number of hops or fewer, a strictly higher Gravity value can make the new route preferable. A newer announce still takes priority. **Uplink priority** selects the IP connection separately. Only the active uplink counts for TCP.
+When two announces have the same emission timestamp and the new route has the same number of hops or fewer, a strictly higher Gravity value can make the new route preferable. A newer announce still takes priority. **Connections → Internet priority** selects the IP connection separately. Only the active uplink counts for TCP.
 
 <img src="screens/en/quick-controls.png" width="196" alt="Quick controls with voice, SMS and data"> <img src="screens/en/gravity.png" width="196" alt="Gravity for LoRa and TCP">
 
 ### LoRa radio and profile
 
-You can leave reception on and disable transmission separately. Check the region, frequency, bandwidth, spreading factor and coding rate. Nodes need compatible parameters. This page shows the radio profile set in the firmware.
+Open **Settings → Connections → LoRa**. You can leave reception on and disable transmission separately. Check the region, frequency, bandwidth, spreading factor and coding rate. Nodes need compatible parameters. This page shows the radio profile set in the firmware.
 
 <img src="screens/en/lora.png" width="196" alt="LoRa radio settings"> <img src="screens/en/lora-profile.png" width="196" alt="Radio profile">
 
 **Antenna and power**
 
-If using SMA, connect an antenna suited to the band before selecting it. Check the antenna, radiated power and airtime allowed in your location before enabling transmission. Values shown are simulator examples.
+Open **Connections → LoRa** for **Transmit power** and **Antenna**. If using SMA, connect an antenna suited to the band before selecting it. Check the antenna, radiated power and airtime allowed in your location before enabling transmission. Values shown are simulator examples.
 
 <img src="screens/en/lora-power.png" width="196" alt="Transmit power"> <img src="screens/en/lora-antenna.png" width="196" alt="Antenna choices">
 
 **Identity and announces**
 
-Review the LXMF name and address. Advertise the node every 30 minutes or every one, two or six hours. If you turn periodic announces off, you can still send one manually from the LXMF node panel.
+Open **Connections → Reticulum**. Review the LXMF name and address. In **Announcements**, advertise the node every 30 minutes or every one, two or six hours. If you turn periodic announces off, you can still send one manually from the LXMF node panel.
 
 <img src="screens/en/reticulum.png" width="196" alt="Reticulum settings"> <img src="screens/en/announce.png" width="196" alt="Announce interval">
 
 ### TCP transport node
 
-Open Connections → Reticulum → Reticulum over IP and enter the host and port supplied by the operator. This link carries Reticulum traffic. To join a room you must also choose an RRC hub. Clear the host field to remove the TCP node.
+Open Settings → Connections → Reticulum → IP transport and enter the host and port supplied by the operator. This link carries Reticulum traffic. To join a room you must also choose an RRC hub. Clear the host field to remove the TCP node.
 
 <img src="screens/en/reticulum-ip.png" width="196" alt="Reticulum over IP"> <img src="screens/en/tcp-node.png" width="196" alt="TCP transport details">
 
-**Uplink priority**
+**Internet priority**
 
-Prefer Wi-Fi or LTE and keep the other as a fallback, or restrict traffic to just one. Reticulum uses one IP uplink at a time.
+Open **Settings → Connections → Internet priority**. Check the active connection, then choose which link to try first, Wi-Fi or cellular. You can also restrict access to one of them. The choice applies to all apps. Enable each connection separately. Reticulum uses one IP link at a time.
 
-<img src="screens/en/uplink.png" width="202" alt="Uplink priority">
+<img src="screens/en/uplink.png" width="202" alt="Internet priority">
 
 **Propagation node**
 
-Automatic selection looks for a node that can store LXMF messages while you are unreachable. Check which node was found and tap `Sync now` to retrieve messages without waiting for a scheduled sync.
+Open **Reticulum → Propagation node**. Automatic selection looks for a node that can store LXMF messages while you are unreachable. Check which node was found and tap `Sync now` to retrieve messages without waiting for a scheduled sync.
 
 <img src="screens/en/propagation.png" width="202" alt="Propagation sync">
 
 ### IFAC access codes
 
-In Advanced, set the network name and passphrase separately for LoRa and TCP. Match the other nodes on each interface. Leave both fields empty to disable IFAC for that interface.
+In **Connections → Reticulum → Security**, set the network name and passphrase separately for LoRa and TCP. Match the other nodes on each interface. Leave both fields empty to disable IFAC for that interface.
 
 <img src="screens/en/ifac-lora.png" width="196" alt="LoRa IFAC"> <img src="screens/en/ifac-tcp.png" width="196" alt="TCP IFAC">
 
@@ -1075,7 +1085,7 @@ In Advanced, set the network name and passphrase separately for LoRa and TCP. Ma
 
 Requiring stamps discards announces and path requests without a valid stamp. Ratchets are required by default, so messages addressed to you must use a ratchet key except over an established link. Some peers may be incompatible.
 
-<img src="screens/en/reticulum-advanced.png" width="196" alt="Advanced Reticulum options"> <img src="screens/en/ratchet-help.png" width="196" alt="Stamp and ratchet help">
+<img src="screens/en/reticulum-advanced.png" width="196" alt="Security"> <img src="screens/en/ratchet-help.png" width="196" alt="Stamp and ratchet help">
 
 [↑ Contents](#contents) · [Italiano](guide.it.md#11-lora-e-impostazioni-reticulum) · [Español](guide.es.md#11-ajustes-de-lora-y-reticulum)
 
@@ -1087,19 +1097,19 @@ Requiring stamps discards announces and path requests without a valid stamp. Rat
 
 <img src="screens/en/lockscreen.png" width="158" alt="Lock screen"> <img src="screens/en/lock-message.png" width="158" alt="Notification"> <img src="screens/en/unlock.png" width="158" alt="Unlock"> <img src="screens/en/lock-opened.png" width="158" alt="Message">
 
-- **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap the card, drag the arrow to the right, then enter your PIN to open the selected message. In **Settings → Alerts & SOS → Notifications → Home & lock screen**, choose hidden, counts only or a text preview.
+- **Lock screen notifications.** The wallpaper stays clear until there is an alert. Tap the card, drag the arrow to the right, then enter your PIN to open the selected message. In **Settings → Notifications → Banners & previews**, choose hidden, counts only or a text preview.
 
 When the MAX is unlocked, choose **Tap for details** on a long system alert to read the full text. Message alerts open the conversation.
 
 ### Alerts and SOS
 
-Open Notifications to manage calls, messages, rooms and device alerts. The panel also lets you mute audio and choose whether to display message banners. Configured vibration stays active while muted if `Energy management → Sound & vibration → Vibration` is on.
+Open **Settings → Notifications**. Under **Sounds & haptics**, adjust sound and vibration for the device and choose your key feedback. Muted alerts can still vibrate if vibration is on both here and in the event profile.
 
-<img src="screens/en/alerts.png" width="196" alt="Alerts and SOS"> <img src="screens/en/notifications.png" width="196" alt="Notification settings">
+<img src="screens/en/alerts.png" width="196" alt="Notifications"> <img src="screens/en/notifications.png" width="196" alt="Notification settings">
 
 **Previews**
 
-Under Home & lock screen, hide notifications, show counts or include a text preview. The e-paper display can retain its last image while asleep.
+In **Banners & previews**, choose whether to show message banners. On the lock screen, hide notifications, show counts only or include a line of text. The e-paper display can retain its last image while asleep.
 
 <img src="screens/en/lock-settings.png" width="196" alt="Notifications"> <img src="screens/en/lock-options.png" width="196" alt="Previews">
 
@@ -1111,31 +1121,31 @@ Open an event and select silent, sound only, vibration only or both. Use `Test` 
 
 **SMS, LXMF and BT Chat**
 
-Give cellular texts, private mesh messages and BT Chat distinct alerts. You can identify a channel from the sound or rhythm even while the screen is locked.
+Open **Notifications → Messages**. Give cellular texts, private mesh messages and BT Chat distinct alerts. You can identify a channel from the sound or rhythm even while the screen is locked.
 
 <img src="screens/en/alert-sms.png" width="182" alt="SMS profile"> <img src="screens/en/alert-lxmf.png" width="182" alt="LXMF profile"> <img src="screens/en/alert-bluetooth.png" width="182" alt="BT Chat profile">
 
 **RRC room profiles**
 
-Set a common profile and customize individual rooms after joining. jacceOS stores up to 12 overrides by hub address and room name. Restore the channel default to remove an override.
+Open **Notifications → RRC channels**. Set a common profile and customize individual rooms after joining. jacceOS stores up to 12 overrides by hub address and room name. Restore the channel default to remove an override.
 
 <img src="screens/en/room-alerts.png" width="196" alt="Room overrides"> <img src="screens/en/alert-rrc.png" width="196" alt="RRC profile">
 
 **Incoming and missed calls**
 
-Set a ringtone and a separate missed-call alert. While ringing, press a physical key to silence the alert without answering.
+Open **Notifications → Calls**. Set a ringtone and a separate missed-call alert. While ringing, press a physical key to silence the alert without answering.
 
 <img src="screens/en/alert-call.png" width="196" alt="Incoming call profile"> <img src="screens/en/alert-missed.png" width="196" alt="Missed call profile">
 
 **Battery and charging**
 
-In Device alerts, distinguish a low battery from the start of charging. Leave one silent and assign a vibration or tune to the other.
+In **Notifications → System alerts**, distinguish a low battery from the start of charging. Leave one silent and assign a vibration or tune to the other.
 
 <img src="screens/en/device-alerts.png" width="196" alt="Device alert profiles"> <img src="screens/en/alert-battery.png" width="196" alt="Low battery profile">
 
 **Warnings, falls and send failures**
 
-Customize public warning, possible fall and failed-send alerts. The profile controls how you are notified. Set up fall detection and recipients separately on the Emergency page.
+Open **System alerts** to set alerts for public warnings or possible falls. For a failed send, open **Messages → Delivery failed**. Set up fall detection and recipients separately in **Emergency & SOS**.
 
 <img src="screens/en/alert-public.png" width="182" alt="Public warning profile"> <img src="screens/en/alert-fall.png" width="182" alt="Fall profile"> <img src="screens/en/alert-failed.png" width="182" alt="Send failure profile">
 
@@ -1183,7 +1193,7 @@ Alternate pulses and pauses of 60–1,500 milliseconds each. For instance, `250,
 
 ### microSD backup
 
-Insert a writable microSD before startup. Connect power and check that the battery is at least 20% charged and at 3.5 V or higher. Save your changes and finish calls, recordings, chat sessions and transfers. Open **Settings → Security & privacy → microSD backup**. Stay on this page while the MAX reads the settings. The maintenance restart pauses phone service and radios. Keep power connected and the card inserted until the lock screen returns.
+Insert a writable microSD before startup. Connect power and check that the battery is at least 20% charged and at 3.5 V or higher. Save your changes and finish calls, recordings, chat sessions and transfers. Open **Settings → Device → Backup & restore**. Stay on this page while the MAX reads the settings. The maintenance restart pauses phone service and radios. Keep power connected and the card inserted until the lock screen returns.
 
 <img src="screens/en/backup-menu.png" width="196" alt="microSD backup"> <img src="screens/en/backup-restore.png" width="196" alt="Current and backup codes"> <img src="screens/en/backup-confirm.png" width="196" alt="Confirm restore">
 
@@ -1191,7 +1201,7 @@ Insert a writable microSD before startup. Connect power and check that the batte
 2. Choose **Restore backup** and enter both the current passcode and the backup passcode, even if they match. Set a local passcode first on a new MAX. Confirm only after checking the card. Newer data will be lost.
 3. Unlock with **the backup passcode**. Reopen this page to see the result. If recovery is pending, reinsert the same card, connect power and let the MAX finish.
 
-Version 0.5d saves settings and data in one encrypted **JBK5** text file, `/jacce.txt`. Keep a second copy in a secure place and transfer the file without editing it or converting line endings. Only if the file is absent does the MAX look for `/jacce.jbk` in formats JBK1 through JBK4. Restoring also reinstates automatic call recording rules previously authorized and active in the backup.
+Version 0.5e saves settings and data in one encrypted **JBK5** text file, `/jacce.txt`. Keep a second copy in a secure place and transfer the file without editing it or converting line endings. Only if the file is absent does the MAX look for `/jacce.jbk` in formats JBK1 through JBK4. Restoring also reinstates automatic call recording rules previously authorized and active in the backup.
 
 **APN and call volume.** With the original SIM inserted, jacce reads both automatically after confirmation. No call or manual APN entry is required. If the modem was off, it may briefly turn on and connect to the network. Radio silence keeps it off and allows only previously verified values. You can cancel during the read. The SIM profile also stores the radio technology and automatic or manual network selection. An older archive cannot recover settings it never recorded.
 
@@ -1199,14 +1209,14 @@ Restoring replaces settings, identities, keys, messages, internal data and the e
 
 ### Moving to a new generation
 
-1. Create a fresh backup with 0.5d and check the result on the backup page. Set the original card aside. For the first startup, prepare another microSD with only `/jacce.txt` and enough free space to reconstruct the data.
-2. To move from a 4 MiB to an 8 MiB application slot, follow the installation instructions for the target release. It must explicitly support **JBK5** and 0.5d data. An app-only update keeps the existing partition layout.
+1. Create a fresh backup with 0.5e and check the result on the backup page. Set the original card aside. For the first startup, prepare another microSD with only `/jacce.txt` and enough free space to reconstruct the data.
+2. To move from a 4 MiB to an 8 MiB application slot, follow the installation instructions for the target release. It must explicitly support **JBK5** and 0.5e data. An app-only update keeps the existing partition layout.
 3. Create a local passcode if prompted, restore the backup and unlock the MAX with the backup passcode. Check messages, identities, LoRa settings, alarms and recordings. Avoid running two devices with the same identity at the same time.
 4. The backup page shows the local result and modem status separately. With the original SIM inserted and the modem on, wait for the APN, IP family and network preferences to be checked before using data or making calls. For multiple profiles, insert each SIM in turn. A profile remains pending until its matching SIM is present.
 
 ### Automatic lock
 
-In Security & privacy → Screen lock, choose 30 seconds, one minute or five minutes. To lock immediately, use `Lock now` or BOOT with its default assignment.
+In **Device → Security & privacy → Auto-lock**, choose 30 seconds, one minute or five minutes. To lock immediately, use `Lock now` or BOOT with its default assignment.
 
 <img src="screens/en/security.png" width="196" alt="Security menu"> <img src="screens/en/lock-timeout.png" width="196" alt="Lock timeout">
 
@@ -1224,13 +1234,13 @@ The lock restricts access to the interface. jacceOS encrypts new phone journal e
 
 ### Radio silence
 
-Blocks new LoRa transmissions, turns off Wi-Fi and requests modem shutdown. A LoRa transmission already in progress may finish. A confirmed emergency call can temporarily reactivate the modem.
+Turn on **Settings → Connections → Radio silence** to block new LoRa transmissions, turn off Wi-Fi and request modem shutdown. A LoRa transmission already in progress may finish. A confirmed emergency call can temporarily reactivate the modem.
 
-<img src="screens/en/privacy.png" width="196" alt="Privacy controls"> <img src="screens/en/privacy-help.png" width="196" alt="Radio silence help">
+<img src="screens/en/privacy.png" width="196" alt="Radio silence"> <img src="screens/en/privacy-help.png" width="196" alt="Radio silence help">
 
 **Voice-note microphone**
 
-Disable new voice-note recordings. This software setting leaves the microphone physically connected. The modem handles the call microphone separately.
+Open **Device → Microphone & voice notes**. Disable new voice-note recordings. This software setting leaves the microphone physically connected. The modem handles the call microphone separately.
 
 <img src="screens/en/microphone-help.png" width="202" alt="Microphone help">
 
@@ -1245,7 +1255,7 @@ Disable new voice-note recordings. This software setting leaves the microphone p
 
 **Emergency contact**
 
-Select a number from Contacts or enter 6–15 digits with an optional leading `+`. This contact is used by the SOS slider and, if enabled, by fall alert texts. The number stays hidden on the locked screen.
+Open **Settings → Notifications → Emergency & SOS**. Select a number from Contacts or enter 6–15 digits with an optional leading `+`. This contact is used by the SOS slider and, if enabled, by fall alert texts. The number stays hidden on the locked screen.
 
 <img src="screens/en/emergency-contact.png" width="196" alt="Select phone contact"> <img src="screens/en/emergency-number.png" width="196" alt="Emergency phone number">
 
@@ -1269,7 +1279,7 @@ To dial from the PIN screen, tap [Emergency](#emergency). The call uses the cell
 
 ### Fall detection
 
-Set at least one recipient and choose SMS, LXMF or both. The sensor looks for reduced acceleration followed by impact and stillness. It can miss a fall or trigger when the device is dropped. It is not a medical device.
+Open **Notifications → Emergency & SOS**. Set at least one recipient and choose SMS, LXMF or both. The sensor looks for reduced acceleration followed by impact and stillness. It can miss a fall or trigger when the device is dropped. It is not a medical device.
 
 <img src="screens/en/fall-alerts.png" width="202" alt="Fall alert options">
 

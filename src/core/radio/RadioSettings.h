@@ -1,17 +1,28 @@
 #pragma once
 
 #include "config/UserConfig.h"
+#include "radio/RnodePreamble.h"
 
 enum class RadioApply : uint8_t { Applied, Pending, RebootRequired, Unavailable };
 
+inline long radioPreamble(const UserSettings& settings) {
+    const long minimum = RnodePreamble::symbols(settings.loraSF, settings.loraBW, settings.loraCR);
+    return settings.loraPreamble > minimum ? settings.loraPreamble : minimum;
+}
+
 template<class Radio>
-bool radioSettingsMatch(Radio& radio, const UserSettings& settings) {
+bool radioNetworkMatches(Radio& radio, const UserSettings& settings) {
     return radio.getFrequency() == settings.loraFrequency &&
            radio.getSpreadingFactor() == settings.loraSF &&
            radio.getSignalBandwidth() == settings.loraBW &&
-           radio.getCodingRate4() == settings.loraCR &&
+           radio.getCodingRate4() == settings.loraCR;
+}
+
+template<class Radio>
+bool radioSettingsMatch(Radio& radio, const UserSettings& settings) {
+    return radioNetworkMatches(radio, settings) &&
            radio.getTxPower() == settings.loraTxPower &&
-           radio.getPreambleLength() == settings.loraPreamble;
+           radio.getPreambleLength() == radioPreamble(settings);
 }
 
 template<class Radio>
@@ -21,7 +32,7 @@ void writeRadioSettings(Radio& radio, const UserSettings& settings, bool enterRx
     radio.setSignalBandwidth(settings.loraBW);
     radio.setCodingRate4(settings.loraCR);
     radio.setTxPower(settings.loraTxPower);
-    radio.setPreambleLength(settings.loraPreamble);
+    radio.setPreambleLength(radioPreamble(settings));
     if (enterRx) radio.receive();
 }
 
@@ -31,9 +42,9 @@ void applyRadioSettings(Radio& radio, const UserSettings& settings) {
     if (!radioSettingsMatch(radio, settings)) writeRadioSettings(radio, settings);
 }
 
-template<class Radio, class Owner>
+template<class Radio, class Owner, class NetworkChanged>
 RadioApply applyLiveRadioSettings(Radio& radio, Owner& owner, const UserSettings& settings,
-                                 bool accepting = true) {
+                                 bool accepting, NetworkChanged networkChanged) {
     if (!accepting) { owner.pauseForReconfigure(false); return RadioApply::Unavailable; }
     if (!radio.isRadioOnline()) { owner.pauseForReconfigure(false); return RadioApply::Unavailable; }
     if (!owner.isOnline()) {
@@ -47,6 +58,12 @@ RadioApply applyLiveRadioSettings(Radio& radio, Owner& owner, const UserSettings
     owner.pauseForReconfigure(true);
     if (!owner.canReconfigure()) return RadioApply::Pending;
 
+    // Keep admission paused until the old paths and link leases are retired.
+    if (!radioNetworkMatches(radio, settings)) {
+        const bool ready = owner.beginNewNetwork();
+        networkChanged();
+        if (!ready) return RadioApply::Unavailable;
+    }
     writeRadioSettings(radio, settings);
     owner.pauseForReconfigure(false);
     if (!radio.isRadioOnline()) return RadioApply::Unavailable;

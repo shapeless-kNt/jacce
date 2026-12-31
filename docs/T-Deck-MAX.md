@@ -1,25 +1,38 @@
-# jacceOS 0.5d su T-Deck MAX
+# jacceOS 0.5e su T-Deck MAX
 
-Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Dispositivo e tasti → Info** identifica il profilo dell’applicazione. **Diagnostica modem** mostra il modello e la revisione letti dal modulo.
+Il profilo `JACCE:TDECKMAX:A7682E:V1` è destinato alla [scheda MAX](https://wiki.lilygo.cc/products/t-deck-series/t-deck-max/) con ESP32-S3, 16 MiB di flash, 8 MiB di PSRAM QSPI e modem **A7682E**. Confronta la variante della scheda e il modello del modem prima di scegliere l’immagine. **Impostazioni → Dispositivo → Generali → Info** identifica il profilo dell’applicazione. **Impostazioni → Connessioni → Cellulare → Modem** mostra il modello e la revisione letti dal modulo.
 
 **Lascia la batteria collegata anche quando usi l’USB.** Il modem dipende dalla batteria, come indicato nella [configurazione della scheda](https://github.com/Xinyuan-LilyGO/T-Deck-MAX/blob/64a94511ce8180d8b9fe9a755d48f5b24d874fa9/platformio.ini). La disponibilità di chiamate, SMS e dati dipende dalla rete, dalla SIM e dal firmware del modem. Per le emergenze tieni disponibile un telefono affidabile. Non effettuare chiamate di prova al 112.
+
+## Blocco e sblocco
+
+Parti dal pomello rotondo a sinistra e trascinalo verso destra. Sul quadrante bloccato, un tocco sul binario, sulle anteprime o sui tasti tattili non avvia il gesto, non produce vibrazioni e non apre le notifiche. La tastiera fisica resta a luce spenta con la scansione sospesa. Se hai cominciato il gesto fuori dal pomello, solleva il dito prima di riprovare.
+
+Quando compare il tastierino del PIN, inserisci la prima cifra entro 5 secondi. Il tasto di cancellazione a sinistra dello **0** elimina una cifra alla volta. Se il campo è già vuoto torna subito al blocco. Le chiamate, le sveglie e il menu di emergenza a cinque pressioni del tasto fisico conservano i propri comandi. **Riposo** è uno stato separato. Per i dettagli sul risveglio vedi [Energia](energy.md#cpu-e-periferiche).
 
 ## Connessione e servizi
 
 Con il Wi-Fi connesso, controlla il segnale in dBm in **Impostazioni → Connessioni → Wi-Fi**. Le tacche della barra di stato usano le [stesse soglie](../src/ui/WifiSignal.h).
 
-Tocca la barra di stato. Il riquadro LTE passa da **LTE off** a **LTE dati**, **LTE voce**, **LTE v+d** e di nuovo **LTE off**. Per scegliere direttamente apri **Impostazioni → Connessioni → Rete mobile → Modalità LTE**. Durante una chiamata o con il silenzio radio attivo il riquadro non cambia modalità.
+Con il MAX sbloccato tocca la barra di stato, poi il riquadro cellulare. Puoi scegliere direttamente i servizi, come in **Impostazioni → Connessioni → Cellulare → Servizi cellulari**. Il riquadro indica la famiglia della rete quando il modem è registrato. Attendi la fine delle chiamate e delle operazioni del modem e verifica che **Silenzio radio** sia disattivato.
 
-| Controlli rapidi | Modalità LTE | Servizi sul MAX |
+| Controlli rapidi in rete | Servizi cellulari | Effetto sul MAX |
 | --- | --- | --- |
-| **LTE off** | No | Modem spento. |
-| **LTE dati** | Solo dati | Servizi dati. Puoi leggere gli SMS salvati. Chiamate ordinarie in uscita e invio di SMS sono disattivati. |
-| **LTE voce** | Voce e SMS | Chiamate e SMS. Il MAX evita le sessioni dati mobili PPP. |
-| **LTE v+d** | Voce, SMS e dati | Chiamate, SMS e dati mobili. |
+| **Spento** | Spento | Modem spento. |
+| **LTE dati** o **GSM dati** | Solo dati | Servizi dati. Puoi leggere gli SMS salvati. Chiamate ordinarie in uscita e invio di SMS sono disattivati. |
+| **LTE voce** o **GSM voce** | Voce e SMS | Chiamate e SMS. Il MAX evita le sessioni dati mobili PPP. |
+| **LTE v+d** o **GSM v+d** | Voce, SMS e dati | Chiamate, SMS e dati mobili. |
 
-In **Solo dati**, la rete può comunque inoltrare chiamate e messaggi. Il MAX silenzia le chiamate entranti senza rifiutarle e conserva gli SMS senza avvisi. Le chiamate possono risultare perse. Per chiamare e inviare SMS scegli **LTE voce** o **LTE v+d**. I comandi di emergenza restano disponibili, con i limiti di copertura e servizio indicati sopra.
+In **Solo dati**, la rete può comunque inoltrare chiamate e messaggi. Il MAX silenzia le chiamate entranti senza rifiutarle e conserva gli SMS senza avvisi. Le chiamate possono risultare perse. Per chiamare e inviare SMS scegli **Voce e SMS** o **Voce, SMS e dati**. I comandi di emergenza restano disponibili, con i limiti di copertura e servizio indicati sopra.
 
-Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem** oppure **Impostazioni → Connessioni → SIM → Diagnostica modem**. Nella schermata **Modem**, usa il pulsante di aggiornamento per leggere lo stato corrente e **Vai alla sezione** per raggiungere i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile.
+In **Cellulare** trovi due scelte indipendenti.
+
+- **Tecnologia di rete** propone i modi disponibili sul modem, come **Automatico**, **Solo LTE 4G** e **Solo GSM 2G**. GPRS ed EDGE dipendono dalla rete GSM e dal servizio dati. Il simbolo sul segnale indica la tecnologia rilevata durante la registrazione. La preferenza selezionata può essere diversa dalla rete attiva.
+- **Selezione rete** permette di scegliere **Automatico** per l’operatore oppure **Cerca reti** e poi una rete compatibile con la tecnologia scelta e con la SIM. La presenza nell’elenco non garantisce il permesso di registrarsi.
+
+**Ripristino rete.** In 2G il modem può spegnersi o smettere di rispondere. In questo caso il MAX può tentare il ritorno alla selezione automatica della tecnologia. Se compare **Ripristino rete**, apri **Tecnologia di rete** e scegli **Automatico** o **Solo LTE 4G** per il successivo avvio del modem. Su LTE le chiamate richiedono VoLTE. Controlla separatamente che **Selezione rete** sia su **Automatico** se vuoi lasciare al modem anche la scelta dell’operatore.
+
+Apri **Impostazioni → Connessioni → Cellulare → Diagnostica**. Aggiorna i dati e apri **Rete e segnale**, **Registrazione**, **SMS** o **Eventi recenti** per i dettagli. Un valore sconosciuto indica che manca una risposta utilizzabile. Per il modello e la revisione apri **Cellulare → Modem**. Per la fonia apri **Cellulare → Telefono → Voce e IMS**.
 
 | Campo | Come leggerlo |
 | --- | --- |
@@ -76,10 +89,10 @@ Il firmware legge il contesto Internet 1 con `AT+CGDCONT?` e, quando disponibile
 
 Per la [ricerca locale](apn-directory.md) jacceOS usa la rete di origine della SIM e il nome del fornitore, se disponibile. Ricava il codice di rete da `AT+CIMI` e dalla lunghezza del codice operatore in `EF_AD`. Se la lunghezza manca, può usare il codice numerico di `AT+COPS?` solo quando coincide con il prefisso della SIM e `CEREG` conferma la registrazione sulla rete di origine. Se all’avvio mancano dati, può ripetere una volta la ricerca al primo aggancio LTE.
 
-1. In **Diagnostica modem** scegli **Vai alla sezione → Dati mobili** e controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
-2. Per modificare il profilo, termina le chiamate, scegli **Rete mobile → Modalità LTE → Voce e SMS** e torna alla sezione **Dati mobili** della diagnostica. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
+1. Apri **Impostazioni → Connessioni → Cellulare → Dati cellulare → Punto di accesso** e controlla **APN Internet** e **PDP 1**. Le indicazioni rete, salvato, SIM e manuale identificano la fonte del nome.
+2. Per modificare il profilo, termina le chiamate, scegli **Cellulare → Servizi cellulari → Voce e SMS** e torna a **Dati cellulare → Punto di accesso**. **Ricontrolla APN** ripete la selezione automatica e può riavviare la radio anche se il profilo è già corretto. **APN manuale** permette di specificare il nome Internet confermato dal fornitore. Consulta le [istruzioni APN](apn-directory.md) per i vincoli e l’opzione IPv4 per PPP.
 3. Attendi il riaggancio prima di usare i servizi mobili. Il cambio può passare per `AT+CFUN=0` e `AT+CFUN=1`. Il firmware rilegge il profilo e verifica la SIM. Un risultato incerto richiede un controllo del profilo attuale. I contesti protetti, il contesto 8 e il centro servizi SMS restano invariati.
-4. Controlla **Radio / IMS** nella sezione **Dati mobili** e **IMS registrato** nel riepilogo in alto. Scegli **Vai alla sezione → IMS e chiamate** per verificare **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
+4. Controlla **Radio / IMS** in **Punto di accesso** e **IMS registrato** in **Cellulare → Diagnostica**. Apri **Cellulare → Telefono → Voce e IMS** per verificare **Voce IMS**. Se compare **Attiva IMS**, puoi richiedere l’attivazione del client. La risposta dipende dalla revisione del modem. Aggiorna la schermata per conoscere l’esito.
 
 La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da sola non identifica il profilo applicato. Per la fonia via LTE servono anche il supporto della rete e l’abilitazione del servizio sulla linea. Se IMS è assente, la fonia tradizionale può essere disponibile dove rete e terminale consentono il passaggio a GSM.
 
@@ -87,17 +100,17 @@ La versione del catalogo IMS identifica l’elenco dei profili disponibili. Da s
 
 **Avvio dopo un reset.** Per prevenire blocchi all’avvio, il MAX disattiva le sorgenti di interrupt GPIO prima di registrare i gestori. Per la tastiera, smaltisce gli eventi in coda e verifica che la linea sia inattiva prima di collegare il gestore dell’interrupt. Il watchdog resta attivo. L’esito del riavvio dipende anche dalle condizioni del dispositivo.
 
-In **Impostazioni → Gestione energia → Profilo energetico** scegli il comportamento in standby. Tutti i profili mantengono le radio selezionate.
+In **Impostazioni → Energia → Profilo energetico** scegli il comportamento in standby. Tutti i profili mantengono le radio selezionate.
 
-- **Prestazioni** mantiene frequenti i controlli di rete anche a schermo bloccato.
+- **Eco rapido** mantiene frequenti i controlli di rete anche a schermo bloccato.
 - **Bilanciato** è il profilo predefinito. Raggruppa le attività in background e distanzia i tentativi di riconnessione Wi-Fi.
 - **Massimo risparmio** riduce le letture facoltative del segnale e le attività in background. Quando il sistema è inattivo e le periferiche lo consentono, la CPU può scendere a 40 MHz.
 
-Nel ramo Energy in sviluppo, il MAX può chiedere la sospensione con `AT+CSCLK=1` e DTR alto quando la porta seriale è libera e il risveglio RI è disponibile. I [limiti del controllo LTE](energy.md) dipendono dal profilo e dalla scelta in **Gestione energia → Avanzate**. Se RI manca, le chiamate brevi possono sfuggire ai controlli distanziati. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
+Sulla UART diretta il MAX può chiedere la sospensione con `AT+CSCLK=1` e DTR alto quando la porta seriale è libera e il risveglio RI è disponibile. I [limiti del controllo LTE](energy.md) dipendono dal profilo e dalla scelta in **Energia → Risparmio energetico → Intervallo controllo modem**. Se RI manca, le chiamate brevi possono sfuggire ai controlli distanziati. Copertura, registrazione e disponibilità di VoLTE dipendono anche dalla rete e dalla SIM.
 
-Con **LTE dati** o **LTE v+d** compare la voce **Connessioni → Rete mobile → Dati mobili**. Scegli **Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **Modalità LTE → Voce e SMS**.
+Con **Solo dati** o **Voce, SMS e dati** apri **Connessioni → Cellulare → Dati cellulare**. Scegli **Connessione → Su richiesta** per limitare la durata delle sessioni dati. Quando PPP si chiude e il canale diventa inattivo, il MAX può rilasciare il canale dati CMUX (DLCI 2). Mantiene aperto il canale AT (DLCI 1) e ricontrolla chiamate e SMS. Per lasciare attivo il modem senza sessioni dati scegli **Servizi cellulari → Voce e SMS**.
 
-Se il misuratore della batteria è disponibile, **Gestione energia → Avanzate** mostra la corrente attuale e media in mA e la carica residua in mAh. Per confrontare i profili puoi attivare **Registro consumi** durante la [prova di autonomia](energy.md).
+Se il misuratore della batteria è disponibile, **Energia → Autonomia** mostra la corrente attuale e media in mA e la carica residua in mAh. Per confrontare i profili puoi attivare **Energia → Registro energia → Registro consumi** durante la [prova di autonomia](energy.md).
 
 La comunicazione ordinaria usa la UART del modem. Se il modulo smette di rispondere, il firmware attende una risposta tardiva prima di tentare un riavvio. Il recupero su UART semplice usa al massimo un impulso PWRKEY di 200 ms per tentativo. All’avvio ordinario l’impulso è di 50 ms. Il recupero lascia all’utente la decisione di ripetere una chiamata o un SMS.
 
@@ -105,9 +118,9 @@ Se compaiono avvisi di tensione o la rete scompare durante una chiamata, **sospe
 
 ## File e modalità USB
 
-Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale. Se aggiorni la sola app dalla 0.5b-14, il MAX conserva le preferenze USB già salvate. Per passare a una modalità dati usa un computer fidato e un cavo dati.
+Quando rileva alimentazione sulla presa USB, il MAX mostra la scelta della modalità anche se hai collegato un semplice caricatore. **Solo ricarica** è la modalità iniziale. Per passare a una modalità dati usa un computer fidato e un cavo dati.
 
-In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Scegli modalità USB** per riaprire la scelta. **Attesa USB** parte da 10 secondi. Puoi regolarla fra 1 e 120 secondi o impostare **0** per lasciare la scelta aperta senza conto alla rovescia né selezione automatica. Prima di impostare **Seriale** o **Archivio** come **Modalità predefinita**, leggi l’avviso di sicurezza e conferma.
+In **Impostazioni → Connessioni → USB** scegli **Modalità attuale** per riaprire la scelta. **Tempo di scelta** parte da 10 secondi. Puoi regolarla fra 1 e 120 secondi o impostare **0** per lasciare la scelta aperta senza conto alla rovescia né selezione automatica. Prima di impostare **Seriale** o **Archivio** come **Modalità predefinita**, leggi l’avviso di sicurezza e conferma.
 
 | Scelta | Operazioni disponibili |
 | --- | --- |
@@ -116,6 +129,25 @@ In **Impostazioni → Dispositivo e tasti → Configurazione USB** scegli **Sceg
 | **Archivio** | Il MAX si riavvia per entrare e uscire da USB Mass Storage. Il computer gestisce i file delle unità disponibili all’avvio della sessione. Le app e la telefonia rimangono sospese. Puoi perdere chiamate. |
 
 Il [tethering LTE](USB-LTE.md) e la [manutenzione del modem](baseband-cli.md) si attivano separatamente dal MAX sbloccato. Il [bootloader nella ROM dell’ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html) funziona indipendentemente da jacceOS. Al reset il computer può rilevare brevemente una porta USB. Per avviare il bootloader tieni premuto **BOOT**, premi e rilascia **RESET**, poi rilascia **BOOT**.
+
+### Riprendere la sessione seriale
+
+Se hai scelto **Seriale** e il computer ha già stabilito la connessione, lascia il cavo inserito durante un riavvio software o USB ordinario. La porta può scomparire temporaneamente sul computer. Il MAX attende fino a 20 secondi per rilevare il traffico USB e, una volta rilevato, tollera pause inferiori a 8 secondi. Conta l’attività del bus, anche a terminale chiuso. Lo scollegamento rilevato o una sospensione prolungata del computer terminano la sessione.
+
+Il permesso temporaneo riguarda solo la porta. Il riavvio conserva il blocco del MAX e richiede una nuova conferma per la configurazione dal browser. Le modalità di servizio dedicate al backup e all’archivio non riprendono la seriale. Se necessario, sblocca il MAX e riapri **Impostazioni → Connessioni → USB → Modalità attuale → Seriale**.
+
+### Sincronizzare l’orologio dal computer
+
+Sul MAX sbloccato scegli **Seriale**. Chiudi la configurazione dal browser e le altre sessioni che occupano la porta. Apri un terminale seriale a 115200 baud, 8N1, senza controllo di flusso o reset automatico. Attendi che la connessione sia stabile. Invia una riga per comando, terminata da CR o LF, lasciando almeno un secondo fra i comandi.
+
+| Comando | Risultato |
+| --- | --- |
+| `clock` | `[clock] UTC` seguito dai secondi trascorsi dal 1° gennaio 1970 UTC. |
+| `clock set <secondi>` | Sostituisci `<secondi>` con l’ora corrente del computer in secondi Unix, 10 cifre decimali fra `1767225600` e `2145916799`. Il MAX risponde con `[clock] set: UTC` e l’ora impostata. |
+
+Invia la riga intera entro due secondi. Puoi leggere l’ora corrente del computer con `python -c "import time; print(int(time.time()))"`. Usa i secondi UTC senza aggiungere l’offset locale. Il fuso orario si sceglie in **Impostazioni → Dispositivo → Generali → Data e ora**. Verifica l’esito con `clock`.
+
+La porta già autorizzata può restare collegata quando il MAX si blocca. Per i comandi dell’orologio è necessario lo sblocco per l’intera richiesta. Se ricevi `[clock] refused`, attendi la fine di chiamate, allarmi o operazioni del modem. Se manca la risposta, verifica modalità, sblocco, formato e intervallo prima di inviare una nuova riga.
 
 ### Accesso ai file
 
@@ -130,7 +162,7 @@ Se il MAX è bloccato, **Seriale** e **Archivio** richiedono lo sblocco con il P
 
 ### Lettura e scrittura in Archivio
 
-La 0.5d riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
+La 0.5e riserva più spazio alle code FIFO di ricezione e trasmissione del controller USB. Il MAX raggruppa i settori consecutivi richiesti dallo stesso comando per la stessa unità.
 
 - Su **jacce Internal**, il MAX evita di copiare più volte la tabella di allocazione dei file (FAT) e prepara in anticipo alcuni blocchi liberi. Prima di usarli, verifica che siano stati cancellati correttamente nella sessione in corso.
 - Su **jacce microSD**, il MAX può usare due buffer a turno. In lettura può preparare il blocco successivo dalla scheda via SPI mentre invia quello corrente via USB. In scrittura può ricevere il blocco successivo via USB mentre salva il precedente sulla scheda.
@@ -140,7 +172,7 @@ Per entrambe le unità, il MAX attende il completamento delle scritture del coma
 ### Espulsione e ritorno al telefono
 
 1. Lascia inserita la batteria, chiudi i file e attendi la fine delle scritture. Espelli in sicurezza **tutte** le unità del MAX dal computer. Se sono presenti due unità, puoi espellerne una e continuare a usare l’altra.
-2. Quando il MAX conferma al computer l’espulsione dell’ultima unità, si riavvia in **Solo ricarica**. Puoi lasciare il cavo collegato. Per questa connessione il MAX non mostra di nuovo la scelta USB e non attiva la modalità dati predefinita. Per aprire una nuova sessione usa **Configurazione USB → Scegli modalità USB**.
+2. Quando il MAX conferma al computer l’espulsione dell’ultima unità, si riavvia in **Solo ricarica**. Puoi lasciare il cavo collegato. Per questa connessione il MAX non mostra di nuovo la scelta USB e non attiva la modalità dati predefinita. Per aprire una nuova sessione usa **Impostazioni → Connessioni → USB → Modalità attuale**.
 3. Alcuni computer completano la rimozione senza inviare il comando di espulsione al dispositivo. Se il MAX rimane in **Archivio**, scollega il cavo solo dopo che il computer ha confermato la rimozione sicura di tutte le unità. Il MAX rileva lo scollegamento e si riavvia.
 4. Per cambiare scheda attendi il ritorno a **Solo ricarica** e sostituisci la microSD a cavo scollegato. Ricollega il cavo e scegli **Archivio** per avviare un’altra sessione.
 
@@ -150,8 +182,8 @@ Sul MAX apri **File → Unità** per passare da **Interna** a **microSD**. Il fi
 
 Apri [Installa e configura jacce via USB](https://shapeless-knt.github.io/jacce/#it) da un computer fidato con supporto Web Serial, sblocca il MAX e scegli **Seriale**. La guida descrive i passaggi per [aggiornare il firmware](guide.it.md#installazione-e-aggiornamento-dal-browser) e [inviare le impostazioni](guide.it.md#configurare-il-max-dal-browser).
 
-- **Installa o aggiorna** verifica il pacchetto della release, il chip e la flash. Il controllo riavvia il MAX e interrompe la telefonia. Prima della scrittura salva e verifica la copia privata della flash da 16 MiB, che può contenere chiavi e credenziali. Salva la microSD separatamente. Scegli **Aggiornamento app** per conservare i dati su una versione compatibile riconosciuta. **Installazione completa** cancella tutti i 16 MiB, inclusi file, chiavi e impostazioni. È possibile sceglierla anche con jacceOS già installato. Servono due conferme dopo il backup. Alla seconda, digita `MAX` prima di avviare la cancellazione.
-- **Configura** permette di compilare le preferenze e verificarne il formato prima del collegamento. Seleziona la porta nel browser e poi **Configurazione USB → Avvia → Sì** sul MAX sbloccato. Dopo l’invio conferma sul dispositivo entro due minuti da **Avvia**. I campi omessi mantengono il valore precedente. Per cancellare il codice IFAC scegli esplicitamente **Rimuovi** per la singola interfaccia.
+- **Installa o aggiorna** verifica il pacchetto della release, il chip e la flash. Il controllo riavvia il MAX e interrompe la telefonia. Prima della scrittura salva e verifica la copia privata della flash da 16 MiB, che può contenere chiavi e credenziali. Per l’installazione completa prepara anche il [backup cifrato su microSD](backup.md) e salva separatamente il contenuto della scheda. Il controllo locale di `jacce.txt` nel browser verifica il formato e lascia al MAX la verifica del PIN e dell’autenticità. Scegli **Aggiornamento app** per conservare i dati su una versione compatibile riconosciuta. **Installazione completa** cancella tutti i 16 MiB, inclusi file, chiavi e impostazioni. È possibile sceglierla anche con jacceOS già installato. Servono due conferme dopo il backup. Alla seconda, digita `MAX` prima di avviare la cancellazione.
+- **Configura** permette di compilare le preferenze e verificarne il formato prima del collegamento. Seleziona la porta nel browser e poi **Impostazioni → Connessioni → USB → Configura dal computer → Avvia → Sì** sul MAX sbloccato. Dopo l’invio conferma sul dispositivo entro due minuti da **Avvia**. I campi omessi mantengono il valore precedente. Per cancellare il codice IFAC scegli esplicitamente **Rimuovi** per la singola interfaccia.
 
 ## USB-C, porta di servizio del modem e MADL
 

@@ -6,11 +6,11 @@
 
 namespace jacce::ui::apps::meshOptions {
 
-inline void announceInterval(lv_obj_t* parent) {
+inline void announceInterval(lv_obj_t* parent, const char* label = TR("Announce every")) {
     const unsigned minutes = shell::model().settings.announce_min;
     const std::string interval = !minutes ? TR("Off")
         : minutes % 60 ? std::to_string(minutes) + " min" : std::to_string(minutes / 60) + " h";
-    w::valueRow(parent, TR("Announce every"), interval, [] {
+    w::valueRow(parent, label, interval, [] {
         auto select = [](uint16_t value) {
             return [value] {
                 shell::model().settings.announce_min = value;

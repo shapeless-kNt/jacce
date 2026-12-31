@@ -68,6 +68,7 @@
 #include "Shell.h"
 #include "Text.h"
 #include "app/DataLink.h"
+#include "app/LinkDns.h"
 #include "app/WifiLink.h"
 #include "app/Mesh.h"
 #include "app/PowerLog.h"
@@ -1682,6 +1683,7 @@ void FirmwareBackend::pollMemo(model::Model& m, std::vector<ui::Change>& out) {
 
 namespace {
 
+#if !CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF
 void useUplink(esp_netif_t* nif, const uint32_t dns[2]) {
     if (!nif) return;
     if (esp_netif_get_default_netif() != nif) esp_netif_set_default_netif(nif);
@@ -1697,6 +1699,7 @@ void useUplink(esp_netif_t* nif, const uint32_t dns[2]) {
         esp_netif_set_dns_info(nif, kind[i], &d);
     }
 }
+#endif
 }
 
 void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui::Change>& out, power::EnergyPolicy policy) {
@@ -1794,6 +1797,12 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         !m.call.preparing && pending_sms_.empty() && !fall_sms_client_ && fall_sms_number_.empty() &&
         !m.status.ussd_busy && !m.status.sim_busy && !m.status.sim_lock && m.status.gauge_mv > 0);
 
+#if CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF
+    if (link.active == net::Uplink::Wifi)
+        linkdns::activate(reinterpret_cast<esp_netif_t*>(wifi::netif()));
+    else if (link.active == net::Uplink::Lte)
+        linkdns::activate(reinterpret_cast<esp_netif_t*>(datalink::pppNetif()));
+#else
     uint32_t dns[2] = {0, 0};
     if (link.active == net::Uplink::Wifi) {
         wifi::dns(dns);
@@ -1802,6 +1811,7 @@ void FirmwareBackend::pollData(model::Model& m, uint32_t now_ms, std::vector<ui:
         datalink::dns(dns);
         useUplink(reinterpret_cast<esp_netif_t*>(datalink::pppNetif()), dns);
     }
+#endif
     const auto active = model::Uplink(uint8_t(link.active));
     pollUtilityNetwork(active, now_ms);
 
@@ -1964,7 +1974,10 @@ void FirmwareBackend::rrcClearHistory(const std::string& room) { rrc_.clearHisto
 uint32_t FirmwareBackend::rrcCostMs(unsigned size) {return mesh::rrcCostMs(size);}
 bool FirmwareBackend::rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) {return rrc_.author(id,std::move(done));}
 bool FirmwareBackend::rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) {return rrc_.resolve(hub,nick,std::move(done));}
-bool FirmwareBackend::rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) { return rrc_.queuedText(hub,room,text); }
+bool FirmwareBackend::rrcQueuedText(const std::string& hub, const std::string& room, const std::string& text,
+                                    std::function<void()> refused) {
+    return rrc_.queuedText(hub, room, text, std::move(refused));
+}
 void FirmwareBackend::rrcSend(const std::string& text) { rrc_.send(text); }
 
 void FirmwareBackend::wifiScan() {
@@ -2069,12 +2082,21 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
     const auto& status=m.status;
     if(!available || !status.usb_session || status.usb_mode!=model::UsbMode::SerialPort ||
        usb_config_.phase!=ui::usbconfig::Phase::Idle || !usb_serial_jtag_is_connected())probe.reset();
-    else for(int i=0;i<64&&Serial.available();i++){
+    else {
+      probe.beginFrame(status.usb_session,serialReady(),Serial.available()>0);
+      for(int i=0;i<64&&Serial.available();i++){
         auto op=probe.push(Serial.read(),now_ms);
         if(op==usbserial::Probe::None)continue;
-        const auto mem=ui::tasks::snapshot();
         const bool quiet=m.call.state==model::CallState::Idle&&!m.call.preparing&&!alarmBook.ring()&&
            !status.sim_busy&&!status.tool_busy&&!emergency_pending_&&!emergency_queued_&&!emergency_window_;
+        if(op==usbserial::Probe::Clock || op==usbserial::Probe::SetClock){
+            if(!serialReady() || !usb_serial_jtag_is_connected() || jacceUsbStatus(false)!=1)continue;
+            const bool set=op==usbserial::Probe::SetClock;
+            if(set && (!quiet || !setClock(probe.epoch())))Serial.println("[clock] refused");
+            else Serial.printf("[clock] %sUTC %lld\n",set?"set: ":"",static_cast<long long>(now()));
+            continue;
+        }
+        const auto mem=ui::tasks::snapshot();
         if(op==usbserial::Probe::Rss){
             int count=quiet&&!networkPending()&&!jacceMemoForeground()&&mem.external.largest>=131072 ?
                 utilityworker::feedSelfTest() : -1;
@@ -2094,6 +2116,7 @@ void FirmwareBackend::poll(model::Model& m, uint32_t now_ms, std::vector<ui::Cha
               unsigned(status.ims_registered==1),unsigned(status.data==model::DataLink::Up),
               unsigned(ui::tasks::displayIntegrity()),unsigned(code));
         }
+      }
     }
 #endif
     if(espnowchat::state.active){if(!m.settings.wifiOn())espNowStop();else espnowchat::poll();}

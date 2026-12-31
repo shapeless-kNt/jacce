@@ -1,4 +1,4 @@
-# Note vocali sul T-Deck MAX · jacceOS 0.5d
+# Note vocali sul T-Deck MAX · jacceOS 0.5e
 
 ## Microfoni e telefonate
 

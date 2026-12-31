@@ -208,21 +208,27 @@ static void swipeToPin() {
     CHECK(sample(190,22,true)==R::Pass);
     CHECK(sample(20,22,true)==R::Pass);
     CHECK(sample(160,22,false)==R::Pass);
-    // Both the three-quarter mark and 112 pixels of travel are required.
-    CHECK(sample(56,50,true)==R::Consume);
-    CHECK(sample(167,63,true)==R::Consume);
-    CHECK(sample(168,63,true)==R::OpenPin);
+    CHECK(sample(42,22,true)==R::Consume);
+    CHECK(sample(161,63,true)==R::Consume);
+    CHECK(sample(162,63,true)==R::OpenPin);
     CHECK(sample(192,22,true,false)==R::Consume);
     CHECK(sample(8,12,false,false)==R::Consume);
     CHECK(sample(8,12,true,false)==R::Pass);
     CHECK(sample(8,12,false,false)==R::Pass);
-    CHECK(sample(-6,-5,true)==R::Consume);
+    CHECK(sample(3,22,true)==R::Consume);
     CHECK(sample(227,-18,false)==R::OpenPin);
     auto missedStart=[&](int x,int y){
         CHECK(sample(x,y,true)==R::Pass);
         CHECK(sample(210,22,false)==R::Pass);
     };
     missedStart(-7,22);
+    missedStart(2,22);
+    missedStart(43,22);
+    missedStart(3,3);
+    missedStart(42,42);
+    missedStart(22,2);
+    missedStart(22,43);
+    missedStart(56,50);
     missedStart(57,22);
     missedStart(20,-6);
     missedStart(20,51);

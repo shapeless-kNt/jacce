@@ -40,6 +40,8 @@ bool idlePage();
 void tick(uint32_t now_ms);
 
 bool key(uint32_t key);
+// The passive lock face and sleep artwork do not accept keyboard input.
+bool keysPaused();
 
 constexpr uint32_t kTerminalChord = 0x1000000;
 constexpr uint32_t kKeyMic = 0xE000;
@@ -82,8 +84,9 @@ const char* version();
 void requestFullRefresh();
 void refreshOpportunity(bool game=false);
 bool menuAudioAllowed();
-// True while a lock-screen gesture owns the contact, including its release.
-bool pointerSample(int x,int y,bool down);
+// A consumed contact must not reach LVGL. An ignored contact also skips
+// activity, feedback and the switch to high-rate scanning.
+bool pointerSample(int x,int y,bool down,bool* ignored=nullptr);
 void arcadeMode(bool on);
 void settingsChanged();
 

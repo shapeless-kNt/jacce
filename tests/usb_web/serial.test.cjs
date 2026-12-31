@@ -27,18 +27,18 @@ function fixture(options = {}) {
     focus(){}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}
   });
   for (const [markup, tag, id] of page.matchAll(/<(\w+)\b[^>]*?\bid="([\w-]+)"[^>]*>/g)) {
-    const n=createElement(tag); n.id=id; n.dataset={it:id,en:id}; n.textContent=id;
+    const n=createElement(tag); n.id=id; n.dataset={it:id,es:id}; n.textContent=id;
     n.hidden = /\shidden\b/.test(markup);
     n['aria-pressed'] = markup.match(/aria-pressed="(\w+)"/)?.[1];
   }
-  const headings = [...page.matchAll(/<h1 data-en="([^"]*)" data-es="([^"]*)">([^<]+)<\/h1>/g)]
-    .map(([,en,es,textContent])=>({tagName:'H1',dataset:{en,es},textContent}));
+  const headings = [...page.matchAll(/<h1 data-it="([^"]*)" data-es="([^"]*)">([^<]+)<\/h1>/g)]
+    .map(([,it,es,textContent])=>({tagName:'H1',dataset:{it,es},textContent}));
   const location = {hash:options.hash ?? '#it'};
   nodes.config.reset=()=>{};
   const document = {createElement,
     documentElement:{}, getElementById:id=>nodes[id],
     querySelector:()=>headings[nodes.firmware.hidden ? 1 : 0],
-    querySelectorAll:query=>query==='[data-en]' ? [...headings,nodes.clear,nodes.connect,nodes.send] : []
+    querySelectorAll:query=>query==='[data-it]' ? [...headings,nodes.clear,nodes.connect,nodes.send] : []
   };
   const window = {isSecureContext:!options.insecure, addEventListener:(key,handler)=>{hooks[key]=handler;}};
   window.top = options.embedded ? {} : window;
@@ -88,6 +88,9 @@ function fixture(options = {}) {
 function expectMode(x, install, lang) {
   const n=x.nodes;
   assert.equal(x.document.documentElement.lang,lang);
+  const links={en:'README.md#illustrated-guide',it:'README.it.md#guida-illustrata',es:'README.es.md#guía-ilustrada'};
+  assert.equal(n.manual.href,'https://github.com/shapeless-kNt/jacce/blob/main/'+links[lang]);
+  for (const id of ['en','it','es']) assert.equal(n[id]['aria-pressed'],String(id===lang));
   assert.equal(n.usbModes.hidden,false);
   assert.equal(n.firmware.hidden,!install);
   assert.equal(n.setup.hidden,install);
@@ -97,6 +100,9 @@ function expectMode(x, install, lang) {
 }
 
 test('the first paint shows installation before any scripts load',()=>{
+  assert.match(page,/<html lang="en" /);
+  assert.match(page,/<button id="en" [^>]+aria-pressed="true">EN<\/button>/);
+  assert.match(page,/<h1 data-it="Installazione USB" data-es="Instalación USB">USB installation<\/h1>/);
   assert.match(page,/<main id="firmware">/);
   assert.match(page,/<main id="setup" hidden>/);
   assert.match(page,/aria-controls="firmware" aria-pressed="true" id="openInstaller"/);
@@ -108,7 +114,7 @@ test('the first paint shows installation before any scripts load',()=>{
 test('entry, reload and history restore show installation in each language without opening USB',async()=>{
   for(const [hash,language,lang] of [
     ['#it','es','it'],['#en','it','en'],['#es','en','es'],['#ES','it','es'],
-    ['','en-US','en'],['#setup','es-ES','es'],['#config','de','en']
+    ['','en-US','en'],['','it-IT','en'],['','es-ES','en'],['#setup','es-ES','en'],['#config','de','en']
   ]) {
     const options={hash,language,landing:true};
     const x=fixture(options), n=x.nodes;
@@ -136,6 +142,8 @@ test('explicit setup survives language buttons, URL navigation reopens install a
   n.device_name.value='Draft';
   n.en.onclick();
   expectMode(x,false,'en');
+  x.location.hash='';x.hooks.hashchange();
+  expectMode(x,true,'en');
   x.location.hash='#es';x.hooks.hashchange();
   expectMode(x,true,'es');
   n.openSetup.disabled=true;
@@ -153,6 +161,25 @@ test('explicit setup survives language buttons, URL navigation reopens install a
   expectMode(x,true,'it');
   assert.deepEqual(x.calls,['choose','open','close']);
   x.closed();
+});
+
+test('USB prompts and restore instructions use the current device menus in all languages',async()=>{
+  const installer=readFileSync(join(__dirname, '../../web/install-ui.mjs'),'utf8');
+  for (const [lang,usb,action,backup,create,restore] of [
+    ['en','Settings → Connections → USB','Configure from computer','Settings → Device → Backup & restore','Create backup','Restore backup'],
+    ['it','Impostazioni → Connessioni → USB','Configura dal computer','Impostazioni → Dispositivo → Backup e ripristino','Crea backup','Ripristina backup'],
+    ['es','Ajustes → Conexiones → USB','Configurar desde el ordenador','Ajustes → Dispositivo → Copia y restauración','Crear copia','Restaurar copia']
+  ]) {
+    const x=fixture({hash:'#'+lang}), done=x.start();
+    await flush();
+    assert.ok(x.status().includes(usb) && x.status().includes(action),lang);
+    assert.ok(page.includes(usb) && page.includes(action),lang);
+    assert.ok(page.replaceAll('&amp;','&').includes(backup+' → '+create),lang);
+    assert.ok(installer.includes(backup+' → '+restore),lang);
+    x.stop(); await done;
+    assert.equal(x.writes.length,0);
+    x.closed();
+  }
 });
 
 test('empty form opens chooser in click, no write before READY and explicit submit',async()=>{

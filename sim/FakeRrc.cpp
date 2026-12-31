@@ -337,10 +337,23 @@ bool FakeBackend::rrcResolve(const std::string& hub,const std::string& nick,std:
     else resolve();
     return true;
 }
-bool FakeBackend::rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) {
+bool FakeBackend::rrcQueuedText(const std::string& hub, const std::string& room, const std::string& text,
+                                std::function<void()> refused) {
     auto& r=m_->rrc;
-    if(hub!=r.hub || !r.online() || r.sending || r.command_pending) return false;
+    if(hub!=r.hub || !r.online() || r.sending || (!refused && r.command_pending)) return false;
     auto cmd=handheld::rrc::parseSlash(text,room);
+    if (refused) {
+        if (cmd.kind!=handheld::rrc::SlashKind::Text || refuseRoomPost) return false;
+        if (refuseRoomPostAfter) {
+            r.sending = true;
+            after(refuseRoomPostAfter, [this, refused = std::move(refused)] {
+                m_->rrc.sending = false;
+                refused();
+                emit(Change::Rrc);
+            });
+            return true;
+        }
+    }
     if(room.empty() && (cmd.kind!=handheld::rrc::SlashKind::Private || cmd.target.size()!=32)) return false;
     rrcSendTo(text,room);
     return r.sending || r.command_pending;

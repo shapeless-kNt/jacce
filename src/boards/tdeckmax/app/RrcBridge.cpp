@@ -81,7 +81,8 @@ void RrcBridge::begin() {
 
 // ServiceClient copies the room and body synchronously. Keep the explicit
 // byte count for the body, even when it contains a zero byte.
-void RrcBridge::command(uint8_t action, const char* room, std::string_view body, bool track_send) {
+void RrcBridge::command(uint8_t action, const char* room, std::string_view body, bool track_send,
+                        std::function<void()> refused) {
     if (!mesh::running()) return;
     const auto& s = client().status().rrc;
     core::Command c;
@@ -91,8 +92,13 @@ void RrcBridge::command(uint8_t action, const char* room, std::string_view body,
     std::strncpy(c.room, room, sizeof c.room - 1);
     const uint32_t id = client().rrcCommand(
         c, reinterpret_cast<const uint8_t*>(body.data()), body.size(),
-        [this, track_send](const Result& r) {
+        [this, track_send, refused = std::move(refused)](const Result& r) {
             if (r.outcome == Outcome::Ok) return;
+            // A generation change may also mark an accepted result stale.
+            // Only recover text the service explicitly refused before saving.
+            if (refused && (r.next != uint32_t(core::Code::Ok) || r.txSuppressed ||
+                r.outcome == Outcome::NotReady || r.outcome == Outcome::Invalid)) refused();
+            if (track_send && r.revision && r.revision != send_id_) return;
             error_ = core::codeName(core::Code(r.next));
             if (error_.empty()) error_ = "Hub action failed";
             if (track_send) send_done_ = true;
@@ -227,11 +233,15 @@ bool RrcBridge::resolve(const std::string& hub,const std::string& nick,std::func
     });
 }
 
-bool RrcBridge::queuedText(const std::string& hub,const std::string& room,const std::string& text) {
-    if (send_id_ || room_changed_ || command_pending_ || !mesh::running()) return false;
+bool RrcBridge::queuedText(const std::string& hub, const std::string& room, const std::string& text,
+                           std::function<void()> refused) {
+    if (send_id_ || !mesh::running()) return false;
+    // Direct posts name their room explicitly, even while the history viewer is switching.
+    if (!refused && (room_changed_ || command_pending_)) return false;
     const auto& s=client().status().rrc;
     if(generation_!=s.generation || identity_!=client().status().generation || hub!=hex16(s.hub)) return false;
     const auto cmd=core::parseSlash(text,room);
+    if (refused && cmd.kind!=core::SlashKind::Text) return false;
     if(cmd.kind==core::SlashKind::Private) {
         uint8_t recipient[16]{};
         if(!parse16(cmd.target,recipient)) return false;
@@ -240,7 +250,8 @@ bool RrcBridge::queuedText(const std::string& hub,const std::string& room,const 
         if(!core::slash::validRoom(room) || (cmd.kind!=core::SlashKind::Text && cmd.kind!=core::SlashKind::Emote)) return false;
         bool action=cmd.kind==core::SlashKind::Emote;
         send_done_=false;
-        command(uint8_t(action?core::Action::Emote:core::Action::Message),room.c_str(),action?cmd.body:text,true);
+        command(uint8_t(action?core::Action::Emote:core::Action::Message),room.c_str(),action?cmd.body:text,
+                true,std::move(refused));
     }
     return send_id_!=0;
 }

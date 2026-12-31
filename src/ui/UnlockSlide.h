@@ -25,13 +25,23 @@ struct UnlockSlide {
     int start=0, x=0;
     uint32_t began=0, moved=0;
 
+    // The ink circle is centred in a square as tall as the track. Use
+    // pixel centres so the two edges have the same inclusive hit area.
+    static constexpr int inset = 3;
+    static bool onKnob(int x,int y,int width,int height) {
+        if(height<=2*inset || width<2*height || x<inset || y<inset ||
+           x>=height-inset || y>=height-inset) return false;
+        const int dx=2*x+1-height, dy=2*y+1-height, diameter=height-2*inset;
+        return dx*dx+dy*dy<=diameter*diameter;
+    }
+
     // Coordinates are relative to the visible track. The controller may
     // report the last position on lift or an empty frame at (0,0).
     Result sample(int px,int py,bool pressed,int width,int height,uint32_t now,bool available) {
         const bool first=pressed && !down;
         down=pressed;
         if(first){
-            captured=armed=available && SlideBounds::starts(px,py,width,height);
+            captured=armed=available && onKnob(px,py,width,height);
             start=x=px;
             began=moved=now;
             preview=false;

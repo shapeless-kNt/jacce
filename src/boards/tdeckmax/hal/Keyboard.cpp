@@ -93,14 +93,54 @@ bool Keyboard::begin() {
     keyIrqConfigured(true);
     pinMode(KB_INT, INPUT_PULLUP);
 
+    kbdWake = xSemaphoreCreateBinary();
     auto q = xQueueCreateWithCaps(kQueueLen, sizeof(uint32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     queue_ = q;
-    if (!q || xTaskCreatePinnedToCoreWithCaps(taskMain, "kbd", kTaskStack, this, kTaskPriority, nullptr, 1,
+    if (!q || !kbdWake || xTaskCreatePinnedToCoreWithCaps(taskMain, "kbd", kTaskStack, this, kTaskPriority, nullptr, 1,
                                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         queue_ = nullptr;
         if (q) vQueueDeleteWithCaps(q);
+        if (kbdWake) { vSemaphoreDelete(kbdWake); kbdWake=nullptr; }
         Serial.println("[kbd] no reader task: keys are read by the UI loop");
     }
+    return true;
+}
+
+void Keyboard::setPaused(bool pause) {
+    if (!present_ || paused()==pause) return;
+    ++requested_;
+    if (kbdWake) xSemaphoreGive(kbdWake);
+    else retryAt_=0;
+}
+
+bool Keyboard::syncMatrix() {
+    const uint32_t target=requested_.load();
+    const bool enable=!(target&1u);
+    decoder_={};
+    held_.store(0);
+    if (queue_) xQueueReset(static_cast<QueueHandle_t>(queue_));
+    const I2cGuard lock;
+    // No keypad rows/columns means no scanning. Keep the controller and
+    // shared I2C bus powered, with the unused lines in their input mode.
+    constexpr uint8_t regs[]={TCA8418_REG_KP_GPIO_1,TCA8418_REG_KP_GPIO_2,TCA8418_REG_KP_GPIO_3};
+    for (auto reg:regs) tca.writeRegister(reg,0);
+    for (auto reg:regs) if (keyRegister(reg)!=0) return false;
+    // Discard both edges and any held modifiers before accepting PIN input.
+    for (unsigned i=0;i<16;++i) {
+        const int n=eventCount();
+        if (n<0 || (n && readKeyEvent()<0)) return false;
+        if (!n) break;
+    }
+    if (eventCount()!=0) return false;
+    tca.writeRegister(TCA8418_REG_INT_STAT,0x1F);
+    if (enable) {
+        tca.matrix(kRows,kCols);
+        constexpr unsigned rows=(1u<<kRows)-1, cols=(1u<<kCols)-1;
+        if (keyRegister(regs[0])!=int(rows) || keyRegister(regs[1])!=int(cols&255) ||
+            keyRegister(regs[2])!=int(cols>>8)) return false;
+        keyIrqConfigured(true);
+    }
+    applied_.store(target);
     return true;
 }
 
@@ -113,9 +153,20 @@ void Keyboard::taskMain(void* self) {
     KeyboardRecovery recovery;
     int lowPasses = 0;
     unsigned emptyLow = 0;
-    kbdWake = xSemaphoreCreateBinary();
-    if (!kbdWake) recovery.fault(millis());
     for (;;) {
+        if (kb->pending()) {
+            if (attached) jacce::fw::pm::wakeDetach(KB_INT);
+            attached=byInt=configured=false;
+            recovery={};
+            lowPasses=0;
+            emptyLow=0;
+            if (!kb->syncMatrix()) xSemaphoreTake(kbdWake,pdMS_TO_TICKS(250));
+            continue;
+        }
+        if (kb->paused()) {
+            xSemaphoreTake(kbdWake,portMAX_DELAY);
+            continue;
+        }
         kb->bus_ok_ = true;
         const auto before = kb->pressSequence();
         bool any = false, drained = false;
@@ -125,6 +176,7 @@ void Keyboard::taskMain(void* self) {
         }
         const bool activity = any || before != kb->pressSequence();
         // Publish the queued keys and modifier state before waking the UI.
+        if (kb->pending()) continue;
         if (activity && kb->wake_) kb->wake_();
         if (activity && byInt && kb->bus_ok_ && !recovery.proven) {
             recovery.proven = true;
@@ -220,6 +272,7 @@ void Keyboard::taskMain(void* self) {
         // An empty safety probe does not need another FIFO read, a
         // write-one-to-clear or IRQ rearming. Keep the semaphore armed.
         for (;;) {
+            if (kb->pending()) break;
             const auto tick = xTaskGetTickCount();
             const auto grid = kb->share_.load(std::memory_order_relaxed);
             const bool idle = grid != 0;
@@ -277,6 +330,12 @@ void Keyboard::taskMain(void* self) {
 
 uint32_t Keyboard::poll() {
     if (!present_) return 0;
+    if (pending()) {
+        if (queue_ || (retryAt_ && int32_t(millis()-retryAt_)<0)) return 0;
+        if (!syncMatrix()) { retryAt_=millis()+250; return 0; }
+        retryAt_=0;
+    }
+    if (paused()) return 0;
     if (!queue_) return readChip();
     uint32_t k = 0;
     return xQueueReceive(static_cast<QueueHandle_t>(queue_), &k, 0) == pdTRUE ? k : 0;

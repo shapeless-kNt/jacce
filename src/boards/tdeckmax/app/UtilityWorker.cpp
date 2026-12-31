@@ -423,7 +423,7 @@ __attribute__((noinline)) bool fetchFeed(const Job& j,FeedReport* check=nullptr)
    cfg.url=url.c_str();cfg.if_name=&route;cfg.crt_bundle_attach=esp_crt_bundle_attach;
    if(!check){cfg.event_handler=feedHeader;cfg.user_data=&headers;}
    cfg.disable_auto_redirect=true;
-   cfg.timeout_ms=12000;cfg.buffer_size=2048;cfg.user_agent="jacceOS/0.5d RSS";
+   cfg.timeout_ms=12000;cfg.buffer_size=2048;cfg.user_agent="jacceOS/0.5e RSS";
    auto h=esp_http_client_init(&cfg);
    if(!h){reason=Error::NoMemory;return false;}
    struct Client {esp_http_client_handle_t h;~Client(){esp_http_client_cleanup(h);}} client{h};

@@ -1,6 +1,6 @@
 # Manutenzione del modem A7682E
 
-Con **jacceOS 0.5d** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
+Con **jacceOS 0.5e** puoi leggere la revisione del modem sul T-Deck MAX e verificare il supporto di `AT+LFOTA`. L’installazione di jacceOS aggiorna l’ESP32-S3 e lascia invariato il firmware del modem, detto *baseband*.
 
 **Per aggiornare il modem serve un delta LFOTA ufficiale per la coppia esatta di revisioni.** Il progetto non include delta. Prima di procedere ottieni dal produttore del modem o della scheda la conferma della variante, le note della versione, la dimensione, lo SHA-256 tramite un canale fidato e le istruzioni di recupero. Il riconoscimento del comando LFOTA e la corrispondenza di un hash locale non certificano la compatibilità del pacchetto.
 
@@ -11,7 +11,7 @@ Per configurare la rete consulta prima [APN Internet e registrazione IMS](T-Deck
 Se usi **Archivio**, termina le scritture ed espelli in sicurezza tutte le unità dal computer. Il MAX conferma l’espulsione dell’ultima unità e si riavvia in **Solo ricarica** senza mostrare di nuovo la scelta USB. Puoi lasciare il cavo collegato. Se il computer non invia il comando al MAX e la schermata **Archivio** resta aperta, scollega il cavo solo dopo che il computer ha confermato la rimozione sicura di tutte le unità. Attendi il riavvio prima di autorizzare la manutenzione.
 
 - Usa un cavo USB dati stabile e lascia inserita la batteria, carica almeno al **60%**. Evita hub instabili, sospensione del computer, riavvii e scollegamenti. Se il modem si spegne o compaiono avvisi di tensione, verifica prima l’alimentazione.
-- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima della manutenzione scegli **Impostazioni → Connessioni → Rete mobile → Modalità LTE → Voce e SMS** e attendi la chiusura di PPP.
+- Tieni il modem attivo. Termina chiamate, invii di SMS, sessioni USSD e operazioni sulla SIM. Interrompi il [tethering USB](USB-LTE.md). Prima della manutenzione scegli **Impostazioni → Connessioni → Cellulare → Servizi cellulari → Voce e SMS** e attendi la chiusura di PPP.
 - Il dispositivo richiede una batteria rilevata, tensione tra 3.800 e 4.400 mV, temperatura tra 5 e 45 °C e memoria PSRAM sufficiente per l’intero delta. Durante la manutenzione i normali servizi mobili restano indisponibili.
 
 Il MAX riserva la memoria in pagine da 16 KiB, con l’ultima ridotta alla dimensione necessaria. Un delta da 5 MiB richiede 320 pagine e un indice di 1.280 byte. La frammentazione può ancora impedire l’allocazione di una pagina. Se la prenotazione fallisce, il MAX libera i blocchi e interrompe la procedura prima dell’invio al modem. Il limite di 5 MiB è un limite software e non indica la capacità della partizione FOTA del modem.
@@ -27,7 +27,7 @@ py -m pip install pyserial==3.5
 ```
 
 1. Sblocca il MAX e seleziona **Seriale** sul computer fidato. Chiudi il monitor seriale e ogni applicazione che usa la porta. Se il MAX è già in Seriale, lascia il cavo collegato.
-2. Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Modem**, poi **Baseband USB → Avvia**. Solo lo schermo del telefono può autorizzare il servizio. Il telefono si blocca e la manutenzione prende il controllo del modem. Durante la manutenzione l'interfaccia normale e i servizi telefonici, incluse le chiamate di emergenza, sono sospesi. Tieni disponibile un altro telefono.
+2. Apri **Impostazioni → Connessioni → Cellulare → Modem → Firmware**. Tocca **Baseband USB → Avvia**. Solo lo schermo del telefono può autorizzare il servizio. Il telefono si blocca e la manutenzione prende il controllo del modem. Durante la manutenzione l'interfaccia normale e i servizi telefonici, incluse le chiamate di emergenza, sono sospesi. Tieni disponibile un altro telefono.
 3. Avvia il programma entro 150 secondi. Il rilevamento iniziale dura fino a 60 secondi. Usa la porta assegnata al MAX dal sistema. L'esempio impiega COM7.
 
 ```powershell
@@ -35,11 +35,11 @@ $porta = "COM7"
 py ./scripts/jacce-baseband.py --port $porta --offline
 ```
 
-Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine restituisce la UART alla telefonia. La manutenzione può spegnere e riaccendere il modem. L’ESP32-S3 resta in esecuzione e mantiene la porta seriale già autorizzata. Lo schermo torna bloccato. Ripeti l’autorizzazione sul MAX per ogni nuova sessione. Il distacco del cavo, lo spegnimento del computer o una sospensione prolungata della USB revocano la sessione. Questa funzionalità richiede la revisione 0.5d con protocollo `LIVE`. Le 0.5d precedenti usano la modalità di servizio con riavvio.
+Con `--offline` il programma legge revisione e supporto LFOTA senza scaricare file. Al termine restituisce la UART alla telefonia. La manutenzione può spegnere e riaccendere il modem. L’ESP32-S3 resta in esecuzione e mantiene la porta seriale già autorizzata. Lo schermo torna bloccato. Ripeti l’autorizzazione sul MAX per ogni nuova sessione. Il distacco del cavo, lo spegnimento del computer o una sospensione prolungata della USB revocano la sessione. Il protocollo `LIVE` riserva la seriale alla manutenzione fino alla fine della sessione. Per la [sincronizzazione dell’orologio](T-Deck-MAX.md#sincronizzare-lorologio-dal-computer) torna prima alla modalità ordinaria e sblocca il MAX.
 
 **Identificazione della B15 e della B18.** Per una revisione abbreviata il MAX incrocia modello e build di `SIMCOMATI`, sottoversione di `CSUB` e riferimento radio di `*READVER`. La B15V01 del 19 novembre 2024 con RF V102210927 viene identificata come `A011B15V01A7682M7_A7682E_V102210927`. La destinazione B18V03 corrisponde alla build del 30 giugno 2026. La verifica si ripete prima della scrittura e sul modem riavviato. Valori mancanti, non riconosciuti o incoerenti impediscono di usare una revisione abbreviata. Il codice tecnico non identifica il P/N commerciale. Su microSD il nome breve può selezionare un download candidato. Il trasferimento al modem richiede comunque la verifica completa.
 
-**Compatibilità B18.** La 0.5d riconosce le funzioni già qualificate sulla B15. Sulla B18 verifica i comandi disponibili per registrazione delle chiamate, note tramite U22 e gestione dei file del modem. Controlla **Funzioni del modem** dopo la manutenzione. Una risposta positiva al test del comando non prova il funzionamento completo. Il servizio GSM 900 e la conservazione dei dati interni richiedono conferma. Prima della manutenzione copia altrove i file del modem che vuoi conservare.
+**Compatibilità B18.** La 0.5e riconosce le funzioni già qualificate sulla B15. Sulla B18 verifica i comandi disponibili per registrazione delle chiamate, note tramite U22 e gestione dei file del modem. Controlla **Cellulare → Modem → Funzioni supportate** dopo la manutenzione. Una risposta positiva al test del comando non prova il funzionamento completo. Il servizio GSM 900 e la conservazione dei dati interni richiedono conferma. Prima della manutenzione copia altrove i file del modem che vuoi conservare.
 
 Senza `--offline`, la sola lettura con `--port` può anche scaricare nella directory corrente il [pacchetto completo MADL](#archivio-completo-madl) quando trova una revisione candidata. La richiesta al servizio esterno indicato in [`MADL_URL`](../scripts/jacce-baseband.py) riguarda il file pubblico e omette gli identificativi del dispositivo e della SIM.
 
@@ -128,7 +128,7 @@ LFOTA2 DOWNGRADE SIMCOM-RIFERIMENTO ORIGINE DESTINAZIONE NUMERO_DI_BYTE SHA256_M
 LOCAL
 ```
 
-Espelli la scheda dal computer, inseriscila nel MAX e scegli **Verifica delta su microSD** nella sezione **Modem** della diagnostica. Il percorso `LOCAL` legge soltanto `/lfota.bin`. Nessun URL, orologio sincronizzato o servizio dati è richiesto. Lascia la scheda inserita. Verifica la destinazione, disattiva i dati mobili e collega l’alimentazione USB. Seleziona **Installa delta → Avvia**. Alla rilettura il manifesto deve coincidere interamente con quello verificato. Il MAX verifica ancora sorgente, dimensione e hash sul contenuto caricato in memoria prima di chiedere il consenso. Il solo inserimento della scheda non installa nulla.
+Espelli la scheda dal computer, inseriscila nel MAX e scegli **Verifica delta su microSD** in **Impostazioni → Connessioni → Cellulare → Modem → Firmware**. Il percorso `LOCAL` legge soltanto `/lfota.bin`. Nessun URL, orologio sincronizzato o servizio dati è richiesto. Lascia la scheda inserita. Verifica la destinazione, disattiva i dati mobili e collega l’alimentazione USB. Seleziona **Installa delta → Avvia**. Alla rilettura il manifesto deve coincidere interamente con quello verificato. Il MAX verifica ancora sorgente, dimensione e hash sul contenuto caricato in memoria prima di chiedere il consenso. Il solo inserimento della scheda non installa nulla.
 
 ### Scaricare il delta sulla microSD tramite HTTPS
 
@@ -140,14 +140,14 @@ https://server.example.invalid/percorso/delta.bin
 ```
 
 2. Usa la stessa prima riga del [percorso locale](#da-una-microsd-locale-anche-senza-rete), inclusa la variante `LFOTA2` se necessaria. Segui i vincoli del [catalogo](#schema-del-catalogo) per revisioni, dimensioni e hash. Il dispositivo si fida del manifesto e non verifica una firma del produttore. L’URL HTTPS deve avere un nome DNS, la porta predefinita e un percorso, senza credenziali né frammenti. Sono ammessi al massimo 512 caratteri. Il server deve rispondere direttamente con stato 200 e un unico `Content-Length` esatto, senza compressione o codifica `chunked`.
-3. Controlla data, ora, spazio disponibile e connessione Wi-Fi o LTE. In **Diagnostica modem** scegli **Vai alla sezione → Modem**. Tocca **Scarica delta**, verifica la rete indicata e conferma con **Scarica**. I dati mobili possono comportare costi. Il dispositivo verifica il certificato e rifiuta reindirizzamenti. Riserva `/jacce/lfota-stage.bin` al programma, che può sovrascriverlo. Lascia la microSD inserita.
+3. Controlla data, ora, spazio disponibile e connessione Wi-Fi o LTE. Apri **Impostazioni → Connessioni → Cellulare → Modem → Firmware**. Tocca **Scarica delta**, verifica la rete indicata e conferma con **Scarica**. I dati mobili possono comportare costi. Il dispositivo verifica il certificato e rifiuta reindirizzamenti. Riserva `/jacce/lfota-stage.bin` al programma, che può sovrascriverlo. Lascia la microSD inserita.
 4. Attendi il controllo del file riletto dalla scheda. Controlla **Versione verificata**, disattiva i dati mobili e collega l’USB. Torna alla sezione **Modem** della diagnostica e scegli **Installa delta → Avvia**. L’autorizzazione vale per un solo ingresso in manutenzione. Il dispositivo verifica nuovamente manifesto, file e revisione. Un normale riavvio o il solo inserimento della scheda non avviano l’installazione.
 
 ## Conferma fisica e recupero
 
 1. Confronta sul display **operazione, revisione di partenza, riferimento del produttore se richiesto, destinazione e SHA-256** con i dati ottenuti dal fornitore tramite un canale indipendente. Se coincidono, tieni premuto **BOOT** per 3 secondi entro 90 secondi. In caso di dubbio lascia scadere la conferma.
 2. Mantieni alimentato il dispositivo. Dopo `APPLY` il programma per PC attende fino a 60 minuti. La conferma finale richiede la rilettura del modello e della revisione di destinazione dopo il riavvio del modem.
-3. Al ritorno in modalità normale controlla **Diagnostica modem**, registrazione sulla rete e servizi della SIM. Se un invio SMS ha esito incerto, controlla la ricezione prima di ritentare.
+3. Al ritorno in modalità normale controlla **Cellulare → Diagnostica**, registrazione sulla rete e servizi della SIM. Se un invio SMS ha esito incerto, controlla la ricezione prima di ritentare.
 
 **Se la scrittura si interrompe o l’esito rimane incerto, mantieni collegati USB e batteria.** Non riavviare e non ripetere l’operazione. Una protezione persistente può sospendere il controllo del modem per 20 minuti anche dopo un riavvio di jacceOS. Attendi l’esito sul dispositivo e segui le istruzioni di recupero del fornitore. La scadenza del blocco da sola non certifica il completamento.
 

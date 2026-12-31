@@ -286,6 +286,35 @@ int main() {
     probe.reset();
     assert(block("STATUS\n",2000)==P::None);
     assert(block("JACCE5 STATUS\n",2000)==P::Health);
+    probe.beginFrame(1,false,false);
+    assert(block("clock set 1800000000\n",3000)==P::None);
+    probe.beginFrame(1,true,true);
+    assert(block("clock set 1800000000\n",3000)==P::None);
+    probe.beginFrame(1,true,false);
+    assert(block("clock\r\n",3000)==P::Clock);
+    assert(block("clock set 1800000000\n",3999)==P::None);
+    for (auto line:{"clock set 1767225599\n","clock set 2145916800\n","clock set 9999999999\n",
+                    "clock set 1900000000000\n","clock set 18+0000000\n","clock set 1800000000 \n",
+                    "clock set 1800000000z\n","clock set 18\t0000000\n","xclock\n"})
+        assert(block(line,4000)==P::None);
+    assert(block("clock set 1767225600\n",4000)==P::SetClock && probe.epoch()==1767225600u);
+    assert(block("clock set 2145916799\r",5000)==P::SetClock && probe.epoch()==2145916799u);
+    assert(block("clock set ",6000)==P::None);
+    assert(block("1800000000\n",8001)==P::None);
+    assert(block("clock set ",8100)==P::None);
+    probe.beginFrame(1,false,false);
+    probe.beginFrame(1,true,true);
+    assert(block("1800000000\n",8100)==P::None);
+    probe.beginFrame(1,true,false);
+    assert(block("clock set ",8500)==P::None);
+    probe.beginFrame(2,true,true);
+    assert(block("1800000000\n",8500)==P::None);
+    assert(block("clock set 1800000000\n",8500)==P::None);
+    probe.beginFrame(2,true,false);
+    assert(block("clock set 1800000000\n",8500)==P::SetClock && probe.epoch()==1800000000u);
+    probe.reset();
+    assert(block("clock\n",9500)==P::None);
+    assert(block("JACCE5 STATUS\n",9500)==P::Health);
     for(unsigned total=0;total<=48;total++){
         for(unsigned start=0;start<=48;start+=4){
             jacce::ui::tasks::Page page{start,total};

@@ -296,11 +296,11 @@ static void checkCellularStatus() {
 // scenario left an editor or details page open.
 static void settingsRoot(){
     shell::openApp("settings");tick();
-    for(unsigned depth=0;depth<12&&!(findLabel(lv_scr_act(),"Device & controls")&&findLabel(lv_scr_act(),"Alerts & SOS"));++depth){
+    for(unsigned depth=0;depth<12&&!(findLabel(lv_scr_act(),"Device")&&findLabel(lv_scr_act(),"Notifications"));++depth){
         shell::back();tick();
         CHECK(std::string(shell::currentAppId())=="settings");
     }
-    CHECK(findLabel(lv_scr_act(),"Device & controls"));
+    CHECK(findLabel(lv_scr_act(),"Device"));
 }
 static void treePress(const std::string& text,bool held=false) {
     auto* obj=findLabel(lv_scr_act(),text);
@@ -326,6 +326,8 @@ static void touchButton(const std::string& text) {
     CHECK(lv_obj_check_type(button,&lv_btn_class));
     lv_area_t a{};
     lv_obj_get_coords(button,&a);
+    if(a.x1<0 || a.x2>=240 || a.y1<0 || a.y2>=320)
+        std::fprintf(stderr,"Off-screen button %s (%d,%d) (%d,%d)\n",text.c_str(),a.x1,a.y1,a.x2,a.y2);
     CHECK(a.x1>=0 && a.x2<240 && a.y1>=0 && a.y2<320);
     tapPoint((a.x1+a.x2)/2,(a.y1+a.y2)/2);
 }
@@ -676,15 +678,14 @@ static void checkLockArt(bool withCard) {
 static lv_obj_t* lockCard(lv_obj_t* o) {
     if (lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN)) return nullptr;
     if (lv_obj_get_width(o)==224 && lv_obj_get_height(o)==64 &&
-        lv_obj_has_flag(o,LV_OBJ_FLAG_CLICKABLE)) return o;
+        lv_obj_check_type(o,&lv_btn_class)) return o;
     for (uint32_t i=0;i<lv_obj_get_child_cnt(o);++i)
         if (auto* found=lockCard(lv_obj_get_child(o,i))) return found;
     return nullptr;
 }
 
 static lv_obj_t* unlockTrack() {
-    for(auto title:{"Slide to unlock","Slide to read","Slide to view"})
-        if(auto* label=findLabel(lv_scr_act(),title))return lv_obj_get_parent(label);
+    if(auto* label=findLabel(lv_scr_act(),"Slide to unlock"))return lv_obj_get_parent(label);
     return nullptr;
 }
 
@@ -700,6 +701,18 @@ static void dragUnlock(bool testRejections=false) {
     };
     auto release=[] {touchDown=false;tick();};
     if(testRejections){
+        lv_area_t knob{};lv_obj_get_coords(lv_obj_get_child(track,1),&knob);
+        CHECK(knob.x1==a.x1+3 && knob.y1==a.y1+3 && knob.x2==a.x1+42 && knob.y2==a.y1+42);
+        CHECK(shell::keysPaused());
+        for(auto key:{shell::TouchKey::Left,shell::TouchKey::Center,shell::TouchKey::Right})shell::touchKey(key);
+        for (auto point:{lv_point_t{knob.x1,knob.y1},lv_point_t{knob.x2,knob.y2},
+                         lv_point_t{lv_coord_t(knob.x2+1),lv_coord_t(y)},lv_point_t{120,120}}) {
+            bool ignored=false;
+            CHECK(shell::pointerSample(point.x,point.y,true,&ignored) && ignored);
+            CHECK(shell::pointerSample(a.x1+22,y,true,&ignored) && ignored);
+            CHECK(shell::pointerSample(a.x1+190,y,false,&ignored) && ignored);
+            CHECK(shell::quietMode());
+        }
         tapPoint(a.x1+20,y);tapPoint(a.x2-6,y);
         shell::key(LV_KEY_ENTER);shell::key('5');tick();
         CHECK(unlockTrack() && !findType(lv_scr_act(),&lv_textarea_class));
@@ -730,7 +743,7 @@ static void dragUnlock(bool testRejections=false) {
     // contact must not enter digits, even when held over the new keypad.
     down(testRejections ? a.x1+162 : 239,testRejections ? a.y1-9 : y);
     auto* pin=findType(lv_scr_act(),&lv_textarea_class);
-    CHECK(pin && !shell::ownerUnlocked());
+    CHECK(pin && !shell::ownerUnlocked() && !shell::keysPaused());
     down(100,185);
     release();
     CHECK(std::string(lv_textarea_get_text(pin)).empty());
@@ -768,13 +781,23 @@ static lv_obj_t* checkLockFrame(const char* name, bool expected) {
 
 static void tapLockCard() {
     auto* card=checkLockFrame(nullptr,true);
+    CHECK(!lv_obj_has_flag(card,LV_OBJ_FLAG_CLICKABLE));
     lv_area_t a{}; lv_obj_get_coords(card,&a);
     tapPoint((a.x1+a.x2)/2,(a.y1+a.y2)/2);
     CHECK(!shell::ownerUnlocked() && !findType(lv_scr_act(),&lv_textarea_class));
-    CHECK(findLabel(lv_scr_act(),"Slide to read") || findLabel(lv_scr_act(),"Slide to view"));
+    CHECK(unlockTrack() && shell::quietMode());
     dragUnlock();
     auto* field=findType(lv_scr_act(),&lv_textarea_class);
     CHECK(field && lv_textarea_get_password_mode(field));
+}
+
+static void tapUnlockedCard() {
+    CHECK(shell::ownerUnlocked());
+    shell::home();tick();lv_refr_now(nullptr);
+    auto* card=lockCard(lv_scr_act());
+    CHECK(card && lv_obj_has_flag(card,LV_OBJ_FLAG_CLICKABLE));
+    lv_area_t a{};lv_obj_get_coords(card,&a);
+    tapPoint((a.x1+a.x2)/2,(a.y1+a.y2)/2);
 }
 
 // Use LVGL's actual keypad hit areas so the test exercises the touch path.
@@ -815,6 +838,24 @@ static void checkSwipePinTimeout() {
         advance(50);
         CHECK(findType(lv_scr_act(),&lv_textarea_class));
     };
+    start();
+    auto erase=[] {
+        lv_refr_now(nullptr);
+        auto* pad=findType(lv_scr_act(),&lv_btnmatrix_class);
+        CHECK(pad && std::string(lv_btnmatrix_get_btn_text(pad,9))==LV_SYMBOL_BACKSPACE);
+        lv_area_t a{};lv_obj_get_coords(pad,&a);
+        const auto key=reinterpret_cast<lv_btnmatrix_t*>(pad)->button_areas[9];
+        tapPoint(a.x1+(key.x1+key.x2)/2,a.y1+(key.y1+key.y2)/2);
+    };
+    erase();
+    CHECK(unlockTrack() && shell::keysPaused());
+    start();
+    shell::key('8');
+    erase();
+    auto* blank=findType(lv_scr_act(),&lv_textarea_class);
+    CHECK(blank && !*lv_textarea_get_text(blank));
+    erase();
+    CHECK(unlockTrack() && shell::keysPaused());
     start();
     advance(4100);
     shell::key(LV_KEY_BACKSPACE); // activity but no entry
@@ -885,7 +926,7 @@ static void captureReleaseTour(FakeBackend::Config config) {
     click("Open apps");
     CHECK(findLabel(lv_scr_act(),"Settings"));
     snap("tour-menu");
-    click("Settings"); click("Device & controls"); click("About");
+    click("Settings"); click("Device"); click("General"); click("About");
     CHECK(hasLabelText(lv_scr_act(),version));
     CHECK(findLabel(lv_scr_act(),"Lilygo T-Deck MAX"));
     CHECK(!findLabel(lv_scr_act(),"This device"));
@@ -893,9 +934,9 @@ static void captureReleaseTour(FakeBackend::Config config) {
     CHECK(findLabel(lv_scr_act(),"Thanks to NeURo for BitchR"));
     snap("tour-about");
     shell::scrollPage(1); tick(); snap("tour-credits");
-    shell::back(); tick(); shell::back(); tick(); click("Connections"); click("SIM"); click("Modem diagnostics");
+    shell::back(); tick(); shell::back(); tick(); shell::back(); tick(); click("Connections"); click("Cellular"); click("Diagnostics");
     checkDiagnosticRow("Operator","Demo");
-    checkDiagnosticRow("Radio technology","LTE");
+    checkDiagnosticRow("Network technology","LTE");
     checkDiagnosticRow("IMS registered","Yes");
     CHECK(st.last_error.empty());
     snap("tour-modem");
@@ -961,7 +1002,7 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     shell::key(LV_KEY_ESC); tick();
     tapPoint(42,65); click("Modem off"); click("Turn off"); mode(Mode::Off, "Modem off");
     click("Close");
-    click("Connections"); snap("cell-connections"); click("Mobile network"); click("Voice & data");
+    click("Connections"); snap("cell-connections"); click("Cellular"); click("Cellular services");
     click("Voice, SMS and data"); CHECK(saved.lteMode() == Mode::Both);
     // Let the simulated modem finish both scheduled startup transitions.
     for (int i=0;i<24;++i) tick();
@@ -970,9 +1011,9 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     st.registration=st.creg=st.cereg=1;st.operator_name="Demo";st.radio_tech="LTE";st.rsrp=-93;
     st.operator_known=true;st.operator_manual=false;st.radio_selection=2;
     st.internet_apn="web.example";
-    back();click("Mobile network");
+    back();click("Cellular");
     snap("tour-mobile");
-    click("Voice & data"); click("Modem off");
+    click("Cellular services"); click("Modem off");
     CHECK(w::modalOpen());
     snap("tour-modem-off");
     click("Cancel");
@@ -981,17 +1022,17 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     snap("tour-mobile-data"); click("Connection");
     click("Always on"); back();
     CHECK(saved.lteData() == Data::Always);
-    click("Voice & data"); click("Voice and SMS");
+    click("Cellular services"); click("Voice and SMS");
     CHECK(saved.voiceOn() && saved.lteData() == Data::Off);
     tapPoint(120,11); click("LTE voice"); click("Voice, SMS and data"); mode(Mode::Both, "LTE v+d");
     CHECK(saved.lteData() == Data::Always);
-    click("Close"); click("Voice & data"); click("Data only");
+    click("Close"); click("Cellular services"); click("Data only");
     CHECK(!saved.voiceOn() && saved.lteData() == Data::Always);
     click("Mobile data"); click("Connection"); click("On demand");
     CHECK(saved.lteData() == Data::OnDemand);
-    click("Timed sync"); click("2 h"); CHECK(saved.lte_sync_min == 120);
-    click("Timed sync"); click("Cancel"); CHECK(saved.lte_sync_min == 120);
-    click("Timed sync"); click("Off (default)"); CHECK(saved.lte_sync_min == 0);
+    click("Periodic sync"); click("2 h"); CHECK(saved.lte_sync_min == 120);
+    click("Periodic sync"); click("Cancel"); CHECK(saved.lte_sync_min == 120);
+    click("Periodic sync"); click("Off (default)"); CHECK(saved.lte_sync_min == 0);
     back();
     auto gsmWarning=[] {
         CHECK(w::modalOpen() && hasLabelText(lv_layer_top(),cellular::gsmWarning()));
@@ -1005,28 +1046,28 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     using N=modem::NativeAudio;
     backend.knownAbilities=N::Gsm|N::Lte;backend.supportedAbilities=N::Lte;
     CHECK(!shell::canSelectTechnology(13) && shell::canSelectTechnology(38) && !shell::canSelectTechnology(99));
-    tapPoint(120,11); click("LTE data"); click("Radio technology");
+    tapPoint(120,11); click("LTE data"); click("Network technology");
     CHECK(!findLabel(lv_layer_top(),"2G GSM only") && findLabel(lv_layer_top(),"4G LTE only"));
     click("Cancel");
-    click("Radio technology"); CHECK(!findLabel(lv_scr_act(),"2G GSM only")); back();
+    click("Network technology"); CHECK(!findLabel(lv_scr_act(),"2G GSM only")); back();
     backend.supportedAbilities|=N::Gsm;
-    tapPoint(120,11); click("LTE data"); click("Radio technology");
+    tapPoint(120,11); click("LTE data"); click("Network technology");
     CHECK(hasLabelText(lv_layer_top(),LV_SYMBOL_OK)); snap("quick-technologies");
     click("2G GSM only"); backend.supportedAbilities=N::Lte; click("Apply");
     CHECK(st.radio_selection==2); click("OK");
     backend.supportedAbilities|=N::Gsm;
-    tapPoint(120,11); click("LTE data"); click("Radio technology"); click("2G GSM only");
+    tapPoint(120,11); click("LTE data"); click("Network technology"); click("2G GSM only");
     gsmWarning(); snap("gsm-warning");
     click("Apply"); CHECK(st.radio_selection==13);
     // A preference change must not masquerade as an attachment.
     tapPoint(120,11); mode(Mode::Data,"LTE data"); click("Close");
     st.radio_tech="EDGE";st.rat="4G";
     tapPoint(120,11); mode(Mode::Data,"Data"); click("Close");
-    click("Radio technology"); checkDiagnosticRow("Current network","Demo"); back();
+    click("Network technology"); checkDiagnosticRow("Current network","Demo"); back();
     st.cereg=0;st.rat="CS";
     tapPoint(120,11); mode(Mode::Data,"GSM data"); snap("quick-gsm"); click("Close");
     for(int i=0;i<18;++i) tick();
-    click("Radio technology"); snap("radio-technology");
+    click("Network technology"); snap("radio-technology");
     click("4G LTE only"); CHECK(!hasLabelText(lv_layer_top(),cellular::gsmWarning()));
     click("Cancel"); CHECK(st.radio_selection==13);
     click("4G LTE only"); click("Apply"); CHECK(st.radio_selection==38);
@@ -1040,6 +1081,11 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     back();click("Network selection");
     CHECK(findLabel(lv_scr_act(),"Reconnection failed. Check coverage or choose Automatic."));
     CHECK(findLabel(lv_scr_act(),"Guest · GSM"));
+    st.radio_selection=38;
+    click("Guest · GSM");
+    CHECK(findLabel(lv_layer_top(),"Change network technology before selecting this network."));
+    click("OK"); CHECK(!st.operator_manual && st.radio_selection==38);
+    st.radio_selection=2;
     click("Demo · LTE"); CHECK(!hasLabelText(lv_layer_top(),cellular::gsmWarning())); click("Cancel");
     click("Guest · GSM"); gsmWarning(); snap("gsm-operator-warning"); click("Cancel");
     CHECK(!st.operator_manual);
@@ -1060,7 +1106,7 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     cellular::diagnostics(st,alarm);
     CHECK(st.modem_voltage_alarm);
     click("Network selection");
-    CHECK(findLabel(lv_scr_act(),"Voice & data") && !findLabel(lv_scr_act(),"Scan networks"));back();
+    CHECK(findLabel(lv_scr_act(),"Cellular services") && !findLabel(lv_scr_act(),"Scan networks"));back();
     alarm.text="VBAT LOW / POWER DOWN";
     cellular::diagnostics(st,alarm);st.modem=model::ModemState::Off;
     click("Network selection");
@@ -1081,7 +1127,7 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     CHECK(cellular::offerRecovery(st));
     click("Network selection");
     CHECK(!findLabel(lv_scr_act(),"Scan networks"));
-    click("Recover mobile service");
+    click("Network recovery");
     CHECK(!findLabel(lv_scr_act(),"2G GSM only"));
     for(int n=0;n<26;++n) tick();
     snap("recover-network");
@@ -1096,12 +1142,12 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     click("Network selection");click("Scan networks");click("Scan");
     CHECK(st.tool_ok && findLabel(lv_scr_act(),"Guest · GSM"));back();
     for(int i=0;i<18;++i) tick();
-    click("AT console"); click("Command list"); snap("at-groups"); click("Radio"); snap("at-presets");
+    click("Modem"); click("AT console"); click("Command list"); snap("at-groups"); click("Radio"); snap("at-presets");
     click("AT+CSQ"); CHECK(st.tool_id==12); snap("at-console");
     click("Send"); CHECK(st.tool_id==14 && findLabel(lv_scr_act(),"+CSQ: 21,99")); snap("at-reply"); back();
     fillField("AT command","AT+CNMP=13"); click("Send"); CHECK(w::modalOpen()); click("OK");
     CHECK(st.radio_selection==2);
-    fillField("AT command","ati"); click("Send"); CHECK(findLabel(lv_scr_act(),"Demo modem")); back(); back();
+    fillField("AT command","ati"); click("Send"); CHECK(findLabel(lv_scr_act(),"Demo modem")); back(); back(); back();
     s.radio_silence = true;
     shell::settingsChanged(); tick();
     tapPoint(120,11); tapPoint(42,65);
@@ -1110,10 +1156,10 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     s.radio_silence = false;
     shell::settingsChanged(); tick();
     CHECK(saved.lteMode() == Mode::Data && saved.lteData() == Data::OnDemand);
-    click("Modem diagnostics"); click("IMS and calls");
+    click("Phone"); click("Voice & IMS");
     checkDiagnosticRow("Call alerts", TR("Silent"));
     back(); back();
-    back(); click("Reticulum"); click("Advanced"); click("Gravity");
+    back(); click("Reticulum"); click("Routing");
     auto value = [](const char* name) {
         auto* field = findField(lv_scr_act(), name);
         CHECK(field);
@@ -1136,9 +1182,9 @@ static void checkLteAndGravity(FakeBackend::Config config) {
     click("Save");
     CHECK(saved.gravity_lora == 1 && saved.gravity_wifi == INT32_MAX && saved.gravity_lte == INT32_MIN);
     CHECK(saved.uplink_priority == priority && saved.lteMode() == Mode::Data);
-    click("Gravity"); click("Reset all to 0"); back();
+    click("Routing"); click("Reset all to 0"); back();
     CHECK(saved.gravity_lte == INT32_MIN);
-    click("Gravity"); click("Reset all to 0"); click("Save");
+    click("Routing"); click("Reset all to 0"); click("Save");
     CHECK(!saved.gravity_lora && !saved.gravity_wifi && !saved.gravity_lte);
 
     s.banners = true;
@@ -1263,7 +1309,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     enterLockCode(config.pin.c_str());
     CHECK(shell::ownerUnlocked() && findLabel(lv_scr_act(),"Settings"));
     CHECK(m.conversation(sms)->unread==1);
-    click("Settings"); click("Alerts & SOS"); click("Notifications");
+    click("Settings"); click("Notifications"); click("Banners & previews");
     auto* choice=findLabel(lv_scr_act(),"Text");
     CHECK(choice);
     lv_obj_scroll_to_view(lv_obj_get_parent(choice),LV_ANIM_OFF); tick();
@@ -1281,7 +1327,6 @@ static void checkLockPopups(FakeBackend::Config config) {
 
     // A changed inbox must not redirect an authentication already in progress.
     tapLockCard();
-    const auto selected=m.conversation(sms)->messages.back().id;
     const char* replies[][3]={
         {"At ten?", "Alle dieci?", "¿A las diez?"},
         {"I'll bring coffee.", "Porto il caffè.", "Llevo el café."},
@@ -1297,28 +1342,40 @@ static void checkLockPopups(FakeBackend::Config config) {
     const auto address=m.conversation(sms)->address;
     m.conversation(sms)->address="DEMO";
     enterLockCode(config.pin.c_str());
-    CHECK(shell::ownerUnlocked() && findField(lv_scr_act(),"SMS"));
-    CHECK(m.conversation(sms)->unread && m.conversation(other)->unread==1);
-    CHECK(m.conversation(sms)->messages.front().id==selected);
-    auto* target=findLabel(lv_scr_act(),text);
+    CHECK(shell::ownerUnlocked() && findLabel(lv_scr_act(),"Settings"));
+    CHECK(m.conversation(sms)->unread==9 && m.conversation(other)->unread==1);
+    // The card only becomes actionable on the unlocked face. The latest
+    // unread arrival now has priority, without a stale pre-PIN selection.
+    tapUnlockedCard();
+    CHECK(findField(lv_scr_act(),"Message") && findLabel(lv_scr_act(),"12:00"));
+    tick();tick();CHECK(m.conversation(sms)->unread==9 && !m.conversation(other)->unread);
+    shell::lock();tick();
+    checkLockFrame(nullptr,true);
+    tapLockCard();enterLockCode(config.pin.c_str());
+    CHECK(m.conversation(sms)->unread==9);
+    tapUnlockedCard();
+    CHECK(findField(lv_scr_act(),"SMS"));
+    auto* target=findLabel(lv_scr_act(),"11:05");
     CHECK(target && lv_obj_is_visible(target));
     CHECK(lv_obj_get_style_border_width(lv_obj_get_parent(target),LV_PART_MAIN)==2);
     snap("lock-opened");
     tick(); tick();
     for (int i = 0; i < 50 && m.conversation(sms)->unread; ++i) {
-        auto* msg = findLabel(lv_scr_act(), text);
+        auto* msg = findLabel(lv_scr_act(), "11:05");
         CHECK(msg);
         auto* list = lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(msg)));
-        lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + 24, LV_ANIM_OFF);
+        lv_obj_scroll_to_y(list, std::max<int>(0,lv_obj_get_scroll_y(list) - 24), LV_ANIM_OFF);
         tick(); tick();
     }
-    CHECK(!m.conversation(sms)->unread && m.conversation(other)->unread == 1);
+    CHECK(!m.unreadTotal());
     m.conversation(sms)->address=address;
     absent("Leo");
     shell::lock(); tick();
+    CHECK(incoming(model::Kind::Lxmf,"12:00")==other);
     card=checkLockFrame("lock-lxmf",true);
     CHECK(hasLabelText(card,"Leo") && hasLabelText(card,"12:00"));
     tapLockCard(); enterLockCode(config.pin.c_str());
+    tapUnlockedCard();
     CHECK(findField(lv_scr_act(),"Message") && findLabel(lv_scr_act(),"12:00"));
     tick(); tick(); CHECK(!m.unreadTotal());
     shell::lock(); tick();
@@ -1333,6 +1390,7 @@ static void checkLockPopups(FakeBackend::Config config) {
         cv->messages[index].lxmf_preview=true;
         preview(P::Full);
         tapLockCard(); enterLockCode(config.pin.c_str());
+        tapUnlockedCard();
         CHECK(shell::ownerUnlocked() && findLabel(lv_scr_act(),"Settings"));
         CHECK(cv->unread==1);
         if (timeout) {
@@ -1384,8 +1442,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     card=checkLockFrame("lock-custom-message",true);
     CHECK(hasLabelText(card,"15:30") && hasLabelText(card,"Nora"));
     midnight();
-    // Timeout must discard the redirect. Authenticating with the ordinary
-    // Unlock button afterwards must leave this conversation unread.
+    // Neither timeout nor a complete unlock should open a locked preview.
     tapLockCard();
     for (int i=0;i<102;++i) tick();
     checkLockFrame(nullptr,true);
@@ -1393,6 +1450,7 @@ static void checkLockPopups(FakeBackend::Config config) {
     CHECK(findLabel(lv_scr_act(),"Settings") && m.conversation(sms)->unread==2);
     shell::lock(); tick();
     tapLockCard(); enterLockCode(config.pin.c_str());
+    tapUnlockedCard();
     tick(); tick();
     CHECK(findField(lv_scr_act(),"SMS") && m.conversation(sms)->messages.back().direct_read);
     // At large sizes the preceding SMS may be clipped above the viewport.
@@ -1441,6 +1499,8 @@ static void checkLockPopups(FakeBackend::Config config) {
     CHECK(hasLabelText(card,TR("Missed call")));
     absent("+39");
     tapLockCard(); enterLockCode(config.pin.c_str());
+    CHECK(m.missedCalls()==1);
+    tapUnlockedCard();
     CHECK(findLabel(lv_scr_act(),"Recent calls") && !m.missedCalls());
     shell::lock(); tick();
     checkLockFrame(nullptr,false);
@@ -1779,18 +1839,18 @@ static void checkUsbMode(FakeBackend::Config config) {
     click("OK");
     attach(4);click("Serial");CHECK(b.serialChoices==1 && m.status.usb_mode==UsbMode::SerialPort);
     attach(5);click("Charge only");CHECK(m.status.usb_mode==UsbMode::ChargeOnly);
-    settingsRoot();click("Device & controls");click("USB Configuration");
+    settingsRoot();click("Connections");click("USB");
     shell::openApp("calc");tick();
     CHECK(std::string(shell::currentAppId())=="calc");
     shell::openApp("settings");tick();
-    CHECK(findLabel(lv_scr_act(),"Choose USB mode"));
+    CHECK(findLabel(lv_scr_act(),"Current mode"));
     snap("usb-settings");
     click("Start");CHECK(findLabel(lv_layer_top(),"Set the USB mode to Serial, then tap Start."));click("OK");
     CHECK(b.fakeUsb.phase==usbconfig::Phase::Idle);
-    click("Choose USB mode");click("Serial");CHECK(b.serialChoices==2);
+    click("Current mode");click("Serial");CHECK(b.serialChoices==2);
     click("Start");click("Yes");CHECK(b.fakeUsb.phase==usbconfig::Phase::Listening);click("Cancel");
-    click("Choose USB mode");click("Charge only");CHECK(!b.usbConfigStart());
-    click("USB timeout");fill("121");click("Save");CHECK(m.settings.usb_timeout==10);
+    click("Current mode");click("Charge only");CHECK(!b.usbConfigStart());
+    click("Selection timeout");fill("121");click("Save");CHECK(m.settings.usb_timeout==10);
     fill("0");click("Save");CHECK(b.savedSettings().usb_timeout==0);
     click("Default mode");click("Serial");click("Cancel");CHECK(m.settings.usb_default==UsbMode::ChargeOnly);
     click("Default mode");click("Serial");click("Enable");CHECK(b.savedSettings().usb_default==UsbMode::SerialPort);
@@ -1798,7 +1858,7 @@ static void checkUsbMode(FakeBackend::Config config) {
     CHECK(findLabel(lv_layer_top(),"No timeout") && b.serialChoices==2);
     cancel();CHECK(!w::modalOpen() && m.status.usb_mode==UsbMode::ChargeOnly);
     click("Default mode");click("Storage");click("Cancel");CHECK(m.settings.usb_default==UsbMode::SerialPort);
-    click("USB timeout");fill("2");click("Save");click("Cancel");CHECK(m.settings.usb_timeout==0);
+    click("Selection timeout");fill("2");click("Save");click("Cancel");CHECK(m.settings.usb_timeout==0);
     click("Save");click("Enable");CHECK(b.savedSettings().usb_timeout==2);
     attach(7);wait(11);CHECK(b.serialChoices==3 && !w::modalOpen());
     click("Default mode");click("Charge only");CHECK(b.savedSettings().usb_default==UsbMode::ChargeOnly);
@@ -1859,8 +1919,8 @@ static void checkUsbMode(FakeBackend::Config config) {
     CHECK(!w::modalOpen() && !shell::ownerUnlocked() && unlockTrack());
     dragUnlock();type("835190");wait(11);
     CHECK(!w::modalOpen() && m.status.usb_mode==UsbMode::ChargeOnly && b.storageChoices==4);
-    settingsRoot();click("Device & controls");click("USB Configuration");
-    click("Choose USB mode");click("Serial");CHECK(b.serialChoices==6);
+    settingsRoot();click("Connections");click("USB");
+    click("Current mode");click("Serial");CHECK(b.serialChoices==6);
     m.status.usb_after_eject=false;attach(0);attach(20);
     CHECK(findLabel(lv_layer_top(),"USB connection"));click("Charge only");
     CHECK(b.storageChoices==4 && m.status.usb_mode==UsbMode::ChargeOnly);
@@ -1967,6 +2027,54 @@ static void checkRrcCommands(FakeBackend::Config config) {
     for (unsigned i = 0; i < 20; ++i) { shell::key(LV_KEY_DOWN); tick(); }
     CHECK(lv_obj_get_scroll_bottom(viewport) <= 1);
     click("OK");
+    {
+        auto draft = [] {
+            auto* field = findField(lv_scr_act(), "Message");
+            CHECK(field);
+            return std::string(lv_textarea_get_text(field));
+        };
+        auto settle = [] { for (unsigned i=0; i<8; ++i) tick(); };
+        const auto before = r.lines.size();
+        backend.refuseRoomPost = true;
+        submit("busy");
+        CHECK(w::noticeOpen());
+        click("OK");
+        CHECK(draft()=="busy" && r.lines.size()==before);
+        backend.refuseRoomPost = false;
+        backend.refuseRoomPostAfter = 1200;
+        submit("café");
+        CHECK(draft().empty());
+        settle();
+        CHECK(draft()=="café" && r.lines.size()==before);
+        submit("café");
+        fill("/msg Leo private");
+        settle();
+        CHECK(draft()=="/msg Leo private");
+        fill(""); tick();
+        CHECK(draft()=="café");
+
+        backend.receiveRoomLine("side", "09:16");
+        submit("only ridge");
+        back(); click("#side");
+        settle();
+        CHECK(draft().empty() && r.open_room=="side");
+        backend.refuseRoomPostAfter = 0;
+        submit("only side");
+        CHECK(r.lines.back().text=="only side" && draft().empty());
+        back(); click("#ridge");
+        CHECK(draft()=="only ridge" && r.lines.size()==before);
+        settle();
+        submit("only ridge");
+        settle();
+        CHECK(draft().empty() && r.lines.size()==before+1 && r.lines.back().text=="only ridge");
+
+        // Failed delivery already has a history record. Do not retry or create a draft.
+        submit("fail after saving");
+        settle();
+        CHECK(draft().empty() && r.lines.size()==before+2 && r.lines.back().state==model::Delivery::Failed);
+        back(); click("#ridge");
+        CHECK(draft().empty());
+    }
     shell::openApp("bitchr"); tick();
     click("#ridge"); tick();
     for(int i=0;i<8;i++) tick();
@@ -2112,8 +2220,10 @@ static void checkSettingsRoot() {
     };
     fits(findLabel(lv_scr_act(),"Find"));
     int bottom=w::kBarH+38-1;
-    for (auto* item:{"Mobile network","Connections","Phone","Alerts & SOS","Security & privacy",
-                     "Energy management","Display & fonts","Device & controls"}) {
+    fits(findLabel(lv_scr_act(),"?"));
+    const char* summaries[]={"Screen, PIN, backup","Phone, Wi-Fi, USB","Sounds, alerts, SOS","Battery and usage"};
+    unsigned section=0;
+    for (auto* item:{"Device","Connections","Notifications","Energy"}) {
         auto* label=findLabel(lv_scr_act(),item);
         if (!label) std::fprintf(stderr,"Missing or truncated settings row %s (%u, %u, %u)\n",
                                  item,unsigned(i18n::current()),unsigned(theme::selectedFontPack()),unsigned(theme::selectedFontSize()));
@@ -2126,22 +2236,19 @@ static void checkSettingsRoot() {
         auto* row=lv_obj_get_parent(top);
         CHECK(lv_obj_check_type(row,&lv_btn_class) && lv_obj_has_flag(row,LV_OBJ_FLAG_CLICKABLE));
         lv_area_t box{};lv_obj_get_coords(row,&box);
-        CHECK(box.y1>bottom && box.y2<320-38 && lv_area_get_height(&box)>=25);
+        CHECK(box.y1==bottom+1 && box.y2<320 && lv_area_get_height(&box)>=64);
+        auto* summary=lv_obj_get_child(row,-1);
+        CHECK(std::string(lv_label_get_text(summary))==TR(summaries[section++]));
+        auto sub=fits(summary);
+        CHECK(sub.y1>caption.y2 && sub.y2<=box.y2);
         CHECK(caption.y1>=box.y1 && caption.y2<=box.y2 && detail.y1>=box.y1 && detail.y2<=box.y2);
         auto* body=lv_obj_get_parent(row);
+        CHECK(lv_obj_get_child_cnt(body)==4);
         CHECK(!lv_obj_has_flag(body,LV_OBJ_FLAG_SCROLLABLE));
         CHECK(lv_obj_get_scroll_top(body)<=0 && lv_obj_get_scroll_bottom(body)<=0);
         bottom=box.y2;
     }
-    int right=-1;
-    for (const char* action:{"Lock","Power",shell::model().settings.mute_audio?"Unmute":"Mute"}) {
-        auto* label=findLabel(lv_scr_act(),action);
-        const auto text=fits(label);
-        lv_area_t button{}; lv_obj_get_coords(lv_obj_get_parent(label),&button);
-        CHECK(button.x1>right && button.x2<240 && button.y1>bottom && button.y2<320);
-        CHECK(text.x1>=button.x1 && text.x2<=button.x2 && text.y1>=button.y1 && text.y2<=button.y2);
-        right=button.x2;
-    }
+    CHECK(bottom==319);
 }
 
 static void checkSettingsLayout(FakeBackend::Config config) {
@@ -2165,10 +2272,29 @@ static void checkSettingsLayout(FakeBackend::Config config) {
                     shell::settingsChanged(); tick();
                     shell::scrollPage(1); tick();
                     checkSettingsRoot();
+                    if (muted) continue;
+                    auto expect=[](const char* name, std::initializer_list<const char*> rows) {
+                        click(name);
+                        for (auto* text:rows) {
+                            auto* label=findLabel(lv_scr_act(),text);
+                            if (!label) std::fprintf(stderr,"Missing %s / %s in %u %u %u\n",name,text,
+                                unsigned(i18n::current()),unsigned(theme::selectedFontPack()),unsigned(theme::selectedFontSize()));
+                            CHECK(label);
+                            lv_obj_scroll_to_view_recursive(label,LV_ANIM_OFF);
+                            lv_obj_update_layout(label);
+                            CHECK(lv_obj_is_visible(label));
+                        }
+                        shell::back();tick();
+                    };
+                    expect("Device",{"General","Display & text","Keyboard & buttons","Motion","Microphone & voice notes","Security & privacy","Backup & restore","Restart & power off"});
+                    expect("Connections",{"Radio silence","Cellular","Wi-Fi","Internet priority","Bluetooth","LoRa","Reticulum","GNSS","USB"});
+                    expect("Notifications",{"Sounds & haptics","Banners & previews","Calls","Messages","RRC channels","System alerts","Emergency & SOS"});
+                    expect("Energy",{"Power profile","Battery life","Power saving","Energy log","Diagnostics"});
+                    checkSettingsRoot();
                 }
-    click("Device & controls");
-    auto* label=findLabel(lv_scr_act(),"Language");
-    CHECK(label && findLabel(lv_scr_act(),"About"));
+    click("Device");
+    auto* label=findLabel(lv_scr_act(),"General");
+    CHECK(label && findLabel(lv_scr_act(),"Backup & restore"));
     auto* body=lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(label)));
     CHECK(lv_obj_has_flag(body,LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_bottom(body)>0);
     shell::scrollPage(1); tick();
@@ -2453,7 +2579,7 @@ int main() {
     }
     shell::back();tick();shell::model().settings.wifi_on=priorWifi;shell::settingsChanged();tick();
 
-    settingsRoot();click("Device & controls");click("USB Configuration");
+    settingsRoot();click("Connections");click("USB");
     shell::model().status.usb_session=1;tick();click("Serial");click("Start");click("Yes");
     backend.feedUsb("JACCE-CONFIG/1\ndevice_name=USB-test\n.\n");tick();CHECK(findLabel(lv_scr_act(),"Review received configuration"));CHECK(shell::model().settings.display_name=="jacceOS");snap("78-usb-review");click("Cancel");CHECK(shell::model().settings.display_name=="jacceOS");
     click("Start");click("Yes");backend.feedUsb("JACCE-CONFIG/1\ndevice_name=jacceOS\n.\n");tick();click("Apply");CHECK(findLabel(lv_scr_act(),"Configuration apply requested."));
@@ -2782,7 +2908,7 @@ int main() {
     shell::openApp("stream");tick();CHECK(findLabel(lv_scr_act(),"MP3 radio over Wi-Fi or LTE"));click("Add favorite");
     fill("https://example.net/live.mp3");click("Save favorite");tick();
     CHECK(backend.utilityLoad("stream")=="https://example.net/live.mp3\n");snap("stream");click("https://example.net/live.mp3");CHECK(findLabel(lv_scr_act(),"Playing stream…"));CHECK(backend.streamInfo().title=="Bench track");for(int i=0;i<35;++i)tick();snap("stream-icy");
-    shell::openApp("rss");tick();click("Add favorite");
+    shell::openApp("rss");tick();snap("rss");click("Add favorite");
     fill("https://example.net/news.xml");click("Save favorite");tick();
     click("https://example.net/news.xml");tick();
     CHECK(backend.utilityStatus(1)==1&&backend.utilityStatus(3)==1);
@@ -2841,12 +2967,29 @@ int main() {
     CHECK(findLabel(lv_scr_act(),"SMS")&&!findLabel(lv_scr_act(),"Announce"));
     settingsRoot();
     snap("02-settings");
-    click("Device & controls");click("Logs");click("BT Chat");
+    {
+        auto visit=[](const char* parent,const char* child,const char* file){
+            click(parent);click(child);snap(file);shell::back();tick();shell::back();tick();
+        };
+        visit("Device","Security & privacy","security");
+        visit("Device","General","general");
+        visit("Device","Microphone & voice notes","microphone");
+        visit("Connections","LoRa","lora");
+        visit("Connections","Reticulum","reticulum");
+        visit("Connections","Internet priority","uplink");
+        visit("Notifications","Messages","message-alerts");
+        visit("Notifications","Calls","call-alerts");
+        visit("Notifications","System alerts","device-alerts");
+        visit("Notifications","Emergency & SOS","emergency");
+        visit("Notifications","Banners & previews","previews");
+    }
+    click("Device");click("General");click("Logs");click("BT Chat");
     CHECK(findLabel(lv_scr_act(),"BT unsent") && !findLabel(lv_scr_act(),"ESP unsent"));
     click("Discard");CHECK(!shell::model().session_drafts.count("2 Bench peer"));
     shell::back();tick();click("ESP-NOW");
     CHECK(findLabel(lv_scr_act(),"ESP unsent") && !findLabel(lv_scr_act(),"BT unsent"));
     shell::back();tick();shell::back();tick();shell::back();tick();
+    shell::back();tick();
     click("Find");tick();
     auto* searchBox=findType(lv_scr_act(),&lv_textarea_class);
     CHECK(searchBox);
@@ -2863,10 +3006,13 @@ int main() {
     lv_textarea_set_text(searchBox,"   ");tick();
     CHECK(findLabel(lv_scr_act(),"Try font, clock, LoRa or PIN."));
     shell::back();tick();
-    backend.dataUsage.update({1024,2048},202612);click("Mobile network");click("Mobile data");click("Data usage");CHECK(findLabel(lv_scr_act(),"Lifetime"));CHECK(findLabel(lv_scr_act(),"Current month"));CHECK(findLabel(lv_scr_act(),"Since reset"));snap("data-usage");click("Reset counter");click("Reset");CHECK(backend.dataUsage.trip.total()==0&&backend.dataUsage.lifetime.total()==3072);shell::back();tick();shell::back();tick();shell::back();tick();
+    backend.dataUsage.update({1024,2048},202612);click("Connections");snap("settings-connections");click("Cellular");click("Mobile data");click("Data usage");CHECK(findLabel(lv_scr_act(),"Lifetime"));CHECK(findLabel(lv_scr_act(),"Current month"));CHECK(findLabel(lv_scr_act(),"Since reset"));snap("data-usage");click("Reset counter");click("Reset");CHECK(backend.dataUsage.trip.total()==0&&backend.dataUsage.lifetime.total()==3072);shell::back();tick();shell::back();tick();shell::back();tick();
+    shell::back();tick();
 
-    click("Mute");CHECK(backend.savedSettings().mute_audio);
-    click("Unmute");CHECK(!backend.savedSettings().mute_audio);
+    click("Notifications");snap("settings-notifications");click("Sounds & haptics");
+    click("Sound");CHECK(backend.savedSettings().mute_audio);
+    click("Sound");CHECK(!backend.savedSettings().mute_audio);
+    shell::back();tick();shell::back();tick();
     tapPoint(120,11);CHECK(w::modalOpen());CHECK(findLabel(lv_layer_top(),"Quick controls"));snap("57-quick-controls");
     click("?"); CHECK(w::helpOpen());
     shell::key(LV_KEY_ESC); tick();
@@ -2888,7 +3034,9 @@ int main() {
     const auto initialKbd=backend.savedSettings().kbd_backlight;click("Keyboard");CHECK(backend.savedSettings().kbd_backlight!=initialKbd);click("Keyboard");CHECK(backend.savedSettings().kbd_backlight==initialKbd);
     click("Invert");CHECK(backend.savedSettings().display_inverted&&displayInverted);snap("inverted-controls");click("Invert");CHECK(!displayInverted);
     click("Close");CHECK(!w::modalOpen());
-    CHECK(!findLabel(lv_scr_act(),"SIM"));click("Connections");CHECK(!findLabel(lv_scr_act(),"Reticulum over IP"));click("SIM");click("Refresh SIM information");CHECK(findLabel(lv_scr_act(),"Bench SIM"));snap("64-SIM");
+    CHECK(!findLabel(lv_scr_act(),"SIM"));click("Connections");CHECK(!findLabel(lv_scr_act(),"Reticulum over IP"));
+    CHECK(!findLabel(lv_scr_act(),"SIM"));click("Cellular");click("SIM");
+    click("Refresh SIM information");CHECK(findLabel(lv_scr_act(),"Bench SIM"));snap("64-SIM");
     {
         checkCellularStatus();
         checkCellDiagnostics();
@@ -2898,18 +3046,20 @@ int main() {
         st.modem_event="RDY / modem reboot";st.transport="UART OK";
         st.radio_mode="LTE / AUTO / 3.749V";st.sim_services="FDN=0 MO=1 SMS=3";
         st.sms_stage="CMGS: CMS 330 after data";st.call_stage="ATD CME 30";
-        click("Modem diagnostics");
         auto up=[] {shell::back();tick();};
+        up();click("Diagnostics");
         auto labels=[](std::initializer_list<const char*> names) {
             for (auto name:names) CHECK(findLabel(lv_scr_act(),name));
         };
         snap("modem-diagnostics");
-        click("Radio");labels({"5 / 1","LTE / AUTO / 3.749V"});up();
-        click("IMS and calls");labels({"IMS switch","IMS registered","Call alerts","Incoming since boot"});
-        CHECK(!findLabel(lv_scr_act(),"Enable IMS"));up();
+        click("Network & signal");labels({"LTE / AUTO / 3.749V"});up();
+        click("Registration");labels({"5 / 1"});up();up();
+        click("Phone");click("Voice & IMS");labels({"IMS switch","IMS registered","Call alerts","Incoming since boot"});
+        CHECK(!findLabel(lv_scr_act(),"Enable IMS"));up();up();
+        click("Diagnostics");
         click("SMS");labels({"SMSC present","FDN=0 MO=1 SMS=3","CMGS: CMS 330 after data"});up();
         click("Recent events");labels({"CMS 330","CME 30","RDY / modem reboot","ATD CME 30"});up();
-        click("Modem software");labels({"A7682E-SIMULATOR","UART OK"});
+        up();click("Modem");snap("modem");labels({"A7682E-SIMULATOR","UART OK"});click("Firmware");
         CHECK(findLabel(lv_scr_act(),"Ask SIMCom for a delta that matches the exact baseband revision."));
         CHECK(!hasLabelText(lv_scr_act(),"MADL"));
         snap("modem-software");up();up();
@@ -2926,16 +3076,16 @@ int main() {
         st.rsrp=-103;st.rsrq_x2=-19;st.operator_name="Test network";
         st.reg_error="CEREG 3 / 15";st.last_error="CME 30";
         st.baseband="A011B15V03A7682M7_A7682E_V102210927";
-        click("Modem diagnostics");
+        click("Diagnostics");
         checkDiagnosticRow("Operator","Test network");
-        checkDiagnosticRow("Radio technology","LTE");
+        checkDiagnosticRow("Network technology","LTE");
         checkDiagnosticRow("IMS registered","No");
         checkDiagnosticRow("VoLTE available","No");
         checkDiagnosticRow("Data link","Disconnected");
         checkDiagnosticRow("Internet APN","Unknown");
         checkDiagnosticRow("Last error","CME 30");
         snap("modem-summary");
-        click("IMS and calls");
+        up();click("Phone");click("Voice & IMS");
         checkDiagnosticRow("VoLTE on last call","Unknown");
         checkDiagnosticRow("IMS supported","Yes");
         checkDiagnosticRow("Active IMS profile","Unknown");
@@ -2943,20 +3093,21 @@ int main() {
         checkDiagnosticRow("GSM fallback","Unknown");
         labels({"20211109_SIMCOM_1103","Enable IMS","IMS voice","Voice network indicators","VoPS 1 / IMS 0 / EPS 2",
             "IMS is not registered. VoLTE unavailable. GSM voice may still work."}); up();
-        click("Radio");labels({"310260"});
+        up();click("Diagnostics");click("Network & signal");labels({"310260"});
         checkDiagnosticRow("LTE band","B20");
         checkDiagnosticRow("Signal (RSRP)","-103 dBm");
         checkDiagnosticRow("Quality (RSRQ)",i18n::current()==i18n::Language::English ? "-9.5 dB" : "-9,5 dB");
+        up();click("Registration");
         checkDiagnosticRow("GSM / CS registration","Roaming");
         checkDiagnosticRow("LTE registration","Yes");up();
         click("SMS");checkDiagnosticRow("SMS sending supported","Yes");
         labels({"CMGS: CMS 332 after data","Network timeout. Check delivery before sending again.","332 / next SMS CGSMS 2"}); up();
         click("Recent events");checkDiagnosticRow("Last registration error","CEREG 3 / 15");
         labels({"ATD 4031/min 3864 mV / EN1 KEY0","ATD modem reboot","Last EPS loss during a call","ATD / EPS lost / CEREG 0"});up();
-        click("Modem software"); labels({"B18 requires MADL via the modem USB port. Never use LFOTA for this image."});
-        click("Modem capabilities");CHECK(w::modalOpen());
+        up();click("Modem");click("Supported features");CHECK(w::modalOpen());
         CHECK(hasLabelText(lv_layer_top(),"U22") && hasLabelText(lv_layer_top(),"CMUX"));
         snap("modem-capabilities");click("OK");
+        click("Firmware");labels({"B18 requires MADL via the modem USB port. Never use LFOTA for this image."});
         click("Check microSD delta");CHECK(w::modalOpen());click("OK");
         click("Baseband USB");CHECK(w::modalOpen());
         for (auto token : {"60%","SIMCom","BOOT","3 s","SHA-256"}) CHECK(hasLabelText(lv_layer_top(),token));
@@ -2970,11 +3121,11 @@ int main() {
         // The fake backend cannot switch to USB service. Failure must stay visible until acknowledged.
         CHECK(w::modalOpen() && findLabel(lv_layer_top(),"Turn off mobile data and USB sharing. Check power, battery and modem."));
         click("OK");CHECK(!w::modalOpen() && st.ims_switch==0);
-        up();click("IMS and calls");
+        up();up();click("Phone");click("Voice & IMS");
         click("Enable IMS");CHECK(w::modalOpen());click("No");CHECK(!w::modalOpen() && st.ims_switch==0);
         click("Enable IMS");click("Yes");CHECK(st.ims_switch==1 && st.ims_registered==0);
         CHECK(!findLabel(lv_scr_act(),"Enable IMS"));
-        up();click("Access point");
+        up();up();click("Mobile data");click("Access point");
         for (auto item : {"PDP 1","APN REQUIRED","Radio / IMS","IMS NO","Manual APN","Recheck APN"})
             CHECK(findLabel(lv_scr_act(),item));
         snap("modem-apn");
@@ -3027,22 +3178,21 @@ int main() {
         st.sim_lock=0;
         shell::back();tick();
         st.modem_model="Other";
-        click("Modem software");CHECK(!hasLabelText(lv_scr_act(),"MADL"));up();
-        click("Access point");CHECK(!findLabel(lv_scr_act(),"Manual APN") && !findLabel(lv_scr_act(),"Recheck APN"));up();
+        up();click("Modem");click("Firmware");CHECK(!hasLabelText(lv_scr_act(),"MADL"));up();up();
+        click("Mobile data");click("Access point");CHECK(!findLabel(lv_scr_act(),"Manual APN") && !findLabel(lv_scr_act(),"Recheck APN"));up();up();
         st.modem_model="A7682E";st.baseband="A011B18V03A7682M7_A7682E_V102210927";
-        click("Modem software");CHECK(!hasLabelText(lv_scr_act(),"MADL"));up();
+        click("Modem");click("Firmware");CHECK(!hasLabelText(lv_scr_act(),"MADL"));up();up();
         st=saved;
         for (auto mode : {"LTE / LTE only / 3.749V", "GSM / GSM only / ?"}) {
             st.radio_mode=mode;st.radio_selection=-1;
-            click("Radio");click("Radio technology");click("Automatic");CHECK(w::modalOpen());
+            click("Network technology");click("Automatic");CHECK(w::modalOpen());
             click("Cancel");CHECK(!w::modalOpen() && st.radio_mode==mode);
             click("Automatic");click("Apply");
             CHECK(st.radio_mode=="LTE / AUTO / 3.749V" && st.radio_selection==2);
-            up();up();
+            up();
         }
-        up();
         st.sim_lock=1;st.sim_result=2;
-        shell::back();tick();click("SIM");
+        click("SIM");CHECK(!findLabel(lv_scr_act(),"USSD services"));
         CHECK(findLabel(lv_scr_act(),"SIM request failed. Check remaining attempts."));
         click("Enter SIM PIN");fill("12");click("Send");CHECK(findLabel(lv_layer_top(),"Invalid code"));
         st.sim_lock=2;shell::back();tick();click("Unblock SIM (PUK)");
@@ -3051,9 +3201,9 @@ int main() {
         st.sim_lock=0;st.sim_result=0;shell::back();tick();
     }
     click("USSD services");fill("*123#");click("Send");CHECK(findLabel(lv_scr_act(),"Bench USSD reply"));snap("65-USSD");click("Cancel USSD");
-    shell::back();tick();shell::back();tick();
-    click("Alerts & SOS");click("Notifications");snap("58-notifications");
-    click("Calls & messages");click("SMS");snap("59-sms-alert");
+    shell::back();tick();shell::back();tick();shell::back();tick();
+    settingsRoot();click("Notifications");snap("58-notifications");
+    click("Messages");click("SMS");snap("59-sms-alert");
     click("Alert mode");click("Sound only");CHECK(backend.notificationProfiles().get(jacce::notify::Event::Sms).mode==1);
     const auto editor = [] {
         auto* field = findType(lv_scr_act(), &lv_textarea_class);
@@ -3061,6 +3211,7 @@ int main() {
         return std::string(lv_textarea_get_text(field));
     };
     const auto editorKey = [](char key) { shell::key(key); tick(); };
+    for(int i=0;i<80;++i) tick();
     click("Melody composer"); snap("60-melody-composer"); click("Clear");
     editorKey('1'); editorKey('2'); CHECK(editor() == "C4/250 D4/250");
     click("Undo"); CHECK(editor() == "C4/250");
@@ -3079,9 +3230,10 @@ int main() {
     click("Undo"); click("-"); click("Pause"); CHECK(editor() == "250,250,400,150");
     fill("100,200,300"); click("Save");
     CHECK(std::string(backend.notificationProfiles().get(jacce::notify::Event::Sms).pattern)=="100,200,300");
-    shell::back();tick();shell::back();tick();shell::back();tick();shell::back();tick();
+    shell::back();tick();shell::back();tick();shell::back();tick();
 
-    click("Device & controls"); snap("settings-device");
+    click("Device"); snap("settings-device");
+    click("General");
     click("Language"); snap("54-language");
     const auto targetLanguage=i18n::valid((static_cast<uint8_t>(config.language)+1)%3);
     click(i18n::name(targetLanguage));
@@ -3093,20 +3245,23 @@ int main() {
     CHECK(i18n::current()==config.language&&backend.savedSettings().language==config.language);
     shell::back();tick();
 
+    click("About");
     CHECK(findLabel(lv_scr_act(),"Device name") && findLabel(lv_scr_act(),"About"));
     shell::back();tick();
+    shell::back();tick();shell::back();tick();
     checkSettingsRoot();
     {
         const auto initial = shell::model().settings;
         using Profile = model::EnergyProfile;
         auto backPage = [] { shell::back(); tick(); };
         CHECK(shell::gaugeView()==model::GaugeView::None);
-        click("Energy management");
+        click("Energy");
         CHECK(shell::gaugeView()==model::GaugeView::Runtime);
         CHECK(hasLabelText(lv_scr_act(), TR("At current load")));
         CHECK(hasLabelText(lv_scr_act(), "~28 h"));
         CHECK(hasLabelText(lv_scr_act(), TR("If locked")));
         snap("energy");
+        snap("settings-energy");
         // Use the fake clock setter to enqueue a real Change::Status.
         auto statusEvent=[&] { CHECK(backend.setClock(backend.now())); tick(); };
         static unsigned deleted=0;
@@ -3201,16 +3356,16 @@ int main() {
         CHECK(saved.lora_power == initial.lora_power && saved.wifi_on == initial.wifi_on);
         CHECK(saved.gnss_on == initial.gnss_on && saved.bluetooth_on == initial.bluetooth_on);
         CHECK(saved.lte_data == initial.lte_data && saved.radio_silence == initial.radio_silence);
-        backPage(); click("Motion sensor"); CHECK(shell::gaugeView()==model::GaugeView::None); snap("energy-motion");
+        backPage(); backPage(); click("Device"); click("Motion"); CHECK(shell::gaugeView()==model::GaugeView::None); snap("energy-motion");
         click("Steps"); CHECK(!backend.savedSettings().step_counter && shell::model().motion.available);
         click("Motion wake"); CHECK(!shell::model().motion.available);
         click("Steps"); click("Motion wake"); CHECK(shell::model().motion.available);
-        backPage(); click("Sound & vibration"); snap("energy-sound");
+        backPage(); backPage(); click("Notifications"); click("Sounds & haptics"); snap("energy-sound");
         click("Vibration"); click("Cancel"); CHECK(backend.savedSettings().vibration_on);
         click("Vibration"); click("Turn off"); CHECK(!backend.savedSettings().vibration_on);
         click("Vibration"); CHECK(backend.savedSettings().vibration_on);
-        backPage(); click("Background activity"); snap("energy-background");
-        CHECK(findLabel(lv_scr_act(), "Automatic NTP"));
+        backPage(); backPage(); click("Energy"); click("Power saving"); snap("energy-background");
+        CHECK(findLabel(lv_scr_act(), "Modem check interval"));
         auto& window=jacce::power::wakeWindow;
         jacce::power::HoldClock holds;
         jacce::power::WakeCounters events;
@@ -3233,53 +3388,67 @@ int main() {
         meter.last.sleepPermille=976;
         meter.last.modemOn=true;
         meter.last.path=jacce::power::ModemPath::Direct;
-        backPage(); click("Advanced"); CHECK(shell::gaugeView()==model::GaugeView::Diagnostics); CHECK(hasLabelText(lv_scr_act(), TR("LTE check limit"))); snap("energy-advanced");
+        CHECK(hasLabelText(lv_scr_act(), TR("LTE check limit")));
+        backPage(); click("Diagnostics"); CHECK(shell::gaugeView()==model::GaugeView::Diagnostics);
+        snap("energy-advanced"); click("Cellular");
         CHECK(hasLabelText(lv_scr_act(),"CMUX"));
+        backPage();backPage();click("Battery life");
         CHECK(hasLabelText(lv_scr_act(),"UART + RI"));
         CHECK(hasLabelText(lv_scr_act(),TR("Maximum savings")));
         CHECK(hasLabelText(lv_scr_act(),std::string("-6.5")+TR(" mA")));
         CHECK(hasLabelText(lv_scr_act(),"97.6%"));
+        backPage();click("Diagnostics");click("LoRa");
         CHECK(hasLabelText(lv_scr_act(),"SX1262 BUSY"));
         CHECK(hasLabelText(lv_scr_act(),"LOW"));
         jacce::power::loraRest=oldSx;
         meter=originalMeter;
+        backPage();click("CPU & memory");
         checkDiagnosticRow("RAM","Eco quick");
+        backPage();click("Cellular");
         checkDiagnosticRow("RAM LTE","RI --");
         checkDiagnosticRow("DTR + RI ms","0 / 0");
         checkDiagnosticRow("DTR >20s ms","0 / 0");
+        backPage();click("Power management locks");
         CHECK(hasLabelText(lv_scr_act(),"PM TOTAL ms"));
         CHECK(hasLabelText(lv_scr_act(),"500 / 500"));
         CHECK(hasLabelText(lv_scr_act(),"PM modem ms"));
         CHECK(hasLabelText(lv_scr_act(),"400 / 400"));
         CHECK(hasLabelText(lv_scr_act(),"PM panel ms"));
         CHECK(hasLabelText(lv_scr_act(),"300 / 300"));
+        backPage();click("CPU & memory");
         CHECK(hasLabelText(lv_scr_act(),"800ms / 700ms"));
+        backPage();click("Power management locks");
         CHECK(!hasLabelText(lv_scr_act(),"PM gnss ms"));
+        backPage();click("Wake sources");
         CHECK(hasLabelText(lv_scr_act(), "RTC timer"));
         CHECK(hasLabelText(lv_scr_act(), "GPIO21 IMU"));
+        backPage();click("Timers & activity");
         for (const char* label : {"RTC UI x1","RTC Mesh x1","RTC KB x1","RTC LTE x1"})
             CHECK(hasLabelText(lv_scr_act(), label));
         CHECK(hasLabelText(lv_scr_act(), "42 / 42"));
         window.context={unsigned(Profile::Balanced),true,jacce::power::ModemPath::Direct};
         window.last.dtr={25000,5000};
         window.worst.dtr={8000,2000};
-        backPage(); click("Advanced");
+        backPage(); click("CPU & memory");
         checkDiagnosticRow("RAM","Balanced");
+        backPage();click("Cellular");
         checkDiagnosticRow("RAM LTE","UART + RI");
         checkDiagnosticRow("DTR + RI ms","25000 / 8000");
         checkDiagnosticRow("DTR >20s ms","5000 / 2000");
         window.context={unsigned(Profile::Maximum),false,jacce::power::ModemPath::Unknown};
-        backPage(); click("Advanced");
+        backPage(); click("Cellular");
         checkDiagnosticRow("RAM LTE",TR("Off"));
         CHECK(!hasLabelText(lv_scr_act(),"DTR + RI ms"));
         jacce::power::wakeWindow = {};
+        backPage();backPage();click("Power saving");
         for (const char* limit:{"5 min","3 s","90 s"}) {
-            click("LTE check limit");
+            click("Modem check interval");click(limit);
             backPage();click("Power profile");
             CHECK(hasLabelText(lv_scr_act(),std::string(TR("LTE check limit"))+"  "+TR(limit)));
             if(std::string(limit)=="3 s") CHECK(!hasLabelText(lv_scr_act(),std::string(TR("LTE check limit"))+"  "+TR("30 s")));
-            backPage();click("Advanced");
+            backPage();click("Power saving");
         }
+        backPage();click("Energy log");
         click("Power log"); CHECK(backend.savedSettings().power_log);
         click("Power log"); CHECK(!backend.savedSettings().power_log);
         backPage(); backPage();
@@ -3288,7 +3457,7 @@ int main() {
     click("Text size"); CHECK(findLabel(lv_scr_act(),"Standard"));
     shell::back(); tick(); shell::back(); tick();
 
-    click("Device & controls");click("Show shortcuts");CHECK(!backend.savedSettings().show_shortcuts);click("Show shortcuts");CHECK(backend.savedSettings().show_shortcuts);click("Date & time");
+    click("Device");click("Keyboard & buttons");click("Show shortcuts");CHECK(!backend.savedSettings().show_shortcuts);click("Show shortcuts");CHECK(backend.savedSettings().show_shortcuts);shell::back();tick();click("General");click("Date & time");
     snap("04-clock");
     click("Network time (NTP)");
     CHECK(shell::model().settings.ntp_enabled);
@@ -3350,19 +3519,32 @@ int main() {
     CHECK(clock::formatLocal(shell::now()).substr(0,16)=="2026-12-16 13:25");
     shell::back(); tick();
 
-    click("Keys");
+    settingsRoot();click("Notifications");click("Sounds & haptics");
     CHECK(shell::model().settings.touch_feedback);
     click("Key feedback");CHECK(!backend.savedSettings().touch_feedback);
     click("Key feedback");CHECK(backend.savedSettings().touch_feedback);
+    settingsRoot();click("Device");click("Keyboard & buttons");
     click("Side button");click("Home / apps");CHECK(backend.savedSettings().side_action==1);
     click("Side button");click("Lock / PIN");CHECK(backend.savedSettings().side_action==0);
     snap("41-keys");shell::back();tick();shell::back();tick();
-    click("Alerts & SOS");click("Emergency");click("Emergency contact");fill("12345");click("Save");
+    click("Notifications");click("Emergency & SOS");click("Emergency contact");fill("12345");click("Save");
     CHECK(backend.savedSettings().emergency_contact.empty());
     fill("+390000000001");click("Save");CHECK(backend.savedSettings().emergency_contact=="+390000000001");
     shell::back();tick();
     shell::back();tick();
 
+    {
+        auto& networks=shell::model().settings.wifi_networks;
+        networks.clear();
+        for (int i=0;i<8;i++) networks.push_back({"Wi-Fi "+std::to_string(i),"testpassword",{}});
+        shell::settingsChanged();tick();
+        click("Connections");click("Wi-Fi");click("Other network");fill("Ninth");
+        click("Save");CHECK(w::modalOpen());click("Cancel");
+        CHECK(networks.size()==8 && networks.back().ssid=="Wi-Fi 7");
+        click("Save");click("Replace");
+        CHECK(networks.size()==8 && networks.front().ssid=="Ninth" && networks.back().ssid=="Wi-Fi 6");
+        settingsRoot();
+    }
     shell::model().settings.wifi_networks={{"Casa","testpassword",{}}};
     shell::settingsChanged();tick();
     click("Connections");click("Wi-Fi");click("Casa");click("IP settings");click("Static IPv4");
@@ -3383,12 +3565,15 @@ int main() {
     CHECK(!shell::model().status.ntp_running&&!shell::model().status.ntp_synced);
     shell::model().settings.ntp_enabled=true;shell::model().settings.wifi_on=false;shell::settingsChanged();tick();
     shell::back();tick();shell::back();tick();shell::back();tick();
-    click("Display & fonts");
+    click("Device");click("Keyboard & buttons");
     shell::model().settings.kbd_backlight=false;
     click("Keyboard light");
     CHECK(shell::model().settings.kbd_backlight);
     CHECK(findLabel(lv_scr_act(),"On"));
     for (int i=0;i<30;++i) tick();
+    shell::back();tick();click("Display & text");
+    click("Front light");click("High");CHECK(backend.savedSettings().frontlight==3);
+    click("Front light");click("Off");CHECK(!backend.savedSettings().frontlight);
     snap("05-display");
     CHECK(theme::selectedFontPack()==config.font_pack);
     CHECK(theme::selectedFontSize()==config.font_size);
@@ -3424,7 +3609,7 @@ int main() {
         CHECK(lv_obj_get_width(img)==240 && lv_obj_get_height(img)==161);
         snap(i==0?"28-night-relay":"29-eclipse-station");
         dragUnlock();fill("528491");shell::key(LV_KEY_ENTER);tick();
-        settingsRoot();click("Display & fonts");click("Wallpaper");
+        settingsRoot();click("Device");click("Display & text");click("Wallpaper");
     }
     click("jacceOS");
     CHECK(backend.savedSettings().builtin_wallpaper==0);
@@ -3452,7 +3637,7 @@ int main() {
     CHECK(unlockTrack());
     snap("24-custom-wallpaper");
     dragUnlock(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
-    settingsRoot();  click("Display & fonts");
+    settingsRoot();  click("Device");click("Display & text");
     click("Wallpaper"); click("jacceOS");
     CHECK(!shell::model().settings.custom_wallpaper && !backend.lockWallpaper());
     singleSide(); tick(); CHECK(!backend.lightingAwake());
@@ -3461,10 +3646,10 @@ int main() {
     CHECK(lv_obj_get_width(restored)==192 && lv_obj_get_height(restored)==161);
     snap("25-restored-wallpaper");
     dragUnlock(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
-    settingsRoot();  click("Display & fonts");
+    settingsRoot();  click("Device");click("Display & text");
 
     shell::back(); tick();
-    click("Security & privacy");click("Privacy");
+    shell::back();tick();click("Connections");
     click("Radio silence");
     CHECK(shell::model().settings.radio_silence);
     CHECK(!shell::model().settings.modemOn());
@@ -3474,7 +3659,7 @@ int main() {
     CHECK(!shell::model().settings.radio_silence);
     shell::back(); tick();
     shell::back(); tick();
-    shell::back(); tick();
+
     snap("01-launcher");
     shell::openApp("contacts"); tick();
     click("+ Add");
@@ -3542,7 +3727,7 @@ int main() {
     CHECK(!findType(lv_scr_act(),&lv_textarea_class));
     dragUnlock(); fill("528491"); shell::key(LV_KEY_ENTER); tick();
     CHECK(backend.lightingAwake());
-    shell::openApp("settings");tick();click("Phone");click("Call recording");
+    shell::openApp("settings");tick();click("Connections");click("Cellular");click("Phone");click("Call recording");
     click("Mode");click("Manual");tick();snap("call-legal");click("Cancel");tick();
     CHECK(backend.testPolicy.mode==0);
     click("Mode");click("Manual");tick();click("I understand and accept");tick();
@@ -3691,7 +3876,7 @@ int main() {
         CHECK(findLabel(lv_scr_act(),"Sender ID only. Replies are unavailable."));
     }
     settingsRoot();
-     click("Security & privacy");click("Screen lock"); click("Change passcode");
+     click("Device");click("Security & privacy"); click("Change passcode");
     fillField("Current code","528491");
     fillField("New code (6+)","392581");
     fillField("Repeat new code","392581");

@@ -135,15 +135,18 @@ namespace jacce::fw::datalink {
 State st = State::Down;
 uint32_t resolver[2] = {};
 bool stall = false;
+unsigned starts=0,stops=0;
 bool init() {
     return true;
 }
 bool stop(bool onlyIfStarting) {
     if (st == State::Down || (onlyIfStarting && st != State::Starting)) return false;
+    ++stops;
     st = State::Down;
     return true;
 }
 void start(Writer) {
+    ++starts;
     st = stall ? State::Starting : State::Up;
 }
 void input(const uint8_t *, size_t) {}
@@ -979,6 +982,20 @@ struct Peer : Cmux::Sink {
                     assert(p == "ATD*99#");
                     datalink::stall = phase == 1;
                     send(L("CONNECT 115200"), 2);
+                }
+            } else if (dlci == 2 && mode == "apn-cancel") {
+                if (phase==1) {
+                    assert(p=="AT+CGCONTRDP" && phone::dataDown());
+                    injected=t;
+                    ++phase;
+                } else if (phase==3 && p=="ATD*99#") {
+                    assert(phone::dataDown());
+                    injected=t;
+                    ++phase;
+                } else {
+                    assert(phase==3 || phase==6);
+                    assert(p=="AT+CGCONTRDP" || p=="ATD*99#");
+                    send(p=="ATD*99#" ? L("CONNECT") : L("OK"),2);
                 }
             } else if (dlci == 2 && mode == "apn-dns-ring") {
                 assert(p == "AT+CGCONTRDP" && phase == 1);
@@ -1898,6 +1915,30 @@ void simulatedWait(int, uint32_t delayMs) {
             ++phase;
         } else if (phase == 3 && datalink::state() == datalink::State::Up) {
             assert(!datalink::resolver[0] && !datalink::resolver[1] && !Wire.railOffs);
+            throw Done{};
+        }
+        return;
+    }
+    if (mode == "apn-cancel") {
+        using Data=phone::Uart::Data;
+        const auto step=phone::theUart->data();
+        if(!phase && awake && t>5500) {
+            dataRequest=t;
+            assert(phone::dataUp());++phase;
+        } else if(phase==2 && t-injected>100) {
+            assert(step==Data::Dns && !datalink::starts);
+            peer.send(L("OK"),2);
+            assert(phone::dataUp());
+            ++phase;
+        } else if(phase==4 && t-injected>100) {
+            assert(step==Data::Dialing && !datalink::starts);
+            peer.send(L("CONNECT"),2);
+            ++phase;
+        } else if(phase==5 && step==Data::Idle) {
+            assert(datalink::state()==datalink::State::Down && datalink::starts==1 && datalink::stops==1);
+            assert(phone::dataUp());++phase;
+        } else if(phase==6 && datalink::state()==datalink::State::Up) {
+            assert(datalink::starts==2 && datalink::stops==1 && !Wire.railOffs);
             throw Done{};
         }
         return;

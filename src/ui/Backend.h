@@ -263,7 +263,10 @@ public:
     virtual uint32_t rrcCostMs(unsigned) {return 0;}
     virtual bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) = 0;
     virtual bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) = 0;
-    virtual bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) = 0;
+    // False leaves ownership with the caller. A submitted room message may
+    // still be refused before it has a history record, but never retried here.
+    virtual bool rrcQueuedText(const std::string& hub, const std::string& room, const std::string& text,
+                               std::function<void()> refused = {}) = 0;
 
     virtual void wifiScan() = 0;
 

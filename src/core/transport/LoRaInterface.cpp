@@ -47,6 +47,19 @@ bool LoRaInterface::start() {
     return true;
 }
 
+bool LoRaInterface::beginNewNetwork() {
+    if (!_reconfigurePending || !canReconfigure()) return false;
+    if (_generation == UINT32_MAX) { stop(); return false; }
+    ++_generation;
+    _lastRxRssi = 0;
+    _lastRxSnr = 0;
+#if !defined(RSM9)
+    _radio->retireRx();
+    if (!_radio->isRadioOnline()) { stop(); return false; }
+#endif
+    return true;
+}
+
 void LoRaInterface::stop() {
     _online = false;
     _reconfigurePending = false;
@@ -441,6 +454,12 @@ void LoRaInterface::loop() {
         _radio->irqService();
 #endif
     };
+    // Both halves are sent consecutively. A different sequence or a complete
+    // packet separates them and must release the pending transmit queue.
+    if (_splitRxPending && (!isSplit || seq != _splitRxSeq)) {
+        _splitRxPending = false;
+        _splitRxLength = 0;
+    }
     if (isSplit) {
         const auto part = handheld::fragment(_splitRxPending, seq == _splitRxSeq,
                                                _reconfigurePending, payloadSize, RNODE_SINGLE_MTU);
@@ -464,10 +483,6 @@ void LoRaInterface::loop() {
         if (!_splitRxPending && !_radio->packetAvailable) drainTx();
         resume();
         return;
-    }
-
-    if (_splitRxPending) {
-        Serial.printf("[LORA_IF] RX non-split %d bytes while awaiting split frame 2 (kept)\n", payloadSize);
     }
 
     Serial.printf("[LORA_IF] RX %d bytes (hdr=0x%02X, payload=%d, rns flags=0x%02X hops=%u), RSSI=%d, SNR=%.1f\n",

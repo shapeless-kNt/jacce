@@ -43,7 +43,7 @@ namespace {
 using namespace jacce::model;
 
 enum PageKind {
-    kRoot, kArchives, kArchiveText, kDevice, kProtection, kAlerts, kBluetooth,
+    kRoot, kArchives, kArchiveText, kDevice, kGeneral, kBluetooth,
     kLanguage,
     kTime,
     kNtp,
@@ -56,21 +56,20 @@ enum PageKind {
     kKeyHelp,
     kSetTime,
     kTimezone,
-    kNotifications,kNotificationEvents,kNotificationDevice,kNotificationRooms,kNotificationProfile,kComposeTone,kComposeBuzz,
-    kUplink,
+    kNotifications,kPreviews,kNotificationCalls,kNotificationEvents,kNotificationDevice,kNotificationRooms,kNotificationProfile,kComposeTone,kComposeBuzz,
+    kInternetPriority,
     kInterfaces,
     kLora,
     kLte,kSim,kSimPin,kSimUssd,kTraffic,
     kHub,
     kWifi,
-    kWifiScan,
     kWifiAdd,
     kReticulum,
     kName,kUsb,kUsbTimeout,kUsbAccess,
     kAdvanced, kGravity,
     kIfac,
     kKeys,
-    kPrivacy,
+    kVoiceNotes,
     kSecurity,
     kPasscode,
     kDisplay,
@@ -81,10 +80,10 @@ enum PageKind {
     kAbout,
     kPropagation,
     kModemDiagnostics, kManualApn,
-    kEnergy, kEnergyProfile, kEnergyMotion, kEnergySound, kEnergyNetwork, kEnergyAdvanced,
-    kLoraAdvanced, kMobileData, kFallAlerts,kPhoneSettings,kCallSettings,kCallNotice,kCallRules,kCallFiles,
+    kEnergy, kEnergyProfile, kMotion, kSounds, kPowerSaving, kBatteryLife, kEnergyLog, kEnergyAdvanced, kEnergyDetails,
+    kMobileData, kFallAlerts,kPhoneSettings,kCallSettings,kCallNotice,kCallRules,kCallFiles,
     kBackup, kBackupCode,
-    kTechnology, kOperators, kApn, kImsInfo, kRadioInfo, kSmsInfo, kEvents, kBaseband,
+    kTechnology, kOperators, kApn, kImsInfo, kRadioInfo, kSmsInfo, kEvents, kRegistration, kModem, kBaseband,
     kAtTerminal, kAtPresets, kAtReply,
 };
 
@@ -206,10 +205,10 @@ constexpr uint32_t kManual = 0xFFFFFFFFu;
 
 const char* priorityText(UplinkPriority p) {
     switch (p) {
-        case UplinkPriority::WifiFirst: return TR("Wi-Fi, then LTE");
-        case UplinkPriority::LteFirst: return TR("LTE, then Wi-Fi");
+        case UplinkPriority::WifiFirst: return TR("Wi-Fi, then cellular");
+        case UplinkPriority::LteFirst: return TR("Cellular, then Wi-Fi");
         case UplinkPriority::WifiOnly: return TR("Wi-Fi only");
-        case UplinkPriority::LteOnly: return TR("LTE only");
+        case UplinkPriority::LteOnly: return TR("Cellular only");
     }
     return "";
 }
@@ -276,7 +275,7 @@ public:
         switch (top().kind) {
             case kEnergy: return GaugeView::Runtime;
             case kEnergyProfile: return GaugeView::Profiles;
-            case kEnergyAdvanced: case kModemDiagnostics: case kBaseband: case kImsInfo: return GaugeView::Diagnostics;
+            case kBatteryLife: case kEnergyDetails: case kEnergyAdvanced: case kModem: case kModemDiagnostics: case kBaseband: case kImsInfo: return GaugeView::Diagnostics;
             default: return GaugeView::None;
         }
     }
@@ -288,7 +287,6 @@ public:
     UsbMode usb_mode_=UsbMode::ChargeOnly;
     using BasebandState = Backend::BasebandState;
     BasebandState baseband_state_=BasebandState::Idle;
-    unsigned rootBadge_=0;
     bool taskProtected()const override {
         return shell::backend().basebandState()==BasebandState::Downloading ||
             (isOpen() && (top().kind==kBackup || top().kind==kBackupCode || usb_phase_!=usbconfig::Phase::Idle));
@@ -370,18 +368,19 @@ public:
         const int k = top().kind;
         if (fields_[0] || k == kWifiAdd || k == kFind) return;
 
-        const bool live = k == kTime || k == kNtp || k == kInterfaces || k == kLora || k == kLte || k == kSim || k == kUplink || k == kHub || k == kAbout ||
-                          (k>=kTechnology && k<=kBaseband) || k==kAtReply || k == kMobileData || k == kLoraAdvanced || k == kEnergyAdvanced ||
-                          k == kReticulum || k == kWifi || k == kWifiScan || k == kPropagation || k == kModemDiagnostics;
+        const bool live = k==kTime || k==kNtp || k==kInterfaces || k==kLora || k==kLte ||
+            k==kSim || k==kInternetPriority || k==kAbout || k==kBluetooth ||
+            (k>=kTechnology && k<=kBaseband) || k==kAtReply || k==kMobileData ||
+            k==kEnergyDetails || k==kBatteryLife || k==kEnergyLog ||
+            k==kReticulum || k==kWifi || k==kPropagation || k==kModemDiagnostics ||
+            (k==kUsb && usb_phase_==usbconfig::Phase::Idle);
         if (c.what == Change::Settings ||
-            (k==kRoot && (c.what==Change::Status || c.what==Change::CellSignal) &&
-             rootBadge_!=cellular::servingBadge(shell::model().status)) ||
-            ((k==kLte || k==kRadioInfo || k==kTechnology) && c.what==Change::CellSignal) ||
+            ((k==kLte || k==kRadioInfo || k==kTechnology || k==kInterfaces) && c.what==Change::CellSignal) ||
             (c.what == Change::Status &&
             (k == kEnergy || k == kEnergyProfile) && displayedEstimates(k) != lastEstimates_) || (k == kWifi && c.what == Change::WifiSignal) ||
             (c.what == Change::Rrc && k == kNotificationRooms) ||
             (c.what == Change::Motion && k == kFallAlerts && displayed_result_ != shell::model().motion.result) ||
-            (live && (c.what == Change::Status || (c.what == Change::Mesh && (k==kReticulum || k==kInterfaces || k==kLora || k==kLoraAdvanced || k==kPropagation || k==kHub || k==kUplink)))))
+            (live && (c.what == Change::Status || (c.what == Change::Mesh && (k==kReticulum || k==kInterfaces || k==kLora || k==kPropagation)))))
             invalidate();
     }
 
@@ -406,7 +405,7 @@ protected:
         }
         resumeFields.clear();
         // Keep service warnings next to the controls that can change the hardware.
-        if ((p.kind < kTechnology || p.kind > kBaseband) && p.kind != kModemDiagnostics && p.kind != kLoraAdvanced && p.kind != kAdvanced)
+        if ((p.kind < kTechnology || p.kind > kBaseband) && p.kind != kModemDiagnostics && p.kind != kLora && p.kind != kAdvanced)
             fitWithoutScrolling(pg);
     }
 
@@ -428,33 +427,34 @@ protected:
         switch (p.kind) {
             case kRoot: buildRoot(pg); break;
             case kPhoneSettings:
-                beginPage(pg,TR("Phone"));
+                beginPage(pg, TR("Phone"));
+                link(body_,TR("Voice & IMS"),"VoLTE",kImsInfo);
                 link(body_,TR("Call recording"),"",kCallSettings);
-                link(body_,TR("Notifications"),TR("Call alerts"),kNotifications);
-                link(body_,TR("Mobile network"),lteState(),kLte);
-                link(body_,TR("IMS and calls"),"VoLTE",kImsInfo);
+                link(body_,TR("Recordings"),"PIN",kCallFiles);
                 break;
             case kCallSettings:case kCallRules:case kCallNotice:recordOptions(pg,p);break;
             case kCallFiles:archive.show(pg,[this]{invalidate();});break;
             case kEnergy: buildEnergy(pg); break;
             case kEnergyProfile: buildEnergyProfile(pg); break;
-            case kEnergyMotion: buildEnergyMotion(pg); break;
-            case kEnergySound: buildEnergySound(pg); break;
-            case kEnergyNetwork: buildEnergyNetwork(pg); break;
+            case kMotion: buildMotion(pg); break;
+            case kSounds: buildSounds(pg); break;
+            case kPowerSaving: buildPowerSaving(pg); break;
+            case kBatteryLife: buildBatteryLife(pg); break;
+            case kEnergyLog: buildEnergyLog(pg); break;
             case kEnergyAdvanced: buildEnergyAdvanced(pg); break;
-            case kLoraAdvanced: buildLoraAdvanced(pg); break;
+            case kEnergyDetails: buildEnergyDetails(pg,p.arg); break;
             case kMobileData: buildMobileData(pg); break;
             case kFallAlerts: buildFallAlerts(pg); break;
             case kArchives:{
                 beginPage(pg,TR("Logs"));
                 unsigned id=0;
-                for(auto name:{"SSH","BitchX","BT Chat","ESP-NOW",TR("Energy")}){
+                for(auto name:{"SSH","BitchX","BT Chat","ESP-NOW"}){
                     w::row(body_,name,"",LV_SYMBOL_RIGHT,[this,id]{push(kArchiveText,id);});++id;
                 }
                 break;
             }
             case kArchiveText:{
-                beginPage(pg,TR("Logs"));
+                beginPage(pg,p.arg%5==4 ? TR("Energy log") : TR("Logs"));
                 bool drafts=false;
                 if(p.arg>=1 && p.arg<=3 && shell::ownerUnlocked()){
                     for(const auto& entry:shell::model().session_drafts){
@@ -478,8 +478,7 @@ protected:
                 break;
             }
             case kDevice: buildDevice(pg); break;
-            case kProtection: buildProtection(pg); break;
-            case kAlerts: buildAlerts(pg); break;
+            case kGeneral: buildGeneral(pg); break;
             case kBluetooth: buildBluetooth(pg); break;
             case kLanguage: buildLanguage(pg); break;
             case kTime: buildTime(pg); break;
@@ -494,13 +493,14 @@ protected:
             case kSetTime: buildSetTime(pg); break;
             case kTimezone: buildTimezone(pg); break;
             case kNotifications: buildNotifications(pg); break;
-            case kNotificationEvents: buildNotificationList(pg,false);break;
-            case kNotificationDevice: buildNotificationList(pg,true);break;
+            case kPreviews: buildPreviews(pg); break;
+            case kNotificationCalls: case kNotificationEvents: case kNotificationDevice:
+                buildNotificationList(pg,p.kind);break;
             case kNotificationRooms: buildNotificationRooms(pg);break;
             case kNotificationProfile: buildNotificationProfile(pg);break;
             case kComposeTone: buildComposer(pg,false);break;
             case kComposeBuzz: buildComposer(pg,true);break;
-            case kUplink: buildUplink(pg); break;
+            case kInternetPriority: buildInternetPriority(pg); break;
             case kInterfaces: buildInterfaces(pg); break;
             case kLora: buildLora(pg); break;
             case kLte: buildLte(pg); break;
@@ -511,14 +511,13 @@ protected:
             case kAtTerminal: buildAtTerminal(pg,p.arg); break;
             case kAtPresets: buildAtPresets(pg,p.arg); break;
             case kAtReply: buildAtReply(pg); break;
-            case kModemDiagnostics: case kApn: case kImsInfo: case kRadioInfo:
+            case kModem: case kRegistration: case kModemDiagnostics: case kApn: case kImsInfo: case kRadioInfo:
             case kSmsInfo: case kEvents: case kBaseband: buildModemPage(pg,p.kind); break;
             case kManualApn: buildManualApn(pg); break;
             case kSimPin: buildSimEntry(pg,p.arg==2,false); break;
             case kSimUssd: buildSimEntry(pg,false,true); break;
             case kHub: buildHub(pg); break;
             case kWifi: buildWifi(pg); break;
-            case kWifiScan: buildWifiScan(pg); break;
             case kWifiAdd: buildWifiAdd(pg, p.arg); break;
             case kReticulum: buildReticulum(pg); break;
             case kName: buildName(pg,p.arg); break;
@@ -529,7 +528,7 @@ protected:
             case kGravity: buildGravity(pg); break;
             case kIfac: buildIfac(pg, p.arg); break;
             case kKeys: buildKeys(pg); break;
-            case kPrivacy: buildPrivacy(pg); break;
+            case kVoiceNotes: buildVoiceNotes(pg); break;
             case kSecurity: buildSecurity(pg); break;
             case kPasscode: buildPasscode(pg); break;
             case kBackup: buildBackup(pg); break;
@@ -636,86 +635,22 @@ private:
     }
 
     void buildRoot(lv_obj_t* pg) {
-        rootBadge_=cellular::servingBadge(shell::model().status);
         w::header(pg,TR("Settings"),TR("Find"),[this]{search_.clear();push(kFind);});
-        // 222 px between header and shortcuts: eight 26 px rows and three 4 px gaps.
-        body_=w::page(pg);
+        body_ = w::page(pg);
         lv_obj_set_flex_grow(body_,1);
-        lv_obj_set_style_pad_hor(body_,6,0);
-        lv_obj_set_style_pad_ver(body_,1,0);
-
-        static constexpr struct { SettingLabel title; uint8_t page; } sections[] = {
-            {"Mobile network", kLte},     {"Connections", kInterfaces},
-            {"Phone", kPhoneSettings},    {"Alerts & SOS", kAlerts},
-            {"Security & privacy", kProtection}, {"Energy management", kEnergy},
-            {"Display & fonts", kDisplay}, {"Device & controls", kDevice}
+        static constexpr struct { SettingLabel title, summary; PageKind target; } sections[] = {
+            {"Device", "Screen, PIN, backup", kDevice},
+            {"Connections", "Phone, Wi-Fi, USB", kInterfaces},
+            {"Notifications", "Sounds, alerts, SOS", kNotifications},
+            {"Energy", "Battery and usage", kEnergy}
         };
-        const auto& st=shell::model().status;
-        const auto* small=theme::kFontKey;
-        const auto* compact=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Emphasis,0);
-        for (size_t i=0;i<std::size(sections);++i) {
-            if (i && i%2==0) {
-                auto* gap=lv_obj_create(body_);
-                lv_obj_remove_style_all(gap);
-                lv_obj_clear_flag(gap,LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-                lv_obj_set_size(gap,1,4);
-            }
-            const auto page=sections[i].page;
-            const auto* title=sections[i].title.text();
-            std::string detail;
-            if (page==kLte) {
-                if (cfg().radio_silence) detail=TR("silenced");
-                else if (!cfg().modemOn()) detail=TR("Modem off");
-                else if (cellular::serving(st)) detail=st.radio_tech;
-            } else if (page==kInterfaces && st.wifi==WifiState::Connected && !cfg().radio_silence) detail="Wi-Fi";
-            else if (page==kPhoneSettings && st.volte_available==1 && st.onNetwork() && cfg().voiceOn() && !cfg().radio_silence) detail="VoLTE";
-            else if (page==kAlerts && cfg().mute_audio) detail=TR("silenced");
-            else if (page==kProtection) detail=autoLockText(cfg().auto_lock_s);
-            else if (page==kEnergy && st.battery_pct>=0) detail=std::to_string(st.battery_pct)+"%";
-            else if (page==kDisplay) detail=theme::fontSizeName(cfg().font_size);
-            else if (page==kDevice) detail=i18n::name(cfg().language);
-            if (!detail.empty()) detail+=" ";
-            detail+=LV_SYMBOL_RIGHT;
-
-            // Prefer a complete section title to a secondary value in wider typefaces.
-            const auto titleWidth=[&](const lv_font_t* f){
-                return lv_txt_get_width(title,std::strlen(title),f,0,LV_TEXT_FLAG_NONE);
-            };
-            const int right=lv_txt_get_width(detail.c_str(),detail.size(),small,0,LV_TEXT_FLAG_NONE);
-            const auto* f=theme::kFontEmphasis;
-            if (lv_font_get_line_height(f)>23 || titleWidth(f)>212-right) f=compact;
-            if (right>106 || titleWidth(f)>212-right) detail=LV_SYMBOL_RIGHT;
-            if (titleWidth(f)>198) f=small;
-
-            auto* row=w::row(body_,title,"",detail,[this,page]{push(page);});
-            lv_obj_set_style_min_height(row,26,0);
-            lv_obj_set_style_pad_ver(row,0,0);
-            lv_obj_set_style_pad_hor(row,4,0);
-            lv_obj_set_height(row,26);
-            auto* top=lv_obj_get_child(row,0);
-            auto* label=lv_obj_get_child(top,0);
-            auto* value=lv_obj_get_child(top,-1);
-            lv_obj_set_style_text_font(value,small,0);
-            lv_obj_set_height(value,lv_font_get_line_height(small));
-            lv_obj_set_style_text_font(label,f,0);
-            lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
-            lv_obj_set_height(label,lv_font_get_line_height(f));
+        // Each row owns an equal share of the space below the header.
+        for (const auto& entry : sections) {
+            auto* row = w::row(body_,entry.title.text(),entry.summary.text(),LV_SYMBOL_RIGHT,
+                [this,page=entry.target]{push(page);});
+            lv_obj_set_height(row,0);
+            lv_obj_set_flex_grow(row,1);
         }
-        auto* actions=w::buttonRow(pg);
-        lv_obj_set_style_pad_all(actions,3,0);
-        const auto* f=theme::fontFor(theme::selectedFontPack(),theme::FontRole::Body,0);
-        auto action=[&](const char* name,w::Fn fn) {
-            auto* b=w::button(actions,name,std::move(fn));
-            lv_obj_set_size(b,73,32);
-            lv_obj_set_style_pad_all(b,0,0);
-            auto* label=lv_obj_get_child(b,0);
-            const auto* fit=lv_txt_get_width(name,std::strlen(name),f,0,LV_TEXT_FLAG_NONE)>65 ? small : f;
-            lv_obj_set_style_text_font(label,fit,0);
-            lv_obj_center(label);
-        };
-        action(TR("Lock"),[]{shell::lock();});
-        action(TR("Power"),[]{shell::powerMenu();});
-        action(cfg().mute_audio?TR("Unmute"):TR("Mute"),[]{cfg().mute_audio=!cfg().mute_audio;changed();});
     }
 
     // Only simple choices with one synchronous settings write use this path.
@@ -771,15 +706,18 @@ private:
     }
 
     void buildEnergy(lv_obj_t* pg) {
-        beginPage(pg, TR("Energy management"));
-        link(body_, TR("Power profile"), profileName(cfg().energy_profile), kEnergyProfile);
+        beginPage(pg, TR("Energy"));
+        const auto& st = shell::model().status;
+        const auto pct = st.battery_pct < 0 ? std::string("--") : std::to_string(st.battery_pct) + "%";
+        info(body_, TR("Battery"), pct + (st.charging ? TR(" charging") : ""));
         lastEstimates_ = displayedEstimates(kEnergy);
         info(body_, TR("At current load"), duration(lastEstimates_[0]));
         info(body_, TR("If locked"), duration(lastEstimates_[1]));
-        link(body_, TR("Motion sensor"), "", kEnergyMotion);
-        link(body_, TR("Sound & vibration"), "", kEnergySound);
-        link(body_, TR("Background activity"), "", kEnergyNetwork);
-        link(body_, TR("Advanced"), TR("Power log"), kEnergyAdvanced);
+        link(body_, TR("Power profile"), profileName(cfg().energy_profile), kEnergyProfile);
+        link(body_, TR("Battery life"), "", kBatteryLife);
+        link(body_, TR("Power saving"), "", kPowerSaving);
+        link(body_, TR("Energy log"), onOff(cfg().power_log), kEnergyLog);
+        link(body_, TR("Diagnostics"), "", kEnergyAdvanced);
         note(body_, TR("Estimates on battery. Lock for 10 min with the same radios for a standby estimate."));
         note(body_, TR("Profiles keep your chosen radios on. Change radios and lights in Quick controls."));
     }
@@ -822,13 +760,12 @@ private:
         note(body_, TR("Profiles keep your chosen radios on. Change radios and lights in Quick controls."));
     }
 
-    void buildEnergyMotion(lv_obj_t* pg) {
-        beginPage(pg, TR("Motion sensor"));
+    void buildMotion(lv_obj_t* pg) {
+        beginPage(pg, TR("Motion"));
         toggleOption(TR("Steps"), &Settings::step_counter);
         toggleOption(TR("Motion wake"), &Settings::motion_wake);
-        fallDetectionOption();
-        link(body_, TR("Fall alerts"), "", kFallAlerts);
-        note(body_, TR("The motion sensor can turn off when all three functions are off. Touch still wakes the screen."));
+        info(body_, TR("Motion sensor"), onOff(cfg().step_counter || cfg().motion_wake || cfg().fall_detection));
+        if (cfg().fall_detection) note(body_,TR("Fall detection also uses this sensor. See Notifications > Emergency & SOS."));
     }
 
     void vibrationOption() {
@@ -851,40 +788,53 @@ private:
             note(body_, TR("Vibration is off. Your feedback and alert patterns are saved."));
     }
 
-    void buildEnergySound(lv_obj_t* pg) {
-        beginPage(pg, TR("Sound & vibration"));
+    void buildSounds(lv_obj_t* pg) {
+        beginPage(pg, TR("Sounds & haptics"));
+        option(body_, TR("Sound"), onOff(!cfg().mute_audio), [] {
+            cfg().mute_audio = !cfg().mute_audio;
+            changed();
+        });
         vibrationOption();
         keyFeedbackOptions();
-        microphoneOption();
-        link(body_, TR("Notifications"), "", kNotifications);
-        note(body_, TR("Blocks new voice-note recordings; this is not a hardware microphone disconnect. The call microphone belongs to the modem."));
     }
 
-    void buildEnergyNetwork(lv_obj_t* pg) {
-        beginPage(pg, TR("Background activity"));
-        lteModeOption();
-        mobileDataOption();
-        timedSyncOption();
-        toggleOption(TR("Automatic NTP"), &Settings::ntp_enabled);
-        meshOptions::announceInterval(body_);
-        meshOptions::propagation(body_);
-        note(body_, cfg().lteData() == LteData::Off ? TR("Choose a mode with data to set when it connects.") :
-             TR("Choose On demand for timed sync. Always on uses more battery."));
-        note(body_, TR("Announces let other nodes find you. Off: only when you announce from the Mesh app."));
+    void buildPowerSaving(lv_obj_t* pg) {
+        beginPage(pg, TR("Power saving"));
+        static constexpr PresetMenu check{
+            "Modem check interval", [](unsigned v){cfg().lte_watchdog = v;},
+            {{"3 s",0},{"90 s",1},{"5 min",2}}};
+        preset(TR("Modem check interval"),check.items[cfg().lte_watchdog<=2?cfg().lte_watchdog:0].label.text(),check);
+        note(body_,TR("If RI fails, longer checks may miss short calls."));
+        sectionTitle(TR("Effective settings"));
+        const auto profile=cfg().energy_profile;
+        info(body_,TR("Power profile"),profileName(profile));
+        info(body_,TR("LTE check limit"),std::to_string(power::EnergyPolicy{profile,true}.lteCheckMs(cfg().lte_watchdog)/1000)+" s");
+        info(body_,TR("Light timeout"),std::to_string(power::idleLightMs(profile)/1000)+" s");
     }
 
-    void buildEnergyAdvanced(lv_obj_t* pg) {
-        beginPage(pg, TR("Advanced"));
-        const auto& st = shell::model().status;
-        const auto pct = st.battery_pct < 0 ? std::string("--") : std::to_string(st.battery_pct) + "%";
-        info(body_, TR("Battery"), pct + (st.charging ? TR(" charging") : ""));
+    void buildEnergyLog(lv_obj_t* pg) {
+        beginPage(pg,TR("Energy log"));
+        const auto& st=shell::model().status;
+        toggleOption(TR("Power log"), &Settings::power_log);
+        info(body_, "microSD", st.storage_ok ? TR("Ready") : TR("no SD card"));
+        link(body_,TR("View energy log"),"",kArchiveText,4);
+        note(body_, TR("The power log writes battery and sleep data to microSD. Turn it off after testing to reduce writes."));
+    }
+
+    void buildBatteryLife(lv_obj_t* pg) {
+        beginPage(pg,TR("Battery life"));
+        const auto& st=shell::model().status;
+        if (st.gauge_mv > 0) {
+            info(body_, TR("Current now"), std::to_string(st.battery_ma) + TR(" mA"));
+            info(body_, TR("Average current"), std::to_string(st.battery_avg_ma) + TR(" mA"));
+            info(body_, TR("Charge left"), std::to_string(st.remaining_mah) + TR(" mAh"));
+            info(body_, TR("Voltage"), std::to_string(st.gauge_mv) + " mV");
+            note(body_, TR("Negative current means the battery is discharging."));
+        } else {
+            info(body_, TR("Battery (BQ27220)"), st.gauge_mv == 0 ? TR("Check battery connection") : TR("Unavailable"));
+        }
+        sectionTitle(TR("Last standby"));
         const auto& report = power::standbyMeter.last;
-        const auto sx = power::loraRest.load();
-        if (sx != power::LoRaRest::Active)
-            info(body_, "SX1262 BUSY", sx == power::LoRaRest::High ? "HIGH" :
-                 sx == power::LoRaRest::Low ? "LOW" : "--");
-        if (power::standbyMeter.modem)
-            info(body_, "LTE / AT", power::pathName(power::standbyMeter.path));
         if (report.seconds) {
             info(body_, TR("Screen lock"), std::to_string(report.seconds / 60) +
                  (report.modemOn ? TR(" min  LTE ON") : TR(" min  LTE OFF")));
@@ -899,46 +849,54 @@ private:
             const unsigned asleep = report.sleepPermille;
             std::snprintf(measured, sizeof measured, "%u.%u%%", asleep / 10, asleep % 10);
             info(body_, TR("CPU light sleep"), measured);
+        } else info(body_,TR("Duration"),"--");
+    }
+
+    static constexpr SettingLabel diagnosticGroups[]={
+        "Battery controller","CPU & memory","Cellular","LoRa","Power management locks","Wake sources","Timers & activity"
+    };
+    void buildEnergyAdvanced(lv_obj_t* pg) {
+        beginPage(pg,TR("Diagnostics"));
+        for(unsigned i=0;i<std::size(diagnosticGroups);++i)
+            link(body_,diagnosticGroups[i].text(),"",kEnergyDetails,i);
+    }
+    void buildEnergyDetails(lv_obj_t* pg, unsigned group) {
+        if (group>=std::size(diagnosticGroups)) return;
+        beginPage(pg,diagnosticGroups[group].text());
+        if (group==3) {
+        const auto sx = power::loraRest.load();
+        if (sx != power::LoRaRest::Active)
+            info(body_, "SX1262 BUSY", sx == power::LoRaRest::High ? "HIGH" :
+                 sx == power::LoRaRest::Low ? "LOW" : "--");
+            else info(body_,"SX1262 BUSY",TR("Active"));
+            return;
         }
-        {
-            option(body_, TR("LTE check limit"),
-                   cfg().lte_watchdog == 2 ? TR("5 min") : cfg().lte_watchdog == 1 ? TR("90 s") : TR("3 s"), [] {
-                cfg().lte_watchdog = (cfg().lte_watchdog + 1) % 3;
-                changed();
-            });
-            note(body_, TR("If RI fails, longer checks may miss short calls."));
+        if (group==2 && power::standbyMeter.modem)
+            info(body_,"LTE / AT",power::pathName(power::standbyMeter.path));
+        const auto& w=power::wakeWindow;
+        if(!w.seconds || !w.peakMs) {
+            info(body_,TR("Status"),TR("Unavailable"));
+            return;
         }
-        toggleOption(TR("Power log"), &Settings::power_log);
-        if (cfg().power_log && !st.storage_ok) w::label(body_, TR("no SD card"), theme::kFontSmall);
-        if (st.gauge_mv > 0) {
-            info(body_, TR("Current now"), std::to_string(st.battery_ma) + TR(" mA"));
-            info(body_, TR("Average current"), std::to_string(st.battery_avg_ma) + TR(" mA"));
-            info(body_, TR("Charge left"), std::to_string(st.remaining_mah) + TR(" mAh"));
-            info(body_, TR("Voltage"), std::to_string(st.gauge_mv) + " mV");
-            note(body_, TR("Negative current means the battery is discharging."));
-        } else {
-            info(body_, TR("Battery (BQ27220)"), st.gauge_mv == 0 ? TR("Check battery connection") : TR("Unavailable"));
-        }
-        link(body_, TR("Auto-lock"), autoLockText(cfg().auto_lock_s), kSecurity);
-        link(body_, TR("Connections"), "", kInterfaces);
-        note(body_, TR("The power log writes battery and sleep data to microSD. Turn it off after testing to reduce writes."));
-        const auto& w = power::wakeWindow;
-        if (w.seconds && w.peakMs) {
-            char value[64];
-            std::snprintf(value, sizeof value, "%lus / %lums", (unsigned long)w.seconds, (unsigned long)w.peakMs);
-            info(body_, "RAM / MAX", value);
-            std::snprintf(value, sizeof value, "%lums / %ldmA", (unsigned long)w.peakAwake, (long)w.peakMa);
-            info(body_, "MAX CPU / BQ", value);
+        char value[64];
+        if(group==0) {
+            if(!w.bqSamples) info(body_,"BQ SLEEP","--");
             if (w.bqSamples) {
                 std::snprintf(value, sizeof value, "%lu / %lu", (unsigned long)w.bqSleep,
                               (unsigned long)w.bqSamples);
                 info(body_, "BQ SLEEP", value);
             }
+        } else if(group==1) {
+            std::snprintf(value, sizeof value, "%lus / %lums", (unsigned long)w.seconds, (unsigned long)w.peakMs);
+            info(body_, "RAM / MAX", value);
+            std::snprintf(value, sizeof value, "%lums / %ldmA", (unsigned long)w.peakAwake, (long)w.peakMa);
+            info(body_, "MAX CPU / BQ", value);
             std::snprintf(value, sizeof value, "%lums / %lums", (unsigned long)w.awakeMs,
                           (unsigned long)w.peakAwake);
             info(body_, "CPU ms", value);
             if (w.context.profile < 3)
                 info(body_, "RAM", profileName(EnergyProfile(w.context.profile)));
+        } else if(group==2) {
             info(body_, "RAM LTE", w.context.modem ? power::pathName(w.context.path) : TR("Off"));
             if (w.context.modem) {
                 std::snprintf(value, sizeof value, "%lu / %lu", (unsigned long)w.last.dtr.high,
@@ -948,6 +906,7 @@ private:
                               (unsigned long)w.worst.dtr.after20);
                 info(body_, "DTR >20s ms", value);
             }
+        } else if(group==4) {
             for (unsigned i = power::holdCount + 1; i-- > 0;) {
                 const auto ms = w.last.holds.ms[i];
                 if (!ms && i != power::holdCount) continue;
@@ -957,6 +916,7 @@ private:
                               (unsigned long)w.worst.holds.ms[i]);
                 info(body_, label, value);
             }
+        } else {
             static constexpr const char* labels[] = {
                 "RTC timer", "RTC GPIO", "RTC +", "RTC ?", "RTC skip", "RTC mix",
                 "GPIO21 IMU", "GPIO15 KB", "GPIO12 TP", "GPIO7 RI", "GPIO5 LoRa", "GPIO0", "GPIO ?",
@@ -967,6 +927,7 @@ private:
             };
             static_assert(sizeof labels / sizeof *labels == power::Count);
             for (unsigned i = 0; i < power::Count; ++i) {
+                if ((i<13) != (group==5)) continue;
                 if (!w.last.v[i]) continue;
                 std::snprintf(value, sizeof value, "%lu / %lu", (unsigned long)w.last.v[i], (unsigned long)w.worst.v[i]);
                 info(body_, labels[i], value);
@@ -974,88 +935,122 @@ private:
         }
     }
 
-    void buildDevice(lv_obj_t* pg){beginPage(pg, TR("Device & controls"));
-        link(body_,TR("Device name"),cfg().display_name,kName);
+    void buildDevice(lv_obj_t* pg) {
+        beginPage(pg,TR("Device"));
+        link(body_,TR("General"),i18n::name(cfg().language),kGeneral);
+        sectionTitle(TR("Appearance"));
+        link(body_,TR("Display & text"),theme::fontSizeName(cfg().font_size),kDisplay);
+        sectionTitle(TR("Hardware"));
+        link(body_,TR("Keyboard & buttons"),"",kKeys);
+        link(body_,TR("Motion"),"",kMotion);
+        link(body_,TR("Microphone & voice notes"),"",kVoiceNotes);
+        sectionTitle(TR("Security & data"));
+        link(body_,TR("Security & privacy"),autoLockText(cfg().auto_lock_s),kSecurity);
+        link(body_,TR("Backup & restore"),"microSD",kBackup);
+        sectionTitle(TR("System"));
+        option(body_,TR("Restart & power off"),LV_SYMBOL_RIGHT,[]{shell::powerMenu();});
+    }
+
+    void buildGeneral(lv_obj_t* pg) {
+        beginPage(pg,TR("General"));
+        link(body_,TR("About"),shell::version(),kAbout);
         link(body_,TR("Language"),i18n::name(cfg().language),kLanguage);
         link(body_,TR("Date & time"),"",kTime);
-        link(body_,TR("About"),shell::version(),kAbout);
-        sectionTitle(TR("Controls"));
-        link(body_,TR("Keys"),"",kKeys);
-        toggleOption(TR("Show shortcuts"), &Settings::show_shortcuts);
-        sectionTitle(TR("Advanced"));
-        link(body_,TR("USB Configuration"),"",kUsb);
         link(body_,TR("Logs"),"",kArchives);
     }
-    void buildProtection(lv_obj_t* pg){beginPage(pg, TR("Security & privacy"));
-        link(body_,TR("Screen lock"),"",kSecurity);link(body_,TR("Privacy"),"",kPrivacy);
-        link(body_,TR("microSD backup"),TR("Create backup") + std::string(" / ") + TR("Restore backup"),kBackup);
-    }
-    void buildAlerts(lv_obj_t* pg){beginPage(pg, TR("Alerts & SOS"));
-        link(body_,TR("Notifications"),"",kNotifications);link(body_,TR("Emergency"),TR("SOS"),kEmergency);
-    }
-    void buildBluetooth(lv_obj_t* pg){beginPage(pg, TR("Bluetooth"));
+
+    void buildBluetooth(lv_obj_t* pg) {
+        beginPage(pg, TR("Bluetooth"));
         toggleOption(TR("Bluetooth"), &Settings::bluetooth_on);
+        const auto phase = shell::backend().btPhase();
+        const char* state = cfg().radio_silence ? TR("silenced") : !cfg().bluetooth_on ? TR("Off") :
+            phase == bt::Phase::Connected ? TR("Connected") :
+            phase == bt::Phase::Error ? TR("Bluetooth unavailable") :
+            phase == bt::Phase::Starting ? TR("Starting") :
+            phase == bt::Phase::Discovering ? TR("Scanning...") :
+            phase == bt::Phase::Off ? TR("Ready") : TR("Connecting securely…");
+        info(body_, TR("Status"), state);
         w::button(w::buttonRow(body_),TR("BT Chat"),[]{shell::openApp("btchat");});
         note(body_,TR("BLE only. This chip cannot connect to Bluetooth headphones or microphones."));
     }
 
     struct Route { SettingLabel title, terms; uint8_t page; };
     static constexpr Route routes[] = {
+        {"Device", "General", kDevice},
+        {"General", "Language", kGeneral},
+        {"Date & time", "Network time", kTime},
+        {"Logs", "SSH BT Chat ESP-NOW", kArchives},
+        {"Front light", "Display & text", kDisplay},
+        {"Keyboard light", "Keyboard & buttons", kKeys},
+        {"Microphone & voice notes", "Microphone", kVoiceNotes},
+        {"Restart & power off", "Device", kDevice},
+        {"Battery life", "Average current", kBatteryLife},
+        {"Energy diagnostics", "Wake sources", kEnergyAdvanced},
+        {"Connections", "Radio silence", kInterfaces},
+        {"Internet priority", "Wi-Fi, then cellular", kInternetPriority},
+        {"Phone", "Voice & IMS", kPhoneSettings},
+        {"Call recording", "Audio quality", kCallSettings},
+        {"Recordings", "Call recording", kCallFiles},
+        {"Modem", "Supported features", kModem},
+        {"Network & signal", "Cellular", kRadioInfo},
+        {"Registration", "Cellular", kRegistration},
+        {"Calls", "Notifications", kNotificationCalls},
+        {"Emergency contact", "LXMF recipient", kEmergency},
         {"Language", "language locale translation english italian spanish", kLanguage},
-        {"Energy management", "battery energy saving power sleep profile standby", kEnergy},
+        {"Energy", "battery energy saving power sleep profile standby", kEnergy},
         {"Power profile", "performance balanced maximum savings", kEnergyProfile},
-        {"Motion sensor", "steps pedometer movement wake falls", kEnergyMotion},
-        {"Sound & vibration", "vibration keys sound feedback microphone", kEnergySound},
-        {"Background activity", "automatic announcements timed sync mobile data network time", kEnergyNetwork},
-        {"Power log", "battery current energy log storage sd", kEnergyAdvanced},
-        {"Fall alerts", "falls detection movement sos emergency", kFallAlerts},
+        {"Motion", "steps pedometer movement wake falls", kMotion},
+        {"Sounds & haptics", "vibration keys sound feedback microphone", kSounds},
+        {"Power saving", "Modem check interval", kPowerSaving},
+        {"Energy log", "battery current energy log storage sd", kEnergyLog},
+        {"Fall detection", "falls detection movement sos emergency", kFallAlerts},
         {"Font family", "font typography text typeface open sans atkinson dejavu proggy progcleanco carattere font", kFonts},
         {"Text size", "font size large small compact standard bigger smaller text readability dimensione grande piccolo caratteri", kFontSizes},
         {"Wallpaper", "picture image lock screen sd art cyberdeck antenna sfondo immagine", kWallpapers},
-        {"Display & fonts", "brightness frontlight front light keyboard backlight ghosting refresh luce luminosita schermo", kDisplay},
+        {"Display & text", "brightness frontlight front light keyboard backlight ghosting refresh luce luminosita schermo", kDisplay},
         {"Set date & time", "clock time date hour manual calendar data ora orario", kSetTime},
         {"Time zone", "timezone zone utc daylight saving clock", kTimezone},
-        {"Show shortcuts", "keyboard shortcut icons", kDevice},
+        {"Show shortcuts", "keyboard shortcut icons", kKeys},
         {"Bluetooth", "bluetooth ble pairing devices", kBluetooth},
-        {"Keys", "keyboard buttons controls shortcut key touch remap side haptic vibration", kKeys},
+        {"Keyboard & buttons", "keyboard buttons controls shortcut key touch remap side haptic vibration", kKeys},
         {"Network time", "ntp sntp automatic clock pool server time network", kNtp},
-        {"GNSS", "GPS", kTime},
-        {"Emergency", "sos contact emergency 112 power off", kEmergency},
+        {"GNSS", "GPS", kInterfaces},
+        {"Emergency & SOS", "sos contact emergency 112 power off", kEmergency},
         {"LoRa", "Radio", kLora},
-        {"Radio profile", "radio antenna power transmit rx tx transmission frequency potenza antenna frequenza", kLoraAdvanced},
+        {"Radio profile", "radio antenna power transmit rx tx transmission frequency potenza antenna frequenza", kLora},
         {"Wi-Fi", "wifi wireless internet ssid password network", kWifi},
-        {"Mobile network", "lte 4g calls sms sim modem mobile data apn", kLte},
+        {"Cellular", "lte 4g calls sms sim modem mobile data apn", kLte},
         {"Data usage", "LTE", kTraffic},
         {"Wi-Fi IP", "WiFi DHCP DNS IPv4", kWifi},
-        {"Voice & data", "voice calls sms data only", kLte},
-        {"Radio technology", "LTE GSM GPRS EDGE 4G 2G", kTechnology},
+        {"Cellular services", "voice calls sms data only", kLte},
+        {"Network technology", "LTE GSM GPRS EDGE 4G 2G", kTechnology},
         {"Network selection", "Scan networks", kOperators},
         {"AT console", "Command list", kAtTerminal},
         {"Mobile data", "Timed sync", kMobileData},
         {"Access point", "Internet APN", kApn},
-        {"IMS and calls", "VoLTE available", kImsInfo},
-        {"Modem software", "Baseband", kBaseband},
+        {"Voice & IMS", "VoLTE available", kImsInfo},
+        {"Firmware", "Baseband", kBaseband},
         {"Recent events", "Last modem event", kEvents},
         {"SMS", "SMS transport", kSmsInfo},
-        {"USB tethering", "Mobile network", kMobileData},
+        {"USB tethering", "Cellular", kUsb},
         {"Reticulum", "Announce every", kReticulum},
         {"SIM", "PIN PUK USSD", kSim},
-        {"Modem diagnostics", "LTE IMS VoLTE SMSC CREG CEREG APN PDP", kModemDiagnostics},
-        {"Reticulum over IP", "tcp hub ip transport uplink wifi lte priority reticulum", kUplink},
+        {"Cellular diagnostics", "LTE IMS VoLTE SMSC CREG CEREG APN PDP", kModemDiagnostics},
+        {"IP transport", "tcp hub ip transport uplink wifi lte priority reticulum", kHub},
         {"Device name", "reticulum identity alias name", kName},
-        {"USB Configuration", "USB", kUsb},
+        {"USB", "File access", kUsb},
         {"Propagation node", "reticulum messages sync propagation relay", kPropagation},
-        {"Reticulum advanced", "ifac encryption ratchet stamps advanced reticulum", kAdvanced},
-        {"Gravity", "gravity reticulum routes interfaces lora tcp wifi lte", kGravity},
-        {"Screen lock", "pin lock security timeout inactivity auto-lock flash encryption blocco sicurezza", kSecurity},
+        {"Security", "ifac encryption ratchet stamps advanced reticulum", kAdvanced},
+        {"Routing", "gravity reticulum routes interfaces lora tcp wifi lte", kGravity},
+        {"Security & privacy", "pin lock security timeout inactivity auto-lock flash encryption blocco sicurezza", kSecurity},
         {"Change passcode", "pin passcode password unlock change security", kPasscode},
-        {"microSD backup", "backup restore settings messages encrypted sd", kBackup},
-        {"Privacy", "radio silence airplane microphone mic privacy off", kPrivacy},
+        {"Backup & restore", "backup restore settings messages encrypted sd", kBackup},
+        {"Radio silence", "Airplane mode", kInterfaces},
         {"Notifications", "alert vibration sound message preview notification home", kNotifications},
-        {"Calls & messages", "Notifications", kNotificationEvents},
-        {"Device alerts", "Notifications", kNotificationDevice},
+        {"Messages", "Notifications", kNotificationEvents},
+        {"System alerts", "Notifications", kNotificationDevice},
         {"RRC channels", "Notifications", kNotificationRooms},
-        {"Home & lock screen", "Notifications", kNotifications},
+        {"Banners & previews", "Notifications", kPreviews},
         {"About", "version firmware storage battery device about", kAbout},
     };
 
@@ -1115,7 +1110,6 @@ private:
         link(body_, TR("Time zone"), z ? TR(z->name) : TR("Saved time zone"), kTimezone);
         link(body_, TR("Set date & time"), TR("Enter the local date and time"), kSetTime);
         link(body_, TR("Network time (NTP)"),cfg().ntp_enabled?(shell::model().status.ntp_synced?TR("Synchronized"):TR("Automatic")):TR("Off"),kNtp);
-        toggleOption(TR("GNSS"), &Settings::gnss_on);
         note(body_, TR("GNSS and network time may correct the clock. After total power loss, set it again if no time source is available."));
     }
 
@@ -1192,46 +1186,49 @@ private:
 
     void buildInterfaces(lv_obj_t* pg) {
         beginPage(pg, TR("Connections"));
-        sectionTitle(TR("Phone"));
-        link(body_, TR("Mobile network"), lteState(), kLte);
-        link(body_, "SIM", cellular::simState(shell::model().status), kSim);
-        sectionTitle(TR("Local connections"));
+        const auto& st = shell::model().status;
+        const auto& s = cfg();
+        toggleOption(TR("Radio silence"), &Settings::radio_silence);
+        sectionTitle(TR("Networks"));
+        link(body_, TR("Cellular"), !s.modemOn() ? lteState() :
+             cellular::serving(st) ? st.radio_tech : modemText(st), kLte);
         link(body_, "Wi-Fi", wifiState(), kWifi);
-        link(body_, TR("Bluetooth"), onOff(cfg().bluetooth_on), kBluetooth);
-        sectionTitle(TR("Mesh"));
+        link(body_, TR("Internet priority"), priorityText(s.uplink_priority), kInternetPriority);
+        sectionTitle(TR("Wireless & mesh"));
+        link(body_, TR("Bluetooth"), s.radio_silence ? TR("silenced") : onOff(s.bluetooth_on), kBluetooth);
         link(body_, "LoRa", loraState(), kLora);
-        link(body_, "Reticulum", "", kReticulum);
-        if (cfg().radio_silence) w::label(body_, TR("Radio silence is active. Change it in Privacy."),theme::kFontSmall);
+        link(body_, "Reticulum", hubText(), kReticulum);
+        toggleOption(TR("GNSS"), &Settings::gnss_on);
+        sectionTitle(TR("Wired"));
+        link(body_, "USB", usbCurrentMode(), kUsb);
     }
 
-    void buildUplink(lv_obj_t* pg) {
-        beginPage(pg, TR("Reticulum over IP"));
-        link(body_, TR("TCP transport node"), hubText(), kHub);
-        info(body_, TR("Connection"), shell::model().status.hub_up ? TR("Connected ") + uplinkText() : uplinkText());
-        static constexpr PresetMenu priority{
-            "Connect over", [](unsigned v) { cfg().uplink_priority = UplinkPriority(v); },
-            {{"Wi-Fi, then LTE", unsigned(UplinkPriority::WifiFirst)},
-             {"LTE, then Wi-Fi", unsigned(UplinkPriority::LteFirst)},
-             {"Wi-Fi only", unsigned(UplinkPriority::WifiOnly)},
-             {"LTE only", unsigned(UplinkPriority::LteOnly)}}};
-        preset(TR("Uplink priority"), priorityText(cfg().uplink_priority), priority);
-        note(body_, TR("TCP transport is separate from RRC chat hubs. Only one IP uplink is used at a time."));
+    void buildInternetPriority(lv_obj_t* pg) {
+        beginPage(pg, TR("Internet priority"));
+        for (auto choice : {UplinkPriority::WifiFirst, UplinkPriority::LteFirst,
+                           UplinkPriority::WifiOnly, UplinkPriority::LteOnly}) {
+            w::row(body_, priorityText(choice), "", choice == cfg().uplink_priority ? LV_SYMBOL_OK : "",
+                   [choice] {
+                       if (choice == cfg().uplink_priority) return;
+                       cfg().uplink_priority = choice;
+                       changed();
+                   });
+        }
+        const auto active = shell::model().status.uplink;
+        info(body_, TR("Current internet connection"), active == Uplink::Wifi ? "Wi-Fi" :
+             active == Uplink::Lte ? TR("Cellular") : TR("No connection"));
+        note(body_, TR("This priority applies to all apps. Enable each connection separately."));
     }
 
     void buildLora(lv_obj_t* pg) {
         beginPage(pg, "LoRa");
-        info(body_, TR("State"), loraState());
         toggleOption(TR("Radio"), &Settings::lora_power);
+        info(body_, TR("State"), loraState());
         if (shell::model().features.lora_rx_only)
             option(body_, TR("Transmit"), cfg().lora_tx ? TR("On") : TR("RX only"), [] {
                 cfg().lora_tx = !cfg().lora_tx;
                 changed();
             });
-        link(body_, TR("Advanced"), TR("Radio profile"), kLoraAdvanced);
-    }
-
-    void buildLoraAdvanced(lv_obj_t* pg) {
-        beginPage(pg, TR("Advanced"));
         static constexpr PresetMenu power{
             "Transmit power", [](unsigned v) { cfg().lora_tx_power_dbm = v; },
             {{"22 dBm (default)", 22}, {"20 dBm", 20}, {"17 dBm", 17}, {"14 dBm", 14}, {"10 dBm", 10}}};
@@ -1295,8 +1292,8 @@ private:
             },TR("Cancel"));
     }
 
-    void basebandControls(const Status& st) {
-        w::row(body_,TR("Modem capabilities"),"",LV_SYMBOL_RIGHT,[]{
+    void modemFeatures() {
+        w::row(body_,TR("Supported features"),"",LV_SYMBOL_RIGHT,[]{
             using N=jacce::modem::NativeAudio;
             const auto flags=shell::backend().modemAbilities(false);
             const auto known=shell::backend().modemAbilities(true);
@@ -1310,8 +1307,11 @@ private:
             feature(N::Volume,TR("Volume"));feature(N::Record,TR("Call recording"));
             feature(N::Note,"U22");feature(N::Beep,TR("Tone"));feature(N::Drive,TR("Files"));
             feature(N::Copy,TR("Copy"));feature(N::Erase,TR("Delete"));
-            w::notice(TR("Modem capabilities"),text);
+            w::notice(TR("Supported features"),text);
         });
+    }
+
+    void basebandControls(const Status& st) {
         baseband_state_=shell::backend().basebandState();
         const char* message=nullptr;
         switch (baseband_state_) {
@@ -1413,8 +1413,10 @@ private:
         } else if (st.apn_request == Status::ApnRequest::Confirmed) {
             w::label(body_, TR("APN checked. Verify IMS registration separately."), theme::kFontSmall);
         }
-        if (st.data == DataLink::Up || st.data == DataLink::Starting)
+        if (st.data == DataLink::Up || st.data == DataLink::Starting) {
             w::label(body_, TR("Turn off mobile data before changing the APN."), theme::kFontSmall);
+            lteModeOption();
+        }
         if (apnAvailable(false))
             w::row(body_, TR("Recheck APN"), "", LV_SYMBOL_REFRESH, [this]{ confirmApn({}); });
         if (apnAvailable(true)) link(body_, TR("Manual APN"), "", kManualApn);
@@ -1435,18 +1437,24 @@ private:
         const char* blocked = cellular::unavailable(st);
         const bool lte = st.radio_tech == "LTE";
         const bool hasBand = lte && st.lte_band > 0;
-        const auto code = [](int v) { return v < 0 ? std::string("?") : std::to_string(v); };
+        diagnostic(TR("Operator"),st.operator_name,blocked);
+        diagnostic(TR("Network technology"),st.radio_tech,
+                   blocked ? blocked : cellular::serving(st) ? nullptr : TR("Unknown"));
+        diagnostic(TR("Network code (MCC/MNC)"), st.plmn, blocked);
         info(body_,TR("LTE band"), blocked ? blocked : hasBand ? "B" + std::to_string(st.lte_band) :
              cellular::gsmFamily(st) ? TR("Unavailable") : TR("Unknown"));
         info(body_,lte && st.rsrp != -999 ? TR("Signal (RSRP)") : TR("Signal"),cellular::signalStrength(st));
         info(body_,TR("Quality (RSRQ)"),cellular::signalQuality(st));
+        diagnostic(TR("Radio / mode / voltage"), st.radio_mode);
+    }
+
+    void registrationDiagnostics(const Status& st, const char* blocked) {
+        const auto code = [](int v) { return v < 0 ? std::string("?") : std::to_string(v); };
         info(body_,TR("GSM / CS registration"), blocked ? blocked : cellular::networkRegistration(st.creg));
         info(body_,TR("LTE registration"), blocked ? blocked : cellular::networkRegistration(st.cereg));
         info(body_,TR("CREG / CEREG"), blocked ? blocked : code(st.creg)+" / "+code(st.cereg));
-        diagnostic(TR("Network code (MCC/MNC)"), st.plmn, blocked);
         if (!st.sim_provider.empty()) info(body_,TR("SIM provider"),st.sim_provider);
-        diagnostic(TR("Radio / mode / voltage"), st.radio_mode);
-        link(body_,TR("Radio technology"),cellular::technologyLabel(cellular::technology(st)),kTechnology);
+        info(body_,TR("IMS registered"),blocked ? blocked : cellular::observed(st.ims_registered));
         if(st.sim_busy)w::label(body_,TR("Waiting for modem"),theme::kFontSmall);
         if (st.auto_network == Status::AutoNetwork::Failed) {
             w::label(body_,TR("Network change not confirmed. Refresh to check."),theme::kFontSmall);
@@ -1476,8 +1484,10 @@ private:
         if (st.call_volte == 0) info(body_,TR("Last call network"),st.last_call_csfb ? TR("LTE to GSM") : TR("GSM"));
         if (st.modem_model == "A7682E" && st.ims_switch == 0 && st.ims_registered != 1 && !st.sim_busy &&
             !st.sim_lock && !st.ussd_busy && st.onNetwork() && st.gauge_mv != 0) {
-            if (st.data == DataLink::Starting || st.data == DataLink::Up)
+            if (st.data == DataLink::Starting || st.data == DataLink::Up) {
                 note(body_,TR("Turn off mobile data before changing mode."));
+                lteModeOption();
+            }
             else w::row(body_,TR("Enable IMS"),"",LV_SYMBOL_RIGHT,[this]{confirmIms();});
         }
         if (st.ims_request == Status::ImsRequest::Unconfirmed)
@@ -1492,15 +1502,17 @@ private:
     }
 
     void buildModemPage(lv_obj_t* pg,int page) {
-        const auto title=page==kApn ? TR("Access point") : page==kImsInfo ? TR("IMS and calls") :
-            page==kRadioInfo ? TR("Radio") : page==kSmsInfo ? TR("SMS") : page==kEvents ? TR("Recent events") :
-            page==kBaseband ? TR("Modem software") : TR("Modem diagnostics");
+        const auto title=page==kApn ? TR("Access point") : page==kImsInfo ? TR("Voice & IMS") :
+            page==kRadioInfo ? TR("Network & signal") : page==kRegistration ? TR("Registration") :
+            page==kSmsInfo ? TR("SMS") : page==kEvents ? TR("Recent events") :
+            page==kBaseband ? TR("Firmware") : page==kModem ? TR("Modem") : TR("Diagnostics");
         w::header(pg,title,LV_SYMBOL_REFRESH,[this]{refreshSim();});
         body_=w::scrollBody(pg);
         const auto& st=shell::model().status;
         const char* blocked=cellular::unavailable(st);
         if (page==kImsInfo) return imsDiagnostics(st);
         if (page==kRadioInfo) return radioDiagnostics(st);
+        if (page==kRegistration) return registrationDiagnostics(st,blocked);
         if (page==kApn) {
             diagnostic(TR("Internet APN"), st.internet_apn, blocked);
             info(body_,TR("Data link"),blocked ? blocked : cellular::dataLink(st.data));
@@ -1509,9 +1521,10 @@ private:
         if (page==kSmsInfo) return smsDiagnostics(st,blocked);
         if (page==kEvents) return modemEvents(st);
         if (page==kBaseband) return modemSoftware(st);
+        if (page==kModem) return modemControls(st);
         info(body_,"SIM",cellular::simState(st));
         diagnostic(TR("Operator"), st.operator_name, blocked);
-        diagnostic(TR("Radio technology"), st.radio_tech,
+        diagnostic(TR("Network technology"), st.radio_tech,
                    blocked ? blocked : cellular::serving(st) ? nullptr : TR("Unknown"));
         info(body_,TR("IMS registered"),blocked ? blocked : cellular::observed(st.ims_registered));
         info(body_,TR("VoLTE available"),blocked ? blocked : cellular::observed(st.volte_available));
@@ -1520,12 +1533,10 @@ private:
 
         diagnostic(TR("Internet APN"), st.internet_apn, blocked);
         sectionTitle(TR("Details"));
-        link(body_,TR("Radio"),"",kRadioInfo);
-        link(body_,TR("IMS and calls"),"",kImsInfo);
-        link(body_,TR("Access point"),"",kApn);
+        link(body_,TR("Network & signal"),"",kRadioInfo);
+        link(body_,TR("Registration"),"",kRegistration);
         link(body_,TR("SMS"),"",kSmsInfo);
         link(body_,TR("Recent events"),"",kEvents);
-        link(body_,TR("Modem software"),st.modem_model,kBaseband);
     }
 
     void smsDiagnostics(const Status& st,const char* blocked) {
@@ -1555,9 +1566,22 @@ private:
 
     }
 
+    void modemControls(const Status& st) {
+        diagnostic(TR("Model"), st.modem_model);
+        diagnostic(TR("Baseband"), st.baseband);
+        diagnostic(TR("Transport"),st.transport);
+        info(body_,TR("Power"),st.modem==ModemState::Off ? TR("Off") : TR("On"));
+        info(body_,TR("Battery (BQ27220)"),st.gauge_mv < 0 ? std::string("?") :
+            st.gauge_mv == 0 ? std::string(TR("Check battery connection")) : std::to_string(st.gauge_mv) + " mV");
+        modemFeatures();
+        link(body_,TR("Firmware"),"",kBaseband);
+        link(body_,TR("AT console"),"",kAtTerminal);
+        if (!cfg().modemOn()) lteModeOption();
+        else if (!offerModemRetry(st) && cellular::offerRecovery(st) && !st.tool_busy)
+            link(body_,TR("Network recovery"),TR("Network technology"),kTechnology);
+    }
+
     void modemSoftware(const Status& st) {
-        if(!st.transport.empty())info(body_,TR("Modem link"),st.transport);
-        diagnostic(TR("Detected modem"), st.modem_model);
         diagnostic(TR("Baseband"), st.baseband);
         if (st.modem_model == "A7682E" && jacce::modem::package::madlCandidate(st.baseband.c_str()))
             note(body_,TR("B18 requires MADL via the modem USB port. Never use LFOTA for this image."));
@@ -1570,12 +1594,18 @@ private:
 
     void buildSim(lv_obj_t* pg){
         beginPage(pg, "SIM");const auto& st=shell::model().status;
-        info(body_,TR("State"),modemText(st));
+        info(body_,TR("State"),cellular::simState(st));
+        if (!cfg().modemOn()) return lteModeOption();
+        if (st.modem==ModemState::Off || st.modem==ModemState::NoSim || st.modem==ModemState::Booting) {
+            if (st.modem==ModemState::Off) link(body_,TR("Modem"),modemText(st),kModem);
+            else if (st.modem==ModemState::Booting) w::label(body_,TR("Waiting for modem"),theme::kFontSmall);
+            return;
+        }
         if(!st.sim_busy && st.sim_lock==1)link(body_,TR("Enter SIM PIN"),"",kSimPin,1);
         if(!st.sim_busy && st.sim_lock==2)link(body_,TR("Unblock SIM (PUK)"),"",kSimPin,2);
-        link(body_,TR("Modem diagnostics"),"",kModemDiagnostics);
         if(!st.ussd_text.empty())w::label(body_,st.ussd_text,theme::kFontSmall);
-        if(!st.ussd_busy)link(body_,TR("USSD services"),"",kSimUssd);
+        if(!st.sim_busy && !st.sim_lock && !st.ussd_busy && st.modem==ModemState::Idle)
+            link(body_,TR("USSD services"),"",kSimUssd);
         if(st.ussd_busy||st.ussd_mode==1)w::row(body_,TR("Cancel USSD"),"",LV_SYMBOL_CLOSE,[this]{
             if (!shell::backend().simService(modem::SimAction::Cancel))
                 shell::toast(TR("Unavailable"),TR("Check the mobile network."));
@@ -1605,7 +1635,8 @@ private:
           const bool valid=ussd?modem::validUssd(code):puk?modem::simDigits(code,8,8)&&modem::simDigits(next,4,8)&&next==fieldText(2):modem::simDigits(code,4,8);
           if(!valid){shell::toast(TR("Invalid code"),TR("Check the format."));return false;}
           if(!shell::backend().simService(ussd?modem::SimAction::Ussd:puk?modem::SimAction::Puk:modem::SimAction::Pin,code,next)){shell::toast(TR("Unavailable"),TR("Check the mobile network."));return false;}
-          for(int i=0;i<3;++i)if(fields_[i])lv_textarea_set_text(fields_[i],"");return true;
+          for (auto* f:fields_) if(f) lv_textarea_set_text(f,"");
+          return true;
         };
     }
     void buildTraffic(lv_obj_t* pg){
@@ -1624,7 +1655,7 @@ private:
         note(body_,TR("PPP bytes, not operator billing. Counts from this firmware version."));
     }
     void lteModeOption() {
-        option(body_,TR("Voice & data"),lteState(),[]{shell::mobileMenu(false);});
+        option(body_,TR("Cellular services"),lteState(),[]{shell::mobileMenu(false);});
     }
 
     #include "CellularSettings.inc"
@@ -1642,7 +1673,7 @@ private:
         static constexpr PresetMenu sync{
             "Timed sync every", [](unsigned v) { cfg().lte_sync_min = v; },
             {{"Off (default)", 0}, {"15 min", 15}, {"30 min", 30}, {"1 h", 60}, {"2 h", 120}}};
-        preset(TR("Timed sync"), minutesText(cfg().lte_sync_min), sync);
+        preset(TR("Periodic sync"), minutesText(cfg().lte_sync_min), sync);
     }
 
     void buildMobileData(lv_obj_t* pg) {
@@ -1654,26 +1685,6 @@ private:
         timedSyncOption();
         link(body_,TR("Access point"),m.status.internet_apn,kApn);
         link(body_,TR("Data usage"),"",kTraffic);
-        const auto us=shell::backend().usbShareStatus();
-        using Share=decltype(shell::backend().usbShareStatus());
-        const char* status=us==Share::Starting?TR("Starting") : us==Share::Waiting?TR("Waiting for USB") :
-            us==Share::Sharing?TR("Sharing LTE") : us==Share::Stopped?TR("Stopped") :
-            us==Share::Failed?TR("Failed") : TR("Off");
-        w::row(body_,TR("USB tethering"),status,LV_SYMBOL_RIGHT,[this]{
-            auto request=[this](uint8_t mode){
-                w::confirm(TR("USB tethering"),mode ?
-                    TR("Share mobile data with this PC? Data charges may apply. This stops USB serial.") :
-                    TR("Stop sharing and restart this device?"),
-                    mode?TR("Start"):TR("Restart"),[this,mode]{
-                        if (!shell::backend().usbShare(mode))
-                            w::notice(TR("Unavailable"), TR("Connect USB and use LTE as the active data link. Finish calls and modem operations first."));
-                        invalidate();
-                    },TR("Cancel"));
-            };
-            if(shell::backend().usbShareStatus()!=Share::Off) request(0);
-            else w::choose(TR("USB tethering"),{{TR("RNDIS"),[request]{request(1);}},
-                                                {TR("ECM"),[request]{request(2);}}});
-        });
         const char* kLink[] = {TR("down"), TR("connecting"), TR("up"), TR("failed")};
         info(body_, TR("Data link"), s.lteData() == LteData::Off ? TR("off") : kLink[uint8_t(m.status.data) & 3]);
         switch (s.lteData()) {
@@ -1692,14 +1703,16 @@ private:
     }
 
     void buildHub(lv_obj_t* pg) {
-        beginEdit(pg, TR("Reticulum hub"));
+        beginEdit(pg, TR("IP transport"));
         lv_obj_set_style_pad_all(body_, 4, 0);
+        info(body_, TR("Connection"), shell::model().status.hub_up ? TR("Connected ") + uplinkText() : TR("No connection"));
         w::label(body_, TR("Host"), theme::kFontSmall);
         fields_[0] = field("rns.example.org", cfg().hub_host, 253);
         w::label(body_, TR("Port"), theme::kFontSmall);
         fields_[1] = field("4242", cfg().hub_port ? std::to_string(cfg().hub_port) : "4242", 5);
         lv_textarea_set_accepted_chars(fields_[1], "0123456789");
         note(body_, TR("The TCP server interface of your Reticulum transport node. Leave the host empty to remove it."));
+        note(body_, TR("TCP transport is separate from RRC chat hubs. Only one IP uplink is used at a time."));
         lv_group_focus_obj(fields_[0]);
         on_save_ = [this] {
             std::string host;
@@ -1716,16 +1729,19 @@ private:
         };
     }
 
+    bool wifiScanRequested_=false;
+
     void buildWifi(lv_obj_t* pg) {
         beginPage(pg, "Wi-Fi");
         const Model& m = shell::model();
         const Settings& s = cfg();
         toggleOption("Wi-Fi", &Settings::wifi_on);
-        info(body_, TR("State"), wifiState());
-        if (m.status.wifi == WifiState::Connected) {
+        info(body_, TR("Current network"), wifiState());
+        if (s.wifiOn() && s.uplink_priority!=UplinkPriority::LteOnly && m.status.wifi == WifiState::Connected) {
             info(body_,TR("Signal"),rssiText(m.status.wifi_rssi));
             info(body_,"IPv4",m.status.wifi_ip);
         }
+        availableNetworks(m);
         sectionTitle(TR("Saved networks"));
         for (size_t i = 0; i < s.wifi_networks.size(); ++i) {
             const std::string ssid = s.wifi_networks[i].ssid;
@@ -1755,11 +1771,6 @@ private:
                    });
         }
         if (s.wifi_networks.empty()) w::label(body_, TR("No saved networks yet."),theme::kFontSmall);
-        w::button(w::buttonRow(body_), TR(LV_SYMBOL_PLUS " Add network"), [this] {
-            if (cfg().radio_silence) { shell::toast(TR("Radio silence"), TR("Disable it before scanning.")); return; }
-            shell::backend().wifiScan();
-            push(kWifiScan);
-        }, true);
         note(body_, TR("The Wi-Fi icon is crossed out when off, gray without a usable signal and blinking while connecting. A stronger signal fills more of the icon."));
         note(body_, TR("The device tries saved networks in this order and stores passwords without encryption. Turn off Wi-Fi in Quick controls to stop connection attempts."));
     }
@@ -1793,25 +1804,38 @@ private:
             cfg().wifi_networks[i].ip=v;return true;
         };
     }
-    void buildWifiScan(lv_obj_t* pg) {
-        const Model& m = shell::model();
-        w::header(pg, TR("Add network"), TR("Scan"), [this] {
+    void availableNetworks(const Model& m) {
+        sectionTitle(TR("Available networks"));
+        if (m.wifi_scanning) w::label(body_, TR("Scanning..."),theme::kFontSmall);
+        else w::row(body_, TR("Scan"), "", LV_SYMBOL_REFRESH, [this] {
             if (cfg().radio_silence) { shell::toast(TR("Radio silence"), TR("Disable it before scanning.")); return; }
             if (shell::model().wifi_scanning) return;
+            wifiScanRequested_=true;
             shell::backend().wifiScan();
             invalidate();
         });
-        body_ = w::scrollBody(pg);
-        if (m.wifi_scanning) w::label(body_, TR("Scanning..."),theme::kFontSmall);
-        for (size_t i = 0; i < m.wifi_scan.size(); ++i) {
+        for (size_t i = 0; !m.settings.radio_silence && i < m.wifi_scan.size(); ++i) {
             const auto& r = m.wifi_scan[i];
             w::row(body_, (r.secure ? LV_SYMBOL_EYE_CLOSE " " : "") + r.ssid, rssiText(r.rssi), LV_SYMBOL_RIGHT,
                    [this, i] { push(kWifiAdd, uint32_t(i)); });
         }
-        if (!m.wifi_scanning && m.wifi_scan.empty()) w::label(body_, TR("No networks found. Scan again, or type the name."),theme::kFontSmall);
+        if (wifiScanRequested_ && !m.settings.radio_silence && !m.wifi_scanning && m.wifi_scan.empty())
+            w::label(body_, TR("No networks found. Scan again, or type the name."),theme::kFontSmall);
         link(body_, TR("Other network"), TR("type the name (hidden networks)"), kWifiAdd, kManual);
     }
 
+    static void saveNetwork(WifiNetwork network) {
+        auto& list=cfg().wifi_networks;
+        for (auto it=list.begin(); it!=list.end(); ++it) {
+            if (it->ssid!=network.ssid) continue;
+            network.ip=it->ip;
+            list.erase(it);
+            break;
+        }
+        if (list.size()==8) list.pop_back();
+        list.insert(list.begin(),std::move(network));
+        cfg().wifi_on=true;
+    }
     void buildWifiAdd(lv_obj_t* pg, uint32_t idx) {
         const Model& m = shell::model();
         const bool manual = idx == kManual || idx >= m.wifi_scan.size();
@@ -1842,17 +1866,21 @@ private:
                 shell::toast(TR("Not saved"), TR("A WPA password has at least 8 characters"));
                 return false;
             }
-            auto& list = cfg().wifi_networks;
-            for (auto it = list.begin(); it != list.end(); ++it)
-                if (it->ssid == n.ssid) {
-                    n.ip=it->ip;
-                    list.erase(it);
-                    break;
-                }
-            list.insert(list.begin(), n);
-            if (list.size() > 8) list.resize(8);
-            cfg().wifi_on = true;
-            onBack();
+            const auto& list = cfg().wifi_networks;
+            if (list.size()>=8 && std::none_of(list.begin(),list.end(),
+                    [&](const WifiNetwork& saved){return saved.ssid==n.ssid;})) {
+                const auto last=list.back().ssid;
+                w::confirm(TR("Replace saved network?"),last+"  >  "+n.ssid,TR("Replace"),[this,n,last]{
+                    const auto& current=cfg().wifi_networks;
+                    if (!isOpen() || top().kind!=kWifiAdd || !shell::ownerUnlocked() ||
+                        current.size()!=8 || current.back().ssid!=last) return;
+                    saveNetwork(n);
+                    changed();
+                    onBack();
+                });
+                return false;
+            }
+            saveNetwork(n);
             return true;
         };
     }
@@ -1861,16 +1889,19 @@ private:
         beginPage(pg, "Reticulum");
         const Model& m = shell::model();
         const Settings& s = cfg();
-        link(body_, TR("Reticulum over IP"), hubText(), kUplink);
+        sectionTitle(TR("Identity"));
         option(body_, TR("LXMF name"), s.nameFor(s.lxmf_name), [this] { push(kName,1); });
         info(body_, TR("LXMF address"), m.mesh.identity_hash.empty() ? std::string(TR("(starting)")) : m.mesh.identity_hash);
-        meshOptions::announceInterval(body_);
+        sectionTitle(TR("Network"));
+        link(body_, TR("IP transport"), m.status.hub_up ? TR("Connected ") + uplinkText() : hubText(), kHub);
+        meshOptions::announceInterval(body_, TR("Announcements"));
         note(body_, TR("Announces let other nodes find you. Off: only when you announce from the Mesh app."));
 
         link(body_, TR("Propagation node"),
              !s.propagation ? TR("off") : m.mesh.propagation_node.empty() ? TR("auto, none heard yet") : m.mesh.propagation_node,
              kPropagation);
-        link(body_, TR("Advanced"), TR("Gravity, IFAC, stamps, ratchets"), kAdvanced);
+        link(body_, TR("Security"), TR("Access codes (IFAC)"), kAdvanced);
+        link(body_, TR("Routing"), TR("Gravity"), kGravity);
     }
 
     void buildPropagation(lv_obj_t* pg) {
@@ -1905,6 +1936,37 @@ private:
                mode == UsbMode::SerialPort ? TR("Serial") : TR("Charge only");
     }
 
+    using Share = decltype(shell::backend().usbShareStatus());
+
+    static const char* usbCurrentMode() {
+        return shell::backend().usbShareStatus()==Share::Off ?
+            usbModeLabel(shell::model().status.usb_mode) : TR("USB tethering");
+    }
+
+    void tetheringOption() {
+        const auto us=shell::backend().usbShareStatus();
+        const char* status=us==Share::Starting?TR("Starting") : us==Share::Waiting?TR("Waiting for USB") :
+            us==Share::Sharing?TR("Sharing mobile data") : us==Share::Stopped?TR("Stopped") :
+            us==Share::Failed?TR("Failed") : TR("Off");
+        w::row(body_,TR("USB tethering"),status,LV_SYMBOL_RIGHT,[this]{
+            auto request=[this](uint8_t mode){
+                w::confirm(TR("USB tethering"),mode ?
+                    TR("Share mobile data with this PC? Data charges may apply. This stops USB serial.") :
+                    TR("Stop sharing and restart this device?"),
+                    mode?TR("Start"):TR("Restart"),[this,mode]{
+                        if (!isOpen() || top().kind!=kUsb || !shell::ownerUnlocked()) return;
+                        if ((shell::backend().usbShareStatus()==Share::Off)!=(mode!=0) ||
+                            !shell::backend().usbShare(mode))
+                            w::notice(TR("Unavailable"), TR("Connect USB and use mobile data as the active connection. Finish calls and modem operations first."));
+                        invalidate();
+                    },TR("Cancel"));
+            };
+            if(shell::backend().usbShareStatus()!=Share::Off) request(0);
+            else w::choose(TR("USB tethering"),{{TR("RNDIS"),[request]{request(1);}},
+                                                {TR("ECM"),[request]{request(2);}}});
+        });
+    }
+
     static void confirmUsbData(UsbMode mode, w::Fn save) {
         w::confirm(usbModeLabel(mode), mode == UsbMode::Storage ?
             TR("An untrusted computer could change files. When this device is unlocked, the timer can start Storage and pause calls. Continue?") :
@@ -1923,7 +1985,7 @@ private:
     }
 
     void buildUsbTimeout(lv_obj_t* pg) {
-        beginEdit(pg, TR("USB timeout"));
+        beginEdit(pg, TR("Selection timeout"));
         w::label(body_, TR("Choose 1 to 120 seconds or 0 to wait for your choice."));
         fields_[0] = field(TR("Seconds"), std::to_string(cfg().usb_timeout), 3);
         lv_textarea_set_accepted_chars(fields_[0], "0123456789");
@@ -1931,7 +1993,7 @@ private:
         on_save_ = [this] {
             unsigned value = 0;
             if (!usbconfig::number(fieldText(0), 0, 120, value)) {
-                shell::toast(TR("USB timeout"), TR("Choose 1 to 120 seconds or 0 to wait for your choice."));
+                shell::toast(TR("Selection timeout"), TR("Choose 1 to 120 seconds or 0 to wait for your choice."));
                 return false;
             }
             if (value && !cfg().usb_timeout && cfg().usb_default != UsbMode::ChargeOnly) {
@@ -2004,12 +2066,15 @@ private:
     }
 
     void buildUsb(lv_obj_t* pg){
-        using P=usbconfig::Phase;beginPage(pg, TR("USB Configuration"));
+        using P=usbconfig::Phase;beginPage(pg, "USB");
         auto p=usb_phase_;
         if(p==P::Idle||p==P::Invalid||p==P::Expired||p==P::Applied){
             if(p==P::Invalid)w::label(body_,TR("Invalid configuration. No changes made."));
             if(p==P::Expired)w::label(body_,TR("Session expired. No changes made."));
             if(p==P::Applied)w::label(body_,TR("Configuration apply requested."));
+            if (shell::backend().usbShareStatus()!=Share::Off)
+                info(body_, TR("Current mode"), usbCurrentMode());
+            else option(body_, TR("Current mode"), usbCurrentMode(), shell::usbOptions);
             option(body_, TR("Default mode"), usbModeLabel(cfg().usb_default), [] {
                 w::choose(TR("Default mode"), {
                     {TR("Charge only"), [] { setUsbDefault(UsbMode::ChargeOnly); }},
@@ -2017,7 +2082,7 @@ private:
                     {TR("Storage"), [] { setUsbDefault(UsbMode::Storage); }}
                 });
             });
-            option(body_, TR("USB timeout"), cfg().usb_timeout ? std::to_string(cfg().usb_timeout) + " s" :
+            option(body_, TR("Selection timeout"), cfg().usb_timeout ? std::to_string(cfg().usb_timeout) + " s" :
                    TR("No timeout"), [this] { push(kUsbTimeout); });
             option(body_, TR("File access"), usbProtection(cfg().usb_auth), [this] {
                 w::choose(TR("File access"), {
@@ -2026,14 +2091,18 @@ private:
                     {TR("No password"), [this] { usbAccess(UsbAuth::None); }}
                 });
             });
-            option(body_, TR("Choose USB mode"), usbModeLabel(usb_mode_), shell::usbOptions);
+            tetheringOption();
+            if (shell::backend().usbShareStatus()!=Share::Off) {
+                note(body_, TR("Stop sharing and restart to change USB mode."));
+                return;
+            }
             sectionTitle(TR("Configure from computer"));
             w::button(w::buttonRow(body_), TR("Start"), [this] {
                 if (shell::model().status.usb_mode != UsbMode::SerialPort) {
-                    w::notice(TR("USB Configuration"), TR("Set the USB mode to Serial, then tap Start."));
+                    w::notice(TR("Configure from computer"), TR("Set the USB mode to Serial, then tap Start."));
                     return;
                 }
-                w::confirm(TR("USB Configuration"), TR("Allow configuration for two minutes?"), TR("Yes"), [this] {
+                w::confirm(TR("Configure from computer"), TR("Allow configuration for two minutes?"), TR("Yes"), [this] {
                     if (!shell::ownerUnlocked() || !isOpen() || top().kind != kUsb) return;
                     if (shell::model().status.usb_mode == UsbMode::SerialPort && shell::backend().usbConfigStart()) {
                         usb_phase_ = P::Listening;
@@ -2055,9 +2124,8 @@ private:
         w::button(w::buttonRow(body_),TR("Cancel"),[this]{shell::backend().usbConfigStop();usb_phase_=P::Idle;invalidate();});
     }
     void buildAdvanced(lv_obj_t* pg) {
-        beginPage(pg, TR("Advanced"));
+        beginPage(pg, TR("Security"));
         const Settings& s = cfg();
-        link(body_, TR("Gravity"), TR("Route preferences"), kGravity);
         sectionTitle(TR("Access codes (IFAC)"));
         note(body_,
              TR("These must match your Reticulum network. A wrong value silently cuts jacceOS off from it: change them "
@@ -2074,7 +2142,8 @@ private:
     }
 
     void buildGravity(lv_obj_t* pg) {
-        beginEdit(pg, TR("Gravity"));
+        beginEdit(pg, TR("Routing"));
+        sectionTitle(TR("Gravity"));
         lv_obj_set_style_pad_all(body_, 4, 0);
         lv_obj_set_style_pad_row(body_, 3, 0);
         const char* labels[] = {"LoRa", TR("TCP via Wi-Fi"), TR("TCP via LTE")};
@@ -2139,13 +2208,14 @@ private:
     }
 
     void buildKeys(lv_obj_t* pg) {
-        w::header(pg, TR("Keys"),"?",[this]{push(kKeyHelp);});
+        w::header(pg, TR("Keyboard & buttons"),"?",[this]{push(kKeyHelp);});
         body_ = w::scrollBody(pg);
+        toggleOption(TR("Keyboard light"), &Settings::kbd_backlight);
+        toggleOption(TR("Show shortcuts"), &Settings::show_shortcuts);
         static constexpr PresetMenu side{
             "Side button", [](unsigned v) { cfg().side_action = v; },
             {{"Lock / PIN", 0}, {"Home / apps", 1}, {"None", 2}}};
         preset(TR("Side button"), side.items[cfg().side_action <= 2 ? cfg().side_action : 0].label.text(), side);
-        keyFeedbackOptions();
         const char* kNames[3] = {TR("Left (heart)"), TR("Centre (circle)"), TR("Right (send)")};
         for (int i = 0; i < 3; ++i) {
             // kNames points into static translation storage. The picker copies
@@ -2182,19 +2252,10 @@ private:
         w::label(body_,TR("Three touch shortcuts are configurable. Key feedback applies to keyboard, touch and side presses, not notification alerts."),theme::kFontBody);
     }
     void buildEmergency(lv_obj_t* pg) {
-        beginPage(pg, TR("Emergency"));
+        beginPage(pg, TR("Emergency & SOS"));
         link(body_,TR("Emergency contact"),cfg().emergency_contact.empty()?TR("Not set"):cfg().emergency_contact,kEmergencyNumber);
-        w::button(w::buttonRow(body_),TR("Choose contact"),[]{
-            std::vector<std::pair<std::string,w::Fn>> choices;
-            for(const auto& c:shell::model().contacts) {
-                std::string n;
-                for(char ch:c.phone)if(ch!=' '&&ch!='-'&&ch!='('&&ch!=')'&&ch!='.')n+=ch;
-                if(net::validEmergencyContact(n))choices.push_back({c.name,[n]{cfg().emergency_contact=n;changed();}});
-            }
-            if(choices.empty())shell::toast(TR("No phone contacts"),TR("Enter an emergency number instead."));
-            else w::choose(TR("Emergency contact"),choices);
-        });
-        link(body_, TR("Fall alerts"), onOff(cfg().fall_detection), kFallAlerts);
+        link(body_,TR("LXMF recipient"),cfg().emergency_lxmf.empty()?TR("Not set"):TR("Configured"),kEmergencyLxmf);
+        link(body_, TR("Fall detection"), onOff(cfg().fall_detection), kFallAlerts);
         note(body_,TR("Five quick presses of BOOT open three sliders. An explicit full swipe is required. The contact number is not shown on the locked screen. A confirmed call can temporarily enable the modem even in radio silence. The contact needs a registered cellular network; 112 may work with limited service. Never test a real emergency call."));
     }
 
@@ -2203,31 +2264,38 @@ private:
     }
 
     void buildFallAlerts(lv_obj_t* pg) {
-        beginPage(pg, TR("Fall alerts"));
-        link(body_, TR("Emergency contact"), cfg().emergency_contact.empty() ? TR("Not set") : cfg().emergency_contact, kEmergencyNumber);
+        beginPage(pg,TR("Fall detection"));
         displayed_result_ = shell::model().motion.result;
         if(!displayed_result_.empty())w::label(body_,TR(displayed_result_.c_str()),theme::kFontSmall);
         fallDetectionOption();
         toggleOption(TR("Send SMS"), &Settings::fall_sms);
         toggleOption(TR("Send LXMF"), &Settings::fall_lxmf);
-        link(body_,TR("LXMF recipient"),cfg().emergency_lxmf.empty()?TR("Not set"):TR("Configured"),kEmergencyLxmf);
-        w::button(w::buttonRow(body_),TR("Choose LXMF contact"),[]{
-            std::vector<std::pair<std::string,w::Fn>> choices;
-            for(const auto& c:shell::model().contacts)if(motion::validLxmf(c.lxmf))choices.push_back({c.name,[a=c.lxmf]{cfg().emergency_lxmf=a;changed();}});
-            if(choices.empty())shell::toast(TR("No LXMF contacts"),TR("Enter destination hash instead."));else w::choose(TR("LXMF recipient"),choices);
-        });
-
     }
     void buildEmergencyLxmf(lv_obj_t* pg) {
         beginEdit(pg, TR("LXMF recipient"));
         fields_[0]=field(TR("32 hex destination"),cfg().emergency_lxmf,32);
         lv_textarea_set_accepted_chars(fields_[0],"0123456789abcdefABCDEF");
+        w::button(w::buttonRow(body_),TR("Choose LXMF contact"),[this]{
+            std::vector<std::pair<std::string,w::Fn>> choices;
+            for(const auto& c:shell::model().contacts)if(motion::validLxmf(c.lxmf))choices.push_back({c.name,[this,a=c.lxmf]{lv_textarea_set_text(fields_[0],a.c_str());}});
+            if(choices.empty())shell::toast(TR("No LXMF contacts"),TR("Enter destination hash instead."));else w::choose(TR("LXMF recipient"),choices);
+        });
         on_save_=[this]{auto h=fieldText(0);if(!h.empty()&&!motion::validLxmf(h)){shell::toast(TR("Invalid hash"),TR("Enter 32 hexadecimal characters."));return false;}for(auto& c:h)c=char(std::tolower((unsigned char)c));cfg().emergency_lxmf=h;return true;};
     }
     void buildEmergencyNumber(lv_obj_t* pg) {
         beginEdit(pg, TR("Emergency contact"));
         fields_[0]=field(TR("Phone number"),cfg().emergency_contact,16);
         lv_textarea_set_accepted_chars(fields_[0],"+0123456789");
+        w::button(w::buttonRow(body_),TR("Choose contact"),[this]{
+            std::vector<std::pair<std::string,w::Fn>> choices;
+            for(const auto& c:shell::model().contacts) {
+                std::string n;
+                for(char ch:c.phone)if(ch!=' '&&ch!='-'&&ch!='('&&ch!=')'&&ch!='.')n+=ch;
+                if(net::validEmergencyContact(n))choices.push_back({c.name,[this,n]{lv_textarea_set_text(fields_[0],n.c_str());}});
+            }
+            if(choices.empty())shell::toast(TR("No phone contacts"),TR("Enter an emergency number instead."));
+            else w::choose(TR("Emergency contact"),choices);
+        });
         w::button(w::buttonRow(body_),TR("Clear number"),[this]{lv_textarea_set_text(fields_[0],"");});
         on_save_=[this]{auto n=fieldText(0);if(!n.empty()&&!net::validEmergencyContact(n)){shell::toast(TR("Invalid number"),TR("Use 6-15 digits, optional leading +."));return false;}cfg().emergency_contact=n;return true;};
     }
@@ -2245,11 +2313,8 @@ private:
         });
     }
 
-    void buildPrivacy(lv_obj_t* pg) {
-        beginPage(pg, TR("Privacy"));
-        sectionTitle(TR("Radios"));
-        toggleOption(TR("Radio silence"), &Settings::radio_silence);
-        note(body_, TR("Stops new LoRa transmissions, turns Wi-Fi off and requests modem power-off. An active LoRa burst can finish. A confirmed emergency call temporarily overrides modem silence."));
+    void buildVoiceNotes(lv_obj_t* pg) {
+        beginPage(pg,TR("Microphone & voice notes"));
         microphoneOption();
         note(body_, TR("Blocks new voice-note recordings; this is not a hardware microphone disconnect. The call microphone belongs to the modem."));
     }
@@ -2277,12 +2342,19 @@ private:
         event_=e;alert_hub_=hub;alert_room_=room;push(kNotificationProfile);
     }
     void buildNotifications(lv_obj_t* pg) {
-        beginPage(pg, TR("Notifications"));
-        link(body_,TR("Calls & messages"),"",kNotificationEvents);
+        beginPage(pg,TR("Notifications"));
+        link(body_,TR("Sounds & haptics"),alertMode((cfg().mute_audio?0:1)|(cfg().vibration_on?2:0)),kSounds);
+        link(body_,TR("Banners & previews"),previewText(cfg().lock_preview),kPreviews);
+        sectionTitle(TR("Notification sources"));
+        link(body_,TR("Calls"),"",kNotificationCalls);
+        link(body_,TR("Messages"),"",kNotificationEvents);
         link(body_,TR("RRC channels"),"",kNotificationRooms);
-        link(body_,TR("Device alerts"),"",kNotificationDevice);
-        option(body_,TR("Audio"),cfg().mute_audio?TR("Mute"):TR("On"),[]{cfg().mute_audio=!cfg().mute_audio;changed();});
-        vibrationOption();
+        link(body_,TR("System alerts"),"",kNotificationDevice);
+        sectionTitle(TR("Safety"));
+        link(body_,TR("Emergency & SOS"),"",kEmergency);
+    }
+    void buildPreviews(lv_obj_t* pg) {
+        beginPage(pg,TR("Banners & previews"));
         toggleOption(TR("Message banners"), &Settings::banners);
         static constexpr PresetMenu preview{
             "Show on both screens", [](unsigned v) { cfg().lock_preview = LockPreview(v); },
@@ -2291,12 +2363,17 @@ private:
         preset(TR("Home & lock screen"), previewText(cfg().lock_preview), preview);
         note(body_, TR("E-paper retains the last image even after power-off. Use counts or hide previews for privacy."));
     }
-    void buildNotificationList(lv_obj_t* pg,bool device){
-        w::header(pg,device?TR("Device alerts"):TR("Calls & messages"));body_=w::scrollBody(pg);
-        for(unsigned i=device?6:0;i<(device?notify::count:6);++i){
-            auto& profile=shell::backend().notificationProfiles().events[i];
+    void buildNotificationList(lv_obj_t* pg,int page) {
+        using E=notify::Event;
+        beginPage(pg,page==kNotificationCalls?TR("Calls"):page==kNotificationEvents?TR("Messages"):TR("System alerts"));
+        auto add=[this](E event) {
+            const unsigned i=unsigned(event);
+            const auto& profile=shell::backend().notificationProfiles().events[i];
             w::row(body_,alertName(i),alertMode(profile.mode),LV_SYMBOL_RIGHT,[this,i]{openProfile(i);});
-        }
+        };
+        if(page==kNotificationCalls) {add(E::IncomingCall);add(E::MissedCall);}
+        else if(page==kNotificationEvents) {add(E::Sms);add(E::Lxmf);add(E::Bluetooth);add(E::DeliveryFailed);}
+        else {add(E::LowBattery);add(E::Charging);add(E::PublicWarning);add(E::Fall);}
     }
     void buildNotificationRooms(lv_obj_t* pg){
         beginPage(pg, TR("RRC channels"));
@@ -2559,7 +2636,7 @@ private:
     }
 
     void buildBackup(lv_obj_t* pg) {
-        beginPage(pg, TR("microSD backup"));
+        beginPage(pg, TR("Backup & restore"));
         auto& be = shell::backend();
         backup_status_ = be.backupResult();
         modem_restore_ = shell::model().status.modem_restore;
@@ -2586,19 +2663,19 @@ private:
                 w::label(body_, TR("Applying modem profile…"), theme::kFontSmall);
                 return;
             case ModemRestore::Applied:
-                link(body_, TR("Modem diagnostics"), TR("Modem profile restored and verified."), kModemDiagnostics);
+                link(body_, TR("Diagnostics"), TR("Modem profile restored and verified."), kModemDiagnostics);
                 break;
             case ModemRestore::Failed:
-                link(body_, TR("Mobile network"), TR("Modem profile not applied. Restart the modem with the original SIM to retry."), kLte);
+                link(body_, TR("Cellular"), TR("Modem profile not applied. Restart the modem with the original SIM to retry."), kLte);
                 break;
             case ModemRestore::Unavailable:
-                link(body_, TR("Modem diagnostics"), TR("This older backup has no modem profile."), kModemDiagnostics);
+                link(body_, TR("Diagnostics"), TR("This older backup has no modem profile."), kModemDiagnostics);
                 break;
             case ModemRestore::Incomplete:
-                link(body_, TR("Mobile network"), TR("Insert the original SIM to read the modem profile before backup."), kLte);
+                link(body_, TR("Cellular"), TR("Insert the original SIM to read the modem profile before backup."), kLte);
                 break;
             case ModemRestore::Mismatch:
-                link(body_, TR("Modem diagnostics"), TR("Check IMS and network mode on the new modem."), kModemDiagnostics);
+                link(body_, TR("Diagnostics"), TR("Check IMS and network mode on the new modem."), kModemDiagnostics);
                 break;
         }
         link(body_, TR("Create backup"), TR("Encrypted text file /jacce.txt"), kBackupCode);
@@ -2649,11 +2726,11 @@ private:
         for (auto* f : fields_) if (f) lv_textarea_set_text(f, "");
         lv_group_focus_obj(fields_[0]);
         if (const auto wait = be.passcodeWaitMs()) {
-            w::notice(TR("microSD backup"), TR("Retry in ") + std::to_string((wait + 999)/1000) + " s.");
+            w::notice(TR("Backup & restore"), TR("Retry in ") + std::to_string((wait + 999)/1000) + " s.");
             return;
         }
         if (!security::validPasscode(codes->current) || (restore && !security::validPasscode(codes->archive))) {
-            w::notice(TR("microSD backup"), TR("Code not accepted."));
+            w::notice(TR("Backup & restore"), TR("Code not accepted."));
             return;
         }
         std::string warning = restore
@@ -2678,13 +2755,13 @@ private:
                     result == BackupResult::Restored) {
                     onBack();
                 } else {
-                    w::notice(TR("microSD backup"), backupMessage(result));
+                    w::notice(TR("Backup & restore"), backupMessage(result));
                 }
             }, TR("Cancel"));
     }
 
     void buildSecurity(lv_obj_t* pg) {
-        beginPage(pg, TR("Screen lock"));
+        beginPage(pg, TR("Security & privacy"));
         static constexpr PresetMenu lock{
             "Auto-lock after", [](unsigned v) { cfg().auto_lock_s = v; },
             {{"30 s", 30}, {"1 min", 60}, {"5 min", 300}}};
@@ -2724,17 +2801,15 @@ private:
         return names[n<3?n:0];
     }
     void buildDisplay(lv_obj_t* pg) {
-        beginPage(pg, TR("Display & fonts"));
+        beginPage(pg, TR("Display & text"));
         link(body_,TR("Font family"),theme::fontPackName(cfg().font_pack),kFonts);
         link(body_,TR("Text size"),theme::fontSizeName(cfg().font_size),kFontSizes);
         link(body_,TR("Wallpaper"),cfg().custom_wallpaper?
                (shell::backend().lockWallpaper()?TR("SD image"):TR("Unavailable")):wallpaperName(cfg().builtin_wallpaper),kWallpapers);
-        const char* levels[]={TR("Off"),TR("Low"),TR("Medium"),TR("High")};
-        option(body_,TR("Front light"),levels[cfg().frontlight&3],[]{
-            cfg().frontlight=uint8_t((cfg().frontlight+1)&3);changed();
-            shell::backend().setFrontlight(cfg().frontlight);
-        });
-        toggleOption(TR("Keyboard light"), &Settings::kbd_backlight);
+        static constexpr PresetMenu light{
+            "Front light", [](unsigned v) { cfg().frontlight=uint8_t(v);shell::backend().setFrontlight(v); },
+            {{"Off",0},{"Low",1},{"Medium",2},{"High",3}}};
+        preset(TR("Front light"),light.items[cfg().frontlight&3].label.text(),light);
         option(body_,TR("Clean the screen"),"",[]{shell::requestFullRefresh();});
 
         for(uint32_t i=0;i<lv_obj_get_child_cnt(body_);++i) {
@@ -2829,6 +2904,7 @@ private:
 
     void buildAbout(lv_obj_t* pg) {
         beginPage(pg, TR("About"));
+        link(body_,TR("Device name"),cfg().display_name,kName);
         const Model& m = shell::model();
         lv_obj_set_flex_align(body_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         auto line = [this](const std::string& text, const lv_font_t* font = theme::kFontSmall) {

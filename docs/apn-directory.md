@@ -1,18 +1,18 @@
 # APN Internet della SIM
 
-**jacceOS 0.5d** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
+**jacceOS 0.5e** include una [tabella locale](../src/modem/ApnDirectoryData.inc) per configurare il punto di accesso Internet del T-Deck MAX con A7682E. La tabella riguarda il contesto dati 1. I profili IMS, MMS e il centro servizi SMS restano separati. La disponibilità di VoLTE dipende anche dalla SIM, dall’offerta, dal modem e dalla rete.
 
 ## Scegliere l’APN
 
-Apri **Impostazioni → Connessioni → Rete mobile → Avanzate → Diagnostica modem**. Tocca **Vai alla sezione → Dati mobili** e controlla **APN Internet** e **PDP 1**.
+Apri **Impostazioni → Connessioni → Cellulare → Dati cellulare → Punto di accesso**. Controlla **APN Internet** e **PDP 1**.
 
-Per cambiare l’APN, termina le chiamate e attendi la fine delle operazioni sulla SIM. In **Rete mobile** scegli **Modalità LTE → Voce e SMS** e attendi che la connessione dati si chiuda. Torna alla sezione **Dati mobili** della diagnostica per scegliere come procedere.
+Per cambiare l’APN, termina le chiamate e attendi la fine delle operazioni sulla SIM. In **Cellulare → Servizi cellulari** scegli **Voce e SMS** e attendi la chiusura del collegamento dati. Torna a **Dati cellulare → Punto di accesso** per scegliere come procedere.
 
 - **Ricontrolla APN** ripete la selezione automatica. Se la scelta resta ambigua, verifica l’APN Internet con il fornitore della SIM.
 - **APN manuale** accetta al massimo 62 caratteri tra lettere ASCII, cifre, punti e trattini. Inserisci il nome del punto di accesso, scegli **Salva** e conferma. Evita credenziali, indirizzi web e nomi di servizi riservati.
 - **PROTETTO** indica che il firmware conserva i parametri presenti. Se l’offerta richiede autenticazione o parametri particolari, consulta il fornitore.
 
-Il cambio può riavviare la radio e interrompere temporaneamente il servizio. Il modem può conservare il nuovo profilo anche se reinstalli jacceOS. Dopo il riaggancio aggiorna la diagnostica e verifica il [collegamento dati e la registrazione IMS](T-Deck-MAX.md#apn-internet-e-registrazione-ims) separatamente.
+Il cambio può riavviare la radio e interrompere temporaneamente il servizio. Il modem può conservare il nuovo profilo anche se reinstalli jacceOS. Dopo il riaggancio controlla **Cellulare → Diagnostica**. Riattiva i servizi dati scelti e verifica il [collegamento dati e la registrazione IMS](T-Deck-MAX.md#apn-internet-e-registrazione-ims) separatamente.
 
 ## IPv4 per PPP
 
@@ -20,7 +20,7 @@ Il MAX parte con IPv4 e IPv6. Se riceve almeno 32 risposte IPCP negative valide 
 
 Il MAX ricontrolla il profilo Internet e la linea prima di sospendere la radio. Il cambio rende temporaneamente indisponibili chiamate e SMS e può influire su IPv6 e VoLTE. Il contesto IMS è separato e resta invariato. Se il controllo non riesce, consulta la diagnostica prima di modificare il profilo.
 
-Per scegliere manualmente, disattiva i dati mobili. In **Diagnostica modem** tocca **Vai alla sezione → Dati mobili**, poi **IPv4 per PPP**. Conferma solo se puoi interrompere la rete. Per tornare alla modalità predefinita, disattiva i dati e scegli **Ricontrolla APN**.
+Per scegliere manualmente, disattiva i dati mobili. In **Cellulare → Dati cellulare** apri **Punto di accesso**, poi **IPv4 per PPP**. Conferma solo se puoi interrompere la rete. Per tornare alla modalità predefinita, disattiva i dati e scegli **Ricontrolla APN**.
 
 Il firmware conserva l’APN Internet della SIM e modifica soltanto un profilo semplice. Prima della scrittura lo rilegge a radio scollegata, poi controlla il risultato e verifica che la SIM sia la stessa. Un’impronta salvata in memoria non volatile consente di mantenere il profilo IPv4 autorizzato per quella SIM. Il passaggio a un’altra SIM richiede una nuova selezione.
 
@@ -34,7 +34,7 @@ La tabella contiene **844 coppie PLMN e SPN**, 420 PLMN distinti, di cui 10 ital
 
 ## Quando serve un APN manuale
 
-Il codice numerico della rete può essere condiviso da più fornitori. Controlla il profilo attivo in **Dati mobili** prima di sostituirlo.
+Il codice numerico della rete può essere condiviso da più fornitori. Controlla il profilo attivo in **Dati cellulare → Punto di accesso** prima di sostituirlo.
 
 | Dati disponibili sulla SIM | Scelta del profilo |
 | --- | --- |

@@ -22,6 +22,7 @@ public:
     size_t write(const uint8_t* buffer, size_t size);
 
     void receive(int size = 0);
+    void retireRx();
     int  available();
     int  read();
     int  peek();

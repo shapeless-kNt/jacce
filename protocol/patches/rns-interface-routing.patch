@@ -133,9 +133,34 @@
              return should_replace && self.replace_entry(idx, entry);
          }
  
-@@ -427,6 +500,9 @@
+@@ -426,7 +499,34 @@
+         }
      }
  
++    // A validated copy can shorten a recent route at equal gravity. The
++    // table owns both the route generation and the provisional IP response.
++    pub(crate) fn improve_recent_path(&mut self, entry: &mut PathEntry, now_ms: u64) -> bool {
++        let Some(idx) = self.entries.iter().position(|slot| {
++            slot.is_some_and(|p| p.destination_hash == entry.destination_hash)
++        }) else {
++            return false;
++        };
++        let old = self.entries[idx].unwrap();
++        if entry.hops >= old.hops
++            || (entry.hops > 1 && entry.next_hop.is_none())
++            || now_ms.saturating_sub(old.last_seen_ms) >= 15_000
++            || self.affinity(entry.interface_id) != self.affinity(old.interface_id)
++            || self.next_generation().is_none()
++        {
++            return false;
++        }
++        let lifetime = entry.expires_ms.saturating_sub(now_ms);
++        entry.expires_ms = old.expires_ms.min(old.last_seen_ms.saturating_add(lifetime));
++        entry.last_seen_ms = old.last_seen_ms;
++        entry.bulk = old.bulk;
++        self.replace_entry(idx, *entry)
++    }
++
      fn replace_entry(&mut self, idx: usize, entry: PathEntry) -> bool {
 +        if idx == usize::from(self.ip_probe.slot) {
 +            self.ip_probe = IpProbe::EMPTY;
@@ -247,3 +272,33 @@
          }
          self.path_request_times.record(*destination_hash, now_ms);
          let mut tag_key = [0u8; 32];
+@@ -1847,7 +1871,7 @@
+             .paths
+             .get_live(&header.destination_hash, now_ms)
+             .is_none();
+-        let path_entry = PathEntry {
++        let mut path_entry = PathEntry {
+             destination_hash: header.destination_hash,
+             next_hop: view.header.transport_id,
+             hops: header.hops,
+@@ -1861,7 +1885,19 @@
+             unresponsive: false,
+         };
+ 
+-        let learned = self.paths.insert_or_update(path_entry, now_ms);
++        let mut learned = self.paths.insert_or_update(path_entry, now_ms);
++        // Only a copy of the exact signed payload may improve the hop count.
++        // Admission, signature validation and stamp checks have already run.
++        if !learned && !new_destination && !self.config.transport_enabled {
++            if let Some(first) = self.announce_cache.get(&header.destination_hash, now_ms) {
++                if PacketView::parse(first.raw.as_slice()).is_ok_and(|cached| {
++                    cached.payload == view.payload
++                        && cached.header.flags.context_flag == view.header.flags.context_flag
++                }) {
++                    learned = self.paths.improve_recent_path(&mut path_entry, now_ms);
++                }
++            }
++        }
+         if bulk && new_destination {
+             if let Some(router) = self.interfaces.router_mut() {
+                 let counter = if learned {

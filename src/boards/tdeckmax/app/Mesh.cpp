@@ -274,6 +274,11 @@ bool radioOnline = false;
 bool started = false;
 std::atomic<bool> announceRequested{false};
 
+void refreshRadioCosts() {
+    for (unsigned i = 0; i < 27; ++i)
+        rrcCosts[i].store(uint32_t(loraIface.packetAirtimeMs(67 + 16 * (i + 1))), std::memory_order_relaxed);
+}
+
 void applyRadio(const UserSettings& s, const char* context) {
     if (!radioOnline) return;
     if (!s.loraEnabled) {
@@ -284,11 +289,10 @@ void applyRadio(const UserSettings& s, const char* context) {
     // Only LoRaInterface::start may enable RX during boot.
     if (!radioSettingsMatch(radio, s)) writeRadioSettings(radio, s, false);
     radioOnline = radio.isRadioOnline();
-    for(unsigned i=0;i<27;++i)
-        rrcCosts[i].store(uint32_t(loraIface.packetAirtimeMs(67+16*(i+1))),std::memory_order_relaxed);
+    refreshRadioCosts();
     Serial.printf("[lora] %s: %lu Hz, SF%d, BW%lu, CR4/%d, %d dBm, preamble %ld\n", context,
                   (unsigned long)s.loraFrequency, s.loraSF, (unsigned long)s.loraBW, s.loraCR, s.loraTxPower,
-                  s.loraPreamble);
+                  radioPreamble(s));
 }
 
 String displayName() {
@@ -405,7 +409,17 @@ void networkPoll() {
     if(allowed!=loraWas){
         loraWas=allowed;
         if(!allowed){loraIface.stop();radio.sleep();}
-        else if(radioOnline&&userConfig.settings().loraEnabled)loraIface.start();
+        else if (radioOnline && userConfig.settings().loraEnabled) {
+            // Settings may have been committed while the radio was asleep.
+            if (!radioSettingsMatch(radio, userConfig.settings())) {
+                if (!radioNetworkMatches(radio, userConfig.settings())) {
+                    radio.retireRx();
+                    protocolRuntime.replaceLoRaNetwork();
+                }
+                applyRadio(userConfig.settings(), "resume");
+            }
+            if (radioOnline) loraIface.start();
+        }
     }
 
     pollNetSettings();
@@ -584,7 +598,11 @@ void installHooks() {
         s.txPower = radio.getTxPower();
     };
     deviceService.applyRadio = [](const UserSettings& s, bool accepting) {
-        return applyLiveRadioSettings(radio, loraIface, s, accepting);
+        const auto result = applyLiveRadioSettings(radio, loraIface, s, accepting, [] {
+            protocolRuntime.replaceLoRaNetwork();
+        });
+        if (result == RadioApply::Applied || result == RadioApply::RebootRequired) refreshRadioCosts();
+        return result;
     };
     deviceService.applyPeripherals = [](const UserSettings&) {
         const auto data = encodeAnnounceName(displayName(), backend->destinationHashHex().c_str());

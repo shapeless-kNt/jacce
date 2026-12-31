@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol/ProtocolBackend.h"
+#include "protocol/DestinationStamp.h"
 #include "protocol/RustAnnouncePolicy.h"
 #include "protocol/RustClock.h"
 #include "protocol/RustInterfacePump.h"
@@ -34,7 +35,7 @@ public:
     void stopReceive();
     void pollReceive();
 
-    bool stampBusy() const { return _enginesUp && _lxmf.stampBusy(); }
+    bool stampBusy() const { return _enginesUp && (_lxmf.stampBusy() || _links.stampBusy()); }
     bool incomingPending() const { return _enginesUp && _lxmf.incoming().pendingRows() != 0; }
     bool receiveDrained() const { return _lxmf.incoming().drained() && _lxmf.drained() && _rrc.drained() && _voice.drained() && _memos.drained(); }
 
@@ -42,6 +43,7 @@ public:
     void pollMaintenance();
     bool maintenanceDrained() const;
     bool maintenanceFailed() const;
+    void replaceLoRaNetwork();
 
     RustInterfacePump& pump() { return _pump; }
 
@@ -160,7 +162,8 @@ private:
 
     AnnounceResult buildAnnouncePacket(const uint8_t* appData, size_t len, uint8_t context,
                                       uint8_t* raw, size_t capacity, size_t& rawLen);
-    AnnounceResult emitAnnounce(const uint8_t* appData, size_t len);
+    AnnounceResult emitAnnounce(const uint8_t* appData, size_t len, uint8_t targets = UINT8_MAX);
+    void pollDestinationStamp();
     void pollPathResponses();
     void promotePathResponse(uint8_t ifaceId, uint64_t now);
     void pollPropagation();
@@ -181,6 +184,9 @@ private:
     bool _enginesUp = false;
     enum AnnounceTiming : uint8_t { NormalPending = 2 };
     uint8_t _announceTiming = 0;
+    handheld::announce::DestinationStamp _stamp;
+    handheld::announce::StampFollowUp _stampFollowUp;
+    uint64_t _stampSaveAt = 0;
     LoRaInterface* _maintenanceRadio = nullptr;
 
     uint8_t _identityHash[16] = {};

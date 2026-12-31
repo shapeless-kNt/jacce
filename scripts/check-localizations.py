@@ -199,7 +199,7 @@ meter_literals={
 unclassified=[];missing=[];count=0
 for p in files+extra:
  s=p.read_text(encoding='utf-8');ms=list(token.finditer(s));i=0
- meter=re.search(r'\bvoid buildEnergyAdvanced\(.*?\n    }',s,re.S) if p.name=='Settings.cpp' else None
+ meter=re.search(r'\bvoid buildBatteryLife\(.*?void buildEnergyDetails\(.*?\n    }',s,re.S) if p.name=='Settings.cpp' else None
  while i<len(ms):
   m=ms[i]
   if not literal(m.group()):i+=1;continue

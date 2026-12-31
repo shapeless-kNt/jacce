@@ -18,7 +18,8 @@
             w::confirm(TR("Restart modem"),TR("Check the battery and power first. Restart just the modem?"),
                 TR("Restart"),[this] {
                     if (!isOpen() || !shell::ownerUnlocked() ||
-                        (top().kind!=kOperators && top().kind!=kTechnology && top().kind!=kLte)) return;
+                        (top().kind!=kOperators && top().kind!=kTechnology &&
+                         top().kind!=kLte && top().kind!=kModem)) return;
                     if (!shell::backend().retryModem())
                         w::notice(TR("Unavailable"),TR("Check battery and power, then try again."));
                     else shell::toast(TR("Modem"),TR("Starting"));
@@ -30,9 +31,10 @@
 
     void buildLte(lv_obj_t* pg) {
         const auto& st=shell::model().status;
-        beginPage(pg,TR("Mobile network"));
+        beginPage(pg,TR("Cellular"));
+        lteModeOption();
         if (cfg().radio_silence)
-            w::label(body_,TR("Radio silence is active. Change it in Privacy."),theme::kFontSmall);
+            w::label(body_,TR("Radio silence is active. Change it in Connections."),theme::kFontSmall);
         else if (cfg().modemOn() && !offerModemRetry(st)) {
             auto network=modemText(st);
             if (cellular::serving(st) && !st.radio_tech.empty() && network.find(st.radio_tech)==std::string::npos)
@@ -40,29 +42,30 @@
             if (st.onNetwork()) network+=" · "+cellular::signalStrength(st);
             w::label(body_,network,theme::kFontSmall);
         }
-        lteModeOption();
         if (cfg().lteMode()==LteMode::Data)
             w::label(body_,TR("Data only · Voice and SMS off"),theme::kFontSmall);
+        sectionTitle(TR("Network"));
         if (cfg().modemOn() && cellular::offerRecovery(st))
-            link(body_,TR("Radio technology"),TR("Recover mobile service"),kTechnology);
-        else option(body_,TR("Radio technology"),cellular::technologyLabel(cellular::technology(st)),[this]{push(kTechnology);});
-        option(body_,TR("Network selection"),selectionLabel(st),[this]{push(kOperators);});
-        option(body_,TR("Mobile data"),dataModeText(cfg().lteData()),[this]{push(kMobileData);});
-        option(body_,"SIM",cellular::simState(st),[this]{push(kSim);});
-        link(body_,TR("IMS and calls"),"VoLTE",kImsInfo);
+            link(body_,TR("Network technology"),TR("Network recovery"),kTechnology);
+        else link(body_,TR("Network technology"),cellular::technologyLabel(cellular::technology(st)),kTechnology);
+        link(body_,TR("Network selection"),selectionLabel(st),kOperators);
+        link(body_,"SIM",cellular::simState(st),kSim);
+        sectionTitle(TR("Services"));
+        link(body_,TR("Mobile data"),dataModeText(cfg().lteData()),kMobileData);
+        link(body_,TR("Phone"),cfg().voiceOn() ? "" : TR("Off"),kPhoneSettings);
         sectionTitle(TR("Advanced"));
-        link(body_,TR("Modem diagnostics"),"",kModemDiagnostics);
-        link(body_,TR("AT console"),"",kAtTerminal);
+        link(body_,TR("Diagnostics"),"",kModemDiagnostics);
+        link(body_,TR("Modem"),st.modem_model,kModem);
     }
 
     bool toolReady() {
         if (!isOpen() || !shell::ownerUnlocked()) return false;
         if (!cfg().modemOn() || cfg().radio_silence) {
-            w::notice(TR("Mobile network"),TR("Turn the modem on first."));
+            w::notice(TR("Cellular"),TR("Turn the modem on first."));
             return false;
         }
         if (shell::model().status.tool_busy) {
-            w::notice(TR("Mobile network"),TR("Waiting for modem"));
+            w::notice(TR("Cellular"),TR("Waiting for modem"));
             return false;
         }
         return true;
@@ -91,16 +94,43 @@
         } else if (st.tool_ok) w::label(body_,TR("Confirmed"),theme::kFontSmall);
     }
 
+    bool networkBlocked(const Status& st, bool technology) {
+        if (!cfg().modemOn()) {
+            if (cfg().radio_silence)
+                w::label(body_,TR("Radio silence is active. Change it in Connections."),theme::kFontSmall);
+            else {
+                toolFeedback(st);
+                lteModeOption();
+            }
+        } else if (offerModemRetry(st)) return true;
+        else if (st.tool_busy) {
+            w::label(body_,st.tool_id==12 ? TR("Searching for networks…") : TR("Waiting for modem"),theme::kFontEmphasis);
+        } else if (cellular::offerRecovery(st)) {
+            if (technology) return false;
+            link(body_,TR("Network recovery"),TR("Network technology"),kTechnology);
+        } else if (st.modem==ModemState::Booting) {
+            w::label(body_,TR("Waiting for modem"),theme::kFontEmphasis);
+        } else if (st.modem_voltage_alarm) {
+            w::label(body_,TR("Modem voltage alert. Check battery and power."),theme::kFontEmphasis);
+            w::label(body_,TR("When power is stable, turn the modem off and on in Cellular services."),theme::kFontSmall);
+            lteModeOption();
+        } else if (st.sim_lock || st.modem==ModemState::NoSim) {
+            link(body_,"SIM",cellular::simState(st),kSim);
+        } else if (st.modem==ModemState::Error) {
+            w::label(body_,st.last_error.empty()?TR("Modem not responding"):st.last_error,theme::kFontSmall);
+        } else return false;
+        return true;
+    }
+
     void buildTechnology(lv_obj_t* pg) {
-        w::header(pg,TR("Radio technology"),LV_SYMBOL_REFRESH,[this]{refreshSim();});
+        w::header(pg,TR("Network technology"),LV_SYMBOL_REFRESH,[this]{refreshSim();});
         body_=w::scrollBody(pg);
         const auto& st=shell::model().status;
         if (cellular::serving(st)) diagnostic(TR("Current network"),st.radio_tech);
         else info(body_,TR("Current network"),modemText(st));
-        if (offerModemRetry(st)) return;
-        if (!cfg().modemOn() || st.tool_busy || st.tool_id==11) toolFeedback(st);
-        const bool recover=cfg().modemOn() && cellular::offerRecovery(st);
-        if (recover && !st.tool_busy)
+        if (networkBlocked(st,true)) return;
+        if (st.tool_id==11) toolFeedback(st);
+        if (cellular::offerRecovery(st))
             w::label(body_,TR("The modem stopped responding. Choose Automatic or LTE to reconnect at startup."),theme::kFontSmall);
         for (int code:cellular::technologies) {
             if (!shell::canSelectTechnology(code)) continue;
@@ -115,9 +145,17 @@
         }
     }
 
+    bool operatorCompatible(const std::string& act) {
+        const auto mode=cellular::technology(shell::model().status);
+        if (!((mode==38 && (act=="0" || act=="3")) || (mode==13 && act=="7"))) return true;
+        w::notice(TR("Network technology"),TR("Change network technology before selecting this network."));
+        return false;
+    }
+
     void selectOperator(const std::string& plmn,const std::string& act) {
         if (!toolReady()) return;
         const bool automatic=plmn.empty();
+        if (!automatic && !operatorCompatible(act)) return;
         auto title=automatic ? std::string(TR("Automatic")) : plmn+" "+modem::tools::accessLabel(act);
         std::string message;
         if (act=="0" || act=="3") { // GSM or EDGE
@@ -128,7 +166,7 @@
             TR("Use this network only? You may lose service or pay roaming fees.");
         w::confirm(title,message,
             TR("Apply"),[this,plmn,act]{
-                if (isOpen() && top().kind==kOperators)
+                if (isOpen() && top().kind==kOperators && (plmn.empty() || operatorCompatible(act)))
                     submitTool(modem::SimAction::SelectOperator,plmn,act);
             },TR("Cancel"));
     }
@@ -139,34 +177,7 @@
         const auto& st=shell::model().status;
         diagnostic(TR("Operator"),st.operator_name,cellular::unavailable(st));
         info(body_,TR("Selection"),selectionLabel(st));
-        if (!cfg().modemOn()) {
-            toolFeedback(st);
-            return lteModeOption();
-        }
-        if (offerModemRetry(st)) return;
-        if (!st.tool_busy && cellular::offerRecovery(st))
-            return link(body_,TR("Recover mobile service"),TR("Radio technology"),kTechnology);
-        if (st.modem==ModemState::Booting) {
-            w::label(body_,TR("Waiting for modem"),theme::kFontEmphasis);
-            return;
-        }
-        if (!st.tool_busy && st.modem_voltage_alarm) {
-            w::label(body_,TR("Modem voltage alert. Check battery and power."),theme::kFontEmphasis);
-            w::label(body_,TR("When power is stable, turn the modem off and on in Voice & data."),theme::kFontSmall);
-            return lteModeOption();
-        }
-        if (st.sim_lock || st.modem==ModemState::NoSim) {
-            link(body_,"SIM",cellular::simState(st),kSim);
-            return;
-        }
-        if (st.modem==ModemState::Error && !st.tool_busy) {
-            w::label(body_,st.last_error.empty()?TR("Modem not responding"):st.last_error,theme::kFontSmall);
-            return;
-        }
-        if (st.tool_busy) {
-            w::label(body_,st.tool_id==12 ? TR("Searching for networks…") : TR("Waiting for modem"),theme::kFontEmphasis);
-            return;
-        }
+        if (networkBlocked(st,false)) return;
         w::row(body_,TR("Automatic"),"",st.operator_known && !st.operator_manual ? LV_SYMBOL_OK : "",
                [this]{selectOperator({},{});});
         w::row(body_,TR("Scan networks"),"",LV_SYMBOL_REFRESH,[this]{

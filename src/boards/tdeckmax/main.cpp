@@ -270,6 +270,7 @@ void pointerRead(lv_indev_drv_t*,lv_indev_data_t* data) {
 void pollTouch() {
 
     static jacce::ui::TouchKeyFilter keys;
+    static bool ignoredDown=false;
     jacce::hal::TouchReport r;
     bool any = false;
     // Bound a burst even if a failed acknowledgement repeats a valid frame.
@@ -280,7 +281,7 @@ void pollTouch() {
             const uint8_t id = r.key_id > 2 ? 2 : r.key_id;
             const bool was = keys.held(id);
             const bool act = keys.key(id, r.key_down, now);
-            if (was == r.key_down) continue;
+            if (was == r.key_down || jacce::ui::shell::keysPaused()) continue;
             uiBusy();
             jacce::ui::shell::activity();
             Serial.printf("[touch] key id %u %s%s\n", unsigned(r.key_id), r.key_down ? "down" : "up",
@@ -290,14 +291,20 @@ void pollTouch() {
         }
         keys.other(now);
         // Keep real releases, but an empty idle frame is not user input.
-        if (!r.down && !lastTouch.down) continue;
+        if (!r.down && !lastTouch.down && !ignoredDown) continue;
         const bool firstDown=r.down && !lastTouch.down;
+        bool ignored=false;
+        const bool captured=jacce::ui::shell::pointerSample(r.x,r.y,r.down,&ignored);
+        ignoredDown=ignored && r.down;
+        if (ignored) {
+            lastTouch.down=false;
+            continue;
+        }
         uiBusy();
         jacce::ui::shell::activity();
-        const bool captured=jacce::ui::shell::pointerSample(r.x,r.y,r.down);
         if (firstDown || (!captured && (r.down!=lastTouch.down || r.x!=lastTouch.x || r.y!=lastTouch.y))) {
             jacce::ui::shell::userInput();
-            if(firstDown) touchClick();
+            if(firstDown && (captured || !jacce::ui::shell::keysPaused())) touchClick();
         }
         // Never replay the tail of a completed swipe on the PIN keyboard.
         if(!captured) pointerQueue.push(r.x,r.y,r.down,!jacce::ui::shell::ownerUnlocked());
@@ -307,7 +314,8 @@ void pollTouch() {
         if (firstDown) jacceTouchStandby(false);
     }
 
-    if (!any && keys.idle(millis()) && lastTouch.down) {
+    if (!any && keys.idle(millis()) && (lastTouch.down || ignoredDown)) {
+        ignoredDown=false;
         lastTouch.down=false;
         // Silence is not a confirmed lift. Cancel a captured SOS action.
         if(!jacce::ui::shell::pointerSample(-1,-1,false)){
@@ -321,6 +329,12 @@ void pollKeyboard() {
     namespace shell=jacce::ui::shell;
     static uint32_t seen=0;
     bool any=false;
+    if (shell::keysPaused()) {
+        // Service the non-task fallback, never deliver a stale modifier.
+        keyboard.poll();
+        seen=keyboard.pressSequence();
+        return;
+    }
     while (const uint32_t k = keyboard.poll()) {
         any=true;uiBusy();
         const bool silenced=shell::running()&&shell::backend().silenceAlert();
@@ -342,6 +356,19 @@ void pollKeyboard() {
     }
     const uint32_t seq=keyboard.pressSequence();
     if(seq!=seen){seen=seq;uiBusy();if(!any&&shell::running())shell::backend().silenceAlert();}
+}
+
+void syncLockInput() {
+    static bool paused=false;
+    const bool next=jacce::ui::shell::keysPaused();
+    if (next==paused) return;
+    paused=next;
+    keyboard.setPaused(paused);
+    if (paused) {
+        input.clear();
+        pointerQueue={};
+        uiBusyActive=false;
+    }
 }
 
 void pumpInput() {
@@ -1018,6 +1045,7 @@ void setup() {
         delay(600);
         bootStage(12);
         startShell();
+        syncLockInput();
     }
 }
 
@@ -1327,7 +1355,10 @@ void loop() {
     pollTouch();
     pumpInput();
     mark(3);
-    if (jacce::ui::shell::running()) jacce::ui::shell::tick(now);
+    if (jacce::ui::shell::running()) {
+        jacce::ui::shell::tick(now);
+        syncLockInput();
+    }
     if (imuReady && !jacce::hal::motion::reading().ready) {
         jacceMotionEnabled(false);
         imuRetryAt = millis() + 10000;

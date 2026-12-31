@@ -55,7 +55,8 @@ struct {
 """+registers+"""
 std::atomic<uint16_t>* share;
 
-void* kbdWake;
+constexpr uint32_t portMAX_DELAY=UINT32_MAX;
+void* kbdWake=&now;
 void* xSemaphoreCreateBinary(){return test==NO_SEM?nullptr:&now;}
 uint32_t millis(){return now;}
 uint32_t xTaskGetTickCount(){return now;}
@@ -72,8 +73,19 @@ void onKbdInt(){}
 int digitalRead(int){return !(stuck || (test==HELD && now<3000) || (test==LOST_LOW && pending));}
 
 int xQueueSend(QueueHandle_t,const uint32_t* k,int){assert(*k==32);queued++;return pdTRUE;}
+bool pauseRequest=false,lockTest=false;
 int xSemaphoreTake(bool sem,uint32_t n){
  assert(sem);
+ if(lockTest) {
+   if(n==portMAX_DELAY) {
+     assert(!enabled && pauseRequest && attempts==1 && waits==1);
+     pauseRequest=false;return 1;
+   }
+   assert(enabled);
+   if(++waits==1){pauseRequest=true;return 1;}
+   assert(!pauseRequest && attempts==2);
+   throw Stop{};
+ }
  if(!n){const bool got=late;late=false;return got;}
  assert(enabled);
  ++waits;
@@ -107,6 +119,10 @@ namespace jacce::fw::pm{
 struct {void writeRegister(int,int){ackAt=now;if(++acks==1 && test==ACK_RACE)pending=true;}} tca;
 struct {void println(const char*){}void printf(const char*,...){} } Serial;
 struct Keyboard{
+ bool parked=false;
+ bool pending()const{return parked!=pauseRequest;}
+ bool paused()const{return parked;}
+ bool syncMatrix(){assert(!enabled);parked=pauseRequest;return true;}
  QueueHandle_t queue_=nullptr;
  bool bus_ok_=true;
  std::atomic<uint16_t> share_{0};
@@ -115,9 +131,9 @@ struct Keyboard{
  uint32_t pressSequence(){return presses;}
  uint32_t readChip(bool* drained){
     assert(++reads<1500);
-    if(test==BUS && waits==1 && pending){pending=false;bus_ok_=false;return 0;}
-    if(!pending)return 0;
-    pending=false;*drained=true;
+    if(test==BUS && waits==1 && ::pending){::pending=false;bus_ok_=false;return 0;}
+    if(!::pending)return 0;
+    ::pending=false;*drained=true;
     if(stuck==3)return 0;
     ++presses;
     return test==MODIFIER?0:32;
@@ -126,6 +142,12 @@ struct Keyboard{
 };
 """+body+"""
 int main(){
+ {
+  Keyboard kb;lockTest=true;
+  try {Keyboard::taskMain(&kb);} catch(Stop&){}
+  assert(attempts==2 && waits==2 && !queued && !kb.parked);
+  lockTest=false;
+ }
  for(stuck=1;stuck<=3;++stuck){
   test=HELD;Keyboard kb;
   now=attempts=queued=reads=acks=ackAt=tapAt=0;
@@ -161,6 +183,8 @@ int main(){
  }
  for(int i=0;i<=SHORT_WRITE;i++){
   test=Scenario(i);Keyboard kb;
+  // Without a semaphore begin() leaves the FIFO to the UI reader.
+  if(test==NO_SEM){assert(!xSemaphoreCreateBinary());continue;}
   now=attempts=queued=waits=shortWaits=longWaits=reads=0;
   pending=enabled=late=countFailed=false;
   writes=shared=acks=configs=0;
@@ -186,7 +210,6 @@ int main(){
   else if(test==ACTIVE_CFG){assert(configs==1 && !shared && shortWaits==24);}
   else if(test==LATE_CFG){assert(configs==3 && shared==8 && shortWaits==72 && !longWaits);}
   else if(test==REARM_FAIL){assert(attempts==2 && queued==2 && enabled && longWaits>=1);}
-  else if(test==NO_SEM){assert(!attempts && !waits && reads<=226);}
   else if(test==BUS || test==SPURIOUS){assert(!longWaits && shortWaits>=20);}
   else {
     assert(longWaits>0 && enabled);

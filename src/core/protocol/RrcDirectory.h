@@ -1,5 +1,6 @@
 #pragma once
 #include "protocol/RrcTypes.h"
+#include "protocol/RrcListLines.h"
 #include "ratspeak_protocol.h"
 #include "util/DisplayName.h"
 #include <algorithm>
@@ -17,13 +18,14 @@ public:
         while (!value.empty() && (value.back() == ' ' || value.back() == '\t' || value.back() == '\r' || value.back() == '\n')) value.remove_suffix(1);
         return value;
     }
+    void clear() { _length = _count = _omitted = 0; _text[0] = 0; }
     Result apply(const uint8_t* bytes, size_t length, uint16_t roomLimit) {
         auto value = trim({reinterpret_cast<const char*>(bytes), length});
-        if (value == "No public rooms registered") { *this = {}; return Result::Applied; }
+        if (value == "No public rooms registered") { clear(); return Result::Applied; }
         constexpr std::string_view header = "Registered public rooms:";
         const auto end = value.find('\n');
         if (trim(value.substr(0, end)) != header) return Result::Unrelated;
-        if (length > PacketCapacity) return Result::Invalid;
+        if (length > ListLines::Capacity) return Result::Invalid;
         auto lines = end == value.npos ? std::string_view{} : value.substr(end + 1);
         size_t count = 0; uint32_t omitted = 0; bool marker = false;
         auto remaining = lines;
@@ -89,7 +91,7 @@ private:
         }
         return true;
     }
-    char _text[PacketCapacity + 1]{};
+    char _text[ListLines::Capacity + 1]{};
     uint32_t _omitted = 0;
     uint16_t _length = 0, _roomLimit = 64;
     uint8_t _count = 0;

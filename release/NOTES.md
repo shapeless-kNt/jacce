@@ -1,47 +1,37 @@
-[Italiano](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#italiano) · [English](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#english) · [Español](https://github.com/shapeless-kNt/jacce/blob/0.5d/release/NOTES.md#español)
-
-## Italiano
-
-jacceOS 0.5d per T-Deck MAX con modem A7682E.
-
-**Se usi già jacceOS, scegli Aggiornamento app.** Conserva una copia privata dei tuoi dati. L’installazione completa è destinata a un dispositivo da inizializzare e può cancellare i dati interni.
-
-- **Backup su microSD.** In Impostazioni → Sicurezza e privacy salva impostazioni, identità, chiavi, messaggi e archivi gestiti in `/jacce.txt`. Il file di testo è cifrato con il codice di sblocco. Include i profili per SIM, l’APN manuale e il volume di chiamata. Il ripristino sostituisce i dati di destinazione e richiede il codice originale della copia.
-- **Rete mobile.** Scegli i servizi, la tecnologia radio e l’operatore in pagine separate. La barra di stato indica la tecnologia in uso. La ricerca manuale sospende temporaneamente il servizio, comprese le chiamate di emergenza. La disponibilità dipende da modem, SIM e copertura.
-- **Telefono.** Scorri per sbloccare e inizia a inserire il codice entro cinque secondi. Il tastierino 3 × 4 è disponibile anche durante la chiamata. Dalla schermata del codice, Emergency apre il tastierino dedicato.
-- **Attività.** Apri i controlli rapidi per vedere la memoria disponibile, tornare a un’app o confermarne la chiusura. RSS conserva fino a tre feed in memoria.
-- **USB e modem.** La seriale autorizzata può riprendere dopo il riavvio a cavo collegato. Il dispositivo resta bloccato. La manutenzione del modem è separata e richiede un pacchetto differenziale compatibile e una conferma locale.
-
-[Guida illustrata](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.it.md) · [Backup e ripristino](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/backup.md) · [Installazione USB](https://shapeless-knt.github.io/jacce/)
+[English](https://github.com/shapeless-kNt/jacce/blob/0.5e/release/NOTES.md#english) · [Italiano](https://github.com/shapeless-kNt/jacce/blob/0.5e/release/NOTES.md#italiano) · [Español](https://github.com/shapeless-kNt/jacce/blob/0.5e/release/NOTES.md#español)
 
 ## English
 
-jacceOS 0.5d for T-Deck MAX with the A7682E modem.
+### What's new in 0.5e
 
-**Already using jacceOS? Choose App update.** Keep a private copy of your data. Full installation is for setting up a device from scratch and can erase internal data.
+- **Settings fits on one screen.** Device, Connections, Notifications and Energy each have a short description. Find and contextual help stay in the header.
+- **Cellular settings** separate services, radio technology, operator, SIM, mobile data, calls, diagnostics and the modem. USB and internet priority are in Connections. Adding a ninth Wi-Fi network asks before replacing a saved entry.
+- **Lock screen.** Feedback starts on the unlock handle. The keyboard and its light rest while locked. Delete on an empty PIN takes you straight back to the lock screen.
+- **Messaging and radio.** This release integrates work from [Bothy](https://github.com/Metro-Olografix/bothy/tree/8f0b7f8473ed5b45fb7f0d4a95e1c3b3599099bb) on LoRa preambles, changes to radio settings, multi-part RRC room lists and distinct timestamps for repeated LXMF messages. The editor keeps text when a room refuses a submission.
+- The [illustrated guide](https://github.com/shapeless-kNt/jacce/blob/0.5e/docs/guide.en.md) and [USB installer](https://shapeless-knt.github.io/jacce/#en) follow the new menus.
 
-- **microSD backup.** In Settings → Security & privacy, save settings, identities, keys, messages and managed files to `/jacce.txt`. Your passcode protects this encrypted text file. It includes per-SIM profiles, the manual APN and call volume. Restoring replaces the destination data and requires the original backup passcode.
-- **Mobile network.** Choose services, radio technology and operator on separate pages. The status bar shows the technology in use. A manual search temporarily interrupts service, including emergency calls. Availability depends on the modem, SIM and coverage.
-- **Phone.** Slide to unlock and start entering your passcode within five seconds. The 3 × 4 keypad is also available during calls. On the passcode screen, Emergency opens a dedicated keypad.
-- **Tasks.** Open Quick Controls to see available memory, return to an app or confirm that you want to close it. RSS keeps up to three feeds in memory.
-- **USB and modem.** An authorized serial session can resume after a restart while the cable stays connected. The device remains locked. Modem maintenance is separate and requires a compatible delta package and local confirmation.
+**Updating a T-Deck MAX with A7682E.** Save a private copy first in **Device → Backup & restore**. Choose **App update** for a recognized installation. Full installation can erase user data. The partition layout remains unchanged. This package leaves the modem firmware in place.
 
-[Illustrated guide](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.en.md) · [USB installation](https://shapeless-knt.github.io/jacce/)
+## Italiano
+
+### Novità della 0.5e
+
+- **Impostazioni in una schermata.** Dispositivo, Connessioni, Notifiche ed Energia hanno una descrizione breve. Cerca e la guida contestuale restano in alto.
+- **Cellulare** separa servizi, tecnologia di rete, operatore, SIM, dati, telefono, diagnostica e modem. USB e priorità Internet sono in Connessioni. Prima di sostituire una delle otto reti Wi-Fi salvate, il MAX chiede conferma.
+- **Blocco schermo.** Il feedback parte dalla maniglia di sblocco. Tastiera e relativa luce restano a riposo. Il tasto di cancellazione con il PIN vuoto riporta subito al blocco.
+- **Messaggi e radio.** La versione integra il lavoro di [Bothy](https://github.com/Metro-Olografix/bothy/tree/8f0b7f8473ed5b45fb7f0d4a95e1c3b3599099bb) sui preamboli LoRa, sui cambi di impostazioni radio, sugli elenchi RRC in più parti e sui riferimenti temporali distinti per messaggi LXMF ripetuti. L’editor conserva il testo se la stanza rifiuta l’invio.
+- La [guida illustrata](https://github.com/shapeless-kNt/jacce/blob/0.5e/docs/guide.it.md) e l’[installer USB](https://shapeless-knt.github.io/jacce/#it) seguono i nuovi menu.
+
+**Aggiornamento del T-Deck MAX con A7682E.** Salva prima una copia privata in **Dispositivo → Backup e ripristino**. Per un’installazione riconosciuta scegli **Aggiornamento app**. L’installazione completa può cancellare i dati personali. La tabella delle partizioni e il firmware del modem restano invariati.
 
 ## Español
 
-jacceOS 0.5d para T-Deck MAX con módem A7682E.
+### Novedades de la 0.5e
 
-**Si ya utilizas jacceOS, elige Actualización de la aplicación.** Conserva una copia privada de tus datos. La instalación completa está pensada para configurar el dispositivo desde cero y puede borrar los datos internos.
+- **Ajustes en una pantalla.** Dispositivo, Conexiones, Notificaciones y Energía incluyen una breve descripción. Buscar y la ayuda contextual siguen en la cabecera.
+- **Red móvil** separa servicios, tecnología de red, operador, SIM, datos, teléfono, diagnóstico y módem. USB y prioridad de Internet están en Conexiones. Antes de sustituir una de las ocho redes Wi-Fi guardadas, el MAX pide confirmación.
+- **Pantalla de bloqueo.** La respuesta táctil comienza en el tirador de desbloqueo. El teclado y su luz permanecen en reposo. Al pulsar borrar con el PIN vacío vuelves al bloqueo.
+- **Mensajes y radio.** Esta versión incorpora el trabajo de [Bothy](https://github.com/Metro-Olografix/bothy/tree/8f0b7f8473ed5b45fb7f0d4a95e1c3b3599099bb) sobre preámbulos LoRa, cambios de ajustes de radio, listas de salas RRC en varias partes y marcas de tiempo distintas para mensajes LXMF repetidos. El editor conserva el texto si una sala rechaza el envío.
+- La [guía ilustrada](https://github.com/shapeless-kNt/jacce/blob/0.5e/docs/guide.es.md) y el [instalador USB](https://shapeless-knt.github.io/jacce/#es) siguen los nuevos menús.
 
-- **Copia en microSD.** En Ajustes → Seguridad y privacidad, guarda ajustes, identidades, claves, mensajes y archivos gestionados en `/jacce.txt`. El archivo de texto se cifra con el código de desbloqueo. Incluye los perfiles de cada SIM, el APN manual y el volumen de llamadas. La restauración sustituye los datos de destino y requiere el código original de la copia.
-- **Red móvil.** Elige los servicios, la tecnología de radio y el operador en páginas separadas. La barra de estado indica la tecnología en uso. La búsqueda manual interrumpe temporalmente el servicio, incluidas las llamadas de emergencia. La disponibilidad depende del módem, la SIM y la cobertura.
-- **Teléfono.** Desliza para desbloquear y empieza a introducir el código en cinco segundos. El teclado de 3 × 4 también está disponible durante las llamadas. En la pantalla del código, Emergency abre un teclado específico.
-- **Tareas.** Abre los controles rápidos para consultar la memoria disponible, volver a una aplicación o confirmar su cierre. RSS conserva hasta tres canales en memoria.
-- **USB y módem.** La sesión serie autorizada puede reanudarse tras reiniciar si el cable sigue conectado. El dispositivo permanece bloqueado. El mantenimiento del módem se realiza por separado y requiere un paquete diferencial compatible y confirmación local.
-
-[Guía ilustrada](https://github.com/shapeless-kNt/jacce/blob/0.5d/docs/guide.es.md) · [Instalación USB](https://shapeless-knt.github.io/jacce/)
-
----
-
-[App · 0.5d](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d-T-Deck-MAX-app.bin) · [Full · 0.5d](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d-T-Deck-MAX-full.bin) · [ZIP](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/jacce-0.5d.zip) · [SHA-256](https://github.com/shapeless-kNt/jacce/releases/download/0.5d/SHA256SUMS)
+**Actualización del T-Deck MAX con A7682E.** Guarda primero una copia privada en **Dispositivo → Copia y restauración**. Para una instalación reconocida, elige la actualización de la aplicación. La instalación completa puede borrar los datos personales. Se conservan la tabla de particiones y el firmware del módem.

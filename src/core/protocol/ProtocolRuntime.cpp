@@ -6,6 +6,7 @@
 #include "reticulum/IdentityManager.h"
 #include "reticulum/AnnounceManager.h"
 #include "storage/FlashStore.h"
+#include "storage/StorageLease.h"
 #include "storage/SDStore.h"
 #include "storage/MessageStore.h"
 #include "transport/LoRaInterface.h"
@@ -16,6 +17,39 @@
 #include <new>
 
 namespace {
+
+struct StampIo {
+    rs_handheld_rns_t* ctx;
+    FlashStore* flash;
+    const char* destination;
+    using Job = handheld::announce::DestinationStamp::Job;
+    using Record = handheld::announce::DestinationStamp::Record;
+
+    rs_handheld_status_t start(Job& job) { return rs_handheld_rns_dest_stamp_begin(ctx, &job); }
+    rs_handheld_status_t step(Job& job, uint32_t tries) { return rs_handheld_rns_dest_stamp_step(ctx, &job, tries); }
+    bool hold(const uint8_t stamp[14], uint32_t& valueFp) {
+        return rs_handheld_rns_dest_stamp_load(ctx, stamp, &valueFp) == RS_HANDHELD_OK;
+    }
+    bool load(Record& out) {
+        char path[64];
+        size_t bytes = 0;
+        return stampPath(path) && flash->exists(path) &&
+            flash->readFileFully(path, reinterpret_cast<uint8_t*>(&out), sizeof out, bytes) && bytes == sizeof out;
+    }
+    bool save(const Record& record) {
+        char path[64];
+        if (!stampPath(path)) return false;
+        handheld::storage::StorageLease lease;
+        return lease.held() && flash->writeAtomic(path, reinterpret_cast<const uint8_t*>(&record), sizeof record);
+    }
+    uint32_t micros() { return ::micros(); }
+private:
+    bool stampPath(char (&path)[64]) const {
+        if (!flash || !destination || strlen(destination) != 32) return false;
+        snprintf(path, sizeof path, "/transport/stamp_%s.bin", destination);
+        return true;
+    }
+};
 
 String toHex(const uint8_t* data, size_t len) {
     String out;
@@ -94,6 +128,8 @@ bool ProtocolRuntime::begin(FlashStore* flash, SDStore* sd, IdentityManager* idM
     _pump.begin(_ctx, &_clock);
     _pump.setSink(this);
     if (!startEngines(flash, sd, store, announceMgr)) return false;
+    StampIo io{_ctx, flash, _destHashHex.c_str()};
+    _stamp.begin(io, _clock.nowMs());
 
     Serial.printf("[RUST] backend up: identity=%s dest=%s node=%u bytes (%s) engines=%s\n",
                   _identityHashStr.c_str(), _destHashStr.c_str(),
@@ -308,6 +344,15 @@ void ProtocolRuntime::pollReceive() {
     _memos.poll(_clock.nowMs());
 }
 
+void ProtocolRuntime::replaceLoRaNetwork() {
+    handheld::assertDeviceOwner();
+    constexpr auto id = RustInterfacePump::LORA_IFACE_ID;
+    _pump.replaceLoRa();
+    _stampFollowUp.retire(id);
+    _pathResponses[id] = {};
+    if (_enginesUp) _links.closeInterface(id);
+}
+
 void ProtocolRuntime::beginMaintenance(LoRaInterface& radio) {
     handheld::assertDeviceOwner();
     if (_maintenanceRadio) {
@@ -349,6 +394,8 @@ void ProtocolRuntime::end() {
 
     if (_ctx) {
         _keymap.flush(_clock.nowMs(), true);
+        StampIo io{_ctx, _propagationFlash, _destHashHex.c_str()};
+        _stamp.flush(io);
         _ratchets.flushPeers(_ctx, millis(), true);
         flushPropagationNodes(true);
         _rrcResume.flush(_propagationFlash, _clock.nowMs(), true);
@@ -385,6 +432,9 @@ void ProtocolRuntime::end() {
     }
     _nodeOpen = false;
     _identityLoaded = false;
+    _stamp = {};
+    _stampFollowUp = {};
+    _stampSaveAt = 0;
     ++_displayRevision;
     _normalAnnouncePendingUntil = 0;
     _normalAnnouncePendingLen = 0;
@@ -431,12 +481,34 @@ void ProtocolRuntime::loop() {
     { PASS_PROFILE(Keymap); _keymap.loop(_clock.nowMs()); }
     { PASS_PROFILE(NodeFlush); if (_enginesUp) flushPropagationNodes(false); }
     { PASS_PROFILE(HubFlush); if (_enginesUp) flushRrcHubs(false); }
+    if (_enginesUp) pollDestinationStamp();
     if (_enginesUp && _voiceEnabled && !_maintenanceRadio && _clock.nowMs() >= _nextVoiceAnnounce) {
         uint8_t raw[200], seed[5];size_t length=0;RustEntropy::fill(seed,sizeof seed);
         const bool sent=rs_handheld_voice_announce(_ctx,seed,RustClock::epochSecs(),0,raw,sizeof raw,&length)==RS_HANDHELD_OK && _pump.sendAll(raw,length);
         _nextVoiceAnnounce=_clock.nowMs()+(sent?10800000:5000);
     }
 
+}
+
+void ProtocolRuntime::pollDestinationStamp() {
+    const uint64_t now = _clock.nowMs();
+    StampIo io{_ctx, _propagationFlash, _destHashHex.c_str()};
+    if (_stamp.searching(now) && !_pump.pathRequestStampBusy() && !stampBusy() && !incomingPending() &&
+        !_resources.activeTransfers() && voiceDrained() && _pump.transmitTargets() && pollRadioBeforeBlockingWork()) {
+        if (_stamp.poll(io, now)) {
+            _stampSaveAt = now + _stamp.SaveIntervalMs;
+            _stampFollowUp.stampFound(now);
+        }
+    }
+    if (!_stamp.held()) return;
+    if (_stamp.unsaved() && now >= _stampSaveAt) {
+        _stampSaveAt = now + _stamp.SaveIntervalMs;
+        _stamp.flush(io);
+    }
+    if (_announceTiming & NormalPending) return;
+    const uint8_t targets = _stampFollowUp.take(now, _pump.transmitTargets());
+    if (targets && emitAnnounce(_lastAppDataLen ? _lastAppData : nullptr, _lastAppDataLen, targets) ==
+            AnnounceResult::Deferred) _stampFollowUp.deferred(now);
 }
 
 bool ProtocolRuntime::persistData() {
@@ -447,6 +519,8 @@ bool ProtocolRuntime::persistData() {
     const bool nodes = !_enginesUp || flushPropagationNodes(true);
     const bool hubs = !_enginesUp || flushRrcHubs(true);
     const bool session = !_enginesUp || _rrcResume.flush(_propagationFlash, _clock.nowMs(), true);
+    StampIo io{_ctx, _propagationFlash, _destHashHex.c_str()};
+    _stamp.flush(io);
     return keys && peers && nodes && hubs && session;
 }
 
@@ -760,17 +834,20 @@ ProtocolRuntime::AnnounceResult ProtocolRuntime::buildAnnouncePacket(
     return AnnounceResult::Sent;
 }
 
-ProtocolRuntime::AnnounceResult ProtocolRuntime::emitAnnounce(const uint8_t* appData, size_t len) {
+ProtocolRuntime::AnnounceResult ProtocolRuntime::emitAnnounce(const uint8_t* appData, size_t len, uint8_t targets) {
     uint8_t raw[500];
     size_t rawLen = 0;
     const auto result = buildAnnouncePacket(appData, len, RustWire::CTX_NONE,
                                            raw, sizeof(raw), rawLen);
     if (result != AnnounceResult::Sent) return result;
-    if (!_pump.sendAll(raw, rawLen)) {
+    const uint8_t accepted = _pump.sendTargets(raw, rawLen, targets);
+    if (!accepted) {
         Serial.println("[RUST] announce not accepted by any eligible interface");
         return AnnounceResult::Failed;
     }
     _lastAnnounceMs = millis();
+    const bool stamped = _stamp.held() && rawLen >= 18 && raw[rawLen - 18] == 0xC1 && !raw[rawLen - 17];
+    _stampFollowUp.announced(stamped, accepted);
     Serial.printf("[RUST] announce TX %u bytes app=%u%s\n", (unsigned)rawLen, (unsigned)len,
                   (raw[0] & 0x20) ? " ratcheted" : " base-key fallback");
 #ifdef PROTOCOL_PACKET_TRACE

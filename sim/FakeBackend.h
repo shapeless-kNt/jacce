@@ -373,11 +373,14 @@ public:
     uint32_t roomDelay = 0;
     std::string lastRoomCommand;
     bool denyRoomCommand = false;
+    bool refuseRoomPost = false;
+    uint32_t refuseRoomPostAfter = 0;
     void rrcClearHistory(const std::string& room) override;
     void rrcSend(const std::string& text) override;
     bool rrcAuthor(uint32_t id, std::function<void(std::string,std::string)> done) override;
     bool rrcResolve(const std::string& hub,const std::string& nick,std::function<void(std::string)> done) override;
-    bool rrcQueuedText(const std::string& hub,const std::string& room,const std::string& text) override;
+    bool rrcQueuedText(const std::string& hub, const std::string& room, const std::string& text,
+                       std::function<void()> refused) override;
     void rrcSendTo(const std::string& text,const std::string& room);
     void wifiScan() override;
     void restart() override;

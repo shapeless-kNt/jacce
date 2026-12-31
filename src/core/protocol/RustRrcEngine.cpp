@@ -107,7 +107,7 @@ void RustRrcEngine::disconnect() {
     const auto old = _link; _link = {};
     if (_d.links && old.valid()) _d.links->closeRrc(old);
     wipeControl(); _pong = {}; _pings = {}; _status.phase = Phase::Disconnected;
-    _status.directoryPending = false; _directoryDeadline = 0; _directoryWanted = false;
+    _listLines.reset(); _status.directoryPending = false; _directoryDeadline = 0; _directoryWanted = false;
     _status.directoryStale = _status.directoryKnown;
     if (!_joinConfirmed) { _joinRoom = UINT8_MAX; _joinPreferenceLength = 0; }
     for (auto& room : _rooms) if (room.used) { room.wanted = false; room.view.phase = RoomPhase::Saved; }
@@ -135,7 +135,7 @@ void RustRrcEngine::recover(const char* reason) {
     }
     const auto old = _link; _link = {}; if (old.valid()) _d.links->closeRrc(old);
     wipeControl(); _pong = {}; _pings = {}; _status.phase = Phase::Recovering;
-    _status.directoryPending = false; _directoryDeadline = 0; _directoryWanted = false;
+    _listLines.reset(); _status.directoryPending = false; _directoryDeadline = 0; _directoryWanted = false;
     _status.directoryStale = _status.directoryKnown;
     if (!_joinConfirmed) {_joinRoom=UINT8_MAX;_joinPreferenceLength=0;}
     _retryAt = now();
@@ -404,7 +404,7 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
         ++_status.generation; memcpy(_status.hub, command.hub, 16); memset(_status.identity, 0, 16);
         memset(_rooms, 0, sizeof _rooms); memset(_people, 0, sizeof _people);
         _recentCount = _recentNext = 0; _status.phase = Phase::Finding; _status.notice[0] = 0;
-        _directory = {}; _status.directoryPartial = false;
+        _directory.clear(); _status.directoryPartial = false;
         _status.directoryKnown = _status.directoryStale = _status.directoryFailed = false; _status.directoryCount = 0;
         _savedRooms = {};
         disk::Context scope; context(_status.hub, nullptr, nullptr, scope);
@@ -481,7 +481,7 @@ RustRrcEngine::Code RustRrcEngine::command(const Command& command, const uint8_t
     case Action::Directory: {
         if (_status.directoryPending) return Code::Busy;
         const auto result = control(20, nullptr, reinterpret_cast<const uint8_t*>("/list"), 5);
-        if (result == Code::Ok) { _directoryWanted = false; _status.directoryPending = true;
+        if (result == Code::Ok) { _listLines.reset(); _directoryWanted = false; _status.directoryPending = true;
             _status.directoryFailed = false; _status.directoryStale = _status.directoryKnown; _directoryDeadline = now() + wait(8); } return result;
     }
     case Action::Who: case Action::Topic: {
@@ -572,7 +572,16 @@ void RustRrcEngine::onRrcTransmit(Handle handle, uint32_t token, bool started) {
             if (room < RoomCapacity && kind == 10) retryRoom(_rooms[room]);
             else if (room < RoomCapacity) _rooms[room].view.phase = RoomPhase::Error;
         }
-        else if (kind == 1) { _nicknameDirty = false; _status.phase = Phase::Greeting; _deadline = now() + wait(6); changed(); }
+        else if (kind == 1) {
+            _nicknameDirty = false;
+            _greetingSent = now();
+            if (_status.phase != Phase::Greeting) {
+                _greetingRetries = 0;
+                _deadline = _greetingSent + wait(6);
+                _status.phase = Phase::Greeting;
+                changed();
+            }
+        }
     }
 }
 
@@ -787,6 +796,8 @@ void RustRrcEngine::onRrcPacket(Handle handle, const uint8_t* data, size_t lengt
     if (kind == 2) {
         if (_status.phase != Phase::Greeting) return;
         rs_handheld_rrc_welcome_t welcome{}; if (rs_handheld_rrc_welcome(data, length, &welcome) != RS_HANDHELD_OK) return;
+        // A late transmit receipt must not reopen an established session.
+        if (_control.kind == 1) wipeControl();
         if (welcome.name.length) text(_status.name, sizeof _status.name, data + welcome.name.offset, welcome.name.length);
         _hubProves=proofs::negotiated(data+view.body.offset,view.body.length);
         _offers={};
@@ -941,14 +952,10 @@ void RustRrcEngine::pollReceive() {
                     !memcmp(view.meta.source, _status.identity, 16) && view.body_kind == 1) {
                     text(_status.notice, sizeof _status.notice, record.payload() + view.text.offset, view.text.length);
                     if (view.meta.kind == 21 && !view.room.length && !view.meta.has_destination) {
-                        const auto result = _directory.apply(record.payload() + view.text.offset, view.text.length, _status.roomLimit);
-                        if (result == Directory::Result::Applied) {
-                            _status.directoryPending = false; _status.directoryPartial = _directory.omitted() != 0;
-                            _status.directoryKnown = true; _status.directoryStale = _status.directoryFailed = false; _status.directoryCount = _directory.count();
-                            notice(_status.directoryPartial ? "Partial channel list; join by name is available" : "Channel list updated");
-                        } else if (result == Directory::Result::Invalid && _status.directoryPending) {
-                            _status.directoryPending = false; _status.directoryFailed = true; notice("Hub channel list was invalid");
-                        }
+                        const auto* bytes = record.payload() + view.text.offset;
+                        const size_t length = view.text.length;
+                        if (!_status.directoryPending || !_listLines.take(bytes, length, now()))
+                            applyDirectory(bytes, length);
                     }
                     if (view.meta.kind == 21 && item.room < RoomCapacity && roomStatus(_rooms[item.room], record.payload() + view.text.offset, view.text.length))
                         notice("Channel details updated");
@@ -1164,6 +1171,18 @@ void RustRrcEngine::findHubRoute(uint64_t time) {
     _routes.attempted(id, time, result == RS_HANDHELD_OK || result == RS_HANDHELD_PENDING);
 }
 
+void RustRrcEngine::applyDirectory(const uint8_t* bytes, size_t length) {
+    const auto result = _directory.apply(bytes, length, _status.roomLimit);
+    if (result == Directory::Result::Applied) {
+        _status.directoryPending = false; _status.directoryPartial = _directory.omitted() != 0;
+        _status.directoryKnown = true; _status.directoryStale = _status.directoryFailed = false; _status.directoryCount = _directory.count();
+        notice(_status.directoryPartial ? "Partial channel list; join by name is available" : "Channel list updated");
+    } else if (result == Directory::Result::Invalid && _status.directoryPending) {
+        _status.directoryPending = false; _status.directoryFailed = true; notice("Hub channel list was invalid");
+    }
+    if (!_status.directoryPending) _listLines.reset();
+}
+
 void RustRrcEngine::loop() {
     pollReceive();
     pollPreferences();
@@ -1206,11 +1225,22 @@ void RustRrcEngine::loop() {
     };
     if (_d.links->rrcIdentified(_link)) { offer(_pong); if (!_pong.length) offer(_control); }
     if (_status.phase != Phase::Online && _status.phase != Phase::Recovering && time >= _deadline) { recover("Hub unavailable; reconnecting"); return; }
+    if (_status.phase == Phase::Greeting && !_control.length && _greetingRetries < 3 &&
+        time >= _greetingSent + 8000) {
+        ++_greetingRetries;
+        _greetingSent = time;
+        control(1, nullptr, proofs::greeting, sizeof proofs::greeting, 2);
+    }
     if (_status.phase != Phase::Online) return;
     if (_nicknameDirty && !_control.length) {
         control(1,nullptr,proofs::greeting,sizeof proofs::greeting,2);
     }
     if (_failures && time - _onlineAt >= 120000) _failures = 0;
+    if (_status.directoryPending && _listLines.active() &&
+        (_listLines.complete(time) || time >= _directoryDeadline)) {
+        const auto list = _listLines.finish();
+        applyDirectory(reinterpret_cast<const uint8_t*>(list.data()), list.size());
+    }
     if (_status.directoryPending && time >= _directoryDeadline) { _status.directoryPending = false; _status.directoryFailed = true; notice("Channel list timed out; join by name is available"); }
     for (auto& room : _rooms) {
         if (!room.used) continue;

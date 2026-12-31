@@ -99,8 +99,7 @@ struct State {
     bool pin_visible = false;
     bool awaiting_first_char = false;
     uint32_t pin_opened_at = 0;
-    locknotice::Target notice;
-    locknotice::Target selected_notice;
+    bool ignored_contact=false;
     UnlockSlide unlock;
     lv_obj_t* unlock_track=nullptr;
     lv_area_t unlock_area{};
@@ -441,7 +440,6 @@ void syncRequest() {
 }
 
 void faceAction() {
-    s.notice = {};
     activity();
     if (s.locked) {
         s.pin_visible = true;
@@ -491,12 +489,12 @@ void followNotice(const locknotice::Target& target, bool fromBanner) {
             showApp(app);
             return;
         }
-        // A second LXMF arrival can replace the one-row summary while the
-        // PIN is being verified. Request its history only after unlocking.
-        // Do not open the thread (which would mark it read) from a snippet.
+        // A second LXMF arrival can replace the one-row summary. Do not
+        // open the thread (which would mark it read) from a snippet.
         if (target.type == Type::Lxmf && target.lxmf_preview) {
             if (cv->kind != Kind::Lxmf ||
                 s.be->openConversation(Kind::Lxmf, cv->address, cv->title) != target.conv) return;
+            selectGroup(0);
             s.awaiting_history = target;
             s.history_requested_at = s.now_ms;
             return;
@@ -626,16 +624,15 @@ void buildNotice(lv_obj_t* parent, bool custom) {
     lv_obj_set_style_text_color(number, theme::paper(), 0);
     lv_obj_set_style_radius(number, LV_RADIUS_CIRCLE, 0);
 
+    if (s.locked) {
+        lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
+        return;
+    }
     w::onClick(card, [target] {
         defer([target] {
-            if (s.shown != Screen::Face || s.pin_visible || s.auth_active || !noticeAllowed()) return;
+            if (s.locked || s.shown != Screen::Face || s.pin_visible || s.auth_active || !noticeAllowed()) return;
             activity();
-            if (!s.locked) { followNotice(target); return; }
-            // Select a destination without skipping the lock gesture.
-            if (s.be->passcodeState() == PasscodeState::Enrolled) {
-                s.selected_notice = target;
-                s.face_dirty=true;
-            }
+            followNotice(target);
         });
     });
 }
@@ -714,10 +711,7 @@ void buildFace() {
     lv_obj_align(clock,LV_ALIGN_TOP_MID,0,custom?30:0);
     auto* bottom=panel(custom?258:265,custom?62:55);
     if(s.locked){
-        const auto target=s.selected_notice.type;
-        auto* track=slideTrack(bottom,SlideAction::Unlock,
-            target==locknotice::Type::None ? TR("Slide to unlock") :
-            target==locknotice::Type::Missed ? TR("Slide to view") : TR("Slide to read"),LV_SYMBOL_RIGHT);
+        auto* track=slideTrack(bottom,SlideAction::Unlock,TR("Slide to unlock"),LV_SYMBOL_RIGHT);
         lv_obj_center(track);
         s.unlock_track=track;
     }else{
@@ -783,7 +777,6 @@ void tryUnlock() {
             s.pin_msg=s.auth_active?(s.be->firstUnlockSlow()?TR("Checking code… The first unlock after restart may take a few seconds."):TR("Checking code...")):TR("Code not accepted.");
         }
     } else s.pin_msg = TR("Lock storage unavailable.");
-    if (!s.auth_active || s.auth_action != PasscodeAction::Unlock) s.notice = {};
     clearSecret(pin);
     s.auth_discard=false;
     s.pin_dirty=true;
@@ -803,8 +796,6 @@ void finishAuth() {
         } else { s.pin_msg.clear(); s.pin_dirty=true; }
         return;
     }
-    const auto target = std::move(s.notice);
-    s.notice = {};
     const bool discarded=s.auth_discard || s.m.call.state!=CallState::Idle ||
                          s.shown != Screen::Pin || !s.pin_visible;
     s.auth_discard=false;
@@ -816,12 +807,6 @@ void finishAuth() {
 
         s.last_activity=s.now_ms; s.menu_open=true;
         std::printf("[ui] unlocked\n");
-        if (s.auth_action == PasscodeAction::Unlock && target.type != locknotice::Type::None) {
-            // Resolve a private notice from the main menu. An ordinary
-            // unlock keeps the user's previous menu selection.
-            selectGroup(0);
-            followNotice(target);
-        }
     } else {
         const uint32_t wait=s.be->passcodeWaitMs();
         s.pin_msg=success?TR("Unlock again."):wait?TR("Try again in ")+std::to_string((wait+999)/1000)+" s.":
@@ -915,13 +900,14 @@ lv_obj_t* slideTrack(lv_obj_t* parent,SlideAction action,const char* text,const 
     lv_obj_align(label,LV_ALIGN_RIGHT_MID,-7,0);
     auto* knob=lv_obj_create(track);
     lv_obj_remove_style_all(knob);
-    lv_obj_set_size(knob,height-6,height-6);
+    const int diameter=height-2*UnlockSlide::inset;
+    lv_obj_set_size(knob,diameter,diameter);
     lv_obj_set_style_radius(knob,LV_RADIUS_CIRCLE,0);
     lv_obj_set_style_border_width(knob,2,0);
     lv_obj_set_style_bg_color(knob,unlock ? theme::ink() : theme::paper(),0);
     lv_obj_set_style_bg_opa(knob,LV_OPA_COVER,0);
     lv_obj_set_style_border_color(knob,theme::ink(),0);
-    lv_obj_set_pos(knob,2,2);
+    lv_obj_set_pos(knob,UnlockSlide::inset-1,UnlockSlide::inset-1);
     lv_obj_clear_flag(knob,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
     auto* glyph=lv_label_create(knob);
     lv_obj_set_style_text_font(glyph,theme::kFontStatus,0);
@@ -1139,6 +1125,18 @@ void buildPin() {
         auto* msg=w::label(c,s.pin_msg.empty()?TR("Checking code..."):s.pin_msg,theme::kFontBody,true);
         lv_obj_set_width(msg,216);
         lv_obj_set_style_text_align(msg,LV_TEXT_ALIGN_CENTER,0);
+        // Keep both actions in view while the code is being checked.
+        const auto pack=theme::selectedFontPack();
+        for (auto* font : {theme::kFontBody, theme::kFontSmall,
+                           theme::fontFor(pack,theme::FontRole::Small,1),
+                           theme::fontFor(pack,theme::FontRole::Small,0)}) {
+            lv_obj_set_style_text_font(msg,font,0);
+            lv_point_t bounds{};
+            lv_txt_get_size(&bounds,lv_label_get_text(msg),font,
+                lv_obj_get_style_text_letter_space(msg,0),lv_obj_get_style_text_line_space(msg,0),
+                216-lv_obj_get_style_pad_left(msg,0)-lv_obj_get_style_pad_right(msg,0),LV_TEXT_FLAG_NONE);
+            if (bounds.y<=160) break;
+        }
         auto* cancel=w::button(c,TR("Cancel"),[] { s.auth_discard=true; s.pin_visible=false; });
         lv_obj_set_width(cancel,176);
         if (s.m.features.emergency_call) {
@@ -1179,7 +1177,15 @@ void buildPin() {
         const char* txt = lv_btnmatrix_get_btn_text(pad, lv_btnmatrix_get_selected_btn(pad));
         if (!txt || !s.pin_ta) return;
         s.last_activity = s.now_ms;
-        if (std::string(txt) == LV_SYMBOL_BACKSPACE) lv_textarea_del_char(s.pin_ta);
+        if (std::string(txt) == LV_SYMBOL_BACKSPACE) {
+            if (*lv_textarea_get_text(s.pin_ta)) lv_textarea_del_char(s.pin_ta);
+            else if (s.be->passcodeState()==PasscodeState::Enrolled && !s.auth_active) {
+                // Leave the active matrix alive until LVGL finishes this event.
+                s.pin_visible=false;
+                s.pin_msg.clear();
+                refreshOpportunity();
+            }
+        }
         else if (std::string(txt) == LV_SYMBOL_OK) defer(tryUnlock);
         else lv_textarea_add_text(s.pin_ta, txt);
     });
@@ -1591,8 +1597,6 @@ void present() {
         s.lighting_valid=true; s.lighting_awake=light;
         s.be->setLightingAwake(light);
     }
-    if (want != Screen::Pin) s.notice = {};
-    if (want != Screen::Face) s.selected_notice = {};
     const Screen was = s.shown;
     if (want != was) {
         w::keyboardClose();
@@ -2054,22 +2058,12 @@ void tick(uint32_t now_ms) {
     if (s.quickTechnologyPending && !s.m.status.tool_busy) {
         s.quickTechnologyPending=false;
         if (ownerUnlocked() && bannersAllowed() && s.m.status.tool_id==11)
-            toast(TR("Radio technology"),s.m.status.tool_ok ?
+            toast(TR("Network technology"),s.m.status.tool_ok ?
                   cellular::technologyLabel(cellular::technology(s.m.status)) :
                   TR("Network change not confirmed. Refresh to check."));
     }
     s.be->alarmTick(now_ms);
     for (const auto& c : s.changes) handle(c);
-    if (s.selected_notice.type != locknotice::Type::None &&
-        (!noticeAllowed() || now_ms - s.last_activity >= kPinIdleMs)) {
-        s.selected_notice={};
-        s.face_dirty=true;
-    }
-    if (s.notice.type != locknotice::Type::None &&
-        (!noticeAllowed() || !s.pin_visible || now_ms - s.last_activity >= kPinIdleMs)) {
-        if (s.auth_active) s.auth_discard = true;
-        s.notice = {};
-    }
     if (s.usb.step == UsbPrompt::Unlock &&
         (s.usb.session != s.m.status.usb_session || s.m.call.preparing)) {
         if (s.auth_active) s.auth_discard = true;
@@ -2138,9 +2132,14 @@ void tick(uint32_t now_ms) {
     w::keyboardSync();
 }
 
+bool keysPaused() {
+    return s.off || (s.locked && (s.shown==Screen::Sleep ||
+           (s.shown==Screen::Face && !w::modalOpen())));
+}
+
 bool key(uint32_t k) {
     if (!s.running) return false;
-    if (s.off) return true;
+    if (keysPaused()) return true;
     if(s.shown==Screen::Alarm)return true;
     if(k & kTerminalChord) {
         userInput();
@@ -2252,7 +2251,7 @@ bool key(uint32_t k) {
 }
 
 void touchKey(TouchKey k) {
-    if (!s.running || s.off || s.shown==Screen::Alarm) return;
+    if (!s.running || keysPaused() || s.shown==Screen::Alarm) return;
     userInput();
     if (w::helpOpen()) {
         const auto action = s.m.settings.touch_keys[uint8_t(k) % 3];
@@ -2678,7 +2677,8 @@ static bool unlockAvailable(){
            !s.be->alarmBook.ring() && !pendingWarning() && !w::modalOpen();
 }
 
-bool pointerSample(int x,int y,bool down){
+bool pointerSample(int x,int y,bool down,bool* ignored){
+    if (ignored) *ignored=false;
     const bool available=unlockAvailable();
     const bool first=down && !s.unlock.down;
     if(available && first)
@@ -2686,13 +2686,18 @@ bool pointerSample(int x,int y,bool down){
     const auto& a=s.unlock_area;
     const auto result=s.unlock.sample(x-a.x1,y-a.y1,down,a.x2-a.x1+1,a.y2-a.y1+1,s.now_ms,
                                       available && x>=0 && x<w::kScreenW && y>=0 && y<w::kScreenH);
+    // The first sample owns the entire contact, even across a screen
+    // transition. Moving onto the knob cannot promote a rejected press.
+    if (s.ignored_contact || (result==UnlockSlide::Result::Pass && keysPaused() && s.shown!=Screen::Sleep)) {
+        s.ignored_contact=down;
+        if (ignored) *ignored=true;
+        return true;
+    }
     if(result!=UnlockSlide::Result::Pass){
         if(result==UnlockSlide::Result::OpenPin){
             defer([]{
                 if(!unlockAvailable()) return;
                 faceAction();
-                s.notice=std::move(s.selected_notice);
-                s.selected_notice={};
                 if(s.hooks.interaction) s.hooks.interaction();
                 if(s.hooks.slideAccepted) s.hooks.slideAccepted();
             });
@@ -2752,7 +2757,7 @@ bool canSelectTechnology(int code) {
 
 void selectTechnology(int code,bool quick) {
     if (!canChangeMobile()) return;
-    if (!s.m.settings.modemOn()) return w::notice(TR("Mobile network"),TR("Turn the modem on first."));
+    if (!s.m.settings.modemOn()) return w::notice(TR("Cellular"),TR("Turn the modem on first."));
     const bool recover=cellular::offerRecovery(s.m.status);
     if (!canSelectTechnology(code)) return w::notice(TR("Unavailable"),TR("Not supported"));
     if (!recover && code==cellular::technology(s.m.status)) return;
@@ -2775,10 +2780,10 @@ void mobileMenu(bool quick) {
         return;
     }
     if (s.m.settings.radio_silence)
-        return w::notice(TR("Radio silence"),TR("Radio silence is active. Change it in Privacy."));
+        return w::notice(TR("Radio silence"),TR("Radio silence is active. Change it in Connections."));
     std::vector<std::pair<std::string,w::Fn>> choices;
     if (quick && s.m.settings.modemOn()) {
-        choices.emplace_back(TR("Radio technology"),[] {
+        choices.emplace_back(TR("Network technology"),[] {
             std::vector<std::pair<std::string,w::Fn>> tech;
             const auto checked=cellular::technology(s.m.status);
             for (int code:cellular::technologies) if (canSelectTechnology(code)) {
@@ -2786,7 +2791,7 @@ void mobileMenu(bool quick) {
                 if (code==checked) name+=" " LV_SYMBOL_OK;
                 tech.emplace_back(std::move(name),[code]{selectTechnology(code,true);});
             }
-            w::choose(TR("Radio technology"),tech);
+            w::choose(TR("Network technology"),tech);
         });
     }
     for (auto mode:{LteMode::Both,LteMode::Voice,LteMode::Data,LteMode::Off}) {
@@ -2807,7 +2812,7 @@ void mobileMenu(bool quick) {
                 TR("Turn off"),apply,TR("Cancel"));
         });
     }
-    w::choose(TR("Voice & data"),choices);
+    w::choose(TR("Cellular services"),choices);
 }
 
 void powerMenu() {

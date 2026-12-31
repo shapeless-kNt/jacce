@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "ratspeak_protocol.h"
 #include "protocol/RrcLinkWatchdog.h"
+#include "protocol/LinkKeyStamp.h"
 #include "transport/TxLease.h"
 
 class RustClock;
@@ -84,6 +85,10 @@ public:
 
     void begin(const Deps& deps);
     void loop();
+    bool stampBusy() const {
+        for (const auto& link : _links) if (link.stamping) return true;
+        return false;
+    }
 
     bool ensureLink(const uint8_t dest[16], const uint8_t pubkey[64],
                     const rs_handheld_route_t& route);
@@ -129,6 +134,7 @@ public:
 
     size_t activeCount() const;
     void endAll();
+    void closeInterface(uint8_t iface);
 
 private:
     enum class Owner : uint8_t { Delivery, Rrc, Voice };
@@ -143,6 +149,7 @@ private:
         uint8_t sessionKey[64] = {};
         bool haveKey = false;
         bool initiator = false;
+        bool stamping = false;
         bool identified = false;
         uint8_t iface = UINT8_MAX;
         uint32_t interfaceGeneration = 0;
@@ -183,6 +190,7 @@ private:
     Link* allocLink(bool reclaimHalfOpen = true);
     void closeLink(Link& l);
     void failSetup(Link& l);
+    void pollStamps();
     bool sendLinkFrame(Link& l, uint8_t context, const uint8_t* payload, size_t len,
                        uint8_t* outHash = nullptr);
     bool frameToDest(uint8_t ifaceId, const uint8_t dest[16], uint8_t headerType,
@@ -232,4 +240,7 @@ private:
     Deps _d;
     Link _links[MAX_LINKS];
     uint32_t _generations[MAX_LINKS] = {};
+    handheld::linkstamp::Search _stampSearch;
+    Handle _stampOwner;
+    uint32_t _stampStartMs = 0;
 };
