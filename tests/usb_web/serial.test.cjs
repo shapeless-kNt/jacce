@@ -26,13 +26,19 @@ function fixture(options = {}) {
     appendChild(child){child.parent=this;this.children.push(child);},
     focus(){}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}
   });
-  for (const [, tag, id] of page.matchAll(/<(\w+)\b[^>]*?\bid="([\w-]+)"/g)) {
+  for (const [markup, tag, id] of page.matchAll(/<(\w+)\b[^>]*?\bid="([\w-]+)"[^>]*>/g)) {
     const n=createElement(tag); n.id=id; n.dataset={it:id,en:id}; n.textContent=id;
+    n.hidden = /\shidden\b/.test(markup);
+    n['aria-pressed'] = markup.match(/aria-pressed="(\w+)"/)?.[1];
   }
+  const headings = [...page.matchAll(/<h1 data-en="([^"]*)" data-es="([^"]*)">([^<]+)<\/h1>/g)]
+    .map(([,en,es,textContent])=>({tagName:'H1',dataset:{en,es},textContent}));
+  const location = {hash:options.hash ?? '#it'};
   nodes.config.reset=()=>{};
   const document = {createElement,
-    documentElement:{}, getElementById:id=>nodes[id], querySelector:()=>({textContent:'USB'}),
-    querySelectorAll:query=>query==='[data-en]' ? [nodes.clear,nodes.connect,nodes.send] : []
+    documentElement:{}, getElementById:id=>nodes[id],
+    querySelector:()=>headings[nodes.firmware.hidden ? 1 : 0],
+    querySelectorAll:query=>query==='[data-en]' ? [...headings,nodes.clear,nodes.connect,nodes.send] : []
   };
   const window = {isSecureContext:!options.insecure, addEventListener:(key,handler)=>{hooks[key]=handler;}};
   window.top = options.embedded ? {} : window;
@@ -47,7 +53,7 @@ function fixture(options = {}) {
     async setSignals(){if(options.noSignals)throw failure('NotSupportedError');},
     async close(){calls.push('close');}
   };
-  const navigator = {language:'it', serial:options.unsupported ? undefined : {
+  const navigator = {language:options.language || 'it', serial:options.unsupported ? undefined : {
     async requestPort({filters}){
       calls.push('choose');
       assert.deepEqual({...filters[0]},target);
@@ -56,12 +62,13 @@ function fixture(options = {}) {
     }
   }};
   script.runInNewContext({
-    document, navigator, window, location:{hash:'#it'}, TextEncoder, TextDecoder, AbortController,
+    document, navigator, window, location, TextEncoder, TextDecoder, AbortController,
     setTimeout(fn,ms){if(ms===350){queueMicrotask(fn);return;}timers.set(fn,ms);return fn;},
     clearTimeout(id){timers.delete(id);}
   });
+  if (!options.landing) nodes.openSetup.onclick();
   return {
-    nodes, calls, writes, hooks, options, start:()=>nodes.connect.onclick(),
+    nodes, calls, writes, hooks, options, document, location, headings, start:()=>nodes.connect.onclick(),
     stop:()=>nodes.connect.onclick(), submit:()=>nodes.config.onsubmit({preventDefault(){}}),
     input:line=>feed.enqueue(Buffer.from(line)), unplug:()=>feed.close(),
     status:()=>nodes.status.textContent,
@@ -77,6 +84,76 @@ function fixture(options = {}) {
     }
   };
 }
+
+function expectMode(x, install, lang) {
+  const n=x.nodes;
+  assert.equal(x.document.documentElement.lang,lang);
+  assert.equal(n.usbModes.hidden,false);
+  assert.equal(n.firmware.hidden,!install);
+  assert.equal(n.setup.hidden,install);
+  assert.equal(n.openInstaller['aria-pressed'],String(install));
+  assert.equal(n.openSetup['aria-pressed'],String(!install));
+  assert.equal(x.document.title,'jacceOS · '+x.headings[install ? 0 : 1].dataset[lang]);
+}
+
+test('the first paint shows installation before any scripts load',()=>{
+  assert.match(page,/<main id="firmware">/);
+  assert.match(page,/<main id="setup" hidden>/);
+  assert.match(page,/aria-controls="firmware" aria-pressed="true" id="openInstaller"/);
+  assert.match(page,/aria-controls="setup" aria-pressed="false" id="openSetup"/);
+  const css=readFileSync(join(__dirname,'../../web/usb.css'),'utf8');
+  assert.match(css,/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+});
+
+test('entry, reload and history restore show installation in each language without opening USB',async()=>{
+  for(const [hash,language,lang] of [
+    ['#it','es','it'],['#en','it','en'],['#es','en','es'],['#ES','it','es'],
+    ['','en-US','en'],['#setup','es-ES','es'],['#config','de','en']
+  ]) {
+    const options={hash,language,landing:true};
+    const x=fixture(options), n=x.nodes;
+    expectMode(x,true,lang);
+    await x.start();
+    assert.deepEqual(x.calls,[]);
+    n.openSetup.onclick();
+    expectMode(x,false,lang);
+    x.hooks.pageshow({persisted:false});
+    expectMode(x,false,lang);
+    expectMode(fixture(options),true,lang);
+    x.hooks.pageshow({persisted:true});
+    expectMode(x,true,lang);
+    n.configureNext.onclick();
+    expectMode(x,false,lang);
+    x.hooks.pagehide();
+    expectMode(x,true,lang);
+    assert.deepEqual(x.calls,[]);
+  }
+});
+
+test('explicit setup survives language buttons, URL navigation reopens install and USB locks take priority',async()=>{
+  const x=fixture({landing:true}), n=x.nodes;
+  n.openSetup.onclick();
+  n.device_name.value='Draft';
+  n.en.onclick();
+  expectMode(x,false,'en');
+  x.location.hash='#es';x.hooks.hashchange();
+  expectMode(x,true,'es');
+  n.openSetup.disabled=true;
+  n.openSetup.onclick();n.configureNext.onclick();
+  expectMode(x,true,'es');
+  n.openSetup.disabled=false;
+  n.openSetup.onclick();
+  assert.equal(n.device_name.value,'Draft');
+  const done=x.start();await flush();
+  n.openInstaller.onclick();
+  x.location.hash='#it';x.hooks.hashchange();
+  expectMode(x,false,'it');
+  x.hooks.pagehide();x.hooks.pageshow({persisted:true});
+  await done;
+  expectMode(x,true,'it');
+  assert.deepEqual(x.calls,['choose','open','close']);
+  x.closed();
+});
 
 test('empty form opens chooser in click, no write before READY and explicit submit',async()=>{
   const x=fixture(), done=x.start();

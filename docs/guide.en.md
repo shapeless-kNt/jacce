@@ -686,13 +686,31 @@ The built-in ROM bootloader operates independently of jacceOS. The computer may 
 
 ### Install or update from your browser
 
-1. On a trusted computer, open the [USB page](https://shapeless-knt.github.io/jacce/#en) in a browser with Web Serial support. Click **Install or update**. Check the physical board for a **MAX with an A7682E modem**. USB identifies the chip. Confirm the model and choose the operation.
-   - **App update** keeps settings, keys and files. It requires a recognized jacceOS app and a stable, active `app0` slot.
-   - **Full installation** erases all 16 MiB of internal flash, even if jacceOS is already installed. Losing the keys can make encrypted files on the microSD unreadable. This is the only option for blank flash or different firmware.
-2. Keep the battery attached. Back up the microSD separately, close serial monitors and connect the MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. Click **Connect and check** and select the USB Serial/JTAG port for the MAX. The check restarts the MAX and temporarily interrupts calls and messaging.
-3. Before writing, click **Save and verify backup**. The private 16 MiB flash backup can contain keys and passwords. If the browser downloads the file, select it again when prompted so the page can verify it locally.
-4. Review your selection. To update, click **Update only the app**. A full installation requires two confirmations. Click **I understand, continue**, then type `MAX` and click **Erase all flash and install** only if you intend to delete all internal data.
-5. Keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. If verification fails, stop and read the explanation. After restart, check **Settings → Device & controls → About** and choose **Serial** to configure your MAX.
+The [USB page](https://shapeless-knt.github.io/jacce/#en) always opens on **Install or update**. To change settings only, click [**Configure**](#configure-your-max-in-the-browser). Use a trusted computer and a browser with Web Serial support. Check the physical board for a **MAX with an A7682E modem**. USB identifies only the chip.
+
+| Operation | When to choose it |
+| --- | --- |
+| **App update** | To keep settings, keys and files. Requires a recognized jacceOS app and a stable, active `app0` slot. |
+| **Full installation** | To initialize a blank MAX or start over. **Erases all 16 MiB of internal flash.** Losing the original keys can make encrypted files on the card unreadable. |
+
+**If you are running a version earlier than 0.5d**, copy the card’s files separately and choose **App update** first, if compatible. Once 0.5d is running, create the microSD backup. Only then return to the USB page for a full installation if you still want to erase the MAX. If App update is unavailable and you want to keep your data, stop before erasing flash.
+
+**Before a full installation**
+
+**Back up to microSD before installation** is on by default. Complete these steps **before clicking Connect and check**.
+
+1. On the MAX, go to **Settings → Security & privacy → [microSD backup](#microsd-backup) → Create backup**. Enter the passcode only on the MAX, choose **Next → Restart** and keep the card inserted. When the lock screen returns, unlock the device and look for “Backup saved to /jacce.txt.” on the backup page.
+2. Choose [**Storage**](#transfer-files-over-usb). In the browser, use **Select jacce.txt** to open `/jacce.txt` at the root of **jacce microSD**, or select a local copy of the same file. Keep a separate copy. The page checks the encrypted file’s structure on your computer without asking for your PIN or uploading the file. The MAX authenticates the contents during restore.
+3. If you used Storage, safely eject every MAX drive from your computer. Wait for the restart and unlock the device. Creating a backup ends the serial session even if the cable stays connected. Select **Serial** again under **USB Configuration → Choose USB mode**. Now check the box in the browser to confirm that this is the latest backup from **this MAX** and that you have switched back to Serial.
+
+If you have no data to keep, for example on a blank MAX, clear **Back up to microSD before installation** and confirm **Proceed without a microSD backup** only if you accept losing your data and keys. The private flash backup is still required.
+
+**Connect and write**
+
+1. Keep the battery attached, close serial monitors and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. Confirm the model, click **Connect and check** and select the MAX USB Serial/JTAG port. The check restarts the device and pauses calls and messaging.
+2. Before each write, click **Save and verify flash copy · 16 MiB** to save the 16 MiB flash image as a `.bin` file on your computer. It can contain keys and passwords. If the browser downloads it, select it again for a local comparison. This file excludes the microSD.
+3. Review your selection. To update, click **Update only the app**. A full installation requires two confirmations. Click **I understand, continue**, then type `MAX` and click **Erase all flash and install** only if you intend to delete all internal data.
+4. Keep the cable connected through final verification. The page checks the SHA-256 digest before writing and reads back the bytes afterwards. After restart, check **Settings → Device & controls → About**. To recover your data after a full installation, set a local passcode and choose [**Restore backup**](#microsd-backup) on the MAX.
 
 ### Configure your MAX in the browser
 

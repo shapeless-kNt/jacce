@@ -1,6 +1,7 @@
 // The page and all firmware assets come from one checked Pages deployment.
 // The same image hashes and app0 layout are used by scripts/update-app.py.
 import {ESPLoader, Transport} from './vendor/esptool-0.7.1.mjs';
+import {inspectSdBackup} from './sd-backup.mjs';
 
 export const usb = Object.freeze({usbVendorId: 0x303a, usbProductId: 0x1001});
 const APP = 0x10000, SLOT = 0x400000, FLASH = 0x1000000, BLOCK = 4096;
@@ -199,24 +200,81 @@ export async function readExact(loader, size, progress) {
   return data;
 }
 
+// One decision per connection. Never hold a reference to the selected
+// archive while the user ejects the card and switches back to Serial.
+export class CardBackup {
+  #reader;
+  #state = 'empty';
+  #revision = 0;
+  get revision() { return this.#revision; }
+  get state() { return this.#state; }
+  get ready() { return this.#state === 'accepted' || this.#state === 'skipped'; }
+
+  clear() {
+    ++this.#revision;
+    this.#reader?.abort();
+    this.#reader = undefined;
+    this.#state = 'empty';
+  }
+
+  async inspect(file, progress) {
+    this.clear();
+    const reader = this.#reader = new AbortController();
+    this.#state = 'reading';
+    try {
+      const valid = await inspectSdBackup(file,{signal:reader.signal,progress});
+      if (this.#reader === reader) this.#state = valid ? 'checked' : 'invalid';
+    } catch {
+      if (this.#reader === reader) this.#state = 'invalid';
+    } finally {
+      if (this.#reader === reader) this.#reader = undefined;
+    }
+  }
+
+  accept(confirmed) {
+    check(this.#state === 'checked' || this.#state === 'accepted','sdRequired');
+    ++this.#revision;
+    this.#state = confirmed === true ? 'accepted' : 'checked';
+  }
+
+  skip(confirmed) {
+    this.clear();
+    if (confirmed === true) this.#state = 'skipped';
+  }
+}
+
 export class Installation {
   #choice = null;
+  #card;
+  #revision;
+
+  #checkCard() {
+    check(this.#card?.ready && this.#card.revision === this.#revision, 'sdRequired');
+  }
 
   get choice() { return this.#choice; }
 
   // Selection never grants permission to erase. Changing the selection
   // invalidates any previous confirmation, but preserves a verified backup.
-  choose(option) {
+  choose(option, card) {
     check(['review','saved','confirming'].includes(this.phase), 'confirm');
+    this.#card?.clear();
+    this.#card = undefined;
     this.#choice = null;
     if (this.phase === 'confirming') this.phase = 'saved';
     check(option === 'app' || option === 'full', 'confirm');
     check(option !== 'app' || ['update','same'].includes(this.plan.mode), 'layout');
+    if (option === 'full') {
+      check(card instanceof CardBackup && card.ready, 'sdRequired');
+      this.#card = card;
+      this.#revision = card.revision;
+    }
     this.#choice = option;
   }
 
   confirmErase() {
     check(this.phase === 'saved' && this.#choice === 'full', 'confirm');
+    this.#checkCard();
     this.phase = 'confirming';
   }
 
@@ -254,6 +312,7 @@ export class Installation {
     check(confirmed === true && (full
       ? this.phase === 'confirming' && eraseText === 'MAX'
       : this.phase === 'saved' && this.#choice === 'app' && this.plan.mode === 'update'), 'confirm');
+    if (full) this.#checkCard();
     this.phase = 'preparing';
     const {loader,firmware} = this;
     const offset = full ? 0 : APP;
@@ -263,6 +322,7 @@ export class Installation {
     this.report('recheck');
     check(await loader.flashMd5sum(0,FLASH) === globalThis.md5(this.original), 'changed');
     check(this.phase === 'preparing', 'lost');
+    if (full) this.#checkCard();
     this.phase = 'writing';
     this.report('writing',0);
     await loader.writeFlash({
@@ -291,6 +351,8 @@ export class Installation {
       this.phase !== 'writing';
     this.original?.fill(0);
     this.original = null;
+    this.#card?.clear();
+    this.#card = undefined;
     this.#choice = null;
     this.phase = 'closed';
     try {

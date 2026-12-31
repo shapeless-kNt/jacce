@@ -19,7 +19,7 @@ inline bool seconds(const char*& p,unsigned& ms,unsigned lo,unsigned hi){
 inline bool melody(const char* p,Melody& m){
     m={};if(!p)return false;
     while(*p){
-        while(*p==' ')++p;if(!*p)break;
+        while (*p==' ') { ++p; } if (!*p) break;
         if(m.size==m.notes.size())return false;
         int semitone=-1;
         switch(*p++){case 'C':semitone=0;break;case 'D':semitone=2;break;case 'E':semitone=4;break;case 'F':semitone=5;break;case 'G':semitone=7;break;case 'A':semitone=9;break;case 'B':semitone=11;break;case 'R':break;default:return false;}
@@ -30,7 +30,7 @@ inline bool melody(const char* p,Melody& m){
             const int midi=12*(1+(*p++-'0'))+semitone;
             hz=unsigned(std::lround(440.0*std::pow(2.0,(midi-69)/12.0)));
         }
-        if(*p!='/')return false;++p;
+        if (*p!='/') { return false; } ++p;
         unsigned ms;if(!seconds(p,ms,40,1500)||(*p&&*p!=' ')||m.total+ms>8000)return false;
         m.notes[m.size++]={uint16_t(hz),uint16_t(ms)};m.total+=ms;
     }return m.size>0;
@@ -41,11 +41,11 @@ inline bool vibration(const char* p,Vibration& v){
         if(v.size==v.ms.size())return false;
         unsigned ms;if(!seconds(p,ms,60,1500)||v.total+ms>8000)return false;
         v.ms[v.size++]=uint16_t(ms);v.total+=ms;
-        if(!*p)break;if(*p++!=','||!*p)return false;
+        if (!*p) { break; } if (*p++!=',' || !*p) return false;
     }return v.size>0;
 }
 inline bool wavName(const char* p){
-    if(!p)return false;const size_t n=std::strlen(p);if(n<5||n>40||std::strcmp(p+n-4,".wav"))return false;
+    if (!p) { return false; } const size_t n=std::strlen(p); if (n<5 || n>40 || std::strcmp(p+n-4,".wav")) return false;
     for(size_t i=0;i<n;++i){char c=p[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||(i==n-4&&c=='.')))return false;}return true;
 }
 struct Profile {
@@ -93,7 +93,7 @@ struct Profiles {
     bool setRoom(const std::string& hub,const std::string& name,const Profile& p){
         if(!validRoomKey(hub.c_str(),name.c_str())||!p.valid())return false;
         Room* slot=nullptr;for(auto& r:rooms){if(hub==r.hub&&name==r.name){slot=&r;break;}if(!r.hub[0]&&!slot)slot=&r;}
-        if(!slot)return false;*slot={};std::memcpy(slot->hub,hub.c_str(),hub.size()+1);std::memcpy(slot->name,name.c_str(),name.size()+1);slot->profile=p;return true;
+        if (!slot) { return false; } *slot={}; std::memcpy(slot->hub,hub.c_str(),hub.size()+1); std::memcpy(slot->name,name.c_str(),name.size()+1); slot->profile=p; return true;
     }
     void resetRoom(const std::string& hub,const std::string& name){for(auto& r:rooms)if(hub==r.hub&&name==r.name)r={};}
 };

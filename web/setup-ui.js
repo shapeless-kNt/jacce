@@ -44,6 +44,20 @@
   let language, message = '', kind = '', active = null;
   for (const el of local) el.dataset.it = el.tagName === 'INPUT' ? el.placeholder : el.textContent;
 
+  function updateTitle() {
+    document.title = 'jacceOS · ' + document.querySelector('main:not([hidden]) h1').textContent;
+  }
+
+  function selectMode(install) {
+    // Each USB operation locks the other panel until its port is released.
+    if (active || byId('openSetup').disabled) return;
+    byId('setup').hidden = install;
+    byId('firmware').hidden = !install;
+    byId('openInstaller').setAttribute('aria-pressed', String(install));
+    byId('openSetup').setAttribute('aria-pressed', String(!install));
+    updateTitle();
+  }
+
   function translate(lang) {
     language = lang;
     preferences.translate(languages.indexOf(lang));
@@ -55,7 +69,7 @@
     }
     const file = lang === 'it' ? 'README.md' : 'README.' + lang + '.md';
     byId('manual').href = 'https://github.com/shapeless-kNt/jacce/blob/main/' + file;
-    document.title = 'jacceOS · ' + document.querySelector('main:not([hidden]) h1').textContent;
+    updateTitle();
     render();
   }
 
@@ -218,9 +232,12 @@
       if (session.opened) await release(() => port.close(), 2500);
       active = null;
       render();
+      if (session.leaving) selectMode(true);
     }
   }
 
+  byId('openInstaller').onclick = () => selectMode(true);
+  byId('openSetup').onclick = byId('configureNext').onclick = () => selectMode(false);
   for (const lang of languages) byId(lang).onclick = () => translate(lang);
   form.oninput = event => {
     event.target.removeAttribute('aria-invalid');
@@ -266,12 +283,25 @@
     connect.focus();
   };
   window.addEventListener('pagehide', () => {
+    // A cached page may come back with its previous DOM, without a reload.
+    if (active) active.leaving = true;
     active?.abort('stopped');
     reset();
+    selectMode(true);
   });
-  const requested = location.hash.slice(1).toLowerCase();
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) selectMode(true);
+  });
+  const requestedLanguage = () => location.hash.slice(1).toLowerCase();
+  window.addEventListener('hashchange', () => {
+    const lang = requestedLanguage();
+    if (languages.includes(lang)) translate(lang);
+    selectMode(true);
+  });
+  const requested = requestedLanguage();
   const preferred = navigator.language.toLowerCase().split('-')[0];
   translate(languages.includes(requested) ? requested : languages.includes(preferred) ? preferred : 'en');
   sync();
+  byId('usbModes').hidden = false;
   if (!available) show('unsupported', 'error');
 })();

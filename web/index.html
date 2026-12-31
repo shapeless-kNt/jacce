@@ -37,10 +37,10 @@
   </nav>
 </header>
 <div id="usbModes" hidden>
-  <button type="button" aria-controls="firmware" aria-pressed="false" id="openInstaller" data-en="Install or update" data-es="Instalar o actualizar">Installa o aggiorna</button>
-  <button type="button" aria-controls="setup" aria-pressed="true" id="openSetup" data-en="Configure" data-es="Configurar">Configura</button>
+  <button type="button" aria-controls="firmware" aria-pressed="true" id="openInstaller" data-en="Install or update" data-es="Instalar o actualizar">Installa o aggiorna</button>
+  <button type="button" aria-controls="setup" aria-pressed="false" id="openSetup" data-en="Configure" data-es="Configurar">Configura</button>
 </div>
-<main id="firmware" hidden>
+<main id="firmware">
   <aside>
     <div>
       <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5d</span>
@@ -81,7 +81,39 @@
         </span>
       </label>
     </fieldset>
-    <label class="check group"><input type="checkbox" id="isMax"><span data-en="I have a T-Deck MAX with an A7682E modem." data-es="Tengo un T-Deck MAX con módem A7682E.">Ho un T-Deck MAX con modem A7682E.</span></label>
+    <fieldset id="sdPanel" class="group" hidden>
+      <legend data-en="Before erasing" data-es="Antes de borrar">Prima di cancellare</legend>
+      <label class="check" for="sdEnabled">
+        <input id="sdEnabled" type="checkbox" checked autocomplete="off">
+        <span data-en="Back up to microSD before installation" data-es="Crear una copia en microSD antes de instalar">Salva su microSD prima di installare</span>
+      </label>
+      <div id="sdGuide">
+        <small data-en="The MAX saves settings, identities, keys, messages, managed files, SIM profiles, APN and call volume. Keep the original passcode for restore." data-es="El MAX guarda ajustes, identidades, claves, mensajes, archivos gestionados, perfiles SIM, APN y volumen de llamadas. Conserva el código original para restaurar la copia.">Il MAX salva impostazioni, identità, chiavi, messaggi, file gestiti, profili SIM, APN e volume delle chiamate. Conserva il codice originale per il ripristino.</small>
+        <ol>
+          <li data-en="On the MAX, go to Settings → Security &amp; privacy → microSD backup → Create backup. Enter the passcode only on the MAX. Confirm the restart." data-es="En el MAX, abre Ajustes → Seguridad y privacidad → Copia en microSD → Crear copia. Introduce el código solo en el MAX y confirma el reinicio.">Sul MAX apri Impostazioni → Sicurezza e privacy → Backup su microSD → Crea backup. Inserisci il codice solo sul MAX e conferma il riavvio.</li>
+          <li data-en="After restart, check the result on the MAX. Use USB Storage or a card reader to select jacce.txt from the card or a local copy." data-es="Tras reiniciar, comprueba el resultado en el MAX. Usa el almacenamiento USB o un lector de tarjetas para seleccionar jacce.txt de la tarjeta o una copia local.">Dopo il riavvio verifica l’esito sul MAX. Usa Archivio USB o un lettore di schede per selezionare jacce.txt dalla scheda o una copia locale.</li>
+        </ol>
+        <input id="sdFile" type="file" accept=".txt" aria-describedby="sdHint sdResult">
+        <label for="sdFile" data-en="Select jacce.txt" data-es="Selecciona jacce.txt">Seleziona jacce.txt</label>
+        <small id="sdHint" data-en="This page checks the encrypted file structure locally. Only the MAX can authenticate the contents. Nothing is uploaded." data-es="La página comprueba la estructura del archivo cifrado en tu equipo. Solo el MAX puede autenticar el contenido. No se envía ningún archivo.">La pagina controlla in locale la struttura del file cifrato. Solo il MAX può autenticare il contenuto. Nessun file viene inviato.</small>
+        <div id="sdResult" role="status" aria-live="polite"></div>
+        <label id="sdReadyRow" class="check" hidden>
+          <input type="checkbox" id="sdReady" autocomplete="off">
+          <span data-en="This is the latest backup from this MAX. I’ve safely ejected the drives and selected Serial again." data-es="Es la última copia de este MAX. He expulsado las unidades de forma segura y he vuelto a seleccionar Serie.">È l’ultima copia di questo MAX. Ho espulso i volumi in sicurezza e selezionato di nuovo Seriale.</span>
+        </label>
+        <details id="sdOlder">
+          <summary data-en="No backup menu on the MAX?" data-es="¿No aparece el menú de copia en el MAX?">Manca il menu di backup sul MAX?</summary>
+          <small data-en="On a compatible older version, back up the card separately and use App update first. It keeps internal data. After restart, create the microSD backup before starting a full installation." data-es="Con una versión anterior compatible, guarda la tarjeta por separado y actualiza primero solo la aplicación. Se conservan los datos internos. Tras reiniciar, crea la copia en microSD antes de una instalación completa.">Con una versione precedente compatibile, copia a parte la scheda e aggiorna prima solo l’app. I dati interni restano sul MAX. Dopo il riavvio crea il backup su microSD prima dell’eventuale installazione completa.</small>
+          <button type="button" id="sdUseApp" data-en="Switch to App update" data-es="Cambiar a Actualización de la aplicación">Passa ad Aggiornamento app</button>
+        </details>
+      </div>
+      <label id="sdSkipRow" class="check" hidden>
+        <input type="checkbox" id="sdSkip" autocomplete="off">
+        <span data-en="Proceed without a microSD backup. I understand that erasing this MAX can permanently remove my data and keys." data-es="Continuar sin copia en microSD. Entiendo que al borrar este MAX puedo perder los datos y las claves de forma permanente.">Procedi senza backup su microSD. Comprendo che cancellando questo MAX posso perdere definitivamente dati e chiavi.</span>
+      </label>
+    </fieldset>
+    <small id="sdSummary" hidden></small>
+    <label class="check group"><input type="checkbox" id="isMax" autocomplete="off"><span data-en="I have a T-Deck MAX with an A7682E modem." data-es="Tengo un T-Deck MAX con módem A7682E.">Ho un T-Deck MAX con modem A7682E.</span></label>
     <div id="flashState" role="status" aria-live="polite"></div>
     <div class="row" id="flashMeter" hidden>
       <progress id="flashProgress" max="100" aria-labelledby="flashState"></progress>
@@ -90,7 +122,7 @@
     <div id="backupPanel" hidden>
       <small data-en="Only local files are checked. No backup is uploaded." data-es="La copia se verifica en tu equipo y no se envía al servidor.">Verifica solo sul computer. Il backup rimane privato.</small>
       <small id="backupHash"></small>
-      <button type="button" id="saveBackup" data-en="Save and verify backup" data-es="Guardar y verificar copia">Salva e verifica copia</button>
+      <button type="button" id="saveBackup" data-en="Save and verify flash copy · 16 MiB" data-es="Guardar y verificar la copia de la flash · 16 MiB">Salva e verifica la copia della flash · 16 MiB</button>
       <div id="verifyDownload" hidden>
         <label><span data-en="Select the downloaded file to verify it" data-es="Elige el archivo descargado para verificarlo">Seleziona il file appena scaricato per verificarlo</span>
           <input type="file" id="localBackup" accept=".bin">
@@ -125,7 +157,7 @@
     </details>
   </section>
 </main>
-<main id="setup">
+<main id="setup" hidden>
   <aside>
     <div>
       <span class="tag">T-Deck MAX &nbsp; / &nbsp; jacceOS 0.5d</span>

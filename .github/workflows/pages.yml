@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check USB configuration flow
-        run: node --test tests/usb_web/serial.test.cjs
+        run: node --test tests/usb_web/serial.test.cjs tests/usb_web/sd-backup.test.mjs tests/usb_web/card-flow.test.mjs
       - name: Verify the release and test the offline installer
         run: |
           python3 scripts/prepare-web.py build/usb-site

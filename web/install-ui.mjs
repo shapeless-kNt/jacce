@@ -1,6 +1,13 @@
-import {usb, release, loaderFor, Installation, InstallError} from './installer.mjs';
+import {usb, release, loaderFor, Installation, InstallError, CardBackup} from './installer.mjs';
 
 const messages = {
+  sdReading: ['Controllo di jacce.txt…','Checking jacce.txt…','Comprobando jacce.txt…'],
+  sdChecked: ['Struttura JBK5 completa. Verifica sul MAX che il backup sia riuscito.','Complete JBK5 structure. Check the MAX for the backup result.','Estructura JBK5 completa. Comprueba en el MAX que la copia se haya guardado.'],
+  sdInvalid: ['File illeggibile o struttura JBK5 non valida. Seleziona il file originale /jacce.txt creato dal MAX.','Unreadable file or invalid JBK5 structure. Select the original /jacce.txt created by the MAX.','Archivo ilegible o estructura JBK5 no válida. Selecciona el archivo /jacce.txt original creado por el MAX.'],
+  sdRequired: ['Prima di cancellare, completa il passaggio microSD.','Complete the microSD step before erasing.','Completa el paso de la microSD antes de borrar.'],
+  sdAccepted: ['microSD · Struttura di jacce.txt controllata. Conserva la scheda e il codice originale.','microSD · Structure of jacce.txt checked. Keep the card and the original passcode.','microSD · Estructura de jacce.txt comprobada. Conserva la tarjeta y el código original.'],
+  sdSkipped: ['Hai scelto di procedere senza backup su microSD.','You chose to proceed without a microSD backup.','Has elegido continuar sin copia en microSD.'],
+  sdRestore: ['Per ripristinare, inserisci la scheda prima di accendere il MAX e scegli Backup su microSD in Sicurezza e privacy. Tieni pronto il codice originale.','To restore, insert the card before starting the MAX and open microSD backup under Security & privacy. Have the original passcode ready.','Para restaurar, inserta la tarjeta antes de encender el MAX y abre Copia en microSD en Seguridad y privacidad. Ten a mano el código original.'],
   unsupported: ['Serve un browser con Web Serial e una finestra HTTPS diretta.', 'Open this HTTPS page directly in a browser with Web Serial.', 'Abre esta página HTTPS directamente en un navegador con Web Serial.'],
   choose: ['Scegli la porta ESP32 USB Serial/JTAG.', 'Choose the ESP32 USB Serial/JTAG port.', 'Elige el puerto USB Serial/JTAG del ESP32.'],
   cancel: ['Operazione annullata. Nessuna scrittura.', 'Cancelled. Nothing was written.', 'Cancelado. No se ha escrito nada.'],
@@ -43,21 +50,44 @@ const version = document.documentElement.dataset.release;
 const supported = window.top === window && window.isSecureContext &&
   typeof navigator.serial?.requestPort === 'function' && typeof globalThis.md5 === 'function';
 let task, filename, downloadUrl, busy = false, complete = false;
+const card = new CardBackup();
+let cardPercent = 0, offerRestore = false;
 let code = supported ? '' : 'unsupported', error = !supported, value = null;
 const language = () => ['it','en','es'].indexOf(document.documentElement.lang);
 const message = id => messages[id]?.[language()] || '';
 
-function selectMode(install) {
-  if (busy || task || $('openInstaller').disabled) return;
-  $('setup').hidden = install;
-  $('firmware').hidden = !install;
-  $('openInstaller').setAttribute('aria-pressed',String(install));
-  $('openSetup').setAttribute('aria-pressed',String(!install));
-  document.title = 'jacceOS · ' + document.querySelector('main:not([hidden]) h1').textContent;
-}
-
 function selection() {
   return $('installFull').checked ? 'full' : $('installApp').checked ? 'app' : null;
+}
+
+function resetCard() {
+  card.clear();
+  $('sdReady').checked = $('sdSkip').checked = false;
+  $('sdFile').value = '';
+  cardPercent = 0;
+}
+
+function cardReady() {
+  return $('sdEnabled').checked
+    ? card.state === 'accepted' && $('sdReady').checked
+    : card.state === 'skipped' && $('sdSkip').checked;
+}
+
+function renderCard(locked) {
+  const full = selection() === 'full';
+  const enabled = $('sdEnabled').checked;
+  $('sdPanel').hidden = !full || locked;
+  $('sdPanel').disabled = locked;
+  $('sdGuide').hidden = !enabled;
+  $('sdSkipRow').hidden = enabled;
+  const checked = card.state === 'checked' || card.state === 'accepted';
+  $('sdReadyRow').hidden = !checked;
+  $('sdResult').dataset.error = String(card.state === 'invalid');
+  $('sdResult').textContent = card.state === 'reading' ? message('sdReading') + ' ' + cardPercent + '%' :
+    checked ? message('sdChecked') : card.state === 'invalid' ? message('sdInvalid') : '';
+  $('sdSummary').hidden = !(full && locked && card.ready);
+  $('sdSummary').dataset.skipped = String(card.state === 'skipped');
+  $('sdSummary').textContent = message(card.state === 'skipped' ? 'sdSkipped' : 'sdAccepted');
 }
 
 function render() {
@@ -67,9 +97,10 @@ function render() {
   const review = phase === 'review', saved = phase === 'saved';
   const locked = busy || !!task;
   $('openSetup').disabled = $('isMax').disabled = locked;
-  $('installApp').disabled = busy || mode === 'replace' || mode === 'empty';
-  $('installFull').disabled = busy;
-  $('checkMax').disabled = !supported || !$('isMax').checked || !selection() || locked;
+  renderCard(locked);
+  $('installApp').disabled = $('installFull').disabled = locked;
+  $('checkMax').disabled = !supported || !$('isMax').checked || !selection() || locked ||
+    (selection() === 'full' && !cardReady());
   $('checkMax').hidden = locked || complete;
   $('backupPanel').hidden = !review || !task?.choice;
   $('saveBackup').disabled = $('localBackup').disabled = busy;
@@ -77,11 +108,11 @@ function render() {
   $('replaceWarning').hidden = !erase;
   $('firstWarning').hidden = confirming;
   $('secondWarning').hidden = !confirming;
-  $('confirmErase').disabled = busy || !saved || !erase;
+  $('confirmErase').disabled = busy || !saved || !erase || !cardReady();
   $('writeMax').hidden = erase && !confirming;
   $('writeMax').textContent = message(erase ? 'eraseButton' : 'updateButton');
   $('writeMax').dataset.erase = String(erase);
-  $('writeMax').disabled = busy || (erase ? !confirming || $('eraseConfirm').value !== 'MAX' : !saved);
+  $('writeMax').disabled = busy || (erase ? !confirming || !cardReady() || $('eraseConfirm').value !== 'MAX' : !saved);
   $('cancelInstall').hidden = !(review || saved || confirming);
   $('cancelInstall').disabled = busy;
   $('configureNext').hidden = !complete;
@@ -89,7 +120,7 @@ function render() {
   const prefix = complete ? 'jacceOS ' + version + '\n' : revision && mode === 'update' ?
     revision + '  →  ' + version + '\n' : '';
   $('flashState').dataset.error = String(error);
-  $('flashState').textContent = prefix + message(code);
+  $('flashState').textContent = prefix + message(code) + (complete && offerRestore ? '\n' + message('sdRestore') : '');
   $('flashMeter').hidden = value === null;
   if (value !== null) {
     $('flashProgress').value = value;
@@ -121,15 +152,18 @@ function clearFile() {
 }
 
 async function finish(result, failed = false) {
+  offerRestore = result === 'done' && task?.choice === 'full' && card.state === 'accepted';
   busy = true;
   clearFile();
   $('eraseConfirm').value = '';
   render();
   try { await task?.close(); }
   catch {
-    if (!failed) result = result === 'cancel' ? 'lost' : 'manual';
+    if (!failed) result = ['done','same'].includes(result) ? 'manual' : 'lost';
   }
   task = null;
+  resetCard();
+  $('sdEnabled').checked = true;
   $('installApp').checked = $('installFull').checked = false;
   $('isMax').checked = false;
   busy = false;
@@ -140,6 +174,8 @@ async function finish(result, failed = false) {
 
 async function connect() {
   if (!supported || busy || task || !$('isMax').checked || !selection() || $('firmware').hidden) return;
+  const requested = selection();
+  if (requested === 'full' && !cardReady()) return report('sdRequired',null,true);
   busy = true;
   report('choose');
   try {
@@ -149,16 +185,14 @@ async function connect() {
     const firmware = await release(version);
     task = new Installation(loaderFor(port),firmware,report);
     const plan = await task.examine();
-    if (['empty','replace'].includes(plan.mode)) $('installApp').checked = false;
+    if (selection() !== requested) return finish('cancel');
+    if (requested === 'app' && ['empty','replace'].includes(plan.mode)) return finish(plan.mode);
     filename = 'jacce-' + (plan.current || 'MAX') + '-' + task.digest.slice(0,12) + '.bin';
     $('backupHash').textContent = 'SHA-256 · ' + task.digest;
     busy = false;
-    if (!selection()) {
-      report(plan.mode);
-      $('installFull').focus();
-      return;
-    }
-    await choose();
+    task.choose(requested,card);
+    if (requested === 'app' && plan.mode === 'same') return finish('same');
+    showPlan();
     if (task) $('saveBackup').focus();
   } catch (reason) {
     if (reason.name === 'NotFoundError' && code === 'choose') return finish('cancel');
@@ -173,17 +207,14 @@ function showPlan() {
   else report(full ? 'savedFresh' : 'savedUpdate');
 }
 
-async function choose() {
-  if (busy) return;
+function choose() {
+  if (busy || task) return;
+  resetCard();
+  $('sdEnabled').checked = true;
+  $('sdOlder').open = false;
   $('eraseConfirm').value = '';
-  if (!task) {
-    complete = false;
-    report(supported ? '' : 'unsupported',null,!supported);
-    return;
-  }
-  task.choose(selection());
-  if (task.choice === 'app' && task.plan.mode === 'same') return finish('same');
-  showPlan();
+  complete = false;
+  report(supported ? '' : 'unsupported',null,!supported);
 }
 
 function download() {
@@ -245,10 +276,34 @@ async function write() {
   }
 }
 
-$('openInstaller').onclick = () => selectMode(true);
-$('openSetup').onclick = $('configureNext').onclick = () => selectMode(false);
 $('isMax').onchange = () => {complete = false; render();};
 $('installApp').onchange = $('installFull').onchange = choose;
+$('sdUseApp').onclick = () => {
+  if (busy || task) return;
+  $('installApp').checked = true;
+  choose();
+  $('installApp').focus();
+};
+$('sdEnabled').onchange = () => {resetCard(); render();};
+$('sdSkip').onchange = () => {card.skip($('sdSkip').checked); render();};
+$('sdReady').onchange = () => {card.accept($('sdReady').checked); render();};
+$('sdFile').onchange = async event => {
+  if (busy || task || selection() !== 'full' || !$('sdEnabled').checked) return;
+  const file = event.target.files[0];
+  resetCard();
+  if (file) {
+    const reading = card.inspect(file,ratio => {
+      const percent = Math.floor(ratio*100);
+      if (percent !== cardPercent) {cardPercent = percent; renderCard(false);}
+    });
+    render();
+    await reading;
+  }
+  render();
+};
+$('openSetup').addEventListener('click',() => {
+  if (!busy && !task) {resetCard(); render();}
+});
 $('confirmErase').onclick = () => {
   if (busy || !task || task.choice !== 'full' || $('confirmErase').disabled) return;
   $('eraseConfirm').value = '';
@@ -267,9 +322,12 @@ window.addEventListener('beforeunload',event => {
 });
 window.addEventListener('pagehide',() => {
   clearFile();
+  resetCard();
   if (task && !busy) finish('cancel');
 });
+window.addEventListener('pageshow', event => {if (event.persisted) render();});
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-$('installApp').checked = $('installFull').checked = false;
-$('usbModes').hidden = false;
+$('installApp').checked = $('installFull').checked = $('isMax').checked = false;
+$('sdEnabled').checked = true;
+resetCard();
 render();

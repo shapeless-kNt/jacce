@@ -7,7 +7,14 @@ import {inflateSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
-import {release,loaderFor,MaxTransport,Installation,identify,inspect,readExact,usb} from '../../web/installer.mjs';
+import {sampleBackup} from './sd-fixture.mjs';
+import {release,loaderFor,MaxTransport,Installation,CardBackup,identify,inspect,readExact,usb} from '../../web/installer.mjs';
+
+function withoutCard() {
+  const choice = new CardBackup();
+  choice.skip(true);
+  return choice;
+}
 
 const root = process.env.JACCE_USB_STAGE || 'build/usb-site';
 const page = readFileSync(join(root,'index.html'),'utf8');
@@ -305,7 +312,7 @@ test('foreign firmware needs explicit erase text, flash must match the saved bac
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'replace');
   assert.throws(()=>task.choose('app'),/layout/);
-  task.choose('full');
+  task.choose('full',withoutCard());
   await task.verifyBackup(new Blob([data]));
   await assert.rejects(task.write(true,'MAX'),/confirm/);
   task.confirmErase();
@@ -323,7 +330,7 @@ test('initial installation writes the full merged image only after explicit eras
   const loader = ramFlasher(data);
   const task = new Installation(loader,firmware,()=>{});
   await task.examine();
-  task.choose('full');
+  task.choose('full',withoutCard());
   assert.throws(()=>task.confirmErase(),/confirm/);
   await task.verifyBackup(new Blob([data]));
   task.confirmErase();
@@ -341,7 +348,7 @@ test('failed readback after writing never boots an unverified image',async () =>
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'empty');
   assert.throws(()=>task.choose('app'),/layout/);
-  task.choose('full');
+  task.choose('full',withoutCard());
   await task.verifyBackup(new Blob([data]));
   await assert.rejects(task.write(true,'MAX'),/confirm/);
   task.confirmErase();
@@ -421,7 +428,7 @@ test('closing at either confirmation keeps every byte of the recognized MAX',asy
     const loader = ramFlasher(data);
     const task = new Installation(loader,firmware,()=>{});
     await task.examine();
-    task.choose('full');
+    task.choose('full',withoutCard());
     await task.verifyBackup(new Blob([before]));
     if (stage === 'confirming') task.confirmErase();
     await task.close();
@@ -437,11 +444,11 @@ test('changing the selection revokes the first erase confirmation on an older MA
   const loader = ramFlasher(old.data);
   const task = new Installation(loader,old.firmware,()=>{});
   await task.examine();
-  task.choose('full');
+  task.choose('full',withoutCard());
   await task.verifyBackup(new Blob([old.data]));
   task.confirmErase();
   task.choose('app');
-  task.choose('full');
+  task.choose('full',withoutCard());
   await assert.rejects(task.write(true,'MAX'),/confirm/);
   task.confirmErase();
   await assert.rejects(task.write(true,'max'),/confirm/);
@@ -450,11 +457,36 @@ test('changing the selection revokes the first erase confirmation on an older MA
   await task.close();
 });
 
+test('changing the card decision during the last flash check prevents erasure',async()=>{
+  const data = installed(), loader = ramFlasher(data);
+  const task = new Installation(loader,firmware,()=>{});
+  await task.examine();
+  const card = withoutCard();
+  task.choose('full',card);
+  await task.verifyBackup(new Blob([data]));
+  task.confirmErase();
+  const checksum = loader.flashMd5sum.bind(loader);
+  loader.flashMd5sum = async (...args) => {
+    card.clear();
+    card.skip(true);
+    return checksum(...args);
+  };
+  await assert.rejects(task.write(true,'MAX'),/sdRequired/);
+  assert.ok(loader.events.every(e=>e!=='erase' && !e.startsWith('write:')));
+  await task.close();
+  assert.equal(card.ready,false);
+});
+
 test('full install is available even on the current version after two separate confirmations', async () => {
   const data = installed(), loader = ramFlasher(data);
   const task = new Installation(loader,firmware,()=>{});
   assert.equal((await task.examine()).mode,'same');
-  task.choose('full');
+  assert.throws(()=>task.choose('full'),/sdRequired/);
+  const card = new CardBackup();
+  await card.inspect(sampleBackup());
+  assert.throws(()=>task.choose('full',card),/sdRequired/);
+  card.accept(true);
+  task.choose('full',card);
   await task.verifyBackup(new Blob([data]));
   await assert.rejects(task.write(true,'MAX'),/confirm/);
   task.confirmErase();
@@ -478,7 +510,7 @@ test('full install rejects residual data outside the firmware image', async () =
   };
   const task = new Installation(loader,firmware,()=>{});
   await task.examine();
-  task.choose('full');
+  task.choose('full',withoutCard());
   await task.verifyBackup(new Blob([data]));
   task.confirmErase();
   await assert.rejects(task.write(true,'MAX'),/verify/);

@@ -686,13 +686,31 @@ El cargador de arranque de la ROM del dispositivo funciona independientemente de
 
 ### Instalar o actualizar desde el navegador
 
-1. En un ordenador de confianza, abre la [página USB](https://shapeless-knt.github.io/jacce/#es) con un navegador compatible con Web Serial. Pulsa **Instalar o actualizar**. Comprueba en la propia placa que sea un **MAX con módem A7682E**. La conexión USB identifica el chip. Confirma el modelo y elige la operación.
-   - **Actualización de la aplicación** conserva los ajustes, las claves y los archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable.
-   - **Instalación completa** borra los 16 MiB de memoria flash interna, incluso si jacceOS ya está instalado. Sin las claves podrías perder el acceso a los archivos cifrados de la microSD. Si la memoria flash está vacía o contiene otro firmware, es la única opción disponible.
-2. Mantén la batería conectada. Guarda aparte los datos de la microSD, cierra los monitores serie y conecta el MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del MAX. La comprobación reinicia el MAX e interrumpe temporalmente las llamadas y los mensajes.
-3. Antes de escribir, pulsa **Guardar y verificar copia**. La copia privada de los 16 MiB de memoria flash puede contener claves y contraseñas. Si el navegador descarga el archivo, vuelve a seleccionarlo cuando se te pida para verificarlo en el ordenador.
-4. Revisa la operación elegida. Para actualizar, pulsa **Actualizar solo la aplicación**. La instalación completa requiere dos confirmaciones. Pulsa **Lo entiendo, continuar**, escribe `MAX` y pulsa **Borrar toda la memoria flash e instalar** solo si quieres eliminar todos los datos internos.
-5. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Si falla la verificación, detente y lee el motivo. Tras el reinicio, comprueba la versión en **Ajustes → Dispositivo y teclas → Acerca de** y elige **Serie** para configurar el MAX.
+La [página USB](https://shapeless-knt.github.io/jacce/#es) siempre se abre en **Instalar o actualizar**. Para cambiar solo los ajustes, pulsa [**Configurar**](#configurar-el-max-desde-el-navegador). Usa un ordenador de confianza y un navegador compatible con Web Serial. Comprueba en la propia placa que sea un **MAX con módem A7682E**. La conexión USB solo identifica el chip.
+
+| Operación | Cuándo elegirla |
+| --- | --- |
+| **Actualización de la aplicación** | Para conservar ajustes, claves y archivos. Requiere una aplicación jacceOS reconocida y la partición `app0` activa y estable. |
+| **Instalación completa** | Para inicializar un MAX vacío o empezar de cero. **Borra los 16 MiB de memoria flash interna.** Sin las claves originales, los archivos cifrados de la tarjeta podrían quedar ilegibles. |
+
+**Si usas una versión anterior a la 0.5d**, guarda aparte los archivos de la tarjeta y elige primero **Actualización de la aplicación**, si es compatible. Una vez instalada la 0.5d, crea la copia en microSD. Solo entonces vuelve a la página USB para la instalación completa si aún quieres borrar el MAX. Si no puedes actualizar solo la aplicación y quieres conservar los datos, detente antes de borrar la memoria flash.
+
+**Antes de una instalación completa**
+
+La opción **Crear una copia en microSD antes de instalar** está activada por defecto. Completa estos pasos **antes de pulsar Conectar y comprobar**.
+
+1. En el MAX, abre **Ajustes → Seguridad y privacidad → [Copia en microSD](#copia-en-microsd) → Crear copia**. Introduce el código solo en el MAX, pulsa **Siguiente → Reiniciar** y deja la tarjeta insertada. Cuando vuelva la pantalla de bloqueo, desbloquea el dispositivo y comprueba que en la página de la copia aparezca **Copia guardada en /jacce.txt.**
+2. Elige [**Almacenamiento**](#transferir-archivos-por-usb). En el navegador, usa **Selecciona jacce.txt** para abrir `/jacce.txt` en la raíz de **jacce microSD**, o selecciona una copia local del mismo archivo. Guarda un duplicado aparte. La página comprueba en el ordenador la estructura del archivo cifrado sin pedirte el PIN ni enviar el archivo. El MAX autentica el contenido al restaurarlo.
+3. Si has usado Almacenamiento, expulsa de forma segura todas las unidades del MAX desde el ordenador. Espera al reinicio y desbloquea el dispositivo. Crear la copia cierra la sesión serie aunque el cable siga conectado. Vuelve a elegir **Serie** en **Configuración USB → Elegir modo USB**. Ahora marca la casilla del navegador para confirmar que es la copia más reciente de **este MAX** y que has vuelto al modo Serie.
+
+Si no tienes datos que conservar, por ejemplo en un MAX vacío, desactiva **Crear una copia en microSD antes de instalar** y confirma **Continuar sin copia en microSD** solo si aceptas perder los datos y las claves. La copia privada de la memoria flash sigue siendo obligatoria.
+
+**Conexión y escritura**
+
+1. Mantén la batería conectada, cierra los monitores serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Confirma el modelo, pulsa **Conectar y comprobar** y selecciona el puerto USB Serial/JTAG del MAX. La comprobación reinicia el dispositivo y suspende las llamadas y los mensajes.
+2. Antes de cada escritura, pulsa **Guardar y verificar la copia de la flash · 16 MiB** para guardar en el ordenador los 16 MiB de memoria flash en un archivo `.bin`. Puede contener claves y contraseñas. Si el navegador lo descarga, vuelve a seleccionarlo para compararlo en el ordenador. Este archivo no incluye la microSD.
+3. Revisa la operación elegida. Para actualizar, pulsa **Actualizar solo la aplicación**. La instalación completa requiere dos confirmaciones. Pulsa **Lo entiendo, continuar**, escribe `MAX` y pulsa **Borrar toda la memoria flash e instalar** solo si quieres eliminar todos los datos internos.
+4. Mantén el cable conectado hasta terminar la verificación. La página comprueba la huella SHA-256 antes de la escritura y vuelve a leer los datos escritos. Tras el reinicio, comprueba la versión en **Ajustes → Dispositivo y teclas → Acerca de**. Para recuperar los datos después de una instalación completa, crea un código local y elige [**Restaurar copia**](#copia-en-microsd) en el MAX.
 
 ### Configurar el MAX desde el navegador
 

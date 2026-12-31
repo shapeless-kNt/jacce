@@ -116,6 +116,20 @@ footer{padding:18px 0 24px;color:var(--ink);font-size:.74rem;flex-wrap:wrap}
 #flashMeter progress{accent-color:var(--signal);flex:auto;width:0}
 #backupHash{font-family:monospace;overflow-wrap:anywhere}
 #verifyDownload input{font-size:.85rem}
+#sdPanel{border-color:var(--ice);overflow-wrap:anywhere}
+#sdPanel legend{padding:0 6px;color:var(--ice)}
+#installPanel #sdPanel .check:first-of-type{margin-top:0}
+#sdGuide ol{padding-left:1.35rem;font-size:.925rem;color:var(--graphite)}
+#sdGuide li+li{margin-top:.7rem}
+#sdFile{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden}
+#sdFile+label{width:fit-content;color:var(--paper);background:var(--ice);border-radius:8px;padding:.65rem .85rem;cursor:pointer}
+#sdFile:focus-visible+label{outline:3px solid var(--ice);outline-offset:3px}
+#sdResult:not(:empty),#sdSummary{margin-top:.8rem;color:var(--ice);font-size:.925rem}
+#sdPanel:has(#sdEnabled:not(:checked)){border-color:#ffb9a2}
+#sdSkipRow,#sdResult[data-error=true],#sdSummary[data-skipped=true]{color:#ffb9a2}
+#sdPanel .check{line-height:1.45}
+#sdOlder summary{font-size:.9rem}
+#sdSummary{padding:.75rem 1rem;border:1px solid currentColor;border-radius:8px}
 #installChoices{margin-top:22px}
 #installPanel #installChoices label{margin-top:10px;display:flex}
 #installChoices label:has(:checked){border-color:var(--signal);box-shadow:0 0 0 1px var(--signal)}

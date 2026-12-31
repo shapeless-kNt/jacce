@@ -14,6 +14,9 @@
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screens/es/home.png" width="172" alt="Inicio"> | <img src="docs/screens/es/ux-room.png" width="172" alt="Chat RRC"> | <img src="docs/screens/es/gps-map.png" width="172" alt="Mapa GPS"> | <img src="docs/screens/es/voice-controls.png" width="172" alt="Notas de voz"> |
 
+> [!CAUTION]
+> **En una emergencia, no dependas únicamente de jacceOS para pedir ayuda.** Ten a mano un teléfono que funcione. Las llamadas de emergencia, incluido el 112, y los avisos SOS aún no se han probado de principio a fin en un dispositivo físico. El modo Almacenamiento suspende la telefonía. **Nunca llames a los números de emergencia para hacer pruebas.**
+
 ## Primeros pasos
 
 1. **Elige tu código de desbloqueo.** En el primer arranque, elige un PIN de seis cifras o una frase más larga. Es independiente del PIN de la SIM. Para desbloquear, arrastra la flecha hacia la derecha y suéltala al recorrer al menos tres cuartos de la barra. Tienes 5 segundos para empezar a escribir. Después, el teclado se cierra tras 20 segundos de inactividad.
@@ -27,9 +30,6 @@
 En la pantalla de bloqueo, pulsa **BOOT** una vez para poner el dispositivo en reposo. Cinco pulsaciones rápidas abren el panel SOS. Los controles deslizantes también confirman la acción al soltarlos a partir de los tres cuartos del recorrido.
 
 Toca **[Emergency](docs/guide.es.md#emergency)** en la pantalla del PIN para abrir un teclado vacío, sin contactos ni historial. La SIM y la red determinan qué números admite. El teclado 3×4 conserva la misma disposición en Teléfono, en emergencias y durante las llamadas. Las letras ayudan a localizar las cifras. En la última fila están `*`, `0` y `#`. Durante una llamada, muestra el teclado para enviar tonos DTMF y ocúltalo para volver a los controles de audio.
-
-> [!CAUTION]
-> **En una emergencia, no dependas únicamente de jacceOS para pedir ayuda.** Ten a mano un teléfono que funcione. Las llamadas de emergencia, incluido el 112, y los avisos SOS aún no se han probado de principio a fin en un dispositivo físico. El modo Almacenamiento suspende la telefonía. **Nunca llames a los números de emergencia para hacer pruebas.**
 
 ## Ajustes de un vistazo
 
@@ -124,26 +124,35 @@ La búsqueda interrumpe el servicio durante unos minutos y puede retrasar inclus
 
 ## Actualizar por USB
 
-Si ya tienes jacceOS, desbloquea el dispositivo y elige **Serie**. Abre la [página USB](https://shapeless-knt.github.io/jacce/#es) en un ordenador de confianza. Puedes actualizar el firmware o cambiar solo los ajustes.
+La [página USB](https://shapeless-knt.github.io/jacce/#es) siempre se abre en **Instalar o actualizar**. Usa un ordenador de confianza y un navegador compatible con Web Serial. Para cambiar solo los ajustes, pulsa **Configurar**.
 
 > [!WARNING]
-> Elige **Actualización de la aplicación** para conservar archivos, claves y ajustes. La **instalación completa borra toda la memoria flash interna**. Antes de continuar, guarda y verifica la copia de seguridad y haz otra copia de la microSD por separado.
+> **Actualización de la aplicación** conserva los archivos, las claves y los ajustes. **Instalación completa borra los 16 MiB de memoria flash interna.** Guarda por separado los archivos de la microSD. Sin las claves originales, los archivos cifrados de la tarjeta podrían quedar ilegibles.
+
+Si usas una versión anterior a la 0.5d, elige primero **Actualización de la aplicación**, si es compatible. Tras el reinicio, crea la [copia cifrada en microSD](#copia-de-seguridad-y-restauración). Solo entonces valora la instalación completa. Si no puedes actualizar solo la aplicación y quieres conservar los datos, detente antes de borrar la memoria flash.
 
 <details>
 <summary><strong>Actualizar la aplicación o instalar desde cero</strong></summary>
 
 Usa este firmware solo en un **T-Deck MAX con módem A7682E**, ESP32-S3, 16 MiB de memoria flash y 8 MiB de PSRAM. Comprueba el [modelo de la placa](src/boards/tdeckmax/config/BoardConfig.h). El puerto USB solo identifica el chip.
 
-1. Guarda una copia de la microSD por separado, mantén la batería conectada y cierra los monitores serie. Conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**.
-2. Abre la [página USB](https://shapeless-knt.github.io/jacce/#es) en un ordenador de confianza con un navegador compatible con Web Serial. Pulsa **Instalar o actualizar**, elige la operación, confirma el modelo y pulsa **Conectar y comprobar**. El MAX se reinicia y se interrumpe la telefonía.
-3. Pulsa **Guardar y verificar copia**. Guarda la copia en un lugar privado porque puede contener claves y contraseñas.
-4. Revisa la operación antes de escribir. La instalación completa requiere dos confirmaciones, una de ellas escribiendo `MAX`. Deja el cable conectado hasta que termine la verificación. Si falla, detente y lee el error.
+**Antes de una instalación completa**, la opción **Crear una copia en microSD antes de instalar** está activada por defecto.
+
+1. En el MAX, abre **Ajustes → Seguridad y privacidad → Copia en microSD → Crear copia**. Introduce el código solo en el MAX, pulsa **Siguiente → Reiniciar** y comprueba el resultado en la página de la copia tras el reinicio.
+2. Elige **Almacenamiento** y abre desde el navegador `/jacce.txt` en la raíz de **jacce microSD**, o selecciona una copia local. La página comprueba la estructura del archivo en el ordenador sin pedirte el PIN ni enviar el archivo. El MAX autentica el contenido al restaurarlo.
+3. Si has usado Almacenamiento, expulsa de forma segura todas las unidades del MAX y espera al reinicio. Desbloquea el MAX y vuelve a elegir **Serie**. Confirma en el navegador que es la copia más reciente de este MAX y que has vuelto al modo Serie.
+
+En un MAX vacío, puedes desactivar la opción y confirmar **Continuar sin copia en microSD**. Hazlo solo si aceptas perder los datos y las claves.
+
+**Para ambas operaciones**
+
+1. Mantén la batería conectada, cierra los monitores serie y conecta un solo MAX con un cable de datos. Si aparece el selector USB, desbloquea el MAX y elige **Serie**. Confirma el modelo y pulsa **Conectar y comprobar**. El MAX se reinicia y se interrumpe la telefonía.
+2. Antes de cada escritura es obligatorio pulsar **Guardar y verificar la copia de la flash · 16 MiB**. Guarda el archivo `.bin` en un lugar privado del ordenador. Puede contener claves y contraseñas y no incluye la microSD.
+3. Revisa la operación antes de escribir. La instalación completa requiere dos confirmaciones, una de ellas escribiendo `MAX`. Deja el cable conectado hasta que termine la verificación. Si falla, detente y lee el error.
 
 [Instalación paso a paso](docs/guide.es.md#instalar-o-actualizar-desde-el-navegador) · [Actualización desde el terminal](#descargar-jacceos)
 
 </details>
-
-La copia USB de la memoria flash conserva el estado del dispositivo. Para trasladar los ajustes entre versiones compatibles, usa [el archivo cifrado en microSD](#copia-de-seguridad-y-restauración).
 
 ### Configuración USB
 

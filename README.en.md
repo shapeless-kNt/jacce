@@ -14,6 +14,9 @@
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screens/en/home.png" width="172" alt="Home"> | <img src="docs/screens/en/ux-room.png" width="172" alt="RRC chat"> | <img src="docs/screens/en/gps-map.png" width="172" alt="GPS map"> | <img src="docs/screens/en/voice-controls.png" width="172" alt="Voice notes"> |
 
+> [!CAUTION]
+> **Do not rely on jacceOS as your only way to get help in an emergency.** Keep a working phone within reach. Emergency calls, including 112, and SOS alerts have not been tested end to end on physical hardware. Storage mode suspends phone service. **Never make test calls to emergency numbers.**
+
 ## Getting started
 
 1. **Set your passcode.** Choose a six-digit PIN or a longer passphrase at first boot. Your SIM PIN is separate. To unlock, drag the arrow to the right and release it at least three quarters of the way along the track. Start typing within 5 seconds. The keypad then closes after 20 seconds of inactivity.
@@ -27,9 +30,6 @@
 On the lock screen, press **BOOT** once to put the display to sleep. Five quick presses open the SOS panel. Its sliders also confirm on release at or beyond three quarters of the track.
 
 Tap **[Emergency](docs/guide.en.md#emergency)** on the PIN screen for a blank keypad with no contacts or history. The SIM and network determine which numbers the keypad accepts. Phone, emergency and in-call keypads share the same 3×4 layout, with letter groups on the number keys and `*`, `0` and `#` on the bottom row. During a call, show the keypad to send DTMF tones and hide it to return to the audio controls.
-
-> [!CAUTION]
-> **Do not rely on jacceOS as your only way to get help in an emergency.** Keep a working phone within reach. Emergency calls, including 112, and SOS alerts have not been tested end to end on physical hardware. Storage mode suspends phone service. **Never make test calls to emergency numbers.**
 
 ## Settings at a glance
 
@@ -124,26 +124,35 @@ Scanning interrupts service for up to several minutes and can delay SOS calls. T
 
 ## Update over USB
 
-If jacceOS is already installed, unlock the device and choose **Serial**. Open the [USB page](https://shapeless-knt.github.io/jacce/#en) on a trusted computer. You can update the firmware or just change settings.
+The [USB page](https://shapeless-knt.github.io/jacce/#en) always opens on **Install or update**. Use a trusted computer and a browser with Web Serial support. To change settings only, click **Configure**.
 
 > [!WARNING]
-> Choose **App update** to keep files, keys and settings. **Full installation erases all internal flash memory.** Save and verify the backup before proceeding and back up the microSD separately.
+> **App update** keeps your files, keys and settings. **Full installation erases all 16 MiB of internal flash.** Back up the microSD files separately. Losing the original keys can make encrypted archives on the card unreadable.
+
+If your version predates 0.5d, choose **App update** first, if compatible. After restart, create the [encrypted microSD backup](#backup-and-restore). Only then consider a full installation. If App update is unavailable and you want to keep your data, stop before erasing flash.
 
 <details>
 <summary><strong>Update the app or install from scratch</strong></summary>
 
 Use this firmware only on a **T-Deck MAX with an A7682E modem**, ESP32-S3, 16 MiB of flash and 8 MiB of PSRAM. Check the [board model](src/boards/tdeckmax/config/BoardConfig.h). USB identifies only the chip.
 
-1. Back up the microSD separately, keep the battery attached and close serial monitors. Connect a single MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**.
-2. Open the [USB page](https://shapeless-knt.github.io/jacce/#en) on a trusted computer in a browser with Web Serial support. Click **Install or update**, select the operation, confirm the model and click **Connect and check**. The MAX restarts and phone service pauses.
-3. Click **Save and verify backup**. Keep the backup private because it can contain keys and passwords.
-4. Check your selection before writing. A full installation requires two confirmations, including typing `MAX`. Keep the cable connected through final verification. If the check fails, stop and read the error.
+**Before a full installation**, the page selects **Back up to microSD before installation** by default.
+
+1. On the MAX, go to **Settings → Security & privacy → microSD backup → Create backup**. Enter the passcode only on the MAX, select **Next → Restart** and check the result on the backup page after restart.
+2. Choose **Storage** and use the browser to open `/jacce.txt` at the root of **jacce microSD**, or select a local copy. The page checks the file structure on your computer without asking for your PIN or uploading the file. The MAX authenticates the contents during restore.
+3. If you used Storage, safely eject every MAX drive and wait for the restart. Unlock the MAX and choose **Serial** again. Confirm in the browser that this is the latest backup from this MAX and that you have switched back to Serial.
+
+For a blank MAX, you can clear the option and confirm **Proceed without a microSD backup**. Do this only if you accept losing your data and keys.
+
+**For both operations**
+
+1. Keep the battery attached, close serial monitors and connect one MAX with a data cable. If the USB prompt appears, unlock the MAX and choose **Serial**. Confirm the model and click **Connect and check**. The MAX restarts and phone service pauses.
+2. Before each write, you must click **Save and verify flash copy · 16 MiB**. Keep the `.bin` file private on your computer. It can contain keys and passwords and excludes the microSD.
+3. Check your selection before writing. A full installation requires two confirmations, including typing `MAX`. Keep the cable connected through final verification. If the check fails, stop and read the error.
 
 [Step-by-step installation](docs/guide.en.md#install-or-update-from-your-browser) · [Command-line update](#download-jacceos)
 
 </details>
-
-The USB flash backup preserves the device state. To transfer settings between compatible firmware builds, use [the encrypted file on microSD](#backup-and-restore).
 
 ### USB setup
 

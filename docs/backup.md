@@ -6,14 +6,34 @@
 
 **Il solo file da trasferire è `/jacce.txt`.** La 0.5d lo crea e lo legge direttamente. È testo ASCII cifrato con il codice del MAX. Copialo senza modificarlo o convertirne i fine riga. I nomi delle impostazioni, i messaggi e i contenuti dei file sono all’interno della parte cifrata. Non occorre estrarre file o eseguire un convertitore su PC.
 
+## Prima di installare da USB
+
+La [pagina USB](https://shapeless-knt.github.io/jacce/#it) si apre sempre su **Installa o aggiorna**. Premi **Configura** per cambiare solo le impostazioni. Per installare, tieni distinte le due copie.
+
+| Copia | Dove si crea | A cosa serve |
+| --- | --- | --- |
+| `/jacce.txt` su microSD | Sul MAX, con il codice di sblocco | Trasferire impostazioni e dati a un firmware compatibile. Puoi ripristinarla dal menu **Backup su microSD**. |
+| `.bin` da 16 MiB | Sul computer, prima di ogni scrittura USB | Conservare la flash interna di quel MAX. Può contenere chiavi e password. Non comprende la microSD e non si apre con **Ripristina backup**. |
+
+**Se la versione installata precede la 0.5d**, copia a parte i file della scheda e usa prima **Aggiornamento app**, se compatibile. Conserva la copia privata della flash richiesta dal browser. Dopo il riavvio nella 0.5d, crea il backup su microSD seguendo i passaggi qui sotto. Se vuoi conservare i dati e l’aggiornamento app non è disponibile, fermati prima di cancellare la flash.
+
+**Installazione completa** cancella tutti i dati interni, comprese le chiavi. L’opzione **Salva su microSD prima di installare** è già attiva. Prima di premere **Connetti e verifica**, crea e controlla la copia sul MAX. Se il dispositivo è vuoto o accetti di perdere dati e chiavi, puoi disattivare l’opzione e confermare **Procedi senza backup su microSD**. La copia privata della flash resta obbligatoria.
+
 ## Salvare
 
-**Prima copia dopo l’aggiornamento.** Su un MAX già configurato aggiorna la sola applicazione con la procedura USB per la tabella attuale. Lascia inserita la SIM originale. Scegli **Crea backup** come di consueto. jacce legge l’APN e il volume a riposo, anche se non hai mai fatto una chiamata con questa versione. Le copie già create dalle versioni precedenti rimangono invariate.
+Lascia inserita la SIM originale. jacce legge l’APN e il volume a riposo, anche se non hai mai fatto una chiamata con questa versione. Prima di creare una nuova copia, conserva altrove quella che vuoi tenere.
 
 1. Inserisci una microSD scrivibile prima dell’avvio. Se il MAX è partito senza scheda, inseriscila e riavvia. Collega l’alimentazione. La batteria deve essere rilevata, con almeno il 20% di carica e 3,5 V.
 2. Sblocca il MAX. Termina chiamate, registrazioni, trasferimenti USB e sessioni attive di chat o terminale. Salva le modifiche aperte negli editor di note, calendario o contatti. Attendi che i messaggi in uscita e le modifiche in corso siano stati registrati.
-3. Apri **Impostazioni → Sicurezza e privacy → Backup su microSD → Crea backup**. Inserisci il codice di sblocco attuale, scegli **Avanti** e conferma. Resta nella schermata di lettura fino al completamento. Prima del riavvio puoi annullare la lettura. Il blocco dello schermo o l’uscita dalla pagina la interrompono. Durante il riavvio di servizio la telefonia e le radio sono sospese.
-4. Lascia alimentazione e scheda collegate fino al ritorno alla schermata di blocco. Puoi rileggere l’esito nella pagina di backup. Dopo la conferma di salvataggio, conserva anche altrove una copia di **`/jacce.txt`**. Ogni salvataggio riuscito sostituisce il file precedente.
+3. Apri **Impostazioni → Sicurezza e privacy → Backup su microSD → Crea backup**. Inserisci il codice di sblocco attuale solo sul MAX e scegli **Avanti → Riavvia**. Resta nella schermata di lettura fino al completamento. Prima del riavvio puoi annullare la lettura. Il blocco dello schermo o l’uscita dalla pagina la interrompono. Durante il riavvio di servizio la telefonia e le radio sono sospese.
+4. Lascia alimentazione e scheda collegate fino al ritorno alla schermata di blocco. Sblocca il MAX e riapri la pagina di backup. Attendi la conferma **Backup salvato in /jacce.txt.** Il MAX rilegge e verifica l’archivio prima di sostituire la copia precedente. Conserva anche un duplicato su un altro supporto e custodisci il codice usato al momento del salvataggio.
+
+### Controllare il file nella pagina USB
+
+1. Per accedere alla scheda dal computer scegli [**Archivio**](guide.it.md#trasferire-file-via-usb) sul MAX. Puoi anche usare un lettore di schede o una copia locale di `jacce.txt`.
+2. Nella pagina USB usa **Seleziona jacce.txt** e apri il file dalla radice di **jacce microSD** o il duplicato appena creato. Il browser controlla localmente la struttura del testo cifrato senza inviare il file né chiedere il PIN. Il controllo non stabilisce a quale MAX appartenga la copia, quanto sia recente o se il contenuto sia autentico. Il MAX autentica i dati al ripristino.
+3. Se hai usato Archivio, espelli tutte le unità del MAX dal computer e attendi il riavvio. Il backup chiude la sessione seriale anche se il cavo resta inserito. Sblocca il MAX e scegli di nuovo **Seriale** in **Configurazione USB → Scegli modalità USB**.
+4. Conferma nel browser che il file è l’ultima copia di questo MAX e che sei tornato in Seriale. Premi **Connetti e verifica**. Prima della scrittura scegli **Salva e verifica la copia della flash · 16 MiB**. Se hai già aggiornato solo l’app, salva il nuovo `.bin` separatamente dalla copia precedente. [Completa l’installazione](guide.it.md#installazione-e-aggiornamento-dal-browser) e ripristina i dati dal MAX.
 
 ## Ripristinare
 
